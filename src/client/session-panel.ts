@@ -1,0 +1,143 @@
+/** E2B sandbox status and tool activity presentation for the DSH Session panel. */
+import type { Context } from '@deepseek-ai/cordis'
+import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { SessionPanelActivityItem } from '@deepseek-ai/dsh-client-ui-session-panel/client'
+import { IconTerminalOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PanelActivity, PanelSnapshot } from '../panel.js'
+import type { E2bSettingsKey } from './locales.ts'
+import { createElement } from 'react'
+import { PLUGIN_ID } from '../plugin-id.js'
+
+/** Translation function used by the pure panel projection. */
+export type PanelTranslate = (key: E2bSettingsKey) => string
+
+const TOOL_LABELS: Record<string, E2bSettingsKey> = {
+  e2b_create_sandbox: 'panel.create',
+  e2b_connect_sandbox: 'panel.connect',
+  e2b_list_sandboxes: 'panel.list',
+  e2b_get_sandbox_info: 'panel.info',
+  e2b_pause_sandbox: 'panel.pause',
+  e2b_resume_sandbox: 'panel.resume',
+  e2b_destroy_sandbox: 'panel.destroy',
+  e2b_run_command: 'panel.run',
+  e2b_read_file: 'panel.read',
+  e2b_write_file: 'panel.write',
+  e2b_upload_workspace: 'panel.upload',
+}
+
+const STATUS_LABELS: Record<PanelActivity['status'], E2bSettingsKey> = {
+  running: 'panel.running',
+  done: 'panel.done',
+  failed: 'panel.failed',
+  canceled: 'panel.canceled',
+}
+
+/** Translate a known E2B tool name without exposing command arguments or file contents. */
+export function panelToolLabel(tool: string, t: PanelTranslate): string {
+  const key = Object.hasOwn(TOOL_LABELS, tool) ? TOOL_LABELS[tool] : undefined
+  return t(key ?? 'panel.other')
+}
+
+function shortId(id: string) {
+  return id.length > 14 ? id.slice(0, 6) + '…' + id.slice(-5) : id
+}
+
+/** Only one row per Session. Host expires the transient result after four seconds. */
+export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslate): readonly SessionPanelActivityItem[] {
+  if (!snapshot) return []
+  const { sandbox, activities } = snapshot
+  const running = activities.filter(item => item.status === 'running')
+  const active = running.find(item => item.sandboxId === sandbox?.sandboxId) ?? running[0]
+  const activity = active ?? activities.find(item => !sandbox || !item.sandboxId || item.sandboxId === sandbox.sandboxId
+    || item.tool === 'e2b_connect_sandbox' || item.tool === 'e2b_get_sandbox_info')
+  if (!activity && !sandbox) return []
+
+  const state = t(sandbox?.state === 'running' ? 'panel.running' : sandbox?.state === 'paused' ? 'panel.paused' : 'panel.unknown')
+  const description: string[] = []
+  if (sandbox) {
+    description.push(state, t(sandbox.provider === 'aliyun' ? 'aliyun' : 'custom'))
+    if (sandbox.region) description.push(t('panel.region') + ': ' + sandbox.region)
+    if (sandbox.templateId) description.push(t('template') + ': ' + sandbox.templateId)
+    if (sandbox.endAt) description.push(t('panel.endAt') + ': ' + sandbox.endAt)
+  }
+  let label = state
+  let statusText = state
+  if (activity) {
+    statusText = t(STATUS_LABELS[activity.status])
+    label = panelToolLabel(activity.tool, t)
+    if (activity.outcome === 'duplicates') label = t('panel.duplicates')
+    else if (running.length > 1) label += ' · ' + running.length + ' ' + t('panel.operations')
+    else if (!active) label += ' · ' + statusText
+    if (activity.sandboxId && activity.sandboxId !== sandbox?.sandboxId) {
+      description.push(t('panel.target') + ': ' + activity.sandboxId)
+    }
+  }
+  const target = activity?.sandboxId ?? sandbox?.sandboxId
+  const duration = activity?.endedAt === undefined ? undefined : Math.max(0, activity.endedAt - activity.startedAt)
+  return [{
+    id: 'current',
+    status: activity?.status ?? 'inactive',
+    text: target ? shortId(target) + ' · ' + label : label,
+    time: activity?.endedAt ?? activity?.startedAt ?? null,
+    details: {
+      title: sandbox?.sandboxId ?? target ?? label,
+      statusText,
+      description,
+      usage: duration === undefined ? undefined : { durationMs: duration },
+    },
+  }]
+}
+
+function PanelActivityIcon() {
+  return createElement(IconTerminalOutlineRegular, { size: 16 })
+}
+
+/** Register the E2B activity group and its Session Island icon. */
+export function registerPanel(
+  ctx: Context,
+  observe: (sessionId: string) => ObservableSnapshot<PanelSnapshot | undefined>,
+): void {
+  const t = ctx.locale.bind('settings.e2bSandbox')
+  ctx.inject(['sessionPanelActivities'], scope => {
+    scope.effect(() => scope.sessionPanelActivities.register({
+      id: 'e2b-sandbox',
+      order: 350,
+      title: () => t('title'),
+      showOnIsland: true,
+      observe: sessionId => {
+        const source = observe(String(sessionId))
+        let cachedSource: PanelSnapshot | undefined
+        let cachedLocale = -1
+        let cached: readonly SessionPanelActivityItem[] = []
+        const read = (): readonly SessionPanelActivityItem[] => {
+          const next = source.getSnapshot()
+          const localeRevision = ctx.locale.getSnapshot().revision
+          if (next !== cachedSource || localeRevision !== cachedLocale) {
+            cachedSource = next
+            cachedLocale = localeRevision
+            cached = next?.sessionId === String(sessionId) ? panelItems(next, t) : []
+          }
+          return cached
+        }
+        return {
+          getSnapshot: read,
+          subscribe: listener => {
+            const offSource = source.subscribe(listener)
+            const offLocale = ctx.locale.subscribe(listener)
+            return () => {
+              offSource()
+              offLocale()
+            }
+          },
+        }
+      },
+    }), PLUGIN_ID + ': session panel activity')
+  })
+  ctx.slots.inject(
+    'conversation.session.panel.activity.icon',
+    () => ctx.slots.register({
+      name: 'conversation.session.panel.activity.icon',
+      key: 'e2b-sandbox',
+    }, PanelActivityIcon),
+  )
+}

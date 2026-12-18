@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { PanelSnapshot, PanelActivity } from '../src/panel.js'
+import { zh, en, type E2bSettingsKey } from '../src/client/locales.ts'
+import { panelItems, panelToolLabel, registerPanel } from '../src/client/session-panel.ts'
+import type { SessionPanelActivity } from '@deepseek-ai/dsh-client-ui-session-panel/client'
+
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({ IconTerminalOutlineRegular: () => null }))
+
+const t = (key: E2bSettingsKey) => zh[key]
+const snapshot: PanelSnapshot = {
+  version: 1, sessionId: 's1', activities: [],
+  sandbox: { sandboxId: 'sbx-A', provider: 'aliyun', state: 'running', region: 'cn-shenzhen', templateId: 'base', endAt: '2026-12-19T00:00:00Z' },
+}
+const run: PanelActivity = { id: 'cmd', tool: 'e2b_run_command', startedAt: 123, status: 'running', sandboxId: 'sbx-A' }
+
+describe('E2B session activity', () => {
+  it('hides empty sessions and shows selected sandbox details without an active timer', () => {
+    expect(panelItems(undefined, t)).toEqual([])
+    expect(panelItems({ ...snapshot, sandbox: null }, t)).toEqual([])
+    const [row] = panelItems(snapshot, t)
+    expect(row).toMatchObject({ text: 'sbx-A · 运行中', status: 'inactive', time: null })
+    expect(row.details?.description?.join(' ')).toContain('cn-shenzhen')
+    const id = 'sbx-00000000000000000999999'
+    const [paused] = panelItems({ ...snapshot, sandbox: { ...snapshot.sandbox!, state: 'paused', sandboxId: id } }, t)
+    expect(paused.text).toBe('sbx-00…99999 · 已暂停')
+    expect(paused.details?.title).toBe(id)
+  })
+
+  it('combines concurrent work in one timed row and ignores previous target results', () => {
+    const read = { ...run, id: 'read', tool: 'e2b_read_file' }
+    const rows = panelItems({ ...snapshot, activities: [run, read] }, t)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ text: 'sbx-A · 执行命令 · 2 项操作', time: 123, status: 'running' })
+    expect(panelItems({ ...snapshot, activities: [{ ...run, status: 'canceled' }, read] }, t)[0].text).toBe('sbx-A · 读取文件')
+    const stale: PanelActivity = { ...run, sandboxId: 'old', status: 'failed' }
+    expect(panelItems({ ...snapshot, activities: [stale] }, t)).toEqual(panelItems(snapshot, t))
+  })
+
+  it('distinguishes duplicate uploads, failed commands, and canceled creation before a selection', () => {
+    const upload: PanelActivity = { ...run, tool: 'e2b_upload_workspace', status: 'done', outcome: 'duplicates', endedAt: 500 }
+    const [row] = panelItems({ ...snapshot, activities: [upload] }, t)
+    expect(row.text).toContain('发现重复文件')
+    expect(row.details?.usage?.durationMs).toBe(377)
+    expect(panelItems({ ...snapshot, activities: [{ ...run, status: 'failed' }] }, t)[0].text).toContain('失败')
+    const create: PanelActivity = { ...run, tool: 'e2b_create_sandbox', sandboxId: undefined, status: 'canceled' }
+    expect(panelItems({ ...snapshot, sandbox: null, activities: [create] }, t)[0].text).toBe('创建沙箱 · 已取消')
+    expect(panelToolLabel('unrecognized secret', t)).toBe('E2B 操作')
+  })
+
+  it('registers a native group and matching island glyph, updates locale and detaches observers', () => {
+    let activity!: SessionPanelActivity
+    const unsubscribe = vi.fn()
+    const subscribe = () => unsubscribe
+    const icon = vi.fn()
+    let revision = 0
+    const ctx = {
+      inject: (_keys: string[], load: Function) => load(ctx),
+      effect: (start: Function) => start(),
+      locale: { getSnapshot: () => ({ revision }), bind: () => (key: E2bSettingsKey) => (revision ? en : zh)[key], subscribe },
+      slots: { inject: (_key: string, start: Function) => start(), register: icon },
+      sessionPanelActivities: { register: (item: SessionPanelActivity) => { activity = item } },
+    }
+    registerPanel(ctx as never, () => ({ getSnapshot: () => snapshot, subscribe }))
+    expect(activity.showOnIsland).toBe(true)
+    expect(activity.title()).toBe('E2B 沙箱')
+    expect(icon).toHaveBeenCalledWith({ name: 'conversation.session.panel.activity.icon', key: activity.id }, expect.any(Function))
+    expect(activity.observe('s2' as never).getSnapshot()).toEqual([])
+    const source = activity.observe('s1' as never)
+    const off = source.subscribe(vi.fn())
+    const first = source.getSnapshot()
+    expect(source.getSnapshot()).toBe(first)
+    revision++
+    expect(source.getSnapshot()[0].text).toContain('Running')
+    off()
+    expect(unsubscribe).toHaveBeenCalledTimes(2)
+  })
+})
