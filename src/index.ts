@@ -71,6 +71,7 @@ export const Config: z<ConfigInput, Config> = z.object({
 
 /** Fully resolved non-secret configuration used by Host operations. */
 export interface ResolvedConfig {
+  readonly provider?: 'aliyun' | 'custom'
   /** Selected API base URL. */
   readonly apiUrl: string
   /** Sandbox service domain. */
@@ -103,7 +104,7 @@ export function readConfig(config: Config): ResolvedConfig {
   }
   if (config.provider.get() === 'custom') {
     return {
-      apiUrl: config.customApiUrl.get(), domain: config.customDomain.get(),
+      provider: 'custom', apiUrl: config.customApiUrl.get(), domain: config.customDomain.get(),
       template: config.customTemplate.get(), timeoutMs: config.customTimeoutMs.get(),
       apiKeyRef: config.customApiKeyRef.get(),
     }
@@ -114,7 +115,7 @@ export function readConfig(config: Config): ResolvedConfig {
     throw new Error(`${PLUGIN_ID}: Aliyun API URL and sandbox domain must match the same region`)
   }
   return {
-    apiUrl, domain,
+    provider: 'aliyun', apiUrl, domain,
     template: config.template.get(),
     timeoutMs: config.timeoutMs.get(),
     apiKeyRef: config.apiKeyRef.get(),

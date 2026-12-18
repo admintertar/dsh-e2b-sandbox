@@ -9,7 +9,7 @@ import { registerTools } from '../src/tools.js'
 it('routes the SDK lifecycle through the configured API, invalidates selections and cleans up failed creation', async () => {
   const info = {
     sandboxID: 'sb-test', templateID: 'base', state: 'running', envdVersion: '0.5.7',
-    startedAt: '2026-01-01T00:00:00Z', endAt: '2026-01-01T00:05:00Z',
+    startedAt: '2026-01-01T00:00:00Z', endAt: new Date(Date.now() + 300_000).toISOString(),
   }
   const calls: string[] = []
   let failInfo = false
@@ -50,22 +50,43 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     const agent = { session: { id: 'test' } } as Agent
     const signal = new AbortController().signal
     await expect(runtime.create(agent, undefined, signal)).resolves.toMatchObject({ sandboxId: 'sb-test' })
+    const selected = () => runtime.panel.snapshot('test').sandbox
+    expect(selected()).toEqual({
+      sandboxId: 'sb-test', templateId: 'base', state: 'running', provider: 'custom', endAt: info.endAt,
+    })
     expect(createBody).toMatchObject({ templateID: 'base', timeout: 300 })
     expect(await runtime.pause(agent, signal)).toBe(true)
+    expect(selected()?.state).toBe('paused')
     expect(await runtime.list(signal)).toMatchObject([{ state: 'paused' }])
     expect(await runtime.resume(agent, signal)).toMatchObject({ state: 'running' })
     expect(await runtime.getInfo('sb-test', signal)).toMatchObject({ sandboxId: 'sb-test' })
+    expect(selected()?.state).toBe('running')
     key = 'rotated-test-key'
     await expect(runtime.selected(agent, signal)).rejects.toThrow(/connection changed/)
+    expect(selected()).toBeNull()
     await runtime.connect(agent, 'sb-test', signal)
     const originalApiUrl = config.apiUrl
     config.apiUrl = 'http://127.0.0.1:1'
     await expect(runtime.selected(agent, signal)).rejects.toThrow(/connection changed/)
     config.apiUrl = originalApiUrl
     await runtime.connect(agent, 'sb-test', signal)
+    const other = { session: { id: 'other' } } as Agent
+    expect(runtime.panel.snapshot('other').sandbox).toBeNull()
+    await runtime.connect(other, 'sb-test', signal)
+    expect(runtime.panel.snapshot('other').sandbox).toEqual(selected())
     expect(await runtime.destroy(agent, signal)).toBe(true)
+    expect(selected()).toBeNull()
+    expect(runtime.panel.snapshot('other').sandbox).toBeNull()
+    await runtime.connect(agent, 'sb-test', signal)
+    key = 'different-key'
+    ctx.emit('credentials/reference-updated', 'E2B_TEST_KEY' as never)
+    await vi.waitFor(() => expect(selected()).toBeNull())
     await expect(runtime.selected(agent, signal)).rejects.toThrow(/no sandbox/)
+    info.endAt = new Date(Date.now() + 350).toISOString()
+    await runtime.connect(agent, 'sb-test', signal)
+    expect(selected()?.state).toBe('running')
     failInfo = true
+    await vi.waitFor(() => expect(selected()).toBeNull(), { timeout: 2000 })
     await expect(runtime.create(agent, undefined, signal)).rejects.toThrow(/not found/)
     expect(calls.filter(route => route === 'DELETE /sandboxes/sb-test')).toHaveLength(2)
     runtime.dispose()

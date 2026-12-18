@@ -6,6 +6,46 @@ import { FileSystem } from "@deepseek-ai/dsh-fs";
 import { WorkingDirectoryService } from "@deepseek-ai/dsh-working-directory";
 import { Agent } from "@deepseek-ai/dsh-agent";
 import { CommandExitError, Sandbox } from "e2b";
+/** The complete wire shape for one authorized session. */
+interface PanelSandbox {
+  readonly sandboxId: string;
+  readonly templateId: string;
+  readonly state: string;
+  readonly endAt: string;
+  readonly provider: string;
+  readonly region?: string;
+}
+interface PanelActivity {
+  readonly id: string;
+  readonly tool: string;
+  readonly sandboxId?: string;
+  readonly status: 'running' | 'done' | 'failed' | 'canceled';
+  readonly startedAt: number;
+  readonly endedAt?: number;
+  readonly outcome?: 'ok' | 'duplicates';
+}
+interface PanelSnapshot {
+  readonly version: number;
+  readonly sessionId: string;
+  readonly sandbox: PanelSandbox | null;
+  readonly activities: readonly PanelActivity[];
+}
+/** Stores public metadata separately from the runtime's authorized handles. */
+declare class PanelState {
+  private readonly sessions;
+  private revision;
+  snapshot(sessionId: string): PanelSnapshot;
+  subscribe(id: string, listener: () => void): () => void;
+  select(id: string, sandbox: PanelSandbox | null): void;
+  /** Keep all concurrent calls, and only the most recent short-lived result. */
+  start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId'>): (status: Exclude<PanelActivity["status"], "running">, outcome?: PanelActivity["outcome"]) => void;
+  clear(id: string): void;
+  dispose(): void;
+  private clearResult;
+  private session;
+  private changed;
+  private release;
+}
 /** The only sandbox metadata projected into Agent results. */
 interface SandboxView {
   sandboxId: string;
@@ -16,11 +56,18 @@ interface SandboxView {
 /** Keep selection per DSH Session. Authorization is provided by the active Host credential. */
 declare class SandboxRuntime extends Service {
   private readonly config;
+  readonly panel: PanelState;
   private readonly sessions;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
+  private forget;
+  private revalidate;
+  /** Check the service once at expiry. Stale replies cannot replace a newer selection. */
+  private publish;
+  /** Refresh only sessions selecting this deployment and sandbox. */
+  private refresh;
   private assertActive;
   /** Resolve credentials on every call so changing or clearing a key also invalidates cached handles. */
   private deployment;
@@ -34,7 +81,9 @@ declare class SandboxRuntime extends Service {
   /** A selection cannot migrate between endpoints, even if both services use the same sandbox ID. */
   private selection;
   selected(agent: Agent, signal: AbortSignal): Promise<Sandbox>;
-  getInfo(sandboxId: string, signal: AbortSignal): Promise<SandboxView>;
+  getInfo(sandboxId: string, signal: AbortSignal, expectedConnection?: string): Promise<SandboxView>;
+  /** A lost lifecycle response gives no assurance about the remote resource. */
+  private lifecycleFailure;
   pause(agent: Agent, signal: AbortSignal): Promise<boolean>;
   /** Connecting a paused sandbox refreshes its data-plane credentials. */
   resume(agent: Agent, signal: AbortSignal): Promise<SandboxView>;
@@ -87,6 +136,7 @@ interface ConfigInput {
 declare const Config: z<ConfigInput, Config>;
 /** Fully resolved non-secret configuration used by Host operations. */
 interface ResolvedConfig {
+  readonly provider?: 'aliyun' | 'custom';
   /** Selected API base URL. */
   readonly apiUrl: string;
   /** Sandbox service domain. */

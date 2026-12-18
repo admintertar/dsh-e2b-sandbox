@@ -24,7 +24,12 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
   const pendingScans = new Map<string, PendingScan>()
   const uploadLocks = new Map<string, Promise<void>>()
   const registrations: Array<() => void> = []
-  const register = (tool: ReturnType<typeof defineTool>): void => { registrations.push(ctx.tools.register(tool)) }
+  const register = (tool: ReturnType<typeof defineTool>): void => {
+    registrations.push(ctx.tools.register({
+      ...tool,
+      execute: (args, exec) => trackTool(runtime, tool.name, args, exec, () => tool.execute(args, exec)),
+    }))
+  }
   register(defineTool({
     name: 'e2b_create_sandbox',
     description: 'Create an E2B-compatible sandbox and select it for this session.',
@@ -211,6 +216,43 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
     for (const dispose of registrations.reverse()) dispose()
     pendingScans.clear()
   }, `${PLUGIN_ID}: agent tools`)
+}
+
+/** Start timing after the DSH dispatch gate, retaining only safe operation metadata. */
+async function trackTool(
+  runtime: SandboxRuntime, tool: string, args: unknown, exec: ToolRunContext, execute: () => Promise<unknown>,
+): Promise<unknown> {
+  const session = exec.agent?.session
+  if (!session) return execute()
+  const sessionId = String(session.id)
+  let sandboxId: string | undefined
+  if (tool === 'e2b_connect_sandbox' || tool === 'e2b_get_sandbox_info') {
+    const target = (args as { sandbox_id?: unknown } | null)?.sandbox_id
+    if (typeof target === 'string' && /^[a-z0-9_-]{1,256}$/iu.test(target)) sandboxId = target
+  } else if (tool !== 'e2b_create_sandbox' && tool !== 'e2b_list_sandboxes') {
+    sandboxId = runtime.panel.snapshot(sessionId).sandbox?.sandboxId
+  }
+  exec.signal.throwIfAborted()
+  const finish = runtime.panel.start(sessionId, {
+    id: exec.callId ?? randomUUID(), tool, ...(sandboxId ? { sandboxId } : {}),
+  })
+  const abort = () => finish('canceled')
+  exec.signal.addEventListener('abort', abort, { once: true })
+  try {
+    const value = await execute()
+    const result = value as { exitCode?: number, status?: string }
+    if (value === false || result.exitCode || result.status === 'blocked' || result.status === 'conflict') {
+      finish('failed')
+    } else {
+      finish('done', result.status === 'duplicates' ? 'duplicates' : 'ok')
+    }
+    return value
+  } catch (error) {
+    finish(exec.signal.aborted ? 'canceled' : 'failed')
+    throw error
+  } finally {
+    exec.signal.removeEventListener('abort', abort)
+  }
 }
 
 interface LocalFile { path: string; target: FsTarget; hash: string; version: string; size: number }

@@ -1,3 +1,4 @@
+import { PanelState } from '../src/panel.js'
 import { describe, expect, it, vi } from 'vitest'
 import { FileType } from 'e2b'
 import { registerTools } from '../src/tools.js'
@@ -63,11 +64,11 @@ function createHarness() {
       },
     },
   }
-  const runtime = { async selected() { return sandbox } }
+  const runtime = { panel: new PanelState(), async selected() { return sandbox } }
   registerTools(ctx as never, runtime as never)
   const agent = { session: { id: 'session-test' } }
   return {
-    remote, remoteDirs, local, ctx, agent, sandbox,
+    remote, remoteDirs, local, ctx, agent, sandbox, panel: runtime.panel,
     reconnect() { sandbox = { ...sandbox } },
     async upload(args: Record<string, unknown>) {
       const tool = toolDefinitions.get('e2b_upload_workspace')
@@ -115,6 +116,9 @@ describe('E2B workspace upload duplicate confirmation', () => {
     const result = await harness.upload({})
 
     expect(result.status).toBe('duplicates')
+    const snapshot = harness.panel.snapshot(harness.agent.session.id)
+    expect(snapshot.activities).toMatchObject([{ status: 'done', outcome: 'duplicates' }])
+    expect(JSON.stringify(snapshot)).not.toContain('same.txt')
     expect(result.workspace_dir).toBe('/home/user/workspace')
     expect(result.uploaded_paths).toEqual(['new.txt'])
     expect(result.uploaded).toBe(1)
