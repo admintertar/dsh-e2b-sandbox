@@ -1,0 +1,85 @@
+name: DSH install and release
+on:
+  push:
+    branches: [main, codex/windows-install-test]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the tested package from main to GitHub Releases
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: npm ci
+      - run: npm test
+      - run: npm pack
+      - name: Check that committed entries match the build
+        run: git diff --exit-code --stat -- dist
+      - id: metadata
+        run: node -p "'version=' + require('./package.json').version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: dsh-e2b-sandbox-*.tgz
+          if-no-files-found: error
+
+  activate:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin
+          path: ${{ runner.temp }}/package
+      - name: Install DSH and pnpm outside the plugin
+        shell: pwsh
+        run: |
+          npm install --global pnpm@11.28.5 --no-fund --no-audit
+          npm install --prefix "$env:RUNNER_TEMP/runtime" @deepseek-ai/dsh@0.3.0-rc.4 --no-fund --no-audit
+      - name: Activate each installation in a fresh DSH profile
+        run: python3 test/install-smoke.py
+
+  release:
+    needs: [package, activate]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin
+      - name: Publish the tested tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          gh release create "v$VERSION" "dsh-e2b-sandbox-$VERSION.tgz" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "E2B Sandbox v$VERSION" --generate-notes
