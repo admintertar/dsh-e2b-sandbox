@@ -27608,6 +27608,7 @@ var SandboxRuntime = class extends Service {
 	}
 	async select(agent, sandbox, connection, signal, previous) {
 		this.assertActive(signal);
+		const beforeResume = previous && new Map(Array.from(this.sessions, ([id, selected]) => [id, selected.info]));
 		const result = view(await sandbox.getInfo({ signal }));
 		this.assertActive(signal);
 		const id = String(agent.session.id);
@@ -27615,7 +27616,15 @@ var SandboxRuntime = class extends Service {
 		if (result.sandboxId !== sandbox.sandboxId) throw new Error(`${PLUGIN_ID}: unexpected sandbox ID`);
 		const active = await this.deployment(signal);
 		if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
-		if (previous && previous !== this.sessions.get(id)?.sandbox) return result;
+		if (beforeResume) {
+			const current = this.sessions.get(id);
+			if (current && current.sandbox === previous && current.info === beforeResume.get(id)) this.sessions.set(id, {
+				...current,
+				sandbox
+			});
+			this.refresh(connection, result.sandboxId, result, beforeResume);
+			return result;
+		}
 		const { provider = "custom", domain } = active.settings;
 		const info = {
 			...result,
@@ -27680,7 +27689,10 @@ var SandboxRuntime = class extends Service {
 		const id = String(agent.session.id);
 		const selected = this.sessions.get(id);
 		if (!selected) throw new Error(`${PLUGIN_ID}: no sandbox is selected; create or connect one first`);
-		const active = await this.deployment(signal);
+		const active = await this.deployment(signal).catch((error) => {
+			if (!signal.aborted && this.sessions.get(id) === selected) this.forget(id);
+			throw error;
+		});
 		if (this.sessions.get(id) !== selected || active.connection !== selected.connection) {
 			if (this.sessions.get(id) === selected) this.forget(id);
 			throw new Error(`${PLUGIN_ID}: connection changed; create or connect a sandbox again`);

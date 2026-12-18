@@ -149,6 +149,8 @@ export class SandboxRuntime extends Service {
     agent: Agent, sandbox: Sandbox, connection: string, signal: AbortSignal, previous?: Sandbox,
   ) {
     this.assertActive(signal)
+    // A resume can finish after another session has already changed the shared resource.
+    const beforeResume = previous && new Map(Array.from(this.sessions, ([id, selected]) => [id, selected.info]))
     const result = view(await sandbox.getInfo({ signal }))
     this.assertActive(signal)
     const id = String(agent.session.id)
@@ -160,7 +162,14 @@ export class SandboxRuntime extends Service {
     if (active.connection !== connection || this.disposedSessions.has(agent.session)) {
       throw new Error(PLUGIN_ID + ': connection changed or session was disposed')
     }
-    if (previous && previous !== this.sessions.get(id)?.sandbox) return result
+    if (beforeResume) {
+      const current = this.sessions.get(id)
+      if (current && current.sandbox === previous && current.info === beforeResume.get(id)) {
+        this.sessions.set(id, { ...current, sandbox })
+      }
+      this.refresh(connection, result.sandboxId, result, beforeResume)
+      return result
+    }
     const { provider = 'custom', domain } = active.settings
     const info: PanelSandbox = {
       ...result, provider, ...(provider === 'aliyun' ? { region: domain.split('.')[0] } : {}),
@@ -220,7 +229,11 @@ export class SandboxRuntime extends Service {
     const id = String(agent.session.id)
     const selected = this.sessions.get(id)
     if (!selected) throw new Error(`${PLUGIN_ID}: no sandbox is selected; create or connect one first`)
-    const active = await this.deployment(signal)
+    const active = await this.deployment(signal).catch(error => {
+      // A credential can disappear before DSH emits its change notification.
+      if (!signal.aborted && this.sessions.get(id) === selected) this.forget(id)
+      throw error
+    })
     if (this.sessions.get(id) !== selected || active.connection !== selected.connection) {
       if (this.sessions.get(id) === selected) this.forget(id)
       throw new Error(`${PLUGIN_ID}: connection changed; create or connect a sandbox again`)
