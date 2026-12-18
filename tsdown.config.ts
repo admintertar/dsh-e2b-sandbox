@@ -1,5 +1,6 @@
 import { defineConfig } from 'tsdown'
 import { readFileSync } from 'node:fs'
+import { remoteDecorators } from './decorators.ts'
 
 const { name } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 const shared = {
@@ -14,6 +15,7 @@ export default defineConfig([
   {
     ...shared,
     entry: { index: 'src/index.ts' },
+    plugins: [remoteDecorators],
     format: 'esm',
     outputOptions: { comments: { jsdoc: false, legal: true } },
     // DSH links local folders without installing their dependencies. Only peers come from the Host.

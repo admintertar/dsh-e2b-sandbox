@@ -7,6 +7,7 @@ import os from "node:os";
 import tty from "node:tty";
 import { isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { ToolArgsError, ToolContextUnavailableError, defineTool } from "@deepseek-ai/dsh-tools";
+import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 // \0rolldown/runtime.js
 var __defProp$1 = Object.defineProperty;
 var __getOwnPropDesc$1 = Object.getOwnPropertyDescriptor;
@@ -28542,6 +28543,172 @@ function sandboxView(value) {
 		endAt: value.endAt
 	};
 }
+// src/panel-wire.ts
+const panelService = "e2bSandboxPanel";
+function sessionId(value) {
+	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing session ID");
+	return value;
+}
+function parseSnapshot(value) {
+	const frame = value;
+	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
+	sessionId(frame.sessionId);
+	return frame;
+}
+const panelDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
+	service: panelService,
+	namespace: panelService,
+	method: "watch",
+	mode: "stream",
+	invocation: { kind: "direct" },
+	parameters: [{
+		name: "sessionId",
+		wire: "sessionId",
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol: "SessionId",
+			create: () => ({ parse: sessionId })
+		}
+	}],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "PanelSnapshot",
+		create: () => ({ parse: parseSnapshot })
+	}
+};
+// src/panel-remote.ts
+var __runInitializers = function(thisArg, initializers, value) {
+	var useValue = arguments.length > 2;
+	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
+	return useValue ? value : void 0;
+};
+var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+	function accept(f) {
+		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
+		return f;
+	}
+	var kind = contextIn.kind, key = kind === "getter" ? "get" : kind === "setter" ? "set" : "value";
+	var target = !descriptorIn && ctor ? contextIn["static"] ? ctor : ctor.prototype : null;
+	var descriptor = descriptorIn || (target ? Object.getOwnPropertyDescriptor(target, contextIn.name) : {});
+	var _, done = false;
+	for (var i = decorators.length - 1; i >= 0; i--) {
+		var context = {};
+		for (var p in contextIn) context[p] = p === "access" ? {} : contextIn[p];
+		for (var p in contextIn.access) context.access[p] = contextIn.access[p];
+		context.addInitializer = function(f) {
+			if (done) throw new TypeError("Cannot add initializers after decoration has completed");
+			extraInitializers.push(accept(f || null));
+		};
+		var result = (0, decorators[i])(kind === "accessor" ? {
+			get: descriptor.get,
+			set: descriptor.set
+		} : descriptor[key], context);
+		if (kind === "accessor") {
+			if (result === void 0) continue;
+			if (result === null || typeof result !== "object") throw new TypeError("Object expected");
+			if (_ = accept(result.get)) descriptor.get = _;
+			if (_ = accept(result.set)) descriptor.set = _;
+			if (_ = accept(result.init)) initializers.unshift(_);
+		} else if (_ = accept(result)) {
+			if (kind === "field") initializers.unshift(_);
+			else descriptor[key] = _;
+		}
+	}
+	if (target) Object.defineProperty(target, contextIn.name, descriptor);
+	done = true;
+};
+async function* panelStream(panel, sessionId, signal) {
+	if (signal.aborted) return;
+	let dirty = true;
+	let wake;
+	const notify = () => {
+		dirty = true;
+		wake?.();
+	};
+	const unsubscribe = panel.subscribe(sessionId, notify);
+	signal.addEventListener("abort", notify, { once: true });
+	try {
+		while (!signal.aborted) {
+			if (!dirty) await new Promise((resolve) => {
+				wake = resolve;
+			});
+			wake = void 0;
+			if (signal.aborted) return;
+			dirty = false;
+			yield panel.snapshot(sessionId);
+		}
+	} finally {
+		signal.removeEventListener("abort", notify);
+		unsubscribe();
+	}
+}
+let PanelController = (() => {
+	let _classSuper = TypertRemoteService;
+	let _instanceExtraInitializers = [];
+	let _watch_decorators;
+	return class PanelController extends _classSuper {
+		static {
+			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+			_watch_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (sessionId) => sessionId }
+			})];
+			__esDecorate(this, null, _watch_decorators, {
+				kind: "method",
+				name: "watch",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "watch" in obj,
+					get: (obj) => obj.watch
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			if (_metadata) Object.defineProperty(this, Symbol.metadata, {
+				enumerable: true,
+				configurable: true,
+				writable: true,
+				value: _metadata
+			});
+		}
+		panel = __runInitializers(this, _instanceExtraInitializers);
+		lifetime = new AbortController();
+		constructor(ctx, panel) {
+			super(ctx, panelService);
+			this.panel = panel;
+			ctx.effect(() => () => this.lifetime.abort(), "E2B panel streams");
+		}
+		async *watch(sessionId, signal) {
+			const lifetime = AbortSignal.any([signal, this.lifetime.signal]);
+			for await (const frame of panelStream(this.panel, sessionId, lifetime)) {
+				if (!this.ctx.remoteAccess.allows({
+					kind: "session",
+					id: sessionId
+				})) return;
+				yield frame;
+			}
+		}
+	};
+})();
+function servePanel(ctx, panel) {
+	ctx.inject(["typert", "remoteAccess"], (scope) => {
+		new PanelController(scope, panel);
+		scope.typert.register({
+			package: PLUGIN_ID,
+			face: "host",
+			schemas: [],
+			invocations: [panelDescriptor],
+			model: {
+				services: [],
+				events: [],
+				objects: []
+			}
+		});
+	});
+}
 // src/index.ts
 const name = PLUGIN_ID;
 const inject = [
@@ -28570,6 +28737,7 @@ function apply(ctx, config) {
 		await runtime.dispose();
 	}, `${PLUGIN_ID}: runtime`);
 	registerTools(ctx, runtime);
+	servePanel(ctx, runtime.panel);
 	ctx.inject(["settings"], (child) => {
 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
 	});

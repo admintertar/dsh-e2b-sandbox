@@ -77,3 +77,5 @@ API Key 由 Host 的凭据服务读取并只用于控制面请求，不会传给
 源码仓库提供可选的阿里云联调脚本。设置 `DSH_E2B_API_KEY` 后运行 `node test/aliyun-smoke.mjs cn-shenzhen`。脚本创建临时沙箱，执行 `echo hello`，验证文件读写，并尝试暂停和恢复后销毁沙箱。若函数未启用暂停，脚本会报告跳过暂停检查。执行会产生沙箱使用费用。
 
 更多背景和验收范围见[需求文档](docs/requirements/e2b-sandbox-plugin-requirements.md)。
+
+在对话框右上角展开会话面板，“E2B 沙箱”分组会显示当前沙箱和 Agent 正在执行的操作。收起面板时，运行中的操作会显示在会话岛。设计与验收场景见[会话面板集成](docs/requirements/e2b-sandbox-plugin-requirements.md#会话面板集成)。

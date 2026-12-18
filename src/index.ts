@@ -10,6 +10,7 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
 import { SandboxRuntime } from './runtime.js'
 import { registerTools } from './tools.js'
+import { servePanel } from './panel-remote.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 /** Cordis plugin name shown in loader diagnostics. */
@@ -92,6 +93,7 @@ export function apply(ctx: Context, config: Config): void {
   const runtime = new SandboxRuntime(ctx, () => readConfig(config))
   ctx.effect(() => async () => { await runtime.dispose() }, `${PLUGIN_ID}: runtime`)
   registerTools(ctx, runtime)
+  servePanel(ctx, runtime.panel)
   ctx.inject(['settings'], child => {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
   })

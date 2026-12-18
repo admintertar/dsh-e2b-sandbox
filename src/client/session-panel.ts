@@ -72,7 +72,11 @@ export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslat
       description.push(t('panel.target') + ': ' + activity.sandboxId)
     }
   }
-  const target = activity?.sandboxId ?? sandbox?.sandboxId
+  // A lookup or unsuccessful connection to B leaves A selected. Show B in details.
+  const target = sandbox?.sandboxId ?? activity?.sandboxId
+  if (sandbox && activity?.sandboxId && activity.sandboxId !== sandbox.sandboxId) {
+    label += ' (' + shortId(activity.sandboxId) + ')'
+  }
   const duration = activity?.endedAt === undefined ? undefined : Math.max(0, activity.endedAt - activity.startedAt)
   return [{
     id: 'current',

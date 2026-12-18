@@ -500,6 +500,214 @@ var E2bSettingsController = class {
 		};
 	}
 };
+// src/panel-wire.ts
+const panelService = "e2bSandboxPanel";
+/** Validate the resource used by the Gateway's session access check. */
+function sessionId(value) {
+	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing session ID");
+	return value;
+}
+/** Reject incomplete frames before they reach the panel observer. */
+function parseSnapshot(value) {
+	const frame = value;
+	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
+	sessionId(frame.sessionId);
+	return frame;
+}
+const panelDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
+	service: panelService,
+	namespace: panelService,
+	method: "watch",
+	mode: "stream",
+	invocation: { kind: "direct" },
+	parameters: [{
+		name: "sessionId",
+		wire: "sessionId",
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol: "SessionId",
+			create: () => ({ parse: sessionId })
+		}
+	}],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "PanelSnapshot",
+		create: () => ({ parse: parseSnapshot })
+	}
+};
+// src/client/session-panel.ts
+const TOOL_LABELS = {
+	e2b_create_sandbox: "panel.create",
+	e2b_connect_sandbox: "panel.connect",
+	e2b_list_sandboxes: "panel.list",
+	e2b_get_sandbox_info: "panel.info",
+	e2b_pause_sandbox: "panel.pause",
+	e2b_resume_sandbox: "panel.resume",
+	e2b_destroy_sandbox: "panel.destroy",
+	e2b_run_command: "panel.run",
+	e2b_read_file: "panel.read",
+	e2b_write_file: "panel.write",
+	e2b_upload_workspace: "panel.upload"
+};
+const STATUS_LABELS = {
+	running: "panel.running",
+	done: "panel.done",
+	failed: "panel.failed",
+	canceled: "panel.canceled"
+};
+/** Translate a known E2B tool name without exposing command arguments or file contents. */
+function panelToolLabel(tool, t) {
+	return t((Object.hasOwn(TOOL_LABELS, tool) ? TOOL_LABELS[tool] : void 0) ?? "panel.other");
+}
+function shortId(id) {
+	return id.length > 14 ? id.slice(0, 6) + "…" + id.slice(-5) : id;
+}
+/** Only one row per Session. Host expires the transient result after four seconds. */
+function panelItems(snapshot, t) {
+	if (!snapshot) return [];
+	const { sandbox, activities } = snapshot;
+	const running = activities.filter((item) => item.status === "running");
+	const active = running.find((item) => item.sandboxId === sandbox?.sandboxId) ?? running[0];
+	const activity = active ?? activities.find((item) => !sandbox || !item.sandboxId || item.sandboxId === sandbox.sandboxId || item.tool === "e2b_connect_sandbox" || item.tool === "e2b_get_sandbox_info");
+	if (!activity && !sandbox) return [];
+	const state = t(sandbox?.state === "running" ? "panel.running" : sandbox?.state === "paused" ? "panel.paused" : "panel.unknown");
+	const description = [];
+	if (sandbox) {
+		description.push(state, t(sandbox.provider === "aliyun" ? "aliyun" : "custom"));
+		if (sandbox.region) description.push(t("panel.region") + ": " + sandbox.region);
+		if (sandbox.templateId) description.push(t("template") + ": " + sandbox.templateId);
+		if (sandbox.endAt) description.push(t("panel.endAt") + ": " + sandbox.endAt);
+	}
+	let label = state;
+	let statusText = state;
+	if (activity) {
+		statusText = t(STATUS_LABELS[activity.status]);
+		label = panelToolLabel(activity.tool, t);
+		if (activity.outcome === "duplicates") label = t("panel.duplicates");
+		else if (running.length > 1) label += " · " + running.length + " " + t("panel.operations");
+		else if (!active) label += " · " + statusText;
+		if (activity.sandboxId && activity.sandboxId !== sandbox?.sandboxId) description.push(t("panel.target") + ": " + activity.sandboxId);
+	}
+	const target = sandbox?.sandboxId ?? activity?.sandboxId;
+	if (sandbox && activity?.sandboxId && activity.sandboxId !== sandbox.sandboxId) label += " (" + shortId(activity.sandboxId) + ")";
+	const duration = activity?.endedAt === void 0 ? void 0 : Math.max(0, activity.endedAt - activity.startedAt);
+	return [{
+		id: "current",
+		status: activity?.status ?? "inactive",
+		text: target ? shortId(target) + " · " + label : label,
+		time: activity?.endedAt ?? activity?.startedAt ?? null,
+		details: {
+			title: sandbox?.sandboxId ?? target ?? label,
+			statusText,
+			description,
+			usage: duration === void 0 ? void 0 : { durationMs: duration }
+		}
+	}];
+}
+function PanelActivityIcon() {
+	return (0, react.createElement)(_deepseek_ai_dsh_client_ui_primitives_client.IconTerminalOutlineRegular, { size: 16 });
+}
+/** Register the E2B activity group and its Session Island icon. */
+function registerPanel(ctx, observe) {
+	const t = ctx.locale.bind("settings.e2bSandbox");
+	ctx.inject(["sessionPanelActivities"], (scope) => {
+		scope.effect(() => scope.sessionPanelActivities.register({
+			id: "e2b-sandbox",
+			order: 350,
+			title: () => t("title"),
+			showOnIsland: true,
+			observe: (sessionId) => {
+				const source = observe(String(sessionId));
+				let cachedSource;
+				let cachedLocale = -1;
+				let cached = [];
+				const read = () => {
+					const next = source.getSnapshot();
+					const localeRevision = ctx.locale.getSnapshot().revision;
+					if (next !== cachedSource || localeRevision !== cachedLocale) {
+						cachedSource = next;
+						cachedLocale = localeRevision;
+						cached = next?.sessionId === String(sessionId) ? panelItems(next, t) : [];
+					}
+					return cached;
+				};
+				return {
+					getSnapshot: read,
+					subscribe: (listener) => {
+						const offSource = source.subscribe(listener);
+						const offLocale = ctx.locale.subscribe(listener);
+						return () => {
+							offSource();
+							offLocale();
+						};
+					}
+				};
+			}
+		}), PLUGIN_ID + ": session panel activity");
+	});
+	ctx.slots.inject("conversation.session.panel.activity.icon", () => ctx.slots.register({
+		name: "conversation.session.panel.activity.icon",
+		key: "e2b-sandbox"
+	}, PanelActivityIcon));
+}
+// src/client/panel-source.ts
+function panelSource(remote, id) {
+	const listeners = /* @__PURE__ */ new Set();
+	let latest;
+	let owner;
+	let retry;
+	let delay = 500;
+	function publish(snapshot) {
+		if (snapshot === latest) return;
+		latest = snapshot;
+		for (const notify of listeners) notify();
+	}
+	/** A late frame cannot overwrite a newer stream or keep a disconnected island active. */
+	async function connect(signal) {
+		try {
+			for await (const value of remote.watch(id, signal)) {
+				if (signal.aborted) return;
+				const frame = parseSnapshot(value);
+				if (frame.sessionId !== id || frame.version <= (latest?.version ?? -1)) continue;
+				delay = 500;
+				publish(frame);
+			}
+		} catch (error) {
+			if (signal.aborted) return;
+			if (error?.code === "remote-access/denied") {
+				publish(void 0);
+				return;
+			}
+		}
+		if (signal.aborted) return;
+		publish(void 0);
+		if (!signal.aborted) retry = setTimeout(() => {
+			connect(signal);
+		}, delay);
+		delay = Math.min(15e3, delay * 2);
+	}
+	return {
+		getSnapshot: () => latest,
+		subscribe(listener) {
+			listeners.add(listener);
+			if (!owner) {
+				owner = new AbortController();
+				connect(owner.signal);
+			}
+			return () => {
+				listeners.delete(listener);
+				if (listeners.size) return;
+				clearTimeout(retry);
+				owner?.abort();
+				owner = void 0;
+				latest = void 0;
+			};
+		}
+	};
+}
 // src/client/index.ts
 const NS = "settings.e2bSandbox";
 const inject = [
@@ -516,6 +724,15 @@ function apply(ctx) {
 		en,
 		zh
 	}), `${PLUGIN_ID}: dictionaries`);
+	ctx.inject(["sessionPanelActivities"], async (scope) => {
+		await scope.remote.$mount({
+			package: PLUGIN_ID,
+			descriptors: [panelDescriptor]
+		});
+		scope.inject(["remote.e2bSandboxPanel"], (client) => {
+			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id));
+		});
+	});
 	const controller = new E2bSettingsController(ctx, ctx.configForms.get(PLUGIN_ID));
 	ctx.effect(() => () => {
 		controller.dispose();

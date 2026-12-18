@@ -77,3 +77,5 @@ The source repository includes an optional Alibaba Cloud smoke test. Set `DSH_E2
 Starting a new scan in the same session invalidates the previous confirmation. For service-specific limitations on file metadata, volume management and template tags, see [Alibaba Cloud E2B compatibility](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation).
 
 See the [requirements document](docs/requirements/e2b-sandbox-plugin-requirements.md) for the design and acceptance scope.
+
+Open the session panel in the upper right of the conversation to see the selected sandbox and current operation under **E2B Sandbox**. The Session Island shows ongoing operations when the panel is collapsed. See the [session panel design and acceptance scenarios (Chinese)](docs/requirements/e2b-sandbox-plugin-requirements.md#会话面板集成).

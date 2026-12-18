@@ -36,6 +36,15 @@ describe('E2B session activity', () => {
     expect(panelItems({ ...snapshot, activities: [stale] }, t)).toEqual(panelItems(snapshot, t))
   })
 
+  it('keeps the selected ID first when checking or failing to connect to another sandbox', () => {
+    for (const tool of ['e2b_get_sandbox_info', 'e2b_connect_sandbox']) {
+      const activity: PanelActivity = { ...run, tool, sandboxId: 'sbx-B', status: 'failed' }
+      const [row] = panelItems({ ...snapshot, activities: [activity] }, t)
+      expect(row.text).toMatch(/^sbx-A · .*sbx-B/)
+      expect(row.details?.title).toBe('sbx-A')
+    }
+  })
+
   it('distinguishes duplicate uploads, failed commands, and canceled creation before a selection', () => {
     const upload: PanelActivity = { ...run, tool: 'e2b_upload_workspace', status: 'done', outcome: 'duplicates', endedAt: 500 }
     const [row] = panelItems({ ...snapshot, activities: [upload] }, t)
