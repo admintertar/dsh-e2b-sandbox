@@ -11,12 +11,12 @@
 
 ## Install and configure
 
-Version 0.1.0 is available as a local package ahead of npm publication. With DSH 0.3.0-rc.4, run these commands in the plugin source directory. If you have the tarball, run just the last command with its absolute path.
+Version 0.1.1 is available as a local package ahead of npm publication. With DSH 0.3.0-rc.4, run these commands in the plugin source directory. If you have the tarball, run just the last command with its absolute path.
 
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add "$PWD/dsh-e2b-sandbox-0.1.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-e2b-sandbox-0.1.1.tgz"
 ```
 
 To use a prebuilt package from [GitHub Releases](https://github.com/admintertar/dsh-e2b-sandbox/releases), replace the local path in the install command with the download URL of a `dsh-e2b-sandbox-*.tgz` asset.
@@ -24,6 +24,8 @@ To use a prebuilt package from [GitHub Releases](https://github.com/admintertar/
 For Web, add `"dsh-e2b-sandbox"` to `dsh.profile.bundles` in `$DSH_HOME/profiles/web/package.json`, replacing the earlier `@deepseek-ai/dsh-e2b-sandbox` entry if present. Check for the matching entry with `dsh web --dump-config`. Start the Web service with `dsh web`.
 
 The desktop app manages the `desktop` profile. Use its plugin manager to install and enable `dsh-e2b-sandbox`. When upgrading, disable the previous plugin first.
+
+For a Windows local install, extract the source archive and select the folder containing `package.json` and `dist/` in the plugin manager. DSH links that folder directly. Version 0.1.1 bundles Schemastery and the E2B SDK. Restart DSH after updating the folder.
 
 If activation fails with `Cannot find module .../dist/index.js`, reinstall from the `.tgz` built above. DSH may skip build scripts for Git installs. After changing the source, maintainers should run `npm run build` and commit the updated JavaScript and type declarations in `dist/` alongside the source.
 

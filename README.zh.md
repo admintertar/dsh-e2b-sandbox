@@ -11,12 +11,12 @@
 
 ## 安装与启用
 
-0.1.0 尚未发布到 npm。使用 DSH 0.3.0-rc.4 时，在插件源码目录执行以下命令。已有安装包可直接用它的绝对路径执行最后一行。
+0.1.1 尚未发布到 npm。使用 DSH 0.3.0-rc.4 时，在插件源码目录执行以下命令。已有安装包可直接用它的绝对路径执行最后一行。
 
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add "$PWD/dsh-e2b-sandbox-0.1.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-e2b-sandbox-0.1.1.tgz"
 ```
 
 使用 [GitHub Releases](https://github.com/admintertar/dsh-e2b-sandbox/releases) 上的预构建包时，选择文件名以 `dsh-e2b-sandbox-` 开头的 `.tgz`，将上面安装命令中的本地路径换成该文件的下载地址。
@@ -24,6 +24,8 @@ dsh plugin --profile web add "$PWD/dsh-e2b-sandbox-0.1.0.tgz"
 Web 版请检查 `$DSH_HOME/profiles/web/package.json` 中的 `dsh.profile.bundles` 数组，添加 `"dsh-e2b-sandbox"` 或用它替换旧包名 `@deepseek-ai/dsh-e2b-sandbox`。运行 `dsh web --dump-config` 检查同名条目，用 `dsh web` 启动 Web 服务。
 
 桌面版由应用管理 `desktop` profile。请通过桌面应用的插件管理界面安装并启用 `dsh-e2b-sandbox`。从旧包升级时，先禁用旧插件。
+
+在 Windows 上使用本地目录时，解压源码后在插件管理器中选择包含 `package.json` 和 `dist/` 的目录，例如 `D:\dsh-e2b-sandbox`。DSH 直接链接该目录。v0.1.1 已内置 Schemastery 和 E2B SDK，更新目录后重启 DSH 即可。
 
 如果启用时报 `Cannot find module .../dist/index.js`，请用上面生成的 `.tgz` 重新安装。直接安装 Git 仓库时，DSH 可能跳过构建。维护者修改源码后请运行 `npm run build`，将 `dist/` 中更新的 JS 和类型声明与源码一起提交。
 
