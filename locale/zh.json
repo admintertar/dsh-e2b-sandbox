@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "E2B 沙箱配置",
+    "title": "E2B 沙箱",
     "description": "配置阿里云或自定义 E2B 服务，供 Agent 管理沙箱、上传工作区和执行命令。"
   }
 }

@@ -5,6 +5,7 @@ import type { CredentialInfo } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SettingsFormModel, settingsNumberField, settingsTextField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SettingsFieldSpec, SettingsFieldState, SettingsFormScope, SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { PLUGIN_ID } from '../plugin-id.js'
 
 const providers = ['aliyun', 'custom'] as const
 type Provider = typeof providers[number]
@@ -107,7 +108,7 @@ export class E2bSettingsController {
     this.unsubscribe = scope.subscribe(() => { void this.refresh() })
     ctx.effect(() => ctx.remote.$on('credentials/reference-updated', (ref: string) => {
       if (providers.some(provider => this.ref(provider) === ref)) void this.refresh()
-    }), 'e2b-sandbox: credential updates')
+    }), `${PLUGIN_ID}: credential updates`)
     void this.refresh()
   }
 

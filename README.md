@@ -1,6 +1,6 @@
 # DSH E2B Sandbox Plugin
 
-`@deepseek-ai/dsh-e2b-sandbox` adds E2B-compatible sandbox management, command and file tools, and a settings page to DSH. It defaults to Alibaba Cloud Agent Sandbox (Speed Edition) and can connect to other services that implement the E2B API.
+`dsh-e2b-sandbox` adds E2B-compatible sandbox management, command and file tools, and a settings page to DSH. It defaults to Alibaba Cloud Agent Sandbox (Speed Edition) and can connect to other services that implement the E2B API.
 
 ## Features
 
@@ -16,18 +16,20 @@ Version 0.1.0 is available as a local package ahead of npm publication. With DSH
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add "$PWD/deepseek-ai-dsh-e2b-sandbox-0.1.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-e2b-sandbox-0.1.0.tgz"
 ```
 
-You can also install the prebuilt package from the GitHub Release.
+To use a prebuilt package from [GitHub Releases](https://github.com/admintertar/dsh-e2b-sandbox/releases), replace the local path in the install command with the download URL of a `dsh-e2b-sandbox-*.tgz` asset.
 
-```sh
-dsh plugin --profile web add "https://github.com/admintertar/dsh-e2b-sandbox/releases/download/v0.1.0/deepseek-ai-dsh-e2b-sandbox-0.1.0.tgz"
-```
+For Web, add `"dsh-e2b-sandbox"` to `dsh.profile.bundles` in `$DSH_HOME/profiles/web/package.json`, replacing the earlier `@deepseek-ai/dsh-e2b-sandbox` entry if present. Check for the matching entry with `dsh web --dump-config`. Start the Web service with `dsh web`.
 
-In `$DSH_HOME/profiles/web/package.json`, append `"@deepseek-ai/dsh-e2b-sandbox"` to `dsh.profile.bundles` if missing. Check for the `e2b-sandbox` entry with `dsh web --dump-config`. Start or restart the Web service with `dsh web`.
+The desktop app manages the `desktop` profile. Use its plugin manager to install and enable `dsh-e2b-sandbox`. When upgrading, disable the previous plugin first.
 
-Open **Settings → E2B sandbox settings** and choose **Alibaba Cloud** or **Custom E2B**. Save an API key from the Alibaba Cloud Agent Sandbox console or the selected provider. Each preset uses a separate DSH credential reference. The page shows only credential status after saving. After endpoint or key changes, select a sandbox again using the create or connect tool.
+If activation fails with `Cannot find module .../dist/index.js`, reinstall from the `.tgz` built above. DSH may skip build scripts for Git installs. After changing the source, maintainers should run `npm run build` and commit the updated JavaScript and type declarations in `dist/` alongside the source.
+
+**Migrating existing settings**. Quit DSH and back up any `cordis.patch.yml` files in that profile and the root of `$DSH_HOME`. For this plugin’s `id: e2b-sandbox` entries, change the ID and any existing `name` field to `dsh-e2b-sandbox`. Keep the existing `config` and credential references.
+
+Open **Settings → E2B Sandbox** and choose **Alibaba Cloud** or **Custom E2B**. Save an API key from the Alibaba Cloud Agent Sandbox console or the selected provider. Each preset uses a separate DSH credential reference. The page shows only credential status after saving. After endpoint or key changes, select a sandbox again using the create or connect tool.
 
 The API key is resolved by the Host credential provider for control-plane requests. It is not sent to the Agent, uploaded workspace, sandbox environment or ordinary tool output.
 

@@ -10,9 +10,10 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
 import { SandboxRuntime } from './runtime.js'
 import { registerTools } from './tools.js'
+import { PLUGIN_ID } from './plugin-id.js'
 
 /** Cordis plugin name shown in loader diagnostics. */
-export const name = 'e2b-sandbox'
+export const name = PLUGIN_ID
 
 /** Host services used for settings, tools, credentials, and workspace access. */
 export const inject = ['tools', 'settings', 'credentials', 'workingDirectory', 'fs']
@@ -88,7 +89,7 @@ export interface ResolvedConfig {
  */
 export function apply(ctx: Context, config: Config): void {
   const runtime = new SandboxRuntime(ctx, () => readConfig(config))
-  ctx.effect(() => async () => { await runtime.dispose() }, 'e2b-sandbox: runtime')
+  ctx.effect(() => async () => { await runtime.dispose() }, `${PLUGIN_ID}: runtime`)
   registerTools(ctx, runtime)
   ctx.inject(['settings'], child => {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
@@ -98,7 +99,7 @@ export function apply(ctx: Context, config: Config): void {
 /** Read a detached snapshot from all volatile DSH settings references. */
 export function readConfig(config: Config): ResolvedConfig {
   if (config.apiKeyRef.get() === config.customApiKeyRef.get()) {
-    throw new Error('e2b-sandbox: use distinct credential references for each provider')
+    throw new Error(`${PLUGIN_ID}: use distinct credential references for each provider`)
   }
   if (config.provider.get() === 'custom') {
     return {
@@ -110,7 +111,7 @@ export function readConfig(config: Config): ResolvedConfig {
   const domain = config.domain.get().toLowerCase()
   const apiUrl = config.apiUrl.get().toLowerCase().replace(/[/]$/, '')
   if (!/^[a-z0-9-]+[.]sandbox[.]aliyuncs[.]com$/.test(domain) || apiUrl !== 'https://api.' + domain) {
-    throw new Error('e2b-sandbox: Aliyun API URL and sandbox domain must match the same region')
+    throw new Error(`${PLUGIN_ID}: Aliyun API URL and sandbox domain must match the same region`)
   }
   return {
     apiUrl, domain,
@@ -126,17 +127,17 @@ export function validateConfig(config: ResolvedConfig): ResolvedConfig {
   try {
     apiUrl = new URL(config.apiUrl)
   } catch {
-    throw new Error('e2b-sandbox: apiUrl must be an absolute HTTP(S) URL')
+    throw new Error(`${PLUGIN_ID}: apiUrl must be an absolute HTTP(S) URL`)
   }
   if (!['https:', 'http:'].includes(apiUrl.protocol) || apiUrl.username || apiUrl.password || apiUrl.hash || apiUrl.search) {
-    throw new Error('e2b-sandbox: apiUrl must be an HTTP(S) URL without credentials, query or fragment')
+    throw new Error(`${PLUGIN_ID}: apiUrl must be an HTTP(S) URL without credentials, query or fragment`)
   }
   if (config.domain.length > 253 || config.domain.split('.').some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) {
-    throw new Error('e2b-sandbox: domain must be a hostname without scheme or path')
+    throw new Error(`${PLUGIN_ID}: domain must be a hostname without scheme or path`)
   }
-  if (config.template.trim().length === 0) throw new Error('e2b-sandbox: template must not be empty')
+  if (config.template.trim().length === 0) throw new Error(`${PLUGIN_ID}: template must not be empty`)
   if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 1_000) {
-    throw new Error('e2b-sandbox: timeoutMs must be an integer of at least 1000')
+    throw new Error(`${PLUGIN_ID}: timeoutMs must be an integer of at least 1000`)
   }
   credentialRef(config.apiKeyRef)
   return { ...config, apiUrl: apiUrl.href.replace(/\/$/u, '') }

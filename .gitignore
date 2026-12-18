@@ -1,5 +1,10 @@
 node_modules/
-dist/
+# DSH can install Git snapshots without running prepack. Ship the public entries.
+/dist/*
+!/dist/index.js
+!/dist/client.js
+!/dist/index.d.ts
+!/dist/client.d.ts
 coverage/
 .env
 .env.*

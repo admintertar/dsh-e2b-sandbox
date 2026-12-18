@@ -8,6 +8,7 @@ import { isAbsolute, posix, relative, resolve, sep } from 'node:path'
 import { FileType } from 'e2b'
 import type { FsTarget } from '@deepseek-ai/dsh-fs'
 import type { SandboxRuntime, SandboxView } from './runtime.js'
+import { PLUGIN_ID } from './plugin-id.js'
 
 const RESULT_OBJECT = { type: 'json' as const }
 const EMPTY_RESULT = { type: 'json' as const }
@@ -209,7 +210,7 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
   ctx.effect(() => () => {
     for (const dispose of registrations.reverse()) dispose()
     pendingScans.clear()
-  }, 'e2b-sandbox: agent tools')
+  }, `${PLUGIN_ID}: agent tools`)
 }
 
 interface LocalFile { path: string; target: FsTarget; hash: string; version: string; size: number }

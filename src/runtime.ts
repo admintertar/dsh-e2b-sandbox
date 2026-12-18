@@ -5,6 +5,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { CommandExitError, E2B, type Sandbox, type SandboxInfo } from 'e2b'
 import { validateConfig, type ResolvedConfig } from './index.js'
+import { PLUGIN_ID } from './plugin-id.js'
 
 interface SessionSandbox {
   sandbox: Sandbox
@@ -63,7 +64,7 @@ export class SandboxRuntime extends Service {
 
   private assertActive(signal: AbortSignal): void {
     signal.throwIfAborted()
-    if (this.disposed) throw new Error('e2b-sandbox: plugin runtime has been disposed')
+    if (this.disposed) throw new Error(`${PLUGIN_ID}: plugin runtime has been disposed`)
   }
 
   /** Resolve credentials on every call so changing or clearing a key also invalidates cached handles. */
@@ -73,7 +74,7 @@ export class SandboxRuntime extends Service {
     const { apiKeyRef, apiUrl, domain } = settings
     const key = await this.ctx.credentials.resolve(credentialRef(apiKeyRef))
     this.assertActive(signal)
-    if (!key?.value) throw new Error('e2b-sandbox: configure the API key in DSH settings')
+    if (!key?.value) throw new Error(`${PLUGIN_ID}: configure the API key in DSH settings`)
     const connection = createHash('sha256').update(JSON.stringify([apiUrl, domain, apiKeyRef, key.value])).digest('hex')
     return {
       connection,
@@ -95,9 +96,9 @@ export class SandboxRuntime extends Service {
     this.assertActive(signal)
     const id = String(agent.session.id)
     if (this.disposedSessions.has(agent.session)) {
-      throw new Error('e2b-sandbox: session was disposed while connecting to the sandbox')
+      throw new Error(`${PLUGIN_ID}: session was disposed while connecting to the sandbox`)
     }
-    if (result.sandboxId !== sandbox.sandboxId) throw new Error('e2b-sandbox: unexpected sandbox ID')
+    if (result.sandboxId !== sandbox.sandboxId) throw new Error(`${PLUGIN_ID}: unexpected sandbox ID`)
     this.sessions.set(id, { sandbox, connection })
     return result
   }
@@ -117,7 +118,7 @@ export class SandboxRuntime extends Service {
       try {
         await sandbox.kill({ requestTimeoutMs: 10_000 })
       } catch {
-        this.ctx.logger.warn('e2b-sandbox: check cleanup of %s after incomplete creation', sandbox.sandboxId)
+        this.ctx.logger.warn(`${PLUGIN_ID}: check cleanup of %s after incomplete creation`, sandbox.sandboxId)
       }
       throw redact(error)
     }
@@ -150,11 +151,11 @@ export class SandboxRuntime extends Service {
   private async selection(agent: Agent, signal: AbortSignal) {
     const id = String(agent.session.id)
     const selected = this.sessions.get(id)
-    if (!selected) throw new Error('e2b-sandbox: no sandbox is selected; create or connect one first')
+    if (!selected) throw new Error(`${PLUGIN_ID}: no sandbox is selected; create or connect one first`)
     const active = await this.deployment(signal)
     if (this.sessions.get(id) !== selected || active.connection !== selected.connection) {
       if (this.sessions.get(id) === selected) this.sessions.delete(id)
-      throw new Error('e2b-sandbox: connection changed; create or connect a sandbox again')
+      throw new Error(`${PLUGIN_ID}: connection changed; create or connect a sandbox again`)
     }
     return { ...selected, client: active.client, redact: active.redact }
   }

@@ -1,5 +1,5 @@
 {
-  "name": "@deepseek-ai/dsh-e2b-sandbox",
+  "name": "dsh-e2b-sandbox",
   "version": "0.1.0",
   "description": "E2B-compatible sandbox management, agent tools, and DSH settings UI",
   "repository": {

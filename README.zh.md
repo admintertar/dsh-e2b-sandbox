@@ -1,6 +1,6 @@
 # DSH E2B 沙箱插件
 
-`@deepseek-ai/dsh-e2b-sandbox` 为 DSH 提供 E2B 兼容沙箱管理、命令和文件工具，以及设置页。默认配置面向阿里云 Agent Sandbox 极速版，也可连接其他兼容 E2B API 的服务。
+`dsh-e2b-sandbox` 为 DSH 提供 E2B 兼容沙箱管理、命令和文件工具，以及设置页。默认配置面向阿里云 Agent Sandbox 极速版，也可连接其他兼容 E2B API 的服务。
 
 ## 功能
 
@@ -16,18 +16,20 @@
 ```sh
 npm ci
 npm pack
-dsh plugin --profile web add "$PWD/deepseek-ai-dsh-e2b-sandbox-0.1.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-e2b-sandbox-0.1.0.tgz"
 ```
 
-也可以直接安装 GitHub Release 中的预构建包。
+使用 [GitHub Releases](https://github.com/admintertar/dsh-e2b-sandbox/releases) 上的预构建包时，选择文件名以 `dsh-e2b-sandbox-` 开头的 `.tgz`，将上面安装命令中的本地路径换成该文件的下载地址。
 
-```sh
-dsh plugin --profile web add "https://github.com/admintertar/dsh-e2b-sandbox/releases/download/v0.1.0/deepseek-ai-dsh-e2b-sandbox-0.1.0.tgz"
-```
+Web 版请检查 `$DSH_HOME/profiles/web/package.json` 中的 `dsh.profile.bundles` 数组，添加 `"dsh-e2b-sandbox"` 或用它替换旧包名 `@deepseek-ai/dsh-e2b-sandbox`。运行 `dsh web --dump-config` 检查同名条目，用 `dsh web` 启动 Web 服务。
 
-打开 `$DSH_HOME/profiles/web/package.json`，确认 `dsh.profile.bundles` 数组包含 `"@deepseek-ai/dsh-e2b-sandbox"`。缺少时将它追加到数组末尾。运行 `dsh web --dump-config` 可检查 `e2b-sandbox` 条目。用 `dsh web` 启动或重启 Web 服务。
+桌面版由应用管理 `desktop` profile。请通过桌面应用的插件管理界面安装并启用 `dsh-e2b-sandbox`。从旧包升级时，先禁用旧插件。
 
-打开 **设置 → E2B 沙箱配置**，选择「阿里云极速版」或「自定义 E2B」。将阿里云 Agent Sandbox 控制台或自定义服务签发的 API Key 填入对应预设并保存。两个预设使用独立的 DSH 凭据引用，保存后页面仅显示配置状态。修改端点或密钥后，用创建或连接工具重新选择沙箱。
+如果启用时报 `Cannot find module .../dist/index.js`，请用上面生成的 `.tgz` 重新安装。直接安装 Git 仓库时，DSH 可能跳过构建。维护者修改源码后请运行 `npm run build`，将 `dist/` 中更新的 JS 和类型声明与源码一起提交。
+
+**迁移旧设置**。退出 DSH，备份该 profile 和 `$DSH_HOME` 根目录下已有的 `cordis.patch.yml`。找到本插件的 `id: e2b-sandbox` 条目，将 ID 改为 `dsh-e2b-sandbox`。如果条目包含 `name`，也将其改为 `dsh-e2b-sandbox`。保留原有的 `config` 和凭据引用。
+
+打开 **设置 → E2B 沙箱**，选择「阿里云极速版」或「自定义 E2B」。将阿里云 Agent Sandbox 控制台或自定义服务签发的 API Key 填入对应预设并保存。两个预设使用独立的 DSH 凭据引用，保存后页面仅显示配置状态。修改端点或密钥后，用创建或连接工具重新选择沙箱。
 
 API Key 由 Host 的凭据服务读取并只用于控制面请求，不会传给 Agent、工作区上传内容或沙箱环境，也不会出现在普通工具输出中。
 

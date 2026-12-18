@@ -8,7 +8,7 @@ export type E2bSettingsKey =
 
 export const en: Record<E2bSettingsKey, string> = {
   invalidRegion: 'Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.',
-  title: 'E2B sandbox settings', provider: 'Sandbox service', aliyun: 'Alibaba Cloud', custom: 'Custom E2B',
+  title: 'E2B Sandbox', provider: 'Sandbox service', aliyun: 'Alibaba Cloud', custom: 'Custom E2B',
   invalidOther: 'Check the fields in the other service profile before saving.',
   customUrlHint: 'Control API URL for your E2B service.', customDomainHint: 'Domain used for sandbox hosts, without a scheme.',
   customTemplateHint: 'Use a template available on this service.',
@@ -25,7 +25,7 @@ export const en: Record<E2bSettingsKey, string> = {
 
 export const zh: Record<E2bSettingsKey, string> = {
   invalidRegion: '请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。',
-  title: 'E2B 沙箱配置', provider: '沙箱服务', aliyun: '阿里云极速版', custom: '自定义 E2B',
+  title: 'E2B 沙箱', provider: '沙箱服务', aliyun: '阿里云极速版', custom: '自定义 E2B',
   invalidOther: '请检查另一组服务配置中的无效字段后再保存。',
   customUrlHint: '填写兼容 E2B 的服务 API 地址。', customDomainHint: '填写沙箱主机域名，省略协议头。',
   customTemplateHint: '填写该服务提供的沙箱模板 ID。',

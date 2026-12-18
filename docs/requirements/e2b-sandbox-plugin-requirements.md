@@ -16,14 +16,14 @@ Host 工具与 Web 设置页通过一个 DSH 插件包交付。用户安装一�
 
 ## 目标
 
-- 在 DSH 设置导航新增“E2B 沙箱配置”页面。
+- 在 DSH 设置导航新增“E2B 沙箱”页面。
 - 默认提供阿里云 Agent Sandbox 极速版连接预设，并支持自定义 E2B API URL、Sandbox 域名及沙箱运行参数，以连接其他实现该规范的服务。
 - 让 Agent 能通过 DSH 工具在当前用户配置的远程沙箱中执行工作。
 - 隔离用户凭据，限制沙箱归属与生命周期，避免将云凭据交给 Agent 或沙箱内进程。
 
 ## 用户流程
 
-1. 用户打开设置中的“E2B 沙箱配置”。
+1. 用户打开设置中的“E2B 沙箱”。
 2. 用户选择阿里云预设，配置阿里云 API URL、Sandbox 域名和 API Key。URL 中的 region 部分指定服务地域。
 3. 用户选择沙箱模板并配置运行时参数，保存设置。
 4. Agent 判断任务是否需要新的沙箱、已有沙箱，或无需沙箱，并按需调用相应工具。
@@ -36,7 +36,7 @@ Host 工具与 Web 设置页通过一个 DSH 插件包交付。用户安装一�
 
 ### 设置页面
 
-- 设置导航显示“E2B 沙箱配置”，其位置遵循现有 DSH 设置扩展机制。
+- 设置导航显示“E2B 沙箱”，其位置遵循现有 DSH 设置扩展机制。
 - 配置页提供“阿里云 Agent Sandbox 极速版”和“自定义 E2B 服务”两类连接配置，初次配置默认选中阿里云预设。
 - 阿里云预设直接配置 API URL 和 Sandbox 域名，地域由这两个 endpoint 中的 `<region>` 确定，不另设独立地域字段。两项提供默认格式并允许用户编辑。
 - 自定义 E2B 服务配置支持输入 API URL、Sandbox 域名和 API Key，并允许配置目标服务所需的 E2B 沙箱运行参数。
@@ -122,7 +122,7 @@ Agent 以 `{}` 调用 `e2b_upload_workspace`。Host 上传新增的 `tests/run.p
 
 ## 验收标准
 
-- 设置导航显示“E2B 沙箱配置”，阿里云预设提供 API URL 和 Sandbox 域名字段；保存的 endpoint 与域名决定实际连接地域。
+- 设置导航显示“E2B 沙箱”，阿里云预设提供 API URL 和 Sandbox 域名字段；保存的 endpoint 与域名决定实际连接地域。
 - API Key 保存到凭据服务，重开设置页只看到脱敏状态。清除后新创建的 Sandbox 不再使用已删除的密钥。
 - 配置校验能指出缺失或格式错误的 endpoint、域名或模板参数。
 - 用户可选择阿里云预设或自定义 E2B 服务。自定义 URL 与域名可保存，且连接使用当前选中的服务配置。
@@ -145,9 +145,9 @@ Agent 以 `{}` 调用 `e2b_upload_workspace`。Host 上传新增的 `tests/run.p
 ## 暂定实现方向
 
 - Host 侧插件提供连接配置解析、E2B SDK 连接、沙箱生命周期和共享文件／进程后端。
-- Client 侧插件注册“E2B 沙箱配置”设置页面，并通过 DSH settings 与 credentials 接口保存配置和密钥。
+- Client 侧插件注册“E2B 沙箱”设置页面，并通过 DSH settings 与 credentials 接口保存配置和密钥。
 - Agent 通过专用 E2B 工具操作当前所选 Sandbox。
-- 对接版本以当前 DSH 0.3.x / Cordis 4.2.x 为目标，阿里云 E2B SDK 版本先按官方 TypeScript 快速开始核对 `e2b@2.51.0`。最终 package 名称和发布版本在设计确认后确定。
+- 对接版本以当前 DSH 0.3.x / Cordis 4.2.x 为目标，阿里云 E2B SDK 版本先按官方 TypeScript 快速开始核对 `e2b@2.51.0`。安装包名为 `dsh-e2b-sandbox`，发布版本以包清单为准。
 
 ## 参考资料
 
