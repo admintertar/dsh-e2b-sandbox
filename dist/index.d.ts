@@ -1,11 +1,11 @@
-import z from "@deepseek-ai/schemastery";
 import { CredentialProvider } from "@deepseek-ai/dsh-credentials";
 import { Context, Service, Volatile } from "@deepseek-ai/cordis";
-import { CommandExitError, Sandbox } from "e2b";
 import { ToolsService } from "@deepseek-ai/dsh-tools";
+import z from "@deepseek-ai/schemastery";
 import { FileSystem } from "@deepseek-ai/dsh-fs";
 import { WorkingDirectoryService } from "@deepseek-ai/dsh-working-directory";
 import { Agent } from "@deepseek-ai/dsh-agent";
+import { CommandExitError, Sandbox } from "e2b";
 /** The only sandbox metadata projected into Agent results. */
 interface SandboxView {
   sandboxId: string;

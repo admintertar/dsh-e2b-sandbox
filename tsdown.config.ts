@@ -11,7 +11,18 @@ const shared = {
 }
 
 export default defineConfig([
-  { ...shared, entry: { index: 'src/index.ts' }, format: 'esm' },
+  {
+    ...shared,
+    entry: { index: 'src/index.ts' },
+    format: 'esm',
+    outputOptions: { comments: { jsdoc: false, legal: true } },
+    // DSH links local folders without installing their dependencies. Only peers come from the Host.
+    deps: {
+      alwaysBundle: ['@deepseek-ai/schemastery', 'e2b'],
+      neverBundle: [/^@deepseek-ai[/](?:cordis|dsh-)/],
+      dts: { neverBundle: [/^@deepseek-ai[/]/, 'e2b'] },
+    },
+  },
   {
     ...shared,
     entry: { client: 'src/client/index.ts' },
