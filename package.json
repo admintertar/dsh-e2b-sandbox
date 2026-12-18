@@ -1,0 +1,93 @@
+{
+  "name": "@deepseek-ai/dsh-e2b-sandbox",
+  "version": "0.1.0",
+  "description": "E2B-compatible sandbox management, agent tools, and DSH settings UI",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/admintertar/dsh-e2b-sandbox.git"
+  },
+  "homepage": "https://github.com/admintertar/dsh-e2b-sandbox#readme",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "cordis.patch.yml",
+    "README.md",
+    "README.zh.md",
+    "docs/requirements/e2b-sandbox-plugin-requirements.md",
+    "locale/*.json"
+  ],
+  "scripts": {
+    "build": "npm run typecheck && tsdown",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "prepack": "npm run build >&2"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.20.1",
+    "e2b": "2.51.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-agent": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-fs": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-settings": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-working-directory": "0.3.0-rc.4"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "~4.2.1",
+    "@deepseek-ai/dsh-agent": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-api-gateway": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-api-remotes": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-api-settings-controller": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-store": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-fs": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-settings": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-working-directory": "0.3.0-rc.4",
+    "@types/node": "^22.20.8",
+    "@types/react": "~19.3.2",
+    "react": "^19.3.1",
+    "tsdown": "^0.22.2",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.11"
+  }
+}

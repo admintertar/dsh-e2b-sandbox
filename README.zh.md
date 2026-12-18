@@ -1,0 +1,75 @@
+# DSH E2B 沙箱插件
+
+`@deepseek-ai/dsh-e2b-sandbox` 为 DSH 提供 E2B 兼容沙箱管理、命令和文件工具，以及设置页。默认配置面向阿里云 Agent Sandbox 极速版，也可连接其他兼容 E2B API 的服务。
+
+## 功能
+
+- 在 DSH 设置中配置 API URL、Sandbox 域名、模板、超时和 API Key 凭据引用。阿里云默认 API URL 为 `https://api.cn-hangzhou.sandbox.aliyuncs.com`，域名为 `cn-hangzhou.sandbox.aliyuncs.com`，模板为 `code-interpreter-v1`。地域由 URL 与域名决定。
+- 通过 Agent 工具创建、列出、连接、查询、暂停、恢复和销毁 Sandbox。Agent 按任务决定创建或复用。
+- 在所选 Sandbox 中执行 shell 命令、读取和写入文本文件。
+- 将当前 DSH 会话工作区新增文件上传到 Sandbox。已有路径会先返回重复路径清单，Agent 决定跳过或在单独调用中确认覆盖。
+
+## 安装与启用
+
+0.1.0 尚未发布到 npm。使用 DSH 0.3.0-rc.4 时，在插件源码目录执行以下命令。已有安装包可直接用它的绝对路径执行最后一行。
+
+```sh
+npm ci
+npm pack
+dsh plugin --profile web add "$PWD/deepseek-ai-dsh-e2b-sandbox-0.1.0.tgz"
+```
+
+也可以直接安装 GitHub Release 中的预构建包。
+
+```sh
+dsh plugin --profile web add "https://github.com/admintertar/dsh-e2b-sandbox/releases/download/v0.1.0/deepseek-ai-dsh-e2b-sandbox-0.1.0.tgz"
+```
+
+打开 `$DSH_HOME/profiles/web/package.json`，确认 `dsh.profile.bundles` 数组包含 `"@deepseek-ai/dsh-e2b-sandbox"`。缺少时将它追加到数组末尾。运行 `dsh web --dump-config` 可检查 `e2b-sandbox` 条目。用 `dsh web` 启动或重启 Web 服务。
+
+打开 **设置 → E2B 沙箱配置**，选择「阿里云极速版」或「自定义 E2B」。将阿里云 Agent Sandbox 控制台或自定义服务签发的 API Key 填入对应预设并保存。两个预设使用独立的 DSH 凭据引用，保存后页面仅显示配置状态。修改端点或密钥后，用创建或连接工具重新选择沙箱。
+
+API Key 由 Host 的凭据服务读取并只用于控制面请求，不会传给 Agent、工作区上传内容或沙箱环境，也不会出现在普通工具输出中。
+
+会话各自选择沙箱，云端可管理的资源由 API Key 的授权范围决定。共用一个密钥的会话可访问同一批沙箱。连接已暂停的阿里云沙箱会恢复运行，暂停期间可能产生磁盘费用。
+
+阿里云沙箱可创建和运行不代表当前账号的函数同时启用了暂停能力。调用 `e2b_pause_sandbox` 时，如果服务端返回「`pauseSession is not enabled for this function`」，表示该函数未开启暂停配置。工具会如实报告错误，Agent 可改为销毁沙箱；是否启用该能力需在阿里云侧处理。
+
+## Agent 工具
+
+| 工具 | 用途 |
+| --- | --- |
+| `e2b_create_sandbox` | 按默认模板创建并选择 Sandbox，可传模板覆盖值 |
+| `e2b_list_sandboxes` | 列出当前凭据可见的前 50 个 Sandbox |
+| `e2b_connect_sandbox` | 连接指定 ID 并将其选为当前会话 Sandbox |
+| `e2b_get_sandbox_info` | 查询 Sandbox 生命周期信息 |
+| `e2b_pause_sandbox`、`e2b_resume_sandbox`、`e2b_destroy_sandbox` | 管理当前所选 Sandbox 生命周期；暂停能力可能需在服务端为函数开启 |
+| `e2b_run_command` | 执行 shell 命令 |
+| `e2b_read_file`、`e2b_write_file` | 读写所选 Sandbox 中的文本文件 |
+| `e2b_upload_workspace` | 比较并上传当前会话工作区文件 |
+
+## 上传工作区与确认覆盖
+
+上传源为 DSH 会话当前选中的本地工作区。切换到远程执行主机后，上传工具会提示先选择本地工作区。上传过程中切换目录会中止后续写入。
+
+1. Agent 调用 `e2b_create_sandbox`，参数为 `{}`，或调用 `e2b_connect_sandbox`，参数为 `{"sandbox_id":"<沙箱 ID>"}`。
+2. 调用 `e2b_upload_workspace`，参数为 `{}`。Host 逐文件上传新增项到 `/home/user/workspace`，保留相对路径。运行项目命令时将 `e2b_run_command` 的 `cwd` 设为返回的 `workspace_dir`。
+3. 查看 `uploaded_paths`（已上传）、`unchanged_paths`（同内容）、`conflicts`（不同内容）和 `blocked_paths`（禁止覆盖）。默认跳过所有重复项。若决定覆盖 `src/main.ts`，须先确认它在 `conflicts` 或 `unchanged_paths` 中，再用本次返回的 `scan_id` 单独调用 `e2b_upload_workspace`。
+
+```json
+{"overwrite_scan_id":"<scan_id>","overwrite_paths":["src/main.ts"]}
+```
+
+确认限同一会话和沙箱连接使用一次，10 分钟内有效。Host 会复核工作区清单、文件内容和对应的远端状态。确认失效时用 `{}` 重新扫描。上传按文件生效，中断时可能已写入部分文件。插件串行处理同一沙箱的上传和文本写入。SDK 的检查与写入分两步执行，上传期间请避免其他进程或命令并发修改目标文件。
+
+每次最多 10,000 个文件、单文件 64 MiB、合计 256 MiB。工具跳过符号链接、`.git`、`node_modules`、`.ssh`、`.aws`、`.npmrc`、`.netrc`、`.env`、`.env.*` 和常见私钥文件。其他文件即使被 `.gitignore` 忽略也可能上传，请先检查工作区中的敏感数据。
+
+## 范围和兼容说明
+
+插件使用专用 E2B 工具，不替换 DSH 内置 Bash 或 Filesystem。首版不提供 CPU／内存规格、网络策略或 OSS 挂载配置。阿里云 E2B 兼容服务的 API 能力可能与完整 E2B 服务存在差异。
+
+同一会话重新扫描后，旧的覆盖确认立即失效。沙箱管理和文件操作限于上表列出的工具。文件自定义元数据、Volume 管理和模板标签等能力以[阿里云 E2B 兼容说明](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)为准。
+
+源码仓库提供可选的阿里云联调脚本。设置 `DSH_E2B_API_KEY` 后运行 `node test/aliyun-smoke.mjs cn-shenzhen`。脚本创建临时沙箱，执行 `echo hello`，验证文件读写，并尝试暂停和恢复后销毁沙箱。若函数未启用暂停，脚本会报告跳过暂停检查。执行会产生沙箱使用费用。
+
+更多背景和验收范围见[需求文档](docs/requirements/e2b-sandbox-plugin-requirements.md)。

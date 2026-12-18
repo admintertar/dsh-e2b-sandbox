@@ -1,0 +1,197 @@
+import { describe, expect, it, vi } from 'vitest'
+import { FileType } from 'e2b'
+import { registerTools } from '../src/tools.js'
+
+function createHarness() {
+  const local = new Map([
+    ['/workspace/same.txt', new TextEncoder().encode('local version')],
+    ['/workspace/new.txt', new TextEncoder().encode('new file')],
+  ])
+  const remote = new Map([['/home/user/workspace/same.txt', new TextEncoder().encode('remote version')]])
+  const remoteDirs = new Set(['/home', '/home/user', '/home/user/workspace'])
+  const root = { displayPath: '/workspace', targetKey: 'workspace-root' }
+  const toolDefinitions = new Map<string, { execute(args: Record<string, unknown>, exec: unknown): Promise<unknown> }>()
+  const signal = new AbortController().signal
+  let sandbox = {
+    sandboxId: 'sandbox-test',
+    files: {
+      async exists(path: string) { return remote.has(path) || remoteDirs.has(path) },
+      async getInfo(path: string) {
+        if (remoteDirs.has(path)) return { type: FileType.DIR, size: 0 }
+        const content = remote.get(path)
+        if (content === undefined) throw new Error(`missing remote file ${path}`)
+        return { type: FileType.FILE, size: content.byteLength }
+      },
+      async read(path: string) {
+        const content = remote.get(path)
+        if (content === undefined) throw new Error(`missing remote file ${path}`)
+        return new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(content); controller.close() } })
+      },
+      async write(path: string, data: ArrayBuffer | string) {
+        remote.set(path, typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data))
+      },
+      async makeDir(path: string) { remoteDirs.add(path); return true },
+    },
+  }
+  const ctx = {
+    tools: {
+      register(tool: { name: string; execute(args: Record<string, unknown>, exec: unknown): Promise<unknown> }) {
+        toolDefinitions.set(tool.name, tool)
+        return () => undefined
+      },
+    },
+    effect() { return () => undefined },
+    workingDirectory: {
+      async ensure() { return '/workspace' },
+      get() { return '/workspace' },
+      host(): { id: string; cwd: string } | undefined { return undefined },
+    },
+    fs: {
+      async resolve(path: string) { return path === '/workspace' ? root : { displayPath: path, targetKey: path } },
+      async stat(target: { displayPath: string }) {
+        if (target.displayPath === '/workspace') return { type: 'directory', version: 'root-v1' }
+        const bytes = local.get(target.displayPath)
+        return bytes === undefined ? undefined : { type: 'file', version: 'local-v1', size: bytes.byteLength }
+      },
+      async listDir() { return [{ name: 'same.txt', type: 'file' }, { name: 'new.txt', type: 'file' }] },
+      async lstat(path: string) { return { type: 'file', version: 'local-v1' } },
+      contains() { return true },
+      async readBytes(target: { displayPath: string }) {
+        const bytes = local.get(target.displayPath)
+        if (bytes === undefined) throw new Error(`missing local file ${target.displayPath}`)
+        return bytes
+      },
+    },
+  }
+  const runtime = { async selected() { return sandbox } }
+  registerTools(ctx as never, runtime as never)
+  const agent = { session: { id: 'session-test' } }
+  return {
+    remote, remoteDirs, local, ctx, agent, sandbox,
+    reconnect() { sandbox = { ...sandbox } },
+    async upload(args: Record<string, unknown>) {
+      const tool = toolDefinitions.get('e2b_upload_workspace')
+      if (tool === undefined) throw new Error('workspace upload tool was not registered')
+      return await tool.execute(args, { agent, signal } as never) as Record<string, unknown>
+    },
+  }
+}
+
+describe('E2B workspace upload duplicate confirmation', () => {
+  it('rejects remote workspaces before collecting local files', async () => {
+    const { ctx, upload } = createHarness()
+    ctx.workingDirectory.host = () => ({ id: 'remote', cwd: '/project' })
+    const scan = vi.spyOn(ctx.fs, 'listDir')
+    await expect(upload({})).rejects.toThrow(/local DSH workspace/)
+    expect(scan).not.toHaveBeenCalled()
+  })
+
+  it('stops before the first write when a user switches the workspace during scanning', async () => {
+    const { ctx, upload, sandbox } = createHarness()
+    const write = vi.spyOn(sandbox.files, 'write')
+    vi.spyOn(ctx.workingDirectory, 'get').mockReturnValueOnce('/workspace').mockReturnValue('/another')
+    await expect(upload({})).rejects.toThrow(/workspace changed/)
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('never authorizes a duplicate replacement in another session', async () => {
+    const { upload, agent } = createHarness()
+    const report = await upload({})
+    agent.session.id = 'other'
+    await expect(upload({ overwrite_scan_id: report.scan_id, overwrite_paths: ['same.txt'] })).rejects.toThrow(/another session/)
+  })
+
+  it('reports a directory collision and excludes it from overwrite confirmations', async () => {
+    const { upload, remoteDirs } = createHarness()
+    remoteDirs.add('/home/user/workspace/new.txt')
+    const report = await upload({})
+    expect(report.blocked_paths).toEqual(['new.txt'])
+    await expect(upload({ overwrite_scan_id: report.scan_id, overwrite_paths: ['new.txt'] })).rejects.toThrow(/exact/)
+  })
+
+  it('uploads new files and reports an existing conflicting path before replacement', async () => {
+    const harness = createHarness()
+
+    const result = await harness.upload({})
+
+    expect(result.status).toBe('duplicates')
+    expect(result.workspace_dir).toBe('/home/user/workspace')
+    expect(result.uploaded_paths).toEqual(['new.txt'])
+    expect(result.uploaded).toBe(1)
+    expect(result.conflicts).toEqual(['same.txt'])
+    expect(new TextDecoder().decode(harness.remote.get('/home/user/workspace/same.txt'))).toBe('remote version')
+    expect(new TextDecoder().decode(harness.remote.get('/home/user/workspace/new.txt'))).toBe('new file')
+    expect(result.scan_id).toEqual(expect.any(String))
+  })
+
+  it('replaces only the explicitly confirmed duplicate path', async () => {
+    const harness = createHarness()
+    const first = await harness.upload({})
+
+    const result = await harness.upload({ overwrite_scan_id: first.scan_id, overwrite_paths: ['same.txt'] })
+
+    expect(result.status).toBe('uploaded')
+    expect(result.uploaded).toBe(1)
+    expect(result.skipped_paths).toEqual([])
+    expect(new TextDecoder().decode(harness.remote.get('/home/user/workspace/same.txt'))).toBe('local version')
+    expect(new TextDecoder().decode(harness.remote.get('/home/user/workspace/new.txt'))).toBe('new file')
+  })
+
+  it('reports unchanged files, skipping unselected paths when confirming', async () => {
+    const { upload } = createHarness()
+    await upload({})
+    const report = await upload({})
+    expect(report).toMatchObject({ uploaded: 0, unchanged_paths: ['new.txt'], conflicts: ['same.txt'] })
+    const confirmed = await upload({ overwrite_scan_id: report.scan_id, overwrite_paths: ['same.txt'] })
+    expect(confirmed).toMatchObject({ uploaded_paths: ['same.txt'], skipped_paths: ['new.txt'] })
+  })
+
+  it('expires the previous decision when the Agent rescans identical files', async () => {
+    const { upload } = createHarness()
+    const first = await upload({})
+    const second = await upload({})
+    await expect(upload({ overwrite_scan_id: first.scan_id, overwrite_paths: ['same.txt'] })).rejects.toThrow(/invalid/)
+    await expect(upload({ overwrite_scan_id: second.scan_id, overwrite_paths: ['same.txt'] })).resolves.toMatchObject({ uploaded: 1 })
+  })
+
+  it('consumes a scan exactly once even during concurrent confirmations', async () => {
+    const { upload } = createHarness()
+    const args = { overwrite_scan_id: (await upload({})).scan_id, overwrite_paths: ['same.txt'] }
+    const attempts = await Promise.allSettled([upload(args), upload(args)])
+    expect(attempts.map(result => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+  })
+
+  it.each(['local', 'remote', 'reconnect', 'expired'])('rejects stale decisions after %s changes', async change => {
+    const { upload, remote, local, reconnect } = createHarness()
+    const args = { overwrite_scan_id: (await upload({})).scan_id, overwrite_paths: ['same.txt'] }
+    if (change === 'local') local.set('/workspace/new.txt', new TextEncoder().encode('changed'))
+    if (change === 'remote') remote.delete('/home/user/workspace/new.txt')
+    if (change === 'reconnect') reconnect()
+    if (change === 'expired') vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 600_001)
+    try {
+      await expect(upload(args)).rejects.toThrow(/changed|expired/)
+      expect(new TextDecoder().decode(remote.get('/home/user/workspace/same.txt'))).toEqual('remote version')
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('rejects paths outside the conflict list and spends the scan on failure', async () => {
+    const { upload } = createHarness()
+    const id = (await upload({})).scan_id
+    await expect(upload({ overwrite_scan_id: id, overwrite_paths: ['new.txt'] })).rejects.toThrow(/exact/)
+    await expect(upload({ overwrite_scan_id: id, overwrite_paths: ['same.txt'] })).rejects.toThrow(/invalid/)
+  })
+
+  it('filters traversal, symlinks and private files before reading', async () => {
+    const { upload, ctx } = createHarness()
+    ctx.fs.listDir = async () => ['../escape', '/outside', 'link', '.env', '.env.dev', 'id_rsa', 'server.key']
+      .map(name => ({ name, type: 'file' }))
+    ctx.fs.lstat = async () => ({ type: 'symlink', version: 'v1' })
+    const probe = vi.spyOn(ctx.fs, 'lstat')
+    const read = vi.spyOn(ctx.fs, 'readBytes')
+    expect(await upload({})).toMatchObject({ status: 'uploaded', uploaded: 0 })
+    expect(probe).toHaveBeenCalledTimes(1)
+    expect(read).not.toHaveBeenCalled()
+  })
+})

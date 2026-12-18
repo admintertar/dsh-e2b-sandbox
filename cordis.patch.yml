@@ -1,0 +1,3 @@
+- insert:
+    - id: e2b-sandbox
+      name: '@deepseek-ai/dsh-e2b-sandbox'

@@ -1,0 +1,157 @@
+/** One-package E2B sandbox plugin for DSH Host and Web Client. */
+
+import type { Context, Volatile } from '@deepseek-ai/cordis'
+import z from '@deepseek-ai/schemastery'
+import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
+import type { ToolsService } from '@deepseek-ai/dsh-tools'
+import type { FileSystem } from '@deepseek-ai/dsh-fs'
+import type { WorkingDirectoryService } from '@deepseek-ai/dsh-working-directory'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
+import type {} from '@deepseek-ai/dsh-settings'
+import { SandboxRuntime } from './runtime.js'
+import { registerTools } from './tools.js'
+
+/** Cordis plugin name shown in loader diagnostics. */
+export const name = 'e2b-sandbox'
+
+/** Host services used for settings, tools, credentials, and workspace access. */
+export const inject = ['tools', 'settings', 'credentials', 'workingDirectory', 'fs']
+
+/** Persistent E2B settings resolved by DSH. */
+export interface Config {
+  /** Select one complete profile, including its credential reference. */
+  provider: Volatile<string>
+  customApiUrl: Volatile<string>
+  customDomain: Volatile<string>
+  customTemplate: Volatile<string>
+  customTimeoutMs: Volatile<number>
+  customApiKeyRef: Volatile<string>
+  /** Selected API base URL. */
+  apiUrl: Volatile<string>
+  /** Sandbox service domain used to resolve sandbox hosts. */
+  domain: Volatile<string>
+  /** Template used when the Agent creates a sandbox. */
+  template: Volatile<string>
+  /** Default sandbox timeout in milliseconds. */
+  timeoutMs: Volatile<number>
+  /** Name of the DSH credential reference holding the API key. */
+  apiKeyRef: Volatile<string>
+}
+
+/** Plain JSON input accepted by the Loader before volatile references are made. */
+interface ConfigInput {
+  provider?: string
+  customApiUrl?: string
+  customDomain?: string
+  customTemplate?: string
+  customTimeoutMs?: number
+  customApiKeyRef?: string
+  apiUrl?: string
+  domain?: string
+  template?: string
+  timeoutMs?: number
+  apiKeyRef?: string
+}
+
+/** DSH schema, with fields that can be edited in the settings page. */
+export const Config: z<ConfigInput, Config> = z.object({
+  provider: z.string().pattern(/^(aliyun|custom)$/).default('aliyun').volatile(),
+  customApiUrl: z.string().default('https://api.e2b.app').volatile(),
+  customDomain: z.string().default('e2b.app').volatile(),
+  customTemplate: z.string().default('base').volatile(),
+  customTimeoutMs: z.number().step(1).min(1000).default(300_000).volatile(),
+  customApiKeyRef: z.string().role('credential-ref').default('DSH_E2B_CUSTOM_API_KEY').volatile(),
+  apiUrl: z.string().default('https://api.cn-hangzhou.sandbox.aliyuncs.com').volatile(),
+  domain: z.string().default('cn-hangzhou.sandbox.aliyuncs.com').volatile(),
+  template: z.string().default('code-interpreter-v1').volatile(),
+  timeoutMs: z.number().step(1).min(1000).default(300_000).volatile(),
+  apiKeyRef: z.string().role('credential-ref').default('DSH_E2B_API_KEY').volatile(),
+})
+
+/** Fully resolved non-secret configuration used by Host operations. */
+export interface ResolvedConfig {
+  /** Selected API base URL. */
+  readonly apiUrl: string
+  /** Sandbox service domain. */
+  readonly domain: string
+  /** Template used for new sandboxes. */
+  readonly template: string
+  /** Default sandbox lifetime in milliseconds. */
+  readonly timeoutMs: number
+  /** Credential reference containing the API key. */
+  readonly apiKeyRef: string
+}
+
+/**
+ * Install the Host runtime and Agent tools.
+ * @param ctx - Cordis Host context.
+ */
+export function apply(ctx: Context, config: Config): void {
+  const runtime = new SandboxRuntime(ctx, () => readConfig(config))
+  ctx.effect(() => async () => { await runtime.dispose() }, 'e2b-sandbox: runtime')
+  registerTools(ctx, runtime)
+  ctx.inject(['settings'], child => {
+    child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
+  })
+}
+
+/** Read a detached snapshot from all volatile DSH settings references. */
+export function readConfig(config: Config): ResolvedConfig {
+  if (config.apiKeyRef.get() === config.customApiKeyRef.get()) {
+    throw new Error('e2b-sandbox: use distinct credential references for each provider')
+  }
+  if (config.provider.get() === 'custom') {
+    return {
+      apiUrl: config.customApiUrl.get(), domain: config.customDomain.get(),
+      template: config.customTemplate.get(), timeoutMs: config.customTimeoutMs.get(),
+      apiKeyRef: config.customApiKeyRef.get(),
+    }
+  }
+  const domain = config.domain.get().toLowerCase()
+  const apiUrl = config.apiUrl.get().toLowerCase().replace(/[/]$/, '')
+  if (!/^[a-z0-9-]+[.]sandbox[.]aliyuncs[.]com$/.test(domain) || apiUrl !== 'https://api.' + domain) {
+    throw new Error('e2b-sandbox: Aliyun API URL and sandbox domain must match the same region')
+  }
+  return {
+    apiUrl, domain,
+    template: config.template.get(),
+    timeoutMs: config.timeoutMs.get(),
+    apiKeyRef: config.apiKeyRef.get(),
+  }
+}
+
+/** Validate a current runtime config and normalize the API URL. */
+export function validateConfig(config: ResolvedConfig): ResolvedConfig {
+  let apiUrl: URL
+  try {
+    apiUrl = new URL(config.apiUrl)
+  } catch {
+    throw new Error('e2b-sandbox: apiUrl must be an absolute HTTP(S) URL')
+  }
+  if (!['https:', 'http:'].includes(apiUrl.protocol) || apiUrl.username || apiUrl.password || apiUrl.hash || apiUrl.search) {
+    throw new Error('e2b-sandbox: apiUrl must be an HTTP(S) URL without credentials, query or fragment')
+  }
+  if (config.domain.length > 253 || config.domain.split('.').some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) {
+    throw new Error('e2b-sandbox: domain must be a hostname without scheme or path')
+  }
+  if (config.template.trim().length === 0) throw new Error('e2b-sandbox: template must not be empty')
+  if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 1_000) {
+    throw new Error('e2b-sandbox: timeoutMs must be an integer of at least 1000')
+  }
+  credentialRef(config.apiKeyRef)
+  return { ...config, apiUrl: apiUrl.href.replace(/\/$/u, '') }
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Per-session E2B sandbox manager and executor. */
+    e2bSandbox: SandboxRuntime
+    /** Cordis Host services required by the E2B tools. */
+    tools: ToolsService
+    credentials: CredentialProvider
+    fs: FileSystem
+    workingDirectory: WorkingDirectoryService
+  }
+}
+
+export { SandboxRuntime } from './runtime.js'
