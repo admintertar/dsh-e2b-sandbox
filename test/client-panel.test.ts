@@ -24,6 +24,19 @@ describe('E2B session activity', () => {
     const [paused] = panelItems({ ...snapshot, sandbox: { ...snapshot.sandbox!, state: 'paused', sandboxId: id } }, t)
     expect(paused.text).toBe('sbx-00…99999 · 已暂停')
     expect(paused.details?.title).toBe(id)
+    expect(paused.details?.statusText).toBe('已暂停')
+    expect(paused.details?.description).not.toContain('已暂停')
+  })
+
+  it('renders a local expiry and preserves sandbox status during a failed operation', () => {
+    const failed: PanelActivity = { ...run, status: 'failed' }
+    const [row] = panelItems({ ...snapshot, activities: [failed] }, t, 'zh-CN')
+    const expiry = new Date(snapshot.sandbox!.endAt).toLocaleString('zh-CN', {
+      dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
+    })
+    expect(row.details?.description).toContain('到期时间: ' + expiry)
+    expect(row.details?.description).toContain('运行中')
+    expect(row.details?.statusText).toBe('失败')
   })
 
   it('combines concurrent work in one timed row and ignores previous target results', () => {

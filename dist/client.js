@@ -566,7 +566,7 @@ function shortId(id) {
 	return id.length > 14 ? id.slice(0, 6) + "…" + id.slice(-5) : id;
 }
 /** Only one row per Session. Host expires the transient result after four seconds. */
-function panelItems(snapshot, t) {
+function panelItems(snapshot, t, locale) {
 	if (!snapshot) return [];
 	const { sandbox, activities } = snapshot;
 	const running = activities.filter((item) => item.status === "running");
@@ -574,17 +574,25 @@ function panelItems(snapshot, t) {
 	const activity = active ?? activities.find((item) => !sandbox || !item.sandboxId || item.sandboxId === sandbox.sandboxId || item.tool === "e2b_connect_sandbox" || item.tool === "e2b_get_sandbox_info");
 	if (!activity && !sandbox) return [];
 	const state = t(sandbox?.state === "running" ? "panel.running" : sandbox?.state === "paused" ? "panel.paused" : "panel.unknown");
+	const statusText = activity ? t(STATUS_LABELS[activity.status]) : state;
 	const description = [];
 	if (sandbox) {
-		description.push(state, t(sandbox.provider === "aliyun" ? "aliyun" : "custom"));
+		if (state !== statusText) description.push(state);
+		description.push(t(sandbox.provider === "aliyun" ? "aliyun" : "custom"));
 		if (sandbox.region) description.push(t("panel.region") + ": " + sandbox.region);
 		if (sandbox.templateId) description.push(t("template") + ": " + sandbox.templateId);
-		if (sandbox.endAt) description.push(t("panel.endAt") + ": " + sandbox.endAt);
+		const expiry = new Date(sandbox.endAt);
+		if (Number.isFinite(expiry.getTime())) {
+			const local = expiry.toLocaleString(locale, {
+				dateStyle: "short",
+				timeStyle: "medium",
+				hourCycle: "h23"
+			});
+			description.push(t("panel.endAt") + ": " + local);
+		}
 	}
 	let label = state;
-	let statusText = state;
 	if (activity) {
-		statusText = t(STATUS_LABELS[activity.status]);
 		label = panelToolLabel(activity.tool, t);
 		if (activity.outcome === "duplicates") label = t("panel.duplicates");
 		else if (running.length > 1) label += " · " + running.length + " " + t("panel.operations");
@@ -626,11 +634,11 @@ function registerPanel(ctx, observe) {
 				let cached = [];
 				const read = () => {
 					const next = source.getSnapshot();
-					const localeRevision = ctx.locale.getSnapshot().revision;
+					const { revision: localeRevision, active } = ctx.locale.getSnapshot();
 					if (next !== cachedSource || localeRevision !== cachedLocale) {
 						cachedSource = next;
 						cachedLocale = localeRevision;
-						cached = next?.sessionId === String(sessionId) ? panelItems(next, t) : [];
+						cached = next?.sessionId === String(sessionId) ? panelItems(next, t, active) : [];
 					}
 					return cached;
 				};

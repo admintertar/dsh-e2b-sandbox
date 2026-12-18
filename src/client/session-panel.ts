@@ -43,7 +43,7 @@ function shortId(id: string) {
 }
 
 /** Only one row per Session. Host expires the transient result after four seconds. */
-export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslate): readonly SessionPanelActivityItem[] {
+export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslate, locale?: string): readonly SessionPanelActivityItem[] {
   if (!snapshot) return []
   const { sandbox, activities } = snapshot
   const running = activities.filter(item => item.status === 'running')
@@ -53,17 +53,22 @@ export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslat
   if (!activity && !sandbox) return []
 
   const state = t(sandbox?.state === 'running' ? 'panel.running' : sandbox?.state === 'paused' ? 'panel.paused' : 'panel.unknown')
+  const statusText = activity ? t(STATUS_LABELS[activity.status]) : state
   const description: string[] = []
   if (sandbox) {
-    description.push(state, t(sandbox.provider === 'aliyun' ? 'aliyun' : 'custom'))
+    if (state !== statusText) description.push(state)
+    description.push(t(sandbox.provider === 'aliyun' ? 'aliyun' : 'custom'))
     if (sandbox.region) description.push(t('panel.region') + ': ' + sandbox.region)
     if (sandbox.templateId) description.push(t('template') + ': ' + sandbox.templateId)
-    if (sandbox.endAt) description.push(t('panel.endAt') + ': ' + sandbox.endAt)
+    // Render the Host timestamp in the viewer's time zone, keeping seconds for short leases.
+    const expiry = new Date(sandbox.endAt)
+    if (Number.isFinite(expiry.getTime())) {
+      const local = expiry.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23' })
+      description.push(t('panel.endAt') + ': ' + local)
+    }
   }
   let label = state
-  let statusText = state
   if (activity) {
-    statusText = t(STATUS_LABELS[activity.status])
     label = panelToolLabel(activity.tool, t)
     if (activity.outcome === 'duplicates') label = t('panel.duplicates')
     else if (running.length > 1) label += ' · ' + running.length + ' ' + t('panel.operations')
@@ -115,11 +120,11 @@ export function registerPanel(
         let cached: readonly SessionPanelActivityItem[] = []
         const read = (): readonly SessionPanelActivityItem[] => {
           const next = source.getSnapshot()
-          const localeRevision = ctx.locale.getSnapshot().revision
+          const { revision: localeRevision, active } = ctx.locale.getSnapshot()
           if (next !== cachedSource || localeRevision !== cachedLocale) {
             cachedSource = next
             cachedLocale = localeRevision
-            cached = next?.sessionId === String(sessionId) ? panelItems(next, t) : []
+            cached = next?.sessionId === String(sessionId) ? panelItems(next, t, active) : []
           }
           return cached
         }
