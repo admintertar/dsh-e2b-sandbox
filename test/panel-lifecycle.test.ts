@@ -10,9 +10,13 @@ import { registerTools } from '../src/tools.js'
 async function fixture() {
   const states = new Map([['A', 'running'], ['B', 'running']])
   const service = {
-    denyConnect: false, denyPause: false, key: 'test-only',
+    denyConnect: false, denyPause: false, pauseStatus: undefined as number | undefined,
+    pauseDisconnect: false,
+    delayNextInfo: undefined as Promise<void> | undefined,
+    key: 'test-only',
     delayInfo: undefined as Promise<void> | undefined,
     delayPause: undefined as Promise<void> | undefined,
+    delayTimeout: undefined as Promise<void> | undefined,
     delayCredentials: undefined as Promise<void> | undefined,
     startedAt: new Date().toISOString() as string | undefined,
     endAt: new Date(Date.now() + 300_000).toISOString(),
@@ -24,25 +28,46 @@ async function fixture() {
     routes.push(req.method + ' ' + path)
     const id = path.match(/sandboxes\/([AB])/)?.[1] ?? 'A'
     res.setHeader('content-type', 'application/json')
-    if (req.method === 'GET' && service.infoFailure) {
-      if (service.infoFailure === 'disconnect') res.destroy()
-      else res.writeHead(service.infoFailure).end(JSON.stringify({ message: 'unavailable' }))
+    const infoFailure = req.method === 'GET' ? service.infoFailure : undefined
+    const pauseStatus = service.pauseStatus ?? (service.denyPause ? 403 : undefined)
+    if ((service.denyConnect && path.endsWith('/connect')) || (pauseStatus && path.endsWith('/pause'))) {
+      if (path.endsWith('/pause')) await service.delayPause
+      const status = path.endsWith('/pause') ? pauseStatus ?? 403 : 403
+      res.writeHead(status).end(JSON.stringify({ code: status, message: 'rejected' }))
       return
     }
-    if ((service.denyConnect && path.endsWith('/connect')) || (service.denyPause && path.endsWith('/pause'))) {
-      res.writeHead(403).end(JSON.stringify({ code: 403, message: 'rejected' }))
+    if (service.pauseDisconnect && path.endsWith('/pause')) {
+      res.destroy()
       return
     }
     if (path.endsWith('/pause')) {
       await service.delayPause
       states.set(id, 'paused')
     }
+    if (path.endsWith('/timeout')) {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      const timeout = JSON.parse(body).timeout
+      await service.delayTimeout
+      service.endAt = new Date(Date.now() + timeout * 1000).toISOString()
+    }
     if (path.endsWith('/connect')) states.set(id, 'running')
     const response = {
       sandboxID: id, templateID: 'base', state: states.get(id), envdVersion: '0.5.7',
       startedAt: service.startedAt, endAt: service.endAt,
     }
-    if (req.method === 'GET' && id === 'A') await service.delayInfo
+    if (req.method === 'GET') {
+      if (id === 'A') {
+        const delay = service.delayNextInfo ?? service.delayInfo
+        service.delayNextInfo = undefined
+        await delay
+      }
+      if (infoFailure) {
+        if (infoFailure === 'disconnect') res.destroy()
+        else res.writeHead(infoFailure).end(JSON.stringify({ code: infoFailure, message: 'unavailable' }))
+        return
+      }
+    }
     res.end(JSON.stringify(response))
   })
   api.listen(0, '127.0.0.1')
@@ -66,8 +91,9 @@ async function fixture() {
     return {
       snapshot: () => runtime.panel.snapshot(id),
       selected: () => runtime.selected(agent, signal),
-      manage(selectionId: string, action: 'pause' | 'destroy', allowed = () => true) {
-        return runtime.manage(id, 'A', selectionId, action, signal, allowed)
+      manage(selectionId: string, action: 'pause' | 'resume' | 'renew' | 'destroy', timeoutOrAllowed: number | (() => boolean) = 0, allowed = () => true) {
+        if (typeof timeoutOrAllowed === 'function') return runtime.manage(id, 'A', selectionId, action, signal, timeoutOrAllowed)
+        return runtime.manage(id, 'A', selectionId, action, timeoutOrAllowed, signal, allowed)
       },
       call(name: string, args = {}) {
         const [tool] = register.mock.calls.find(([tool]) => tool.name === 'e2b_' + name)!
@@ -111,12 +137,106 @@ it('retains A through a failed B connection and tracks lifecycle changes in sess
     expect(second.snapshot().sandbox?.state).toBe('paused')
     await first.call('resume_sandbox')
     expect(second.snapshot().sandbox?.state).toBe('running')
+    expect(await first.selected()).toBe(await second.selected())
     await first.call('destroy_sandbox')
     expect(first.snapshot().sandbox).toBeNull()
     expect(second.snapshot().sandbox).toBeNull()
     expect(routes.filter(route => route.startsWith('DELETE'))).toEqual(['DELETE /sandboxes/B'])
     await first.call('connect_sandbox', { sandbox_id: 'A' })
     expect(first.snapshot().sandbox?.sandboxId).toBe('A')
+  } finally { dispose() }
+})
+
+it('renews a selected sandbox through the lifecycle lock and adopts the service deadline', async () => {
+  const { first, service, routes, dispose } = await fixture()
+  try {
+    await first.call('create_sandbox')
+    const token = first.snapshot().sandbox!.selectionId!
+    expect(await first.manage(token, 'renew', 120_000)).toBe('ok')
+    expect(routes).toContain('POST /sandboxes/A/timeout')
+    expect(first.snapshot().sandbox?.endAt).toBe(service.endAt)
+  } finally { dispose() }
+})
+
+it('resumes a paused shared selection through the panel lifecycle entry', async () => {
+  const { first, second, dispose } = await fixture()
+  try {
+    await first.call('create_sandbox')
+    await second.call('connect_sandbox', { sandbox_id: 'A' })
+    const token = first.snapshot().sandbox!.selectionId!
+    await first.call('pause_sandbox')
+
+    expect(await first.manage(token, 'resume')).toBe('ok')
+    expect(first.snapshot().sandbox?.state).toBe('running')
+    expect(second.snapshot().sandbox?.state).toBe('running')
+    expect(await first.selected()).toBe(await second.selected())
+  } finally { dispose() }
+})
+
+it('keeps the last confirmed expiry and marks the selection unknown when renewal recheck loses the network', async () => {
+  const { first, service, dispose } = await fixture()
+  try {
+    await first.call('create_sandbox')
+    const previousEndAt = first.snapshot().sandbox!.endAt
+    service.infoFailure = 'disconnect'
+    await expect(first.call('renew_sandbox', { timeout_ms: 120_000 })).rejects.toThrow()
+    expect(first.snapshot().sandbox).toMatchObject({ state: 'unknown', lastState: 'running', endAt: previousEndAt })
+  } finally { dispose() }
+})
+
+it.each(['404', 'expired'] as const)('keeps a renewed selection after an earlier %s response arrives late', async outcome => {
+  const { first, runtime, service, routes, states, dispose } = await fixture()
+  const delay = Promise.withResolvers<void>()
+  try {
+    await first.call('create_sandbox')
+    const token = first.snapshot().sandbox!.selectionId!
+    service.delayNextInfo = delay.promise
+    if (outcome === '404') service.infoFailure = 404
+    else states.set('A', 'expired')
+    const staleRead = runtime.getInfo('A', new AbortController().signal).catch(error => error)
+    await vi.waitFor(() => expect(routes.filter(path => path === 'GET /sandboxes/A')).toHaveLength(2))
+    service.infoFailure = undefined
+    states.set('A', 'running')
+
+    expect(await first.manage(token, 'renew', 120_000)).toBe('ok')
+    const renewedEndAt = service.endAt
+    delay.resolve()
+    await staleRead
+    expect(first.snapshot().sandbox).toMatchObject({ sandboxId: 'A', state: 'running', endAt: renewedEndAt })
+  } finally { delay.resolve(); dispose() }
+})
+
+it('rechecks paused and unknown paused commands while preserving their output when wake checks fail', async () => {
+  const { first, service, states, dispose } = await fixture()
+  try {
+    await first.call('create_sandbox')
+    await first.call('pause_sandbox')
+    const sandbox = await first.selected()
+    let commandResult = { exitCode: 7, stdout: 'woke output', stderr: 'command warning' }
+    const run = vi.spyOn(sandbox.commands, 'run').mockImplementation(async () => {
+      states.set('A', 'running')
+      service.endAt = new Date(Date.now() + 600_000).toISOString()
+      return commandResult
+    })
+
+    expect(await first.call('run_command', { command: 'wake' })).toMatchObject(commandResult)
+    expect(first.snapshot().sandbox).toMatchObject({ state: 'running', endAt: service.endAt })
+
+    await first.call('pause_sandbox')
+    service.infoFailure = 'disconnect'
+    await expect(first.call('resume_sandbox')).rejects.toThrow()
+    expect(first.snapshot().sandbox).toMatchObject({ state: 'unknown', lastState: 'paused' })
+    service.infoFailure = undefined
+    commandResult = { exitCode: 0, stdout: 'resumed output', stderr: '' }
+    expect(await first.call('run_command', { command: 'wake again' })).toMatchObject(commandResult)
+    expect(first.snapshot().sandbox?.state).toBe('running')
+
+    await first.call('pause_sandbox')
+    service.infoFailure = 'disconnect'
+    commandResult = { exitCode: 3, stdout: 'still returned', stderr: 'wake check failed' }
+    expect(await first.call('run_command', { command: 'wake with offline service' })).toMatchObject(commandResult)
+    expect(first.snapshot().sandbox).toMatchObject({ state: 'unknown', lastState: 'paused' })
+    expect(run).toHaveBeenCalledTimes(3)
   } finally { dispose() }
 })
 
@@ -139,7 +259,7 @@ it('updates shared A when a delayed resume finishes after the initiating session
   } finally { delay.resolve(); dispose() }
 })
 
-it('keeps a newer pause when an older resume response arrives late', async () => {
+it('serializes a newer Agent pause behind a resume holding the shared lifecycle lock', async () => {
   const { first, second, service, routes, dispose } = await fixture()
   const delay = Promise.withResolvers<void>()
   try {
@@ -149,11 +269,11 @@ it('keeps a newer pause when an older resume response arrives late', async () =>
     service.delayInfo = delay.promise
     const pending = first.call('resume_sandbox')
     await vi.waitFor(() => expect(routes.filter(route => route === 'GET /sandboxes/A')).toHaveLength(3))
-    await second.call('pause_sandbox')
+    await expect(second.call('pause_sandbox')).rejects.toThrow(/another lifecycle operation is in progress/)
     delay.resolve()
     await pending
-    expect(first.snapshot().sandbox?.state).toBe('paused')
-    expect(second.snapshot().sandbox?.state).toBe('paused')
+    expect(first.snapshot().sandbox?.state).toBe('running')
+    expect(second.snapshot().sandbox?.state).toBe('running')
   } finally { delay.resolve(); dispose() }
 })
 
@@ -200,7 +320,7 @@ it('serializes panel actions across sessions and applies a delayed pause only to
     const token = first.snapshot().sandbox!.selectionId!
     const other = second.snapshot().sandbox!.selectionId!
     service.denyPause = true
-    expect(await first.manage(token, 'pause')).toBe('failed')
+    expect(await first.manage(token, 'pause')).toBe('denied')
     expect(first.snapshot().sandbox?.state).toBe('running')
     expect(second.snapshot().sandbox?.state).toBe('running')
     service.denyPause = false
@@ -209,6 +329,7 @@ it('serializes panel actions across sessions and applies a delayed pause only to
     await vi.waitFor(() => expect(routes.filter(path => path.endsWith('/pause'))).toHaveLength(2))
     expect(await first.manage(token, 'pause')).toBe('busy')
     expect(await second.manage(other, 'destroy')).toBe('busy')
+    await expect(first.call('destroy_sandbox')).rejects.toThrow(/another lifecycle operation is in progress/)
     await first.call('connect_sandbox', { sandbox_id: 'B' })
     delay.resolve()
     await pending
@@ -221,6 +342,58 @@ it('serializes panel actions across sessions and applies a delayed pause only to
     expect(second.snapshot().sandbox).toBeNull()
     expect(routes.filter(route => route.startsWith('DELETE'))).toEqual(['DELETE /sandboxes/A'])
   } finally { delay.resolve(); dispose() }
+})
+
+it.each([400, 401, 403, 409, 422, 429, 500])('classifies panel HTTP %i and releases the lifecycle lock', async status => {
+  const { first, service, dispose } = await fixture()
+  try {
+    await first.call('create_sandbox')
+    const token = first.snapshot().sandbox!.selectionId!
+    service.pauseStatus = status
+    const result = await first.manage(token, 'pause')
+    expect(result).toBe(status === 401 || status === 403 ? 'denied' : status === 500 ? 'failed' : 'rejected')
+    service.pauseStatus = undefined
+    expect(await first.manage(token, 'pause')).toBe('ok')
+  } finally { dispose() }
+})
+
+it('classifies a dropped panel connection as offline and releases the lifecycle lock', async () => {
+  const { first, service, dispose } = await fixture()
+  try {
+    await first.call('create_sandbox')
+    const token = first.snapshot().sandbox!.selectionId!
+    service.pauseDisconnect = true
+    const result = await first.manage(token, 'pause')
+    expect(result).toBe('offline')
+    expect(first.snapshot().sandbox?.state).toBe('unknown')
+    service.pauseDisconnect = false
+    await first.call('resume_sandbox')
+    expect(await first.manage(token, 'pause')).toBe('ok')
+  } finally { dispose() }
+})
+
+it('ignores a 404 information read started during a lifecycle write after that write is rejected', async () => {
+  const { first, runtime, service, routes, dispose } = await fixture()
+  const pauseDelay = Promise.withResolvers<void>()
+  const infoDelay = Promise.withResolvers<void>()
+  try {
+    await first.call('create_sandbox')
+    const token = first.snapshot().sandbox!.selectionId!
+    service.denyPause = true
+    service.delayPause = pauseDelay.promise
+    const pause = first.manage(token, 'pause')
+    await vi.waitFor(() => expect(routes.filter(path => path.endsWith('/pause'))).toHaveLength(1))
+
+    service.infoFailure = 404
+    service.delayNextInfo = infoDelay.promise
+    const read = runtime.getInfo('A', new AbortController().signal).catch(error => error)
+    await vi.waitFor(() => expect(routes.filter(path => path === 'GET /sandboxes/A')).toHaveLength(2))
+    pauseDelay.resolve()
+    expect(await pause).toBe('denied')
+    infoDelay.resolve()
+    await read
+    expect(first.snapshot().sandbox).toMatchObject({ sandboxId: 'A', state: 'running' })
+  } finally { pauseDelay.resolve(); infoDelay.resolve(); dispose() }
 })
 
 it('omits a missing start time and publishes previews only for safe commands while active', async () => {

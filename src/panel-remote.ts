@@ -54,10 +54,10 @@ class PanelController extends TypertRemoteService {
   }
 
   @Remote({ resources: { session: sessionId => sessionId } })
-  async manage(sessionId: SessionId, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<PanelResult> {
+  async manage(sessionId: SessionId, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<PanelResult> {
     const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
     const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(30_000)])
-    return this.runtime.manage(sessionId, sandboxId, selectionId, action, lifetime, allowed)
+    return this.runtime.manage(sessionId, sandboxId, selectionId, action, timeoutMs, lifetime, allowed)
   }
 }
 
