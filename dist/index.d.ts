@@ -15,6 +15,8 @@ interface Config {
   customDomain: Volatile<string>;
   customTemplate: Volatile<string>;
   customTimeoutMs: Volatile<number>;
+  customTimeoutAction: Volatile<'kill' | 'pause'>;
+  customAutoResume: Volatile<boolean>;
   customApiKeyRef: Volatile<string | undefined>;
   /** Selected API base URL. */
   apiUrl: Volatile<string>;
@@ -24,6 +26,8 @@ interface Config {
   template: Volatile<string>;
   /** Default sandbox timeout in milliseconds. */
   timeoutMs: Volatile<number>;
+  timeoutAction: Volatile<'kill' | 'pause'>;
+  autoResume: Volatile<boolean>;
   /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
   apiKeyRef: Volatile<string | undefined>;
 }
@@ -34,11 +38,15 @@ interface ConfigInput {
   customDomain?: string;
   customTemplate?: string;
   customTimeoutMs?: number;
+  customTimeoutAction?: 'kill' | 'pause';
+  customAutoResume?: boolean;
   customApiKeyRef?: string;
   apiUrl?: string;
   domain?: string;
   template?: string;
   timeoutMs?: number;
+  timeoutAction?: 'kill' | 'pause';
+  autoResume?: boolean;
   apiKeyRef?: string;
 }
 /** DSH schema, with fields that can be edited in the settings page. */
@@ -54,6 +62,10 @@ interface ResolvedConfig {
   readonly template: string;
   /** Default sandbox lifetime in milliseconds. */
   readonly timeoutMs: number;
+  /** Action applied when a newly created sandbox reaches its timeout. */
+  readonly timeoutAction?: 'kill' | 'pause';
+  /** Resume a paused sandbox on incoming requests when supported by the service. */
+  readonly autoResume?: boolean;
   /** Credential reference containing the API key. */
   readonly apiKeyRef: string;
   /** Omitted when this profile already has a saved reference. */
@@ -109,11 +121,11 @@ declare class PanelState {
   private changed;
   private release;
 }
-type PanelAction = 'pause' | 'destroy';
-type PanelResult = 'ok' | 'stale' | 'failed' | 'busy';
+type PanelAction = 'pause' | 'resume' | 'renew' | 'destroy';
+type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 'offline';
 interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
-  manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
+  manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceMap {
@@ -134,8 +146,7 @@ declare class SandboxRuntime extends Service {
   private readonly selections;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
-  /** Serialize panel lifecycle actions per remote sandbox. */
-  private readonly management;
+  private readonly lifecycle;
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private revalidate;
@@ -152,17 +163,16 @@ declare class SandboxRuntime extends Service {
   private selection;
   private resolveSelection;
   selected(agent: Agent, signal: AbortSignal): Promise<Sandbox>;
-  getInfo(sandboxId: string, signal: AbortSignal, expectedConnection?: string): Promise<SandboxView>;
-  /** A lost lifecycle response gives no assurance about the remote resource. */
-  private lifecycleFailure;
+  private afterRequest;
+  /** Recheck the public state after requests that can wake a paused selection. */
+  withSelected<T>(agent: Agent, signal: AbortSignal, request: (sandbox: Sandbox) => Promise<T>): Promise<T>;
+  getInfo(sandboxId: string, signal: AbortSignal, expectedConnection?: string, allowDuringLifecycle?: boolean): Promise<SandboxView>;
   pause(agent: Agent, signal: AbortSignal): Promise<boolean>;
-  private changeState;
-  /** Connecting a paused sandbox refreshes its data-plane credentials. */
   resume(agent: Agent, signal: AbortSignal): Promise<SandboxView>;
-  /** Forget every local selection referring to a deleted resource. */
+  renew(agent: Agent, timeoutMs: number, signal: AbortSignal): Promise<SandboxView>;
   destroy(agent: Agent, signal: AbortSignal): Promise<boolean>;
-  /** Perform a panel lifecycle action only against the exact session selection shown to the user. */
-  manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal, allowed: () => boolean): Promise<PanelResult>;
+  /** Keep existing direct callers compatible with the original no-duration actions. */
+  manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutOrSignal: number | AbortSignal, signalOrAllowed: AbortSignal | (() => boolean), maybeAllowed?: () => boolean): Promise<PanelResult>;
   /** The SDK throws on non-zero process exits. Preserve exit status and both output streams. */
   run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal): Promise<import("e2b").CommandResult | CommandExitError>;
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
