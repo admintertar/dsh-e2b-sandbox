@@ -19,6 +19,10 @@ description: 作为调度会话，按 GitHub Issue 的依赖和并发上限派�
 
 普通开发按事件交接。执行会话在开发文档完成、申请 Box、测试失败、draft PR 就绪或遇到阻塞时主动通知调度。调度收到请求后协调资源、顺序或异常转交。心跳范围保持为看板与会话状态一致性，具体恢复在确认异常并具备授权后单独处理。需要邮件决策时使用 [$issue-decision-email](../issue-decision-email/SKILL.md) 按已授权的独立通知安排处理。
 
+## 跨会话消息与思考强度
+
+跨会话消息只传递任务内容和协调结果，必须保留接收线程已有的模型与思考强度。调用 `send_message_to_thread` 时默认省略可选的 `thinking` 和 `model` 参数，不能用 `thinking: "none"`、`thinking: "low"` 或其他值覆盖接收线程。执行会话向调度会话发送申请、进度、失败或交接时同样遵守这条规则，不在消息参数中要求调度会话改变思考强度。只有用户明确要求调整，才单独处理线程配置变更，普通开发、Heartbeat、Box 分配、失败通知和唤醒消息都不得触发调整。
+
 ## 从 GitHub 得到可执行范围
 
 1. 读取仓库指引、当前分支、工作树、远端和目标主线。对照 `gh repo view`、`gh issue view NUMBER -R OWNER/REPO --comments`、正文及 `gh api --paginate repos/OWNER/REPO/issues/NUMBER/sub_issues`。本仓库 #1 负责索引，[#15](https://github.com/admintertar/dsh-e2b-sandbox/issues/15) 记录执行会话、开发状态和云沙箱占用。两者都排除在派单范围外。检查需求行与标签，新增需求先按现有六列格式补行，确认无人负责后初始化 `开发状态/待认领`。源码、测试和产物的现状审计交给原执行会话完成，并据其报告协调剩余差距。以用户指定范围、依赖、Issue 状态、标签和已有认领筛选派单对象。
