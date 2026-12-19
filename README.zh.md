@@ -68,6 +68,10 @@ API Key 由 Host 的凭据服务读取并只用于控制面请求，不会传给
 
 每次最多 10,000 个文件、单文件 64 MiB、合计 256 MiB。工具跳过符号链接、`.git`、`node_modules`、`.ssh`、`.aws`、`.npmrc`、`.netrc`、`.env`、`.env.*` 和常见私钥文件。其他文件即使被 `.gitignore` 忽略也可能上传，请先检查工作区中的敏感数据。
 
+阿里云极速版的 32 MiB 单次请求体上限包含封装开销。插件将文件按最多 8 MiB 分块，自定义服务先尝试整文件传输，在明确返回请求过大时对超过 8 MiB 的文件分块。新增和确认覆盖均先写同目录临时文件，多块时在沙箱内使用 `cat` 合并，校验大小和 SHA-256 并复查目标后再重命名。请为分块和合并副本预留空间。[阿里云上传限制](https://help.aliyun.com/zh/agent-sandbox/upload-large-files-to-fc-agent-sandbox)
+
+会话活动显示当前文件已确认的字节数及合并、校验和更新阶段。工具返回 `uploaded_bytes` 和 `uploaded_paths`。失败时查看 `failed_path`、`failed_phase`、`failed_chunk` 和 `confirmed_bytes`，`cleanup_failed_paths` 列出临时文件清理未确认的对应路径。移动结果未知时先核对目标，用 `{}` 重新扫描并确认冲突后重试。
+
 ## 范围和兼容说明
 
 插件使用专用 E2B 工具，不替换 DSH 内置 Bash 或 Filesystem。首版不提供 CPU／内存规格、网络策略或 OSS 挂载配置。阿里云 E2B 兼容服务的 API 能力可能与完整 E2B 服务存在差异。

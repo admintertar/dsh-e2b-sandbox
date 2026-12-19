@@ -12,9 +12,18 @@ function createHarness() {
   const remoteDirs = new Set(['/home', '/home/user', '/home/user/workspace'])
   const root = { displayPath: '/workspace', targetKey: 'workspace-root' }
   const toolDefinitions = new Map<string, { execute(args: Record<string, unknown>, exec: unknown): Promise<unknown> }>()
-  const signal = new AbortController().signal
+  const controller = new AbortController()
   let sandbox = {
     sandboxId: 'sandbox-test',
+    sandboxDomain: 'cn-hangzhou.sandbox.aliyuncs.com',
+    commands: {
+      async run(command: string, { cwd }: { cwd: string }) {
+        const [input, output] = command.split(' > ')
+        const paths = input.split(' ').slice(1)
+        remote.set(cwd + '/' + output, Buffer.concat(paths.map(name => remote.get(cwd + '/' + name)!)))
+        return { exitCode: 0 }
+      },
+    },
     files: {
       async exists(path: string) { return remote.has(path) || remoteDirs.has(path) },
       async getInfo(path: string) {
@@ -32,6 +41,11 @@ function createHarness() {
         remote.set(path, typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data))
       },
       async makeDir(path: string) { remoteDirs.add(path); return true },
+      async rename(from: string, to: string) {
+        remote.set(to, remote.get(from)!)
+        remote.delete(from)
+      },
+      async remove(path: string) { remote.delete(path) },
     },
   }
   const ctx = {
@@ -68,12 +82,12 @@ function createHarness() {
   registerTools(ctx as never, runtime as never)
   const agent = { session: { id: 'session-test' } }
   return {
-    remote, remoteDirs, local, ctx, agent, sandbox, panel: runtime.panel,
+    remote, remoteDirs, local, ctx, agent, sandbox, controller, panel: runtime.panel,
     reconnect() { sandbox = { ...sandbox } },
     async upload(args: Record<string, unknown>) {
       const tool = toolDefinitions.get('e2b_upload_workspace')
       if (tool === undefined) throw new Error('workspace upload tool was not registered')
-      return await tool.execute(args, { agent, signal } as never) as Record<string, unknown>
+      return await tool.execute(args, { agent, signal: controller.signal, callId: 'upload' } as never) as Record<string, unknown>
     },
   }
 }
@@ -197,5 +211,104 @@ describe('E2B workspace upload duplicate confirmation', () => {
     expect(await upload({})).toMatchObject({ status: 'uploaded', uploaded: 0 })
     expect(probe).toHaveBeenCalledTimes(1)
     expect(read).not.toHaveBeenCalled()
+  })
+})
+
+const MiB = 1024 ** 2
+const target = '/home/user/workspace/new.txt'
+
+describe('verified workspace transfers', () => {
+  it.each([0, 23, 32 * MiB - 1, 32 * MiB, 32 * MiB + 1, 40 * MiB, 64 * MiB])('reassembles %i exact bytes within the request limit', async size => {
+    const { local, remote, upload, sandbox, panel } = createHarness()
+    const bytes = Buffer.alloc(size + 2, 255).subarray(1, size + 1)
+    for (let offset = 0; offset < size; offset += MiB) bytes[offset] = offset / MiB
+    local.set('/workspace/new.txt', bytes)
+    const write = vi.spyOn(sandbox.files, 'write')
+    const progress = vi.spyOn(panel, 'uploadProgress')
+    const report = await upload({})
+    expect(report).toMatchObject({ uploaded_bytes: size, uploaded_paths: ['new.txt'], cleanup_failed_paths: [] })
+    expect(bytes.equals(remote.get(target)!)).toBe(true)
+    expect(remote.size).toBe(2)
+    expect(write.mock.calls).toHaveLength(Math.max(1, Math.ceil(size / (8 * MiB))))
+    for (const [path, data] of write.mock.calls) {
+      expect(path).not.toBe(target)
+      expect((data as ArrayBuffer).byteLength).toBeLessThanOrEqual(8 * MiB)
+    }
+    if (size === 40 * MiB) {
+      const updates = progress.mock.calls.map(([, , state]) => state)
+      expect(updates.map(item => item.confirmed / MiB)).toEqual([0, 8, 16, 24, 32, 40, 40, 40, 40])
+      expect(updates.slice(-3).map(item => item.phase)).toEqual(['merge', 'verify', 'commit'])
+    }
+  })
+
+  it('rejects an oversized file before remote writes', async () => {
+    const { local, upload, sandbox } = createHarness()
+    local.set('/workspace/new.txt', new Uint8Array(64 * MiB + 1))
+    const write = vi.spyOn(sandbox.files, 'write')
+    await expect(upload({})).rejects.toThrow(/new.txt.*64 MiB/)
+    expect(write).not.toHaveBeenCalled()
+  })
+
+  it('preserves previous work on chunk failure, consumes confirmation and rechecks the retry', async () => {
+    const { local, remote, upload, sandbox, panel } = createHarness()
+    const bytes = Buffer.alloc(40 * MiB, 17)
+    local.set('/workspace/new.txt', bytes)
+    remote.set(target, Buffer.from('original'))
+    const args = { overwrite_scan_id: (await upload({})).scan_id, overwrite_paths: ['same.txt', 'new.txt'] }
+    const write = sandbox.files.write
+    vi.spyOn(sandbox.files, 'write').mockImplementation(async (path, data) => {
+      await write(path, data)
+      if (path.endsWith('.4')) throw new Error('private connection details')
+    })
+    const result = await upload(args)
+    expect(result).toMatchObject({
+      status: 'failed', uploaded_paths: ['same.txt'], failed_path: 'new.txt', failed_phase: 'transfer',
+      failed_chunk: 4, confirmed_bytes: 24 * MiB, total_bytes: 40 * MiB, cleanup_failed_paths: [],
+    })
+    expect(JSON.stringify(result)).not.toContain('private')
+    expect(panel.snapshot('session-test').activities[0].status).toBe('failed')
+    expect(remote.size).toBe(2)
+    expect(Buffer.from(remote.get(target)!).toString()).toBe('original')
+    await expect(upload(args)).rejects.toThrow(/invalid/)
+    sandbox.files.write = write
+    const retry = { overwrite_scan_id: (await upload({})).scan_id, overwrite_paths: ['new.txt'] }
+    remote.set(target, Buffer.from('external change'))
+    await expect(upload(retry)).rejects.toThrow(/changed/)
+    retry.overwrite_scan_id = (await upload({})).scan_id
+    expect(await upload(retry)).toMatchObject({ status: 'uploaded', uploaded_bytes: 40 * MiB })
+    expect(bytes.equals(remote.get(target)!)).toBe(true)
+    expect(remote.size).toBe(2)
+  })
+
+  it.each(['corruption', 'late conflict', 'cancel', 'merge', 'cleanup'])('leaves the destination intact after %s', async failure => {
+    const { local, remote, upload, sandbox, controller } = createHarness()
+    local.set('/workspace/new.txt', Buffer.alloc(9 * MiB))
+    const merge = sandbox.commands.run
+    sandbox.commands.run = async (command, options) => {
+      if (failure === 'merge') return { exitCode: 1 }
+      const result = await merge(command, options)
+      if (failure === 'late conflict') remote.set(target, Buffer.from('concurrent'))
+      else if (failure === 'cancel') controller.abort()
+      else remote.get(options.cwd + '/' + command.split(' > ')[1])![0] = 42
+      return result
+    }
+    if (failure === 'cleanup') vi.spyOn(sandbox.files, 'remove').mockRejectedValueOnce(new Error('offline'))
+    const result = await upload({})
+    expect(result).toMatchObject({ status: 'failed', uploaded: 0, cleanup_failed_paths: failure === 'cleanup' ? ['new.txt'] : [] })
+    if (failure === 'late conflict') expect(remote.get(target)).toEqual(Buffer.from('concurrent'))
+    else expect(remote.has(target)).toBe(false)
+    expect([...remote.keys()].filter(path => path.includes('.dsh-upload-'))).toHaveLength(failure === 'cleanup' ? 1 : 0)
+  })
+
+  it.each([true, false])('adapts custom uploads when the server rejects a large request: %s', async limited => {
+    const { local, remote, upload, sandbox } = createHarness()
+    sandbox.sandboxDomain = 'custom.example'
+    const bytes = Buffer.alloc(9 * MiB, 42)
+    local.set('/workspace/new.txt', bytes)
+    const write = vi.spyOn(sandbox.files, 'write')
+    if (limited) write.mockRejectedValueOnce(new Error('413: EntityTooLarge'))
+    expect(await upload({})).toMatchObject({ uploaded: 1 })
+    expect(write).toHaveBeenCalledTimes(limited ? 3 : 1)
+    expect(bytes.equals(remote.get(target)!)).toBe(true)
   })
 })

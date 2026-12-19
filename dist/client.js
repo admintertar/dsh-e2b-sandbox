@@ -182,6 +182,24 @@ function E2bSettingsCard(props) {
 }
 // src/client/locales.ts
 const en = {
+	"command.starting": "Starting…",
+	"command.current": "Current command",
+	"command.full": "View full output",
+	"command.output": "Command output",
+	"command.close": "Close",
+	"command.follow": "Follow latest",
+	"command.exit": "Exit code",
+	"command.stop": "Stop command",
+	"command.stopping": "Stopping…",
+	"command.stopped": "Stopped",
+	"command.stopFailed": "Stop failed",
+	"command.retry": "Retry",
+	"command.interrupted": "Output interrupted. Some fragments may be missing.",
+	"command.reconnect": "Reconnect",
+	"command.truncated": "Earlier output truncated. Showing recent output.",
+	"panel.merge": "Merging chunks",
+	"panel.verify": "Verifying file",
+	"panel.commit": "Updating destination",
 	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
 	onTimeout: "On timeout",
 	timeoutKill: "Destroy",
@@ -288,6 +306,24 @@ const en = {
 	invalidTimeout: "Enter a positive integer of at least 1000."
 };
 const zh = {
+	"command.starting": "正在启动…",
+	"command.current": "当前命令",
+	"command.full": "查看完整输出",
+	"command.output": "命令输出",
+	"command.close": "关闭",
+	"command.follow": "跟随最新",
+	"command.exit": "退出码",
+	"command.stop": "停止命令",
+	"command.stopping": "正在停止…",
+	"command.stopped": "已停止",
+	"command.stopFailed": "停止失败",
+	"command.retry": "重试",
+	"command.interrupted": "输出连接中断，可能缺失部分片段。",
+	"command.reconnect": "重新连接",
+	"command.truncated": "已保留最近输出，较早内容已截断。",
+	"panel.merge": "合并分块",
+	"panel.verify": "校验文件",
+	"panel.commit": "更新目标",
 	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
 	onTimeout: "到期处理",
 	timeoutKill: "销毁",
@@ -742,7 +778,7 @@ function parseSnapshot(value) {
 	identifier(frame.sessionId);
 	return frame;
 }
-const panelDescriptors = [{
+const panelDescriptor = {
 	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
 	service: panelService,
 	namespace: panelService,
@@ -756,7 +792,8 @@ const panelDescriptors = [{
 		typeSymbol: "PanelSnapshot",
 		create: () => ({ parse: parseSnapshot })
 	}
-}, {
+};
+const manageDescriptor = {
 	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
 	service: panelService,
 	namespace: panelService,
@@ -775,7 +812,46 @@ const panelDescriptors = [{
 		create: () => ({ parse: panelResult }),
 		decode: panelResult
 	}
-}];
+};
+function parseOutput(value) {
+	const frame = value;
+	identifier(frame?.sessionId);
+	identifier(frame.sandboxId);
+	identifier(frame.selectionId);
+	if (!Array.isArray(frame.commands)) throw new TypeError("Invalid command output");
+	for (const command of frame.commands) {
+		identifier(command.id);
+		identifier(command.callId);
+		if (!Array.isArray(command.chunks) || command.chunks.some((chunk) => !Number.isSafeInteger(chunk.sequence) || typeof chunk.text !== "string" || chunk.stream !== "stdout" && chunk.stream !== "stderr")) throw new TypeError("Invalid command chunk");
+	}
+	return frame;
+}
+const target = [
+	parameter("sessionId", "SessionId"),
+	parameter("sandboxId", "string"),
+	parameter("selectionId", "string")
+];
+const panelDescriptors = [
+	panelDescriptor,
+	manageDescriptor,
+	{
+		...panelDescriptor,
+		id: PLUGIN_ID + "#e2bSandboxPanel/output",
+		method: "output",
+		parameters: target,
+		result: {
+			mode: "strict",
+			typeSymbol: "CommandSnapshot",
+			create: () => ({ parse: parseOutput })
+		}
+	},
+	{
+		...manageDescriptor,
+		id: PLUGIN_ID + "#e2bSandboxPanel/stop",
+		method: "stop",
+		parameters: [...target, parameter("id", "string")]
+	}
+];
 // src/client/lifecycle-controls.tsx
 const actions = {
 	display: "flex",
@@ -990,6 +1066,214 @@ function RenewalForm({ t, sandbox, now, disabled, cancel, submit }) {
 		]
 	});
 }
+// src/client/command-output.tsx
+const labels = {
+	starting: "command.starting",
+	running: "panel.running",
+	stopping: "command.stopping",
+	stopped: "command.stopped",
+	done: "panel.done",
+	failed: "panel.failed",
+	canceled: "panel.canceled",
+	disconnected: "command.interrupted"
+};
+function CommandOutput({ sessionId, sandboxId, selectionId, remote, t }) {
+	const [commands, setCommands] = (0, react.useState)([]);
+	const [disconnected, setDisconnected] = (0, react.useState)(false);
+	const [attempt, retry] = (0, react.useState)(0);
+	(0, react.useEffect)(() => {
+		const owner = new AbortController();
+		const { signal } = owner;
+		async function watch() {
+			setDisconnected(false);
+			try {
+				for await (const frame of remote.output(sessionId, sandboxId, selectionId, signal)) {
+					if (signal.aborted) return;
+					if (frame.sessionId !== sessionId || frame.sandboxId !== sandboxId || frame.selectionId !== selectionId) break;
+					setCommands(frame.commands);
+				}
+			} catch {}
+			if (!signal.aborted) {
+				setCommands([]);
+				setDisconnected(true);
+			}
+		}
+		watch();
+		return () => owner.abort();
+	}, [
+		sessionId,
+		sandboxId,
+		selectionId,
+		remote,
+		attempt
+	]);
+	if (disconnected) return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		role: "status",
+		children: [
+			t("command.interrupted"),
+			" ",
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				size: "sm",
+				onClick: () => retry((value) => value + 1),
+				children: t("command.reconnect")
+			})
+		]
+	});
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(react_jsx_runtime.Fragment, { children: commands.map((command) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CommandRow, {
+		command,
+		sandboxId,
+		t,
+		stop: () => remote.stop(sessionId, sandboxId, selectionId, command.id, AbortSignal.timeout(2e4))
+	}, command.id)) });
+}
+function CommandRow({ command, sandboxId, t, stop }) {
+	const [open, setOpen] = (0, react.useState)(false);
+	const [follow, setFollow] = (0, react.useState)(true);
+	const [pending, setPending] = (0, react.useState)(false);
+	const [failed, setFailed] = (0, react.useState)(false);
+	const log = (0, react.useRef)(null);
+	const preview = (0, react.useRef)(null);
+	const { chunks, status, exitCode, endedAt, startedAt } = command;
+	(0, react.useEffect)(() => {
+		if (follow && log.current) log.current.scrollTop = log.current.scrollHeight;
+		if (preview.current) preview.current.scrollTop = preview.current.scrollHeight;
+	}, [
+		chunks,
+		follow,
+		open
+	]);
+	async function submit() {
+		setPending(true);
+		setFailed(false);
+		try {
+			const result = await stop();
+			setFailed(!result.ok || result.value !== "ok" && result.value !== "busy");
+		} catch {
+			setFailed(true);
+		} finally {
+			setPending(false);
+		}
+	}
+	const stopping = pending || status === "stopping";
+	const control = (status === "running" || status === "stopping") && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [failed && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+		role: "alert",
+		children: t("command.stopFailed")
+	}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+		size: "sm",
+		variant: "outline",
+		disabled: stopping,
+		onClick: () => void submit(),
+		children: t(stopping ? "command.stopping" : failed ? "command.retry" : "command.stop")
+	})] });
+	const summary = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+		command.commandPreview && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: [
+			"$ ",
+			command.commandPreview,
+			" · "
+		] }),
+		t(labels[status]),
+		" · ",
+		duration((endedAt ?? Date.now()) - startedAt, t),
+		exitCode !== void 0 && " · " + t("command.exit") + " " + exitCode
+	] });
+	const styles = {
+		margin: "4px 0",
+		padding: 8,
+		borderRadius: 6,
+		background: "var(--dsw-alias-fill-secondary, rgba(127,127,127,.09))",
+		overflow: "auto",
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+		fontSize: 12,
+		lineHeight: 1.5
+	};
+	const error = "var(--dsw-alias-state-error-primary)";
+	const truncated = command.truncated || (chunks[0]?.sequence ?? 1) > 1;
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		style: { minWidth: 0 },
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t(endedAt === void 0 ? "command.current" : "command.output") }),
+			" · ",
+			command.callId,
+			summary,
+			chunks.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+				ref: preview,
+				style: {
+					...styles,
+					maxHeight: 108
+				},
+				children: chunks.slice(-12).map((chunk) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+					style: { color: chunk.stream === "stderr" ? error : void 0 },
+					children: chunk.text
+				}, chunk.sequence))
+			}),
+			truncated && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("command.truncated") }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					alignItems: "center",
+					gap: 6,
+					flexWrap: "wrap"
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					variant: "outline",
+					onClick: () => setOpen(true),
+					children: t("command.full")
+				}), control]
+			}),
+			open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives_client.Modal, {
+				open: true,
+				onClose: () => setOpen(false),
+				title: t("command.output") + " · " + sandboxId,
+				closeLabel: t("command.close"),
+				footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Checkbox, {
+					checked: follow,
+					onChange: setFollow,
+					label: t("command.follow")
+				}), control] }),
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+						style: { overflowWrap: "anywhere" },
+						children: command.callId
+					}),
+					summary,
+					truncated && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("command.truncated") }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+						style: {
+							...styles,
+							height: "40vh"
+						},
+						ref: log,
+						children: chunks.map((chunk) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							style: {
+								display: "block",
+								color: chunk.stream === "stderr" ? error : void 0
+							},
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								style: { opacity: .75 },
+								children: [
+									new Date(chunk.at).toLocaleTimeString(),
+									" ",
+									chunk.stream,
+									" "
+								]
+							}), chunk.text]
+						}, chunk.sequence))
+					}),
+					command.stderrTail && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("pre", {
+						style: {
+							...styles,
+							maxHeight: "12vh",
+							color: error
+						},
+						children: ["stderr · ", command.stderrTail]
+					})
+				]
+			})
+		]
+	});
+}
 // src/client/panel-details.tsx
 function duration(ms, t) {
 	if (!Number.isFinite(ms)) return "—";
@@ -1011,7 +1295,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -1024,7 +1308,7 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 	if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null;
 	const now = Date.now();
 	const selectionId = sandbox.selectionId;
-	const current = frame.activities.filter((item) => item.status === "running" && item.sandboxId === sandbox.sandboxId);
+	const current = frame.activities.filter((item) => item.status === "running" && item.sandboxId === sandbox.sandboxId && (!selectionId || item.tool !== "e2b_run_command"));
 	const expiry = Date.parse(sandbox.endAt);
 	const rows = [
 		["ID", sandbox.sandboxId],
@@ -1067,6 +1351,13 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 				}, label))
 			}),
 			sandbox.state === "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.retrying") }),
+			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CommandOutput, {
+				sessionId: frame.sessionId,
+				sandboxId: sandbox.sandboxId,
+				selectionId,
+				remote: commands,
+				t
+			}, "output-" + selectionId),
 			current.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [t("panel.current"), current.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
 				item.tool === "e2b_run_command" && item.commandPreview ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: ["$ ", item.commandPreview] }) : panelToolLabel(item.tool, t),
 				" · ",
@@ -1138,6 +1429,14 @@ function panelItems(snapshot, t, locale) {
 	let label = state;
 	if (activity) {
 		label = panelToolLabel(activity.tool, t);
+		if (activity.upload) {
+			const { phase, confirmed, total } = activity.upload;
+			if (phase === "transfer") {
+				const percent = total ? Math.floor(100 * confirmed / total) : 0;
+				const size = total < 1024 ** 2 ? confirmed + " / " + total + " B" : Number((confirmed / 1024 ** 2).toFixed(2)) + " / " + Number((total / 1024 ** 2).toFixed(2)) + " MiB";
+				label += " · " + size + " · " + percent + "%";
+			} else label += " · " + t(`panel.${phase}`);
+		}
 		if (activity.outcome === "duplicates") label = t("panel.duplicates");
 		else if (running.length > 1) label += " · " + running.length + " " + t("panel.operations");
 		else if (!active) label += " · " + statusText;
@@ -1170,7 +1469,12 @@ function PanelActivityIcon() {
 function registerPanel(ctx, observe) {
 	const t = ctx.locale.bind("settings.e2bSandbox");
 	const sources = /* @__PURE__ */ new Map();
+	const commands = {
+		output: (...args) => ctx.remote.e2bSandboxPanel.output(...args),
+		stop: (...args) => ctx.remote.e2bSandboxPanel.stop(...args)
+	};
 	const inject = (id) => ({
+		commands,
 		keyedHooks: { panel: (key) => sources.get(key) },
 		panelSessionId: id,
 		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args)

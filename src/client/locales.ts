@@ -6,6 +6,10 @@ export type E2bSettingsKey =
   | 'panel.keepFor' | 'panel.custom' | 'panel.minutes' | 'panel.estimate' | 'panel.invalidMinutes'
   | 'panel.shorten' | 'panel.confirmShorten' | 'panel.keep' | 'panel.limit' | 'panel.denied' | 'panel.unsupported' | 'panel.network'
   | 'panel.unverified' | 'panel.renewFailed' | 'panel.pauseFailed' | 'panel.resumeFailed' | 'panel.retry' | 'panel.review'
+  | 'command.starting' | 'command.current' | 'command.full' | 'command.output' | 'command.close' | 'command.follow'
+  | 'command.exit' | 'command.stop' | 'command.stopping' | 'command.stopped' | 'command.stopFailed' | 'command.retry'
+  | 'command.interrupted' | 'command.reconnect' | 'command.truncated'
+  | 'panel.merge' | 'panel.verify' | 'panel.commit'
   | 'invalidRegion'
   | 'provider' | 'aliyun' | 'custom' | 'invalidOther' | 'customUrlHint' | 'customDomainHint' | 'customTemplateHint' | 'title' | 'apiUrl' | 'apiUrlHint' | 'domain' | 'domainHint' | 'template' | 'templateHint'
   | 'timeoutMs' | 'timeoutHint' | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'clearKey'
@@ -19,6 +23,13 @@ export type E2bSettingsKey =
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
 
 export const en: Record<E2bSettingsKey, string> = {
+  'command.starting': 'Starting…', 'command.current': 'Current command', 'command.full': 'View full output',
+  'command.output': 'Command output', 'command.close': 'Close', 'command.follow': 'Follow latest',
+  'command.exit': 'Exit code', 'command.stop': 'Stop command', 'command.stopping': 'Stopping…',
+  'command.stopped': 'Stopped', 'command.stopFailed': 'Stop failed', 'command.retry': 'Retry',
+  'command.interrupted': 'Output interrupted. Some fragments may be missing.', 'command.reconnect': 'Reconnect',
+  'command.truncated': 'Earlier output truncated. Showing recent output.',
+  'panel.merge': 'Merging chunks', 'panel.verify': 'Verifying file', 'panel.commit': 'Updating destination',
   invalidRegion: 'Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.',
   onTimeout: 'On timeout', timeoutKill: 'Destroy', timeoutPause: 'Pause', autoResume: 'Resume on incoming requests',
   lifecycleHint: 'Applies to new sandboxes. Enable pause for your account and template first. Storage fees may apply while paused.',
@@ -68,6 +79,13 @@ export const en: Record<E2bSettingsKey, string> = {
 }
 
 export const zh: Record<E2bSettingsKey, string> = {
+  'command.starting': '正在启动…', 'command.current': '当前命令', 'command.full': '查看完整输出',
+  'command.output': '命令输出', 'command.close': '关闭', 'command.follow': '跟随最新',
+  'command.exit': '退出码', 'command.stop': '停止命令', 'command.stopping': '正在停止…',
+  'command.stopped': '已停止', 'command.stopFailed': '停止失败', 'command.retry': '重试',
+  'command.interrupted': '输出连接中断，可能缺失部分片段。', 'command.reconnect': '重新连接',
+  'command.truncated': '已保留最近输出，较早内容已截断。',
+  'panel.merge': '合并分块', 'panel.verify': '校验文件', 'panel.commit': '更新目标',
   invalidRegion: '请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。',
   onTimeout: '到期处理', timeoutKill: '销毁', timeoutPause: '暂停', autoResume: '收到请求时自动恢复',
   lifecycleHint: '仅对新建沙箱生效。请先在服务商控制台为账号和模板开通暂停，暂停期间可能收取存储费用。',

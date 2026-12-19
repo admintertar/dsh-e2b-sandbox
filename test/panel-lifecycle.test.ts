@@ -120,7 +120,9 @@ it('retains A through a failed B connection and tracks lifecycle changes in sess
     service.denyConnect = false
     await first.call('connect_sandbox', { sandbox_id: 'B' })
     const sandbox = await first.selected()
-    const run = vi.spyOn(sandbox.commands, 'run').mockResolvedValue({ exitCode: 0, stdout: '', stderr: '' })
+    const run = vi.spyOn(sandbox.commands, 'run').mockResolvedValue({
+      wait: async () => ({ exitCode: 0, stdout: '', stderr: '' }),
+    } as never)
     await first.call('run_command', { command: 'echo test' })
     expect(sandbox.sandboxId).toBe('B')
     expect(run).toHaveBeenCalledOnce()
@@ -251,7 +253,9 @@ it('omits a missing start time and publishes previews only for safe commands whi
     await first.call('create_sandbox')
     expect(first.snapshot().sandbox?.startedAt).toBeFalsy()
     const sandbox = await first.selected()
-    vi.spyOn(sandbox.commands, 'run').mockResolvedValue({ exitCode: 0, stdout: '', stderr: '' })
+    vi.spyOn(sandbox.commands, 'run').mockResolvedValue({
+      wait: async () => ({ exitCode: 0, stdout: '', stderr: '' }),
+    } as never)
     for (const command of ['npm run build', 'npm run build --token=secret', 'cat /private/file', 'ls\necho secret']) {
       const pending = first.call('run_command', { command })
       const [activity] = first.snapshot().activities
@@ -259,6 +263,29 @@ it('omits a missing start time and publishes previews only for safe commands whi
       await pending
       expect(first.snapshot().activities[0].commandPreview).toBeUndefined()
     }
+  } finally { dispose() }
+})
+
+it('invalidates output and stop targets on reselection and credential rotation', async () => {
+  const { first, service, runtime, dispose } = await fixture()
+  const signal = new AbortController().signal
+  const read = (selection: string) => runtime.commandSelection('first', 'A', selection, signal)
+  try {
+    await first.call('create_sandbox')
+    const selection = first.snapshot().sandbox!.selectionId!
+    const old = (await read(selection))!
+    const kill = vi.spyOn(old.sandbox.commands, 'kill')
+    await expect(runtime.commandSelection('second', 'A', selection, signal)).resolves.toBeUndefined()
+    await first.call('connect_sandbox', { sandbox_id: 'A' })
+    expect(old.commands.closed).toBe(true)
+    expect(await read(selection)).toBeUndefined()
+    expect(await old.commands.stop('task', old.sandbox, signal)).toBe('stale')
+    expect(kill).not.toHaveBeenCalled()
+    const current = first.snapshot().sandbox!.selectionId!
+    const active = (await read(current))!
+    service.key = 'changed'
+    expect(await read(current)).toBeUndefined()
+    expect(active.commands.closed).toBe(true)
   } finally { dispose() }
 })
 

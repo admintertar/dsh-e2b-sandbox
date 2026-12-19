@@ -6,11 +6,13 @@ import type { PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
 import { LifecycleControls } from './lifecycle-controls.tsx'
 import { panelToolLabel, type PanelTranslate } from './session-panel.js'
+import { CommandOutput } from './command-output.tsx'
 
 export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
+  commands: Pick<PanelRemote, 'output' | 'stop'>
 }
 
 export function duration(ms: number, t: PanelTranslate): string {
@@ -34,7 +36,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -48,7 +50,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
   if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null
   const now = Date.now()
   const selectionId = sandbox.selectionId
-  const current = frame.activities.filter(item => item.status === 'running' && item.sandboxId === sandbox.sandboxId)
+  const current = frame.activities.filter(item => item.status === 'running' && item.sandboxId === sandbox.sandboxId
+    && (!selectionId || item.tool !== 'e2b_run_command'))
   const expiry = Date.parse(sandbox.endAt)
   const rows = [
     ['ID', sandbox.sandboxId],
@@ -78,6 +81,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
         ))}
       </dl>
       {sandbox.state === 'unknown' && <span>{t('panel.retrying')}</span>}
+      {selectionId && <CommandOutput key={'output-' + selectionId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
+        selectionId={selectionId} remote={commands} t={t} />}
       {current.length > 0 && (
         <div>
           {t('panel.current')}

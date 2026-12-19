@@ -72,6 +72,15 @@ export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslat
   let label = state
   if (activity) {
     label = panelToolLabel(activity.tool, t)
+    if (activity.upload) {
+      const { phase, confirmed, total } = activity.upload
+      if (phase === 'transfer') {
+        const percent = total ? Math.floor(100 * confirmed / total) : 0
+        const size = total < 1024 ** 2 ? confirmed + ' / ' + total + ' B'
+          : Number((confirmed / 1024 ** 2).toFixed(2)) + ' / ' + Number((total / 1024 ** 2).toFixed(2)) + ' MiB'
+        label += ' · ' + size + ' · ' + percent + '%'
+      } else label += ' · ' + t(`panel.${phase}`)
+    }
     if (activity.outcome === 'duplicates') label = t('panel.duplicates')
     else if (running.length > 1) label += ' · ' + running.length + ' ' + t('panel.operations')
     else if (!active) label += ' · ' + statusText
@@ -114,7 +123,12 @@ export function registerPanel(
 ): void {
   const t = ctx.locale.bind('settings.e2bSandbox')
   const sources = new Map<string, ObservableSnapshot<PanelSnapshot | undefined>>()
+  const commands: PanelFace['commands'] = {
+    output: (...args) => ctx.remote.e2bSandboxPanel.output(...args),
+    stop: (...args) => ctx.remote.e2bSandboxPanel.stop(...args),
+  }
   const inject = (id: string): PanelFace => ({
+    commands,
     keyedHooks: { panel: key => sources.get(key) },
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
