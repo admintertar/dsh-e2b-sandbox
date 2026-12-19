@@ -28049,13 +28049,16 @@ var PtyRuntime = class {
 			entry.generation++;
 			this.revokeLease(entry);
 			this.changed(entry);
-		}).catch(() => {
-			if (this.entries.get(entry.key) === entry && entry.handle === handle) {
-				entry.connected = false;
-				entry.state = "invalid";
-				this.revokeLease(entry);
-				this.changed(entry);
-			}
+		}).catch((error) => {
+			if (this.entries.get(entry.key) !== entry || entry.handle !== handle) return;
+			entry.connected = false;
+			const exitCode = error?.exitCode;
+			if (Number.isSafeInteger(exitCode)) {
+				entry.state = "exited";
+				entry.exitCode = exitCode;
+			} else entry.state = "invalid";
+			this.revokeLease(entry);
+			this.changed(entry);
 		});
 	}
 	data(entry, bytes) {
