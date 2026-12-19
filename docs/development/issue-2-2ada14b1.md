@@ -18,10 +18,10 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 分片 stdout/stderr、中文、未换行半行及结束前错误输出可见 | `e2b_run_command` → E2B 命令句柄回调 → Remote command stream → 会话面板详情 | 运行中首个分片可见；stdout/stderr 顺序、UTF-8 字符和半行保持；最终显示真实退出码、错误尾部及准确截断状态 | 只有工具结束后才显示，中文替换字符，丢失尾部错误、退出码或截断状态不准确 | Command stream、输出缓冲单测、Remote/UI 专项测试和 Box `npm test` | 未验证 |
-| 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行；真实服务检查命令子进程 | A 的取消使 B、其子进程或沙箱失效；关闭详情 kill 命令 | 命令句柄并发/停止测试、Remote 重订阅测试和可用 Box 上的真实进程状态检查 | 未验证 |
-| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别前置或内部缺片，字符级裁剪有独立标记；撤权后结束订阅且不再下发；过期选择的命令不能更新缓存、回传输出或通过 Stop 操作 | 重开空白或遗漏缺片提示；撤权后仍能看或停；切换选择后旧调用污染新选择状态 | 输出回调序号区间、session access revoke、selection generation 和 stale control 测试 | 未验证 |
-| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 `CommandHandle` 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲各有明确上限和高输出断言；stdout 单独输出仍保留旧容量，失败保留 stderr 尾部；注明未知的最大入站分片与瞬时 RSS | 只限制 Remote 快照或工具返回，而 SDK 私有累积、插件历史或订阅对象仍随输出/订阅数量增长 | 针对锁定 SDK 2.51 私有字段的缓冲边界测试、订阅上限断言、可计算常驻字符上限及 Box 构建/测试结果 | 未验证 |
+| 1 | 分片 stdout/stderr、中文、未换行半行及结束前错误输出可见 | `e2b_run_command` → E2B 命令句柄回调 → Remote command stream → 会话面板详情 | 运行中首个分片可见；stdout/stderr 顺序、UTF-8 字符和半行保持；最终显示真实退出码、错误尾部及准确截断状态 | 只有工具结束后才显示，中文替换字符，丢失尾部错误、退出码或截断状态不准确 | Box 最终 SHA `e3ce776` 专项和全量测试 76/76 通过，输出缓冲和 Remote 分别有单测；无真实 SDK 字节流/Host 首帧验证 | 未验证（实现和自动化测试通过，真实 SDK/Host/UI 可见性未验证） |
+| 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行；真实服务检查命令子进程 | A 的取消使 B、其子进程或沙箱失效；关闭详情 kill 命令 | Box 最终 SHA `e3ce776` 的 9 项运行时命令测试和 Remote/client 专项通过；无真实配置，未测远端 A/B 和 shell 子进程 | 未验证（mock 覆盖通过，真实服务和进程树未验证） |
+| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别前置或内部缺片，字符级裁剪有独立标记；撤权后结束订阅且不再下发；过期选择的命令不能更新缓存、回传输出或通过 Stop 操作 | 重开空白或遗漏缺片提示；撤权后仍能看或停；切换选择后旧调用污染新选择状态 | Box 最终 SHA `e3ce776` 的输出 store、Remote 授权和旧选择测试通过；无真实 Host/客户端组件重开与撤权操作验证 | 未验证（自动化分层覆盖通过，真实 UI/Remote 时序未验证） |
+| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 `CommandHandle` 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲各有明确上限和高输出断言；stdout 单独输出仍保留旧容量，失败保留 stderr 尾部；注明未知的最大入站分片与瞬时 RSS | 只限制 Remote 快照或工具返回，而 SDK 私有累积、插件历史或订阅对象仍随输出/订阅数量增长 | Box 最终 SHA `e3ce776` 的输出容量单测、`npm test`、typecheck、build 通过；模块模拟 25.6 MB 输入时常驻逻辑上界 40,960,000 UTF-16 单元。无真实 SDK 实例或进程 RSS 测量 | 未验证（缓存上限和构建验证通过，真实 SDK/RSS 峰值未验证） |
 
 ## 起始审计（提交开发文档时）
 
@@ -61,6 +61,8 @@
 - `CommandResultBuffer` 保留既有四字段工具 JSON，stdout 单独输出最多 100,000 字符；混合输出时为 stderr 尾部保留最多 25,000 字符。输出回调期间同步修剪固定依赖 E2B SDK 2.51 的 `_stdout` 和 `_stderr` 私有字符串。
 - UI 在当前命令行提供完整输出详情和单命令停止，详情显示 stdout/stderr、完成状态、退出码、历史截断和缺失片段提示。旧 Host 快照缺少 `commands` 时兼容为空列表。
 - 新增输出缓冲、运行时并行/停止、准备与撤权竞争、Remote 授权和旧快照覆盖。当前测试对 SDK 字段使用 mock 句柄，没有直接实例化 SDK `CommandHandle` 或验证解码器的分字节 UTF-8 行为。
+- Box 在 `e3ce776687799efe13159aa26a6414460ecf1b8a` 的最终复验中通过专项 54/54、全量 76/76、typecheck 和 build；build 后四个跟踪 `dist/` 产物无漂移。
+- 真实 E2B 测试因 main1 未配置 `DSH_E2B_API_KEY` 和 `DSH_E2B_CUSTOM_API_KEY` 未执行。
 
 ## 修改范围
 
@@ -148,7 +150,7 @@ E2B 沙箱                                                    ①
 
 ## 云沙箱验证计划
 
-- 推送源码/测试候选分支并回读分支 SHA 后，向调度申请 Box；需在实际运行重型命令前按 `#15` 台账分配并 `sandbox.py start/check` 回读。最近一次台账读取显示 main1、main2、main3 均为空闲。执行会话等待调度明确分配后使用。
+- 首次候选及 dist 回取已由 main1 验证；main1 随后已释放并在 #15 回读为空闲。若开发文档或其他文件继续变更，需再次申请 Box 对更新后的最终 SHA 复验。
 - 用途为安装冻结依赖、运行命令流/Remote 专项、`npm test`、`npm run build`（含 typecheck），预计约 10–15 分钟。先在 issue 评论给调度 Issue、任务码、会话标题、用途、时长、远端分支和完整候选 SHA。
 - Box 从 GitHub fetch 分支并 checkout 指定 SHA，确认 HEAD 和 tree SHA 后执行 `npm ci`、`npm test`、`npm run build`，记录 SDK 2.51 缓冲上界专项结果。
 - 若 build 改变受跟踪 `dist/`，取回生成产物，在本 worktree 与源码/测试同一提交推送；让 Box fetch 最终 SHA 重跑相关测试、全量 test 和 build，核对 dist 无漂移。
@@ -174,14 +176,14 @@ E2B 沙箱                                                    ①
 | 2026-12-20 | Box 候选复测 | main1 对修复候选 `3beb7ae200f2e6200480fb61b809bb20b26fd147` 的专项运行 42 项中 41 项通过，1 项失败 | 剩余失败来自 stale-selection 测试把 mock `wait` 写成 Promise 而不是 `CommandHandle.wait()` 方法；同步修正 mock，并提前附加预期拒绝断言以消除未处理拒绝警告。全量测试、typecheck、build 尚未运行 | 推送修复后的精确 SHA，请调度更新 main1 登记后再次复测 |
 | 2026-12-20 | Box 全量测试首轮 | main1 对 `4155972b38493722bed8ae4cb288afe223cb99a8` 的专项 42 项通过；完整 `npm test` 为 74/76 项通过，2 项失败，其余 9 个测试文件通过 | `test/panel-lifecycle.test.ts` 两个旧 fixture 仍 spy `Sandbox.commands.run`，而实现使用 `commands.start()`；mock 未拦截调用导致 E2B SDK 访问测试端点并收到网络错误。已将 fixture 更新为 mock `CommandHandle`，使生命周期测试覆盖新调用入口。typecheck/build 尚未运行 | 推送修复后的精确 SHA，请调度更新 main1 登记后继续全量验证 |
 | 2026-12-20 | Box typecheck 首轮 | main1 对候选 `0a4c1f43f6cf0d2749f88d25fda45a3588654a1f` 的专项 54/54 项、完整 `npm test` 76/76 项通过；`npm run typecheck` 发现 5 个类型错误，build 尚未运行 | SDK `Commands.start` 私有声明导致直接类型查询失败，回调参数失去推导；SDK kill Promise 可选属性未收窄；工具 `callId` 输入类型过窄；测试引用 SDK 私有方法类型。已改为局部结构接口并显式收窄这些边界 | 推送类型修复候选，更新 #15 的精确 SHA 后重跑测试、typecheck 与 build |
-| 2026-12-20 | Box 验证通过（dist 待回归） | main1 对 SHA `c576d1b8eb25c3dc1d2c142abcf234a099208d00` 运行专项 54/54、完整 `npm test` 76/76、`npm run typecheck` 和 `npm run build`，均通过；依赖安装已在同一锁文件候选 `3fe3643` 完成 | 输入 tree `8437f1c00759889773f0ed8fd86e8802bd8c7820`。Build 生成并从 Box 取回 `dist/index.js`、`dist/client.js`、`dist/index.d.ts`、`dist/client.d.ts`；SHA-256 依次为 `2f632ab6a2eb33d74dba6011bdbbdc4505e3c16d62ec0be0cc779dc8d5340847`、`0c2d29e3bd6820a57ab7ed12b384cef736868e7c0ed7e120ce5c561f2c05d949`、`8d07e272b6efaee678bc13400f009371ea717f4a9e801e031b2b69e3b501809d`、`3f28870b19fcbacda58f5afda847ad78f035bf39afeb1380368a6c3b55bc8bd6`。Diff 共增加 1,226 行、删除 135 行。Box 未配置 `DSH_E2B_API_KEY` 或 `DSH_E2B_CUSTOM_API_KEY`，真实服务及进程树检查未运行 | 在本地提交生成的 dist 和验证记录，推送最终 SHA；请调度更新 #15 后由 Box 对最终 SHA 重跑专项、全量测试和 build 并确认 dist 无漂移 |
+| 2026-12-20 | Box 最终 SHA 复验 | main1 从 GitHub 检出 `e3ce776687799efe13159aa26a6414460ecf1b8a`，tree `585782a67c80e670d1f14f09db38bb529788db2e`；专项 54/54、全量 `npm test` 76/76、`npm run typecheck`、`npm run build` 均通过；build 后 `git diff HEAD -- dist` 为空 | `dist/index.js`、`dist/client.js`、`dist/index.d.ts`、`dist/client.d.ts` SHA-256 与提交中分别一致，为 `2f632ab6a2eb33d74dba6011bdbbdc4505e3c16d62ec0be0cc779dc8d5340847`、`0c2d29e3bd6820a57ab7ed12b384cef736868e7c0ed7e120ce5c561f2c05d949`、`8d07e272b6efaee678bc13400f009371ea717f4a9e801e031b2b69e3b501809d`、`3f28870b19fcbacda58f5afda847ad78f035bf39afeb1380368a6c3b55bc8bd6`。Box 无真实 E2B API key，远端并行、停止与进程树未验证；main1 已在 #15 释放并回读空闲 | 提交验证矩阵和交接状态后，推送/申请 Box 对文档最终 SHA 复验并创建 draft PR |
 
 ## 交接结论
 
-- 最终提交 SHA  `待填写`
+- 最终提交 SHA  `e3ce776687799efe13159aa26a6414460ecf1b8a`（开发文档补充最终 Box 复验证据后将更新）
 - 远端分支  `codex/issue-2-2ada14b1`
 - Draft PR  `待填写`
 - Box 机器和验证 SHA  `待填写`
-- 测试和构建结果  `待填写`
-- 需求矩阵结论  `逐项填写通过 / 未通过 / 未验证`
-- 未验证项和下一步  `待填写`
+- 测试和构建结果  `main1 上该 SHA 专项 54/54、npm test 76/76、typecheck、build 通过；build 后 dist 无漂移`
+- 需求矩阵结论  `自动化和有界内存验证通过；真实 E2B、Remote/Host/UI 和 Desktop 场景未验证`
+- 未验证项和下一步  `真实 SDK 字节流与 E2B 进程树检查缺少配置；等待最终文档提交与 Box 复验后创建 draft PR`
