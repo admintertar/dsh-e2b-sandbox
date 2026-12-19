@@ -2,10 +2,11 @@
 
 - 任务码  `77798dbd`
 - 基线  `origin/main` `81b4d5662a254758494ddf4658f8e91de4ebccd5`
+- 最新主线同步  `origin/main` `433404a6598f001a9bae8897c3b2961530e6bf53`
 - 分支  `codex/issue-9-77798dbd`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-9-77798dbd`
 - 执行会话  `执行会话 #9 · 大文件上传 · 77798dbd`
-- 文档状态  修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 的专项、全量测试、typecheck 和 build 均通过，匹配 dist 已取回，待最终 SHA 复验
+- 文档状态  修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 和含 dist 的 `f40af799b48d96260f924f03c9ca2ac4b23d8e18` 已通过 Box，已同步最新主线，待同步后 SHA 复验
 
 ## 需求目标
 
@@ -151,9 +152,9 @@ Agent 工具：e2b_upload_workspace
 | 快速检查 | 分块失败、组装/校验失败、取消、清理失败和部分结果 | SDK/命令 fault injection | 已提交目标可识别，未替换目标字节不变，临时清理状态与确认字节正确 | 本机轻量测试 |
 | 快速检查 | 失败后远端冲突改变，再扫描重试 | 扫描确认集成测试 | 旧 token 不可重放，新调用发现目标变化并拒绝覆盖 | 本机轻量测试 |
 | Box 专项 | 修订候选上上传流程相关检查 | `./node_modules/.bin/vitest run test/tools.upload.test.ts` | 30 项通过 | main1 上修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 已通过 |
-| Box 全量 | 锁文件依赖、完整测试、类型和构建 | `npm ci`、`npm test`、`npm run build` | 8 个文件 68 项通过，typecheck/build 通过 | main1 上修订候选已通过，最终 SHA 待复验 |
-| Box 产物 | build 更新的追踪文件与构建输入一致 | 比较 Box 产物 SHA 并取回 `dist/index.js` | 取回内容与 Box SHA 相同，大小 1,147,763 字节 | 修订候选产物已取回，最终 SHA 待复验 |
-| Box 复验 | dist 和文档提交后的最终 SHA 复验 | 从 GitHub fetch 指定最终 SHA，重复全量命令并比较产物 | 测试/build 通过，生成物不漂移 | main1 待执行 |
+| Box 全量 | 锁文件依赖、完整测试、类型和构建 | `npm ci`、`npm test`、`npm run build` | 8 个文件 68 项通过，typecheck/build 通过 | main1 上 `f40af799b48d96260f924f03c9ca2ac4b23d8e18` 已通过，主线同步后 SHA 待复验 |
+| Box 产物 | build 更新的追踪文件与构建输入一致 | 比较 Box 产物 SHA 并取回 `dist/index.js` | 取回内容与 Box SHA 相同，大小 1,147,763 字节 | dist 已提交并在 `f40af799b48d96260f924f03c9ca2ac4b23d8e18` 复验通过 |
+| Box 复验 | 最新主线同步和文档提交后的 SHA 复验 | 从 GitHub fetch 指定同步后 SHA，重复全量命令并比较产物 | 测试/build 通过，生成物不漂移 | main1 待执行 |
 | Desktop 验收 | 本机 DSH 真实消息与 UI | 调度安排的唯一验收会话 | 不属于本次 draft PR 交付，待合并及主线检查后 | 未启动 |
 
 ## 云沙箱验证计划
@@ -162,7 +163,7 @@ Agent 工具：e2b_upload_workspace
 - 任务目录 `/workspace/e2b/9-77798dbd`。Box 从 GitHub fetch `codex/issue-9-77798dbd` 并先后 checkout 候选 `b57a345a99d1187edd446bb46187ef0075ac2f65` 和修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3`。
 - 候选 SHA `b57a345a99d1187edd446bb46187ef0075ac2f65` 上的 `npm ci`、28 项上传专项、`npm test` 的 66 项和 `npm run build` 均通过。build 更新了 `dist/index.js`，已核对摘要并取回。
 - 新增 workspace 复核与目标目录竞态保护后，本地专项 30 项通过，typecheck 和 `git diff --check` 通过。修订候选的 30 项专项、68 项全量测试和 build/typecheck 均通过，更新的 `dist/index.js` 已取回。
-- dist 与开发记录提交推送后，Box 将 fetch 新最终 SHA 并重跑上传专项、全量测试和构建，核对产物不漂移。源码只从远端 Git 拉取，本地未上传源码归档。
+- `origin/main` 已更新到 `433404a6598f001a9bae8897c3b2961530e6bf53`，已合入专属分支。本机专项 30 项、typecheck、`git diff --check` 和 dist SHA 复核通过。同步提交推送后，Box 将 fetch 新 SHA 并重跑上传专项、全量测试和构建，核对产物不漂移。源码只从远端 Git 拉取，本地未上传源码归档。
 - 验证结束后停止进程、清理本轮临时传输文件、按 #15 release 并回读空闲。draft PR 前记录 Box 别名、最终验证 SHA、命令结果和产物核对结论。
 
 ## 风险和未验证项
@@ -182,13 +183,14 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | Box 首轮验证 | main1 在候选 SHA `b57a345a99d1187edd446bb46187ef0075ac2f65` 执行依赖安装、专项、全量测试和 build/typecheck | `npm ci` 成功；上传专项 `28 passed`；`npm test` 为 `66 passed`；`npm run build` 通过。build 更新 `dist/index.js`，取回 SHA-256 `305cb59e2e6b0a78218dd47e80faa57e509f0fac2e7d05a1ddc67ac0745a2b5a` | 提交并推送 dist 和验证记录，Box 对最终 SHA 复验 |
 | 2026-12-20 | 并发边界复核 | 增加替换前 workspace/取消复核、`mv -fT` 目标目录保护和两项回归测试 | 本地专项 `30 passed`；typecheck 和 `git diff --check` 通过 | 提交并推送修订源码、测试及记录，Box 对修订候选和最终 SHA 复验 |
 | 2026-12-20 | Box 修订候选验证 | main1 在 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 执行依赖安装、专项、全量测试和 build/typecheck | 上传专项 `30 passed`；`npm test` 为 `68 passed`；`npm run build` 通过。新 `dist/index.js` SHA-256 `6a0429e0bc16b52ffacf0123ffa5caab5fba812b9f137d6f58d58ec4ca4d0302` | 提交匹配 dist 和验证记录，Box 对最终 SHA 复验 |
+| 2026-12-20 | 主线同步 | 将最新 `origin/main` `433404a6598f001a9bae8897c3b2961530e6bf53` 合入专属分支，未改动 Issue #9 代码 | 合并提交 `1935abbaa350d4641e60bb5b10bc182098df4bda`；本机上传专项 `30 passed`、typecheck、`git diff --check` 与 dist SHA 复核通过 | 推送同步候选和开发记录，申请 main1 对该 SHA 重跑完整验证 |
 
 ## 交接结论
 
-- 最终提交 SHA  `待匹配 dist 与开发记录提交后由 Box 复验`
+- 最终提交 SHA  `最新主线同步及开发记录提交后由 Box 复验`
 - 远端分支  `codex/issue-9-77798dbd`
 - Draft PR  `待填写`
-- Box 机器和验证 SHA  `main1 修订候选 dc996a8b22a2c2610dd251f661a56fd4608111c3 已通过，最终 SHA 待复验`
+- Box 机器和验证 SHA  `main1 已验证修订候选 dc996a8b22a2c2610dd251f661a56fd4608111c3 和含 dist SHA f40af799b48d96260f924f03c9ca2ac4b23d8e18，最新主线同步 SHA 待复验`
 - 测试和构建结果  `修订候选专项 30/30、全量 68/68、typecheck/build 通过，dist/index.js 已取回`
 - 需求矩阵结论  `实现相关自动化目标本地和 Box 通过，实际 Aliyun 模板/地域、256 MiB 与 10,000 文件边界直接测试未覆盖`
 - 未验证项和下一步  `阿里云目标地域及本机 Desktop 实际验收待调度流程`
