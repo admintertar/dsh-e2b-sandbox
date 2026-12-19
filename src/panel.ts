@@ -6,12 +6,16 @@ export interface PanelSandbox {
   /** Opaque per-session selection generation, independent of tool and timer updates. */
   readonly selectionId?: string
   readonly templateId: string
-  readonly state: string
+  readonly state: 'running' | 'paused' | 'expired' | 'unknown' | string
   readonly lastState?: 'running' | 'paused'
   readonly startedAt?: string
   readonly pausedAt?: string
   readonly endAt: string
   readonly provider: string
+  /** Public E2B API URL used by this selected sandbox. Never contains credentials. */
+  readonly apiUrl?: string
+  /** Public sandbox host domain used by this selected sandbox. */
+  readonly domain?: string
   readonly region?: string
 }
 
@@ -117,6 +121,14 @@ export class PanelState {
     clearTimeout(state.timer)
     state.activities.clear()
     this.select(id, null)
+  }
+
+  clearActivities(id: string): void {
+    const state = this.sessions.get(id)
+    if (!state) return
+    clearTimeout(state.timer)
+    state.activities.clear()
+    this.changed(id, state)
   }
 
   dispose(): void {

@@ -341,23 +341,44 @@ it.each([404, 410])('removes the expired selection and pending activity on HTTP 
     service.infoFailure = status
     await advance(5000, 1)
     finish('failed')
-    expect(first.snapshot()).toMatchObject({ sandbox: null, activities: [] })
+    expect(first.snapshot()).toMatchObject({ sandbox: { sandboxId: 'A', state: 'expired', apiUrl: expect.any(String), domain: 'mock.test' }, activities: [] })
+    expect(first.snapshot().sandbox?.selectionId).toBeUndefined()
+    await expect(first.selected()).rejects.toThrow(/no sandbox is selected/)
     await advance(60_000, 1)
   } finally { dispose() }
 })
 
-it('removes a sandbox when a compatible service explicitly reports expiry', async () => {
+it('retains a compatible service expiry state without a live selection', async () => {
   const { first, states, advance, dispose } = await expiryFixture()
   try {
     await first.call('create_sandbox')
+    const selected = first.snapshot().sandbox!
     states.set('A', 'expired')
     await advance(5000, 1)
-    expect(first.snapshot().sandbox).toBeNull()
+    expect(first.snapshot().sandbox).toMatchObject({ sandboxId: 'A', state: 'expired' })
+    expect(first.snapshot().sandbox?.apiUrl).toBe(selected.apiUrl)
+    await expect(first.selected()).rejects.toThrow(/no sandbox is selected/)
     await advance(30_000, 1)
   } finally { dispose() }
 })
 
-it('throttles follow-up checks if running is returned with an unchanged, expired endAt', async () => {
+it('retains expired metadata and drops shared handles for every session selecting the same sandbox', async () => {
+  const { first, second, states, advance, dispose } = await expiryFixture()
+  try {
+    await first.call('create_sandbox')
+    await second.call('connect_sandbox', { sandbox_id: 'A' })
+    const endpoint = second.snapshot().sandbox?.apiUrl
+    states.set('A', 'expired')
+    await advance(5000, 2)
+    expect(first.snapshot().sandbox).toMatchObject({ sandboxId: 'A', state: 'expired', apiUrl: endpoint })
+    expect(second.snapshot().sandbox).toMatchObject({ sandboxId: 'A', state: 'expired', apiUrl: endpoint })
+    expect(first.snapshot().sandbox?.selectionId).toBeUndefined()
+    await expect(first.selected()).rejects.toThrow(/no sandbox is selected/)
+    await expect(second.selected()).rejects.toThrow(/no sandbox is selected/)
+  } finally { dispose() }
+})
+
+it('preserves an expired status when a running response repeats an expired endAt', async () => {
   const { first, service, advance, dispose } = await expiryFixture()
   try {
     await first.call('create_sandbox')
@@ -366,7 +387,7 @@ it('throttles follow-up checks if running is returned with an unchanged, expired
     expect(first.snapshot().sandbox?.state).toBe('running')
     service.infoFailure = 404
     await advance(30_000, 2)
-    expect(first.snapshot().sandbox).toBeNull()
+    expect(first.snapshot().sandbox).toMatchObject({ sandboxId: 'A', state: 'expired' })
   } finally { dispose() }
 })
 

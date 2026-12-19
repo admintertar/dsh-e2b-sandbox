@@ -9,6 +9,7 @@ import { panelToolLabel, type PanelTranslate } from './session-panel.js'
 import { CommandOutput } from './command-output.tsx'
 import { FileBrowser } from './file-browser.tsx'
 import type { FilesRemote } from '../files-wire.js'
+import { CliConnection } from './cli-connection.tsx'
 
 export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
@@ -34,7 +35,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
   const state = usePanel(panelSessionId, frame => frame?.sandbox?.state) ?? status
   if (state === 'running') return <StateDot state="ongoing" size={14} />
   if (state === 'paused') return <IconPauseOutlineRegular size={14} />
-  if (state === 'unknown') return <StateDot state="warning" />
+  if (state === 'unknown' || state === 'expired') return <StateDot state="warning" />
   return <StateDot state={state === 'done' ? 'done' : state === 'failed' ? 'error' : 'idle'} />
 }
 
@@ -57,11 +58,13 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, commands, fil
     && (!selectionId || item.tool !== 'e2b_run_command'))
   const expiry = Date.parse(sandbox.endAt)
   const rows = [
-    ['ID', sandbox.sandboxId],
+    [t('cli.id'), sandbox.sandboxId],
     [t('provider'), t(sandbox.provider === 'aliyun' ? 'aliyun' : 'custom')],
+    [t('apiUrl'), sandbox.apiUrl],
+    [t('domain'), sandbox.domain],
     [t('panel.region'), sandbox.region],
     [t('template'), sandbox.templateId],
-    [t('panel.status'), t(sandbox.state === 'running' ? 'panel.running' : sandbox.state === 'paused' ? 'panel.paused' : 'panel.unknown')],
+    [t('panel.status'), t(sandbox.state === 'running' ? 'panel.running' : sandbox.state === 'paused' ? 'panel.paused' : sandbox.state === 'expired' ? 'panel.expired' : 'panel.unknown')],
     [t('panel.remaining'), sandbox.state === 'running' ? duration(expiry - now, t) : '—'],
   ]
   if (sandbox.state === 'unknown') {
@@ -100,6 +103,7 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, commands, fil
       )}
       {selectionId && sandbox.state === 'running' && files && <FileBrowser key={'files-' + selectionId}
         sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId} remote={files} t={t} />}
+      <CliConnection key={selectionId ?? sandbox.sandboxId} sandbox={sandbox} t={t} />
       {selectionId && (
         <LifecycleControls key={selectionId} t={t} sandbox={sandbox} now={now}
           run={(action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)} />
