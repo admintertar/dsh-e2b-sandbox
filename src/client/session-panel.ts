@@ -11,6 +11,14 @@ import { duration as formatDuration, SandboxDetails, SandboxStatus, type PanelFa
 import { PLUGIN_ID } from '../plugin-id.js'
 import type { PtyRemote } from '../pty-wire.js'
 
+/** Optional snapshot service forwarded by the shared panel entry point. */
+export type SnapshotRemote = object
+
+export interface PanelServices {
+  pty?: PtyRemote
+  snapshots?: SnapshotRemote
+}
+
 /** Translation function used by the pure panel projection. */
 export type PanelTranslate = (key: E2bSettingsKey) => string
 
@@ -124,7 +132,7 @@ function PanelActivityIcon() {
 export function registerPanel(
   ctx: Context,
   observe: (sessionId: string) => ObservableSnapshot<PanelSnapshot | undefined>,
-  pty?: PtyRemote,
+  services: PanelServices = {},
 ): void {
   const t = ctx.locale.bind('settings.e2bSandbox')
   const sources = new Map<string, ObservableSnapshot<PanelSnapshot | undefined>>()
@@ -145,7 +153,7 @@ export function registerPanel(
     keyedHooks: { panel: key => sources.get(key) },
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
-    pty,
+    ...services,
   })
   ctx.slots.inject('conversation.session.panel.activity.item.status', () => ctx.slots.register({
     name: 'conversation.session.panel.activity.item.status', key: 'e2b-sandbox', inject,

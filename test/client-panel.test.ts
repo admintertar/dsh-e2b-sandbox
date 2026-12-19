@@ -123,15 +123,39 @@ describe('E2B session activity', () => {
     const unsubscribe = vi.fn()
     const subscribe = () => unsubscribe
     const icon = vi.fn()
+    const serviceFaces: unknown[] = []
+    const commands = { output: vi.fn(), stop: vi.fn() }
+    const pty = { list: vi.fn() }
+    const snapshots = { observe: vi.fn() }
+    const panelRemote = { manage: vi.fn(), ...commands }
     let revision = 0
     const ctx = {
       inject: (_keys: string[], load: Function) => load(ctx),
       effect: (start: Function) => start(),
       locale: { getSnapshot: () => ({ revision }), bind: () => (key: E2bSettingsKey) => (revision ? en : zh)[key], subscribe },
-      slots: { inject: (_key: string, start: Function) => start(), register: icon },
+      remote: { e2bSandboxPanel: panelRemote },
+      get: (name: string) => name === 'remote.e2bSandboxSnapshots' ? snapshots : undefined,
+      slots: { inject: (_key: string, start: Function) => start(), register: (slot: unknown, component: unknown) => {
+        icon(slot, component)
+        if ((slot as { name?: string }).name === 'conversation.session.panel.activity.item.content') {
+          const descriptor = slot as { inject: (id: string) => unknown }
+          serviceFaces.push(descriptor.inject('s1'))
+        }
+      } },
       sessionPanelActivities: { register: (item: SessionPanelActivity) => { activity = item } },
     }
-    registerPanel(ctx as never, () => ({ getSnapshot: () => snapshot, subscribe }))
+    registerPanel(ctx as never, () => ({ getSnapshot: () => snapshot, subscribe }), { pty: pty as never, snapshots })
+    expect(serviceFaces[0]).toMatchObject({ pty, snapshots })
+    const face = serviceFaces[0] as { commands: typeof commands; manage: typeof panelRemote.manage }
+    expect(face.commands.output).toBeTypeOf('function')
+    expect(face.commands.stop).toBeTypeOf('function')
+    const signal = AbortSignal.timeout(100)
+    face.manage('s1', 'sbx-A', 'selection', 'pause', signal)
+    face.commands.output('s1', 'sbx-A', 'selection', signal)
+    face.commands.stop('s1', 'sbx-A', 'selection', 'command', signal)
+    expect(panelRemote.manage).toHaveBeenCalledWith('s1', 'sbx-A', 'selection', 'pause', signal)
+    expect(commands.output).toHaveBeenCalledWith('s1', 'sbx-A', 'selection', signal)
+    expect(commands.stop).toHaveBeenCalledWith('s1', 'sbx-A', 'selection', 'command', signal)
     expect(activity.showOnIsland).toBe(true)
     expect(activity.title()).toBe('E2B 沙箱')
     expect(icon).toHaveBeenCalledWith({ name: 'conversation.session.panel.activity.icon', key: activity.id }, expect.any(Function))

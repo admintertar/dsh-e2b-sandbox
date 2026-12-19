@@ -30,6 +30,7 @@ export default defineConfig([
     entry: { client: 'src/client/index.ts' },
     platform: 'browser',
     format: 'cjs',
+    deps: { alwaysBundle: ['@xterm/xterm', '@xterm/addon-fit'], neverBundle: [/^@deepseek-ai[/]/, /^react($|[/])/] },
     // DSH evaluates a classic script and supplies React and its UI components via require.
     banner: { js: 'window.__ModuleLoader__.load({id:' + JSON.stringify(name) + ',factory: (require) => { const module = { exports: {} }; const exports = module.exports;' },
     footer: { js: 'return module.exports; }});' },

@@ -222,6 +222,148 @@ declare class CommandStore {
   stop(id: string, sandbox: Sandbox, signal: AbortSignal): Promise<PanelResult>;
   close(): void;
 }
+type PtyState = 'connecting' | 'running' | 'disconnected' | 'exited' | 'closed' | 'invalid';
+type PtyController = 'agent' | 'user' | 'none';
+interface PtyTarget {
+  readonly sessionId: string;
+  readonly sandboxId: string;
+  readonly ptyId: string;
+}
+interface PtyCreateOptions {
+  cols: number;
+  rows: number;
+  cwd?: string;
+  timeoutMs?: number;
+  envs?: Record<string, string>;
+  user?: string;
+  signal?: AbortSignal;
+}
+interface PtyProviderHandle {
+  readonly pid: number;
+  disconnect?(): Promise<void> | void;
+  kill?(): Promise<boolean> | boolean;
+  wait?(): Promise<{
+    exitCode?: number;
+  }>;
+}
+interface PtyProvider {
+  create(options: PtyCreateOptions & {
+    onData: (data: Uint8Array) => void | Promise<void>;
+  }): Promise<PtyProviderHandle>;
+  connect(pid: number, options: Pick<PtyCreateOptions, 'timeoutMs' | 'signal'> & {
+    onData: (data: Uint8Array) => void | Promise<void>;
+  }): Promise<PtyProviderHandle>;
+  sendInput(pid: number, data: Uint8Array, options?: Pick<PtyCreateOptions, 'signal'>): Promise<void>;
+  resize(pid: number, size: {
+    cols: number;
+    rows: number;
+  }, options?: Pick<PtyCreateOptions, 'signal'>): Promise<void>;
+  kill(pid: number, options?: Pick<PtyCreateOptions, 'signal'>): Promise<boolean>;
+}
+interface PtySnapshot extends PtyTarget {
+  readonly pid: number;
+  readonly cwd?: string;
+  readonly cols: number;
+  readonly rows: number;
+  readonly state: PtyState;
+  readonly controller: PtyController;
+  readonly sequence: number;
+  readonly outputTruncated: boolean;
+  readonly exitCode?: number;
+  readonly connected: boolean;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+interface PtyDataFrame {
+  readonly type: 'data';
+  readonly sequence: number;
+  readonly data: Uint8Array;
+}
+interface PtyStateFrame {
+  readonly type: 'state';
+  readonly snapshot: PtySnapshot;
+}
+type PtyFrame = PtyDataFrame | PtyStateFrame;
+interface PtyOutputCursor {
+  readonly sequence: number;
+  readonly offset: number;
+}
+interface PtyOutputChunk {
+  readonly sequence: number;
+  readonly offset: number;
+  readonly data: Uint8Array;
+}
+interface PtyOutputRead {
+  readonly chunks: PtyOutputChunk[];
+  readonly cursor: PtyOutputCursor;
+  readonly more: boolean;
+  readonly truncated: boolean;
+}
+interface PtyControlLease extends PtyTarget {
+  readonly source: string;
+  readonly token: string;
+  readonly generation: number;
+}
+declare class PtyRuntime {
+  private readonly defaultProvider?;
+  private readonly entries;
+  private readonly lifetime;
+  private disposed;
+  constructor(defaultProvider?: PtyProvider | undefined);
+  create(target: Omit<PtyTarget, 'ptyId'> & {
+    ptyId?: string;
+  }, options: PtyCreateOptions, provider?: PtyProvider): Promise<PtySnapshot>;
+  reconnect(target: PtyTarget, options?: Pick<PtyCreateOptions, 'timeoutMs' | 'signal'>, provider?: PtyProvider): Promise<PtySnapshot>;
+  list(sessionId?: string, sandboxId?: string): PtySnapshot[];
+  snapshot(target: PtyTarget): PtySnapshot;
+  readOutput(target: PtyTarget, cursor?: PtyOutputCursor, maxBytes?: number): PtyOutputRead;
+  /** Replay retained bytes and send every subsequent state or byte frame in order. */
+  watch(target: PtyTarget, signal?: AbortSignal): AsyncGenerator<PtyFrame>;
+  sendInput(target: PtyTarget, lease: PtyControlLease, data: Uint8Array, signal?: AbortSignal): Promise<void>;
+  sendAgentInput(target: PtyTarget, data: Uint8Array, signal?: AbortSignal): Promise<void>;
+  resizeAsAgent(target: PtyTarget, cols: number, rows: number, signal?: AbortSignal): Promise<PtySnapshot>;
+  resize(target: PtyTarget, cols: number, rows: number, signal?: AbortSignal, lease?: PtyControlLease): Promise<PtySnapshot>;
+  requestControl(target: PtyTarget, source: string): PtyControlLease;
+  releaseUserControlToAgent(target: PtyTarget, lease: PtyControlLease): PtyControlLease;
+  private issueLease;
+  releaseControl(target: PtyTarget, lease: PtyControlLease): void;
+  /** Revoke one peer's current lease without clearing a newer owner's lease. */
+  revokeControl(target: PtyTarget, lease: PtyControlLease): boolean;
+  revoke(sessionId: string, sandboxId?: string): void;
+  disconnect(target: PtyTarget): Promise<PtySnapshot>;
+  kill(target: PtyTarget, signal?: AbortSignal): Promise<boolean>;
+  close(target: PtyTarget, signal?: AbortSignal): Promise<boolean>;
+  /** Release Host resources while remote PTYs remain available until their sandbox ends. */
+  dispose(): Promise<void>;
+  private startConnection;
+  private connected;
+  private finishAfterCallerLeaves;
+  private finished;
+  private connectionFailure;
+  private retire;
+  private cleanupConnection;
+  private stop;
+  private closeEntry;
+  private data;
+  private changed;
+  private retain;
+  private notify;
+  private snapshotEntry;
+  private entry;
+  has(target: PtyTarget): boolean;
+  private assertRunning;
+  private currentConnection;
+  private assertConnection;
+  private authorized;
+  private matchesLease;
+  private assertLease;
+  private invalidateControl;
+  private inputSignal;
+  private connectionSignal;
+  private operationSignal;
+  private provider;
+  private active;
+}
 /** The only sandbox metadata projected into Agent results. */
 interface SandboxView {
   sandboxId: string;
@@ -235,6 +377,8 @@ declare class SandboxRuntime extends Service {
   readonly panel: PanelState;
   readonly backgroundTasks: BackgroundTaskStore;
   private readonly sessions;
+  /** Retain remote PTYs across panel refreshes and selection changes. */
+  private readonly ptyPools;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
   /** Serialize panel lifecycle actions per remote sandbox. */
@@ -243,6 +387,7 @@ declare class SandboxRuntime extends Service {
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private forget;
+  private disposePtyPools;
   private releaseSelection;
   private backgroundContext;
   private revalidate;
@@ -285,6 +430,23 @@ declare class SandboxRuntime extends Service {
     commands: CommandStore;
     sandbox: Sandbox;
   } | undefined>;
+  /** Authorize PTY access against the exact running panel selection. */
+  ptySelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<{
+    pty: PtyRuntime;
+    sandbox: Sandbox;
+    check: () => boolean;
+    signal: AbortSignal;
+    redact: (error: unknown) => Error;
+  } | undefined>;
+  ptyForAgent(agent: Agent, signal: AbortSignal): Promise<{
+    sessionId: string;
+    sandboxId: string;
+    selectionId: string;
+    pty: PtyRuntime;
+    check: () => boolean;
+    redact: (error: unknown) => Error;
+    signal: AbortSignal;
+  }>;
   backgroundSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<BackgroundContext | undefined>;
   selectionForBackground(agent: Agent, signal: AbortSignal): Promise<BackgroundContext>;
   startBackground(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId: string, preview: string | undefined, options: StartBackgroundOptions): Promise<BackgroundTaskView>;

@@ -30,7 +30,8 @@ export type E2bSettingsKey =
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
   | 'panel.ptyConnected' | 'panel.ptyDisconnected' | 'panel.ptyRelease' | 'panel.ptyTakeControl' | 'panel.ptyClose'
   | 'panel.ptyInput' | 'panel.ptyInputHint' | 'panel.ptyReadOnly' | 'panel.ptyUserControl' | 'panel.ptyAgentControl'
-  | 'panel.ptyEmpty' | 'panel.ptyOpenFailed' | 'panel.ptyControlDenied' | 'panel.ptyControlStale'
+  | 'panel.ptyEmpty' | 'panel.ptyOpenFailed' | 'panel.ptyReconnectFailed' | 'panel.ptyDisconnect' | 'panel.ptyReconnect'
+  | 'panel.ptySandboxUnavailable' | 'panel.ptyResizeFailed' | 'panel.ptyControlDenied' | 'panel.ptyControlStale' | 'panel.ptyOutputTruncated'
 
 export const en: Record<E2bSettingsKey, string> = {
   ...filesEn,
@@ -101,7 +102,11 @@ export const en: Record<E2bSettingsKey, string> = {
   unavailable: 'The Host plugin is not loaded.', invalidEndpoint: 'Enter an HTTP(S) API URL and a hostname-only sandbox domain.', invalidTimeout: 'Enter a positive integer of at least 1000.',
   'panel.ptyConnected': 'Connected', 'panel.ptyDisconnected': 'Disconnected', 'panel.ptyRelease': 'Return control', 'panel.ptyTakeControl': 'Take control', 'panel.ptyClose': 'Close terminal',
   'panel.ptyInput': 'PTY input', 'panel.ptyInputHint': 'Type or paste input', 'panel.ptyReadOnly': 'Read-only observation', 'panel.ptyUserControl': 'You control input', 'panel.ptyAgentControl': 'Agent controls input',
-  'panel.ptyEmpty': 'No terminals. Open a terminal to start an interactive shell.', 'panel.ptyOpenFailed': 'Could not open a terminal.', 'panel.ptyControlDenied': 'Input control is already held or unavailable.', 'panel.ptyControlStale': 'Input control expired. Request control again.',
+  'panel.ptyEmpty': 'No terminals. Open a terminal to start an interactive shell.', 'panel.ptyOpenFailed': 'Could not open a terminal.',
+  'panel.ptyReconnectFailed': 'Could not reconnect. Check that the sandbox and process are still running.', 'panel.ptyDisconnect': 'Disconnect view', 'panel.ptyReconnect': 'Reconnect',
+  'panel.ptySandboxUnavailable': 'The sandbox is paused or its state is unknown. Resume it before using PTYs.', 'panel.ptyResizeFailed': 'Could not resize the terminal.',
+  'panel.ptyControlDenied': 'Input control is already held or unavailable.', 'panel.ptyControlStale': 'Input control expired. Request control again.',
+  'panel.ptyOutputTruncated': 'Earlier terminal output was discarded to limit memory use.',
 }
 
 export const zh: Record<E2bSettingsKey, string> = {
@@ -171,5 +176,9 @@ export const zh: Record<E2bSettingsKey, string> = {
   unavailable: 'Host 插件尚未加载。', invalidEndpoint: '请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。', invalidTimeout: '请输入不小于 1000 的正整数。',
   'panel.ptyConnected': '已连接', 'panel.ptyDisconnected': '已断开', 'panel.ptyRelease': '交还控制', 'panel.ptyTakeControl': '申请接管', 'panel.ptyClose': '关闭终端',
   'panel.ptyInput': 'PTY 输入', 'panel.ptyInputHint': '输入或粘贴内容', 'panel.ptyReadOnly': '只读观察', 'panel.ptyUserControl': '当前由你控制输入', 'panel.ptyAgentControl': '当前由 Agent 控制输入',
-  'panel.ptyEmpty': '暂无终端。打开终端后启动交互 Shell。', 'panel.ptyOpenFailed': '无法打开终端。', 'panel.ptyControlDenied': '输入控制已被占用或不可用。', 'panel.ptyControlStale': '输入控制已失效，请重新申请接管。',
+  'panel.ptyEmpty': '暂无终端。打开终端后启动交互 Shell。', 'panel.ptyOpenFailed': '无法打开终端。',
+  'panel.ptyReconnectFailed': '无法连接原终端，请确认沙箱和进程仍在运行。', 'panel.ptyDisconnect': '断开观察', 'panel.ptyReconnect': '重新连接',
+  'panel.ptySandboxUnavailable': '沙箱已暂停或状态无法确认，请先恢复沙箱。', 'panel.ptyResizeFailed': '调整终端大小失败。',
+  'panel.ptyControlDenied': '输入控制已被占用或不可用。', 'panel.ptyControlStale': '输入控制已失效，请重新申请接管。',
+  'panel.ptyOutputTruncated': '为限制内存占用，已丢弃较早的终端输出。',
 }

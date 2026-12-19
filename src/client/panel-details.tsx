@@ -11,6 +11,9 @@ import { CommandOutput } from './command-output.tsx'
 import { FileBrowser } from './file-browser.tsx'
 import type { FilesRemote } from '../files-wire.js'
 import { CliConnection } from './cli-connection.tsx'
+import { PtyTerminal } from './pty-terminal.tsx'
+import type { PtyRemote } from '../pty-wire.js'
+import type { SnapshotRemote } from './session-panel.js'
 
 export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
@@ -19,6 +22,8 @@ export interface PanelFace {
   commands: Pick<PanelRemote, 'output' | 'stop'>
   background: Pick<PanelRemote, 'tasks' | 'input' | 'stopTask'>
   files?: FilesRemote
+  pty?: PtyRemote
+  snapshots?: SnapshotRemote
 }
 
 export function duration(ms: number, t: PanelTranslate): string {
@@ -42,7 +47,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, commands, background, files, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, commands, background, files, pty, snapshots: _snapshots, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -111,6 +116,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, commands, bac
           run={(action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)} />
       )}
       {selectionId && <BackgroundTasksPanel frame={frame} sandbox={sandbox} background={background} t={t} />}
+      {selectionId && pty && <PtyTerminal remote={pty} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
+        selectionId={selectionId} sandboxState={sandbox.state} t={t} />}
     </div>
   )
 }
