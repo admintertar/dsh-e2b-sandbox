@@ -18,14 +18,14 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 手动续期并明确显示从现在起的目标时长与预计到期 | 面板续期对话框、Agent 续期工具 | 面板展示目标和预计期限；Agent 工具把明确传入的毫秒值视为从现在起的总时长；成功后以服务端 `endAt` 更新共享选择与到期计时器 | 无法更新、期限无效、服务端拒绝或断网时不伪报成功，保留最近确认时间或转为 `unknown` | 新增运行时与工具测试、面板状态/交互投影测试、远端 API 请求体和复查结果 | 已实现，待验证 |
-| 2 | 所选目标时长短于当前剩余时间时要求确认缩短 | 面板续期对话框；Agent 工具参数说明当前剩余时长可能缩短 | 面板预计期限早于当前期限时显示当前剩余和预计剩余，必须显式确认后才写入；Agent 调用方会看到 `timeout_ms` 是总期限且可能缩短当前期限 | 面板无二次确认而缩短；或取消后触发写入 | 组件测试覆盖短于、等于/长于、取消和确认；工具描述核对 | 已实现，待验证 |
-| 3 | 暂停实例可从面板恢复，恢复刷新共享凭据/SDK handle | 面板详情恢复按钮、现有 Agent 恢复工具 | 调用连接恢复并复查元数据；同 endpoint/ID 的有效共享选择都切换到新 handle 和新状态 | 旧 handle 写入、切换目标/撤权后的迟到响应覆盖新状态 | wire/UI/runtime 测试，双会话共享暂停实例和迟到响应测试 | 已实现，待验证 |
-| 4 | 创建时可设置到期暂停/销毁与自动恢复 | 两个服务配置 profile、设置面板、创建工具/runtime | 默认保持现有超时销毁和不自动恢复；配置按 profile 校验，暂停可配 `autoResume`，create 请求准确透传 SDK 选项 | 创建选项与设置不一致、kill 策略非法启用 autoResume、未支持情况静默成功 | 配置/controller/runtime 请求体测试；服务端 4xx 的可读反馈 | 已实现，待验证 |
-| 5 | Agent 与面板所有生命周期写操作共享互斥 | Agent pause/resume/destroy/renew 和 panel manage | 同一 connection+沙箱在任一生命周期写进行中时，后续写不得并发抵达服务端；锁释放后可重试 | 并发写交错或失败/取消后锁泄漏 | 并发双会话、Agent 与面板混合调用、异常释放测试 | 已实现，待验证 |
-| 6 | 保留撤权、目标选择与迟到响应保护 | runtime、panel wire/remote | 服务端写前重新验证活动凭据、选择身份、permission fence 和信号；目标切换时结果只刷新原资源，旧结果不得清除新定时器或状态 | 撤权后写入、旧结果覆盖新选择、已开始的请求无视调用方取消 | 权限撤销、选择切换、续期对到期检查和恢复/暂停的竞态测试 | 已实现，待验证 |
-| 7 | 默认、限制、网络错误和失败状态可解释 | 设置提示、面板控件反馈、工具错误 | 默认值保持兼容；设置说明服务端资格/暂停存储费用；未开通、期限限制、断网和失败可读且不泄露密钥 | 错误含凭据、失败后丢失最近确认期限或显示虚假期限 | 4xx、断网、取消、权限、限制响应测试；组件反馈检查 | 已实现，待验证 |
-| 8 | 既有到期复查 unknown、退避和计时器迟到保护保持有效 | selection-store expiry timer | 续期后旧 timer 不清除新状态；到期仍按服务端复查；请求失败仍显示 unknown 并退避，404/410/expired 仍清理 | 续期后旧 deadline 删除有效选择，或失败时错误地标记过期 | 既有 panel-lifecycle expiry 测试及续期竞态增量测试 | 保留，待验证 |
+| 1 | 手动续期并明确显示从现在起的目标时长与预计到期 | 面板续期对话框、Agent 续期工具 | 面板展示目标和预计期限；Agent 工具把明确传入的毫秒值视为从现在起的总时长；成功后以服务端 `endAt` 更新共享选择与到期计时器 | 无法更新、期限无效、服务端拒绝或断网时不伪报成功，保留最近确认时间或转为 `unknown` | Box runtime、工具和面板专项通过 | 通过 |
+| 2 | 所选目标时长短于当前剩余时间时要求确认缩短 | 面板续期对话框；Agent 工具参数说明当前剩余时长可能缩短 | 面板预计期限早于当前期限时显示当前剩余和预计剩余，必须显式确认后才写入；Agent 调用方会看到 `timeout_ms` 是总期限且可能缩短当前期限 | 面板无二次确认而缩短；或取消后触发写入 | 面板测试覆盖短于、取消和确认；工具描述说明缩短影响 | 通过 |
+| 3 | 暂停实例可从面板恢复，恢复刷新共享凭据/SDK handle | 面板详情恢复按钮、现有 Agent 恢复工具 | 调用连接恢复并复查元数据；同 endpoint/ID 的有效共享选择都切换到新 handle 和新状态 | 旧 handle 写入、切换目标/撤权后的迟到响应覆盖新状态 | Box wire/UI/runtime、双会话共享和迟到响应测试通过 | 通过 |
+| 4 | 创建时可设置到期暂停/销毁与自动恢复 | 两个服务配置 profile、设置面板、创建工具/runtime | 默认保持现有超时销毁和不自动恢复；配置按 profile 校验，暂停可配 `autoResume`，create 请求准确透传 SDK 选项 | 创建选项与设置不一致、kill 策略非法启用 autoResume、未支持情况静默成功 | Box controller/runtime 请求体与服务端错误分类测试通过。真实账号支持资格未验证 | 通过。真实账号资格未验证 |
+| 5 | Agent 与面板所有生命周期写操作共享互斥 | Agent pause/resume/destroy/renew 和 panel manage | 同一 connection+沙箱在任一生命周期写进行中时，后续写不得并发抵达服务端；锁释放后可重试 | 并发写交错或失败/取消后锁泄漏 | Box 并发双会话、Agent 与面板混合调用及异常释放测试通过 | 通过 |
+| 6 | 保留撤权、目标选择与迟到响应保护 | runtime、panel wire/remote | 服务端写前重新验证活动凭据、选择身份、permission fence 和信号；目标切换时结果只刷新原资源，旧结果不得清除新定时器或状态 | 撤权后写入、旧结果覆盖新选择、已开始的请求无视调用方取消 | Box 权限撤销、选择切换、续期到期检查和恢复/暂停竞态测试通过 | 通过 |
+| 7 | 默认、限制、网络错误和失败状态可解释 | 设置提示、面板控件反馈、工具错误 | 默认值保持兼容；设置说明服务端资格/暂停存储费用；未开通、期限限制、断网和失败可读且不泄露密钥 | 错误含凭据、失败后丢失最近确认期限或显示虚假期限 | Box 4xx、断网、取消、权限、限制响应和组件失败保留测试通过。真实服务商限制未验证 | 通过。真实服务商限制未验证 |
+| 8 | 既有到期复查 unknown、退避和计时器迟到保护保持有效 | selection-store expiry timer | 续期后旧 timer 不清除新状态；到期仍按服务端复查；请求失败仍显示 unknown 并退避，404/410/expired 仍清理 | 续期后旧 deadline 删除有效选择，或失败时错误地标记过期 | Box 到期复查、unknown/退避和续期竞态测试通过 | 通过 |
 
 ## 当前实现审计
 
@@ -151,9 +151,9 @@
 | 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
 | --- | --- | --- | --- | --- |
 | 快速检查 | 差异格式、文件行数和 locale 键完整性；依赖现成时运行相关单测 | `git diff --check`、改动源码/测试行数及 locale 引用检查；当前工作树无 `node_modules`，相关单测交由 Box 执行 | 轻量静态检查无错误 | 本机 |
-| 专项测试 | renew HTTP payload 与权威 `endAt`、缩短确认、失败保留、到期复查 404 与续期竞态、命令/文件/上传 autoResume 后服务端状态、shared lock 跨 Agent/面板、恢复共享 handle、撤权/目标切换 | `test/runtime.test.ts`、`test/panel-lifecycle.test.ts`、`test/settings-controller.test.ts`、`test/client-panel.test.ts`、`test/panel-remote.test.ts` | 写请求串行，旧响应不改新选择，失败和取消释放锁，自动唤醒状态按服务端复查更新 | Box |
-| 全量测试 | 套件回归 | `npm ci && npm test` | 全量通过 | 已分配 Box |
-| 类型/构建 | 声明及 bundle/dist 产物核对 | `npm run build`（含 typecheck） | 成功，dist 与最终 SHA 源码对应、重跑无漂移 | 已分配 Box |
+| 专项测试 | renew HTTP payload 与权威 `endAt`、缩短确认、失败保留、到期复查 404 与续期竞态、命令/文件/上传 autoResume 后服务端状态、shared lock 跨 Agent/面板、恢复共享 handle、撤权/目标切换 | `test/runtime.test.ts`、`test/panel-lifecycle.test.ts`、`test/settings-controller.test.ts`、`test/client-panel.test.ts`、`test/panel-remote.test.ts`、`test/tools.upload.test.ts` | 写请求串行，旧响应不改新选择，失败和取消释放锁，自动唤醒状态按服务端复查更新 | main2 75/75 通过，6 个文件 |
+| 全量测试 | 套件回归 | `npm ci && npm test` | 全量通过 | main2 81/81 通过，8 个文件 |
+| 类型/构建 | 声明及 bundle/dist 产物核对 | `npm run build`（含 typecheck） | 成功，dist 与最终 SHA 源码对应、重跑无漂移 | main2 typecheck/build 通过，最终提交无 dist 差异 |
 | 云端能力 | 账号支持的续期、暂停、恢复、autoResume | 仅在已授权测试沙箱和可用凭据时运行对应 E2B/阿里 smoke | 记录服务端真实结果与未支持条件，不创建额外资源 | Box/服务端凭据 |
 | Desktop 验收 | 实际 Agent 消息与面板 UI | 独立本机验收会话 | 按 Issue 入口检查操作和状态 | 本轮不启动 |
 
@@ -185,13 +185,14 @@
 | 2026-12-20 | Box 首轮候选验证 | main2 检出 `57d16fca581ee024e7525e42c18ca81b4b5e69d3` 的 HEAD/tree 与申请一致；`npm ci` 通过。专项测试 52 项通过、9 项失败，暴露锁内续期复查参数未透传、旧 wire 可选字段的 gateway 声明、两个界面测试未手动刷新 hook，以及 SDK 将 pause 409 当作幂等成功的测试预期差异 | main2 `/tmp/issue-4-fe72c6c7-specialized.log`、`/tmp/issue-4-fe72c6c7-npm-ci.log`；完整结果见本轮验证记录 | 修正后推送新 SHA，由 main2 从 GitHub 精确检出并重跑专项、全量套件、typecheck 和 build |
 | 2026-12-20 | Box 第二轮失败分析 | `c5fb042` 专项测试 57 项通过、3 项失败。两个测试的文本/异步断言读取早于期望状态更新；旧 wire 缺省 timeout 在 Host 转发时未归一到零。复核发现文件读写与 workspace upload 也需要与命令一致地刷新自动唤醒状态 | main2 精确检出 SHA 与 tree；`/tmp/issue-4-fe72c6c7-specialized.log`；独立只读审查与运行时作者分析 | 调整断言和旧 payload 缺省值；将状态复查扩展到文件请求，补充回归后推送新 SHA 再复验 |
 | 2026-12-20 | Box 候选验证与产物取回 | main2 精确检出 `198945dc91f622000440694145f7f666f8a8d63f`，tree `37eb27653375f17bd1df12287ad14e6032b6bf4d`；`npm ci` 成功；专项 75/75、6 个文件通过；`npm test` 81/81、8 个文件通过；`npm run build` 含 `tsc --noEmit -p tsconfig.json` 与 tsdown 成功。构建更新 `dist/client.d.ts`、`dist/client.js`、`dist/index.d.ts`、`dist/index.js` | main2 `/tmp/issue-4-fe72c6c7-specialized-final.log`、`/tmp/issue-4-fe72c6c7-npm-test.log`、`/tmp/issue-4-fe72c6c7-build.log`；生成补丁 SHA-256 `8b508c7ea8d914a5f90af1fa34796f9710c205831f70f3cf9808ed3434fd142a` 已取回并通过 `git apply --check` | 提交生成产物和本记录，推送最终 SHA，再由 main2 重跑专项、全量测试、typecheck/build 并确认 `dist/` 无漂移 |
+| 2026-12-20 | Box 最终 SHA 复验 | main2 精确检出含 `dist/` 的提交 `76c612afdf40bdf9e0edd25bb4b7fefac308f1b6`，tree `3d7b67d505739ce96c435419db95aec7be4fa9bf`；`npm ci` 成功；专项 75/75、6 个文件通过；`npm test` 81/81、8 个文件通过；`npm run build` 内含 typecheck 成功，构建后 `git diff --exit-code -- dist` 无差异 | main2 `/tmp/issue-4-fe72c6c7-final-specialized.log`、`/tmp/issue-4-fe72c6c7-final-npm-test.log`、`/tmp/issue-4-fe72c6c7-final-build.log`；初始 checkout 工作树干净 | 本文结论已按 Box 证据更新；推送此文档更新后，将用同一 main2 按最终文档提交再检查一次并在 Issue 记录最终 SHA |
 
 ## 交接结论
 
-- 最终提交 SHA  `待填写`
+- 最终提交 SHA  `以 Issue #4 最新进度评论和 Draft PR head 为准`
 - 远端分支  `codex/issue-4-fe72c6c7`
-- Draft PR  `待填写`
-- Box 机器和验证 SHA  `待填写`
-- 测试和构建结果  `待填写`
-- 需求矩阵结论  `开发后逐项填写通过 / 未通过 / 未验证`
-- 未验证项和下一步  `待填写`
+- Draft PR  `以 Issue #4 最新进度评论为准`
+- Box 机器和验证 SHA  `main2。最终分支 SHA 及复验结果见 Issue #4 最新进度评论`
+- 测试和构建结果  `75/75 专项、81/81 全量、typecheck/build 通过，dist 重建无差异`
+- 需求矩阵结论  `需求 1–8 均通过模拟测试。需求 4、7 的真实服务账号资格/限制未验证`
+- 未验证项和下一步  `真实服务商开通条件及独立本机 DSH Desktop 验收留给后续验收阶段`
