@@ -176,7 +176,7 @@ it('rejects stale callbacks after a selection change without exposing their text
     let resolve!: (value: { exitCode: number; stdout: string; stderr: string }) => void
     const wait = new Promise<{ exitCode: number; stdout: string; stderr: string }>(done => { resolve = done })
     resolveWait = resolve
-    handle = { _stdout: '', _stderr: '', async kill() { return true }, wait }
+    handle = { _stdout: '', _stderr: '', async kill() { return true }, wait: () => wait }
     return handle
   } } } as unknown as Sandbox
   const target: CommandTarget = { sessionId: 's', sandboxId: 'A', selectionId: 'old', commandId: 'old' }
@@ -236,8 +236,9 @@ it('keeps a failed start visible when Stop is waiting for its handle', async () 
     error => error instanceof Error ? error : new Error(String(error)))
   await vi.waitFor(() => expect(startOptions).toBeDefined())
   const stopping = manager.stop(target, new AbortController().signal, () => true, () => true)
+  const commandFailure = expect(command).rejects.toThrow('start failed')
   start.reject(new Error('start failed'))
   await expect(stopping).resolves.toBe('failed')
-  await expect(command).rejects.toThrow('start failed')
+  await commandFailure
   expect(output.snapshot(target)?.status).toBe('failed')
 })
