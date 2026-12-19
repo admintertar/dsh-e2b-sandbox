@@ -114,7 +114,12 @@ export function registerPanel(
 ): void {
   const t = ctx.locale.bind('settings.e2bSandbox')
   const sources = new Map<string, ObservableSnapshot<PanelSnapshot | undefined>>()
+  const commands: PanelFace['commands'] = {
+    output: (...args) => ctx.remote.e2bSandboxPanel.output(...args),
+    stop: (...args) => ctx.remote.e2bSandboxPanel.stop(...args),
+  }
   const inject = (id: string): PanelFace => ({
+    commands,
     keyedHooks: { panel: key => sources.get(key) },
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),

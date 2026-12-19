@@ -22001,7 +22001,7 @@ var require_main = /* @__PURE__ */ __commonJSMin(((exports) => {
 		DockerfileParser.parse = parse;
 	})(DockerfileParser || (exports.DockerfileParser = DockerfileParser = {}));
 }));
-// src/panel.ts
+// src/commands.ts
 var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperties(exports, {
 		__esModule: { value: true },
@@ -27395,6 +27395,196 @@ var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.waitForTimeout = waitForTimeout;
 	exports.waitForURL = waitForURL;
 })))();
+const RESULT_LIMIT = 1e5;
+const LOG_LIMIT = 32768;
+const CHUNK_LIMIT = 256;
+const HISTORY_LIMIT = 3;
+function copy(text) {
+	return Buffer.from(text).toString();
+}
+function tail(text, limit) {
+	if (text.length <= limit) return text;
+	const start = text.length - limit;
+	const code = text.charCodeAt(start);
+	return copy(text.slice(code >= 56320 && code <= 57343 ? start + 1 : start));
+}
+function discardSdkBuffers(handle) {
+	for (const field of ["_stdout", "_stderr"]) {
+		if (!Object.hasOwn(handle, field)) continue;
+		Object.defineProperty(handle, field, {
+			get: () => "",
+			set: () => {},
+			configurable: true
+		});
+	}
+}
+var CommandTask = class {
+	notify;
+	view;
+	handle;
+	chars = 0;
+	sequence = 0;
+	finishStop;
+	constructor(callId, preview, notify) {
+		this.notify = notify;
+		this.view = {
+			id: randomUUID(),
+			callId,
+			commandPreview: preview,
+			status: "starting",
+			startedAt: Date.now(),
+			truncated: false,
+			chunks: []
+		};
+	}
+	append(stream, text) {
+		if (!text) return;
+		const chunk = {
+			sequence: ++this.sequence,
+			stream,
+			at: Date.now(),
+			text: tail(text, LOG_LIMIT)
+		};
+		const chunks = [...this.view.chunks, chunk];
+		this.chars += chunk.text.length;
+		if (text.length > LOG_LIMIT) this.view.truncated = true;
+		while (chunks.length > CHUNK_LIMIT || this.chars > LOG_LIMIT) {
+			this.chars -= chunks.shift().text.length;
+			this.view.truncated = true;
+		}
+		this.view.chunks = chunks;
+		this.notify();
+	}
+	complete(exitCode) {
+		this.view.exitCode = exitCode;
+		if (this.view.status !== "stopping") this.view.status = exitCode === 0 ? "done" : "failed";
+	}
+	async run(sandbox, command, cwd, signal) {
+		const prefix = {
+			stdout: "",
+			stderr: ""
+		};
+		let truncated = false;
+		let errorTail = "";
+		const receive = (stream, text) => {
+			const remaining = RESULT_LIMIT - prefix[stream].length;
+			if (text.length > remaining) truncated = true;
+			if (remaining > 0) prefix[stream] += text.length > remaining ? copy(text.slice(0, remaining)) : text;
+			if (stream === "stderr") errorTail = tail(errorTail + text, 4096);
+			this.append(stream, text);
+		};
+		try {
+			const handle = await sandbox.commands.run(command, {
+				cwd,
+				signal,
+				background: true,
+				timeoutMs: 115e3,
+				onStdout: (text) => receive("stdout", text),
+				onStderr: (text) => receive("stderr", text)
+			});
+			discardSdkBuffers(handle);
+			this.handle = handle;
+			this.view.status = "running";
+			this.notify();
+			const result = await handle.wait().catch((error) => {
+				if (error instanceof import_dist.CommandExitError) return error;
+				throw error;
+			});
+			this.complete(result.exitCode);
+			const stdout = prefix.stdout;
+			const stderr = prefix.stderr.slice(0, RESULT_LIMIT - stdout.length);
+			return {
+				exitCode: result.exitCode,
+				stdout,
+				stderr,
+				truncated: truncated || stderr.length < prefix.stderr.length
+			};
+		} catch (error) {
+			this.view.status = signal.aborted ? "canceled" : this.handle ? "disconnected" : "failed";
+			throw error;
+		} finally {
+			this.handle = void 0;
+			this.view.endedAt = Date.now();
+			if (this.view.truncated && errorTail && this.view.status !== "done") this.view.stderrTail = errorTail;
+			this.finishStop?.();
+			this.notify();
+		}
+	}
+	async stop(sandbox, signal) {
+		if (this.view.status === "stopping") return "busy";
+		if (!this.handle || this.handle.exitCode !== void 0 || signal.aborted) return "stale";
+		this.view.status = "stopping";
+		this.notify();
+		try {
+			if (!await sandbox.commands.kill(this.handle.pid, {
+				signal,
+				requestTimeoutMs: 1e4
+			})) return "failed";
+			if (this.view.endedAt === void 0) await new Promise((resolve) => {
+				this.finishStop = resolve;
+				signal.addEventListener("abort", this.finishStop, { once: true });
+				if (signal.aborted) resolve();
+			});
+			if (this.view.exitCode === void 0) return "failed";
+			this.view.status = "stopped";
+			return "ok";
+		} catch {
+			return "failed";
+		} finally {
+			if (this.finishStop) signal.removeEventListener("abort", this.finishStop);
+			this.finishStop = void 0;
+			if (this.view.status === "stopping") {
+				const code = this.view.exitCode;
+				this.view.status = code === void 0 ? "running" : code === 0 ? "done" : "failed";
+			}
+			this.notify();
+		}
+	}
+};
+var CommandStore = class {
+	tasks = /* @__PURE__ */ new Map();
+	listeners = /* @__PURE__ */ new Set();
+	history = [];
+	closed = false;
+	snapshot() {
+		return Array.from(this.tasks.values(), (task) => ({ ...task.view }));
+	}
+	subscribe(listener) {
+		this.listeners.add(listener);
+		return () => {
+			this.listeners.delete(listener);
+		};
+	}
+	notify = () => {
+		for (const listener of this.listeners) listener();
+	};
+	async run(sandbox, callId, command, cwd, signal, preview) {
+		signal.throwIfAborted();
+		if (this.closed) throw new Error("Sandbox selection changed");
+		const task = new CommandTask(callId, preview, this.notify);
+		this.tasks.set(task.view.id, task);
+		this.notify();
+		try {
+			return await task.run(sandbox, command, cwd, signal);
+		} finally {
+			if (!this.closed) {
+				this.history.push(task.view.id);
+				if (this.history.length > HISTORY_LIMIT) this.tasks.delete(this.history.shift());
+				this.notify();
+			}
+		}
+	}
+	async stop(id, sandbox, signal) {
+		return this.tasks.get(id)?.stop(sandbox, signal) ?? "stale";
+	}
+	close() {
+		this.closed = true;
+		this.tasks.clear();
+		this.notify();
+		this.listeners.clear();
+	}
+};
+// src/panel.ts
 var PanelState = class {
 	sessions = /* @__PURE__ */ new Map();
 	revision = 0;
@@ -27541,6 +27731,7 @@ var SandboxRuntime = class extends Service {
 		});
 	}
 	forget(id) {
+		this.sessions.get(id)?.commands.close();
 		clearTimeout(this.sessions.get(id)?.timer);
 		this.sessions.delete(id);
 		this.panel.clear(id);
@@ -27675,10 +27866,12 @@ var SandboxRuntime = class extends Service {
 			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
 		clearTimeout(this.sessions.get(id)?.timer);
+		this.sessions.get(id)?.commands.close();
 		this.sessions.set(id, {
 			sandbox,
 			connection,
-			info
+			info,
+			commands: new CommandStore()
 		});
 		this.refresh(connection, result.sandboxId, metadata);
 		return result;
@@ -27841,22 +28034,29 @@ var SandboxRuntime = class extends Service {
 			this.management.delete(lock);
 		}
 	}
-	async run(agent, command, cwd, signal) {
-		const { sandbox, redact } = await this.selection(agent, signal);
+	async commandSelection(sessionId, sandboxId, selectionId, signal) {
+		const selected = this.sessions.get(sessionId);
+		if (selected?.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId) return;
+		const target = await this.resolveSelection(sessionId, signal).catch(() => void 0);
+		if (target && !signal.aborted && this.sessions.get(sessionId) === selected) return {
+			commands: target.commands,
+			sandbox: target.sandbox
+		};
+	}
+	async run(agent, command, cwd, signal, callId = randomUUID(), preview) {
+		const { sandbox, commands, redact } = await this.selection(agent, signal);
 		try {
-			return await sandbox.commands.run(command, {
-				cwd,
-				signal,
-				timeoutMs: 115e3
-			});
+			return await commands.run(sandbox, callId, command, cwd, signal, preview);
 		} catch (error) {
-			if (error instanceof import_dist.CommandExitError) return error;
 			throw redact(error);
 		}
 	}
 	dispose() {
 		this.disposed = true;
-		for (const selected of this.sessions.values()) clearTimeout(selected.timer);
+		for (const selected of this.sessions.values()) {
+			clearTimeout(selected.timer);
+			selected.commands.close();
+		}
 		this.sessions.clear();
 		this.management.clear();
 		this.panel.dispose();
@@ -27870,7 +28070,6 @@ const WORKSPACE_DIR = "/home/user/workspace";
 const MAX_WORKSPACE_FILE_BYTES = 67108864;
 const MAX_WORKSPACE_FILES = 1e4;
 const MAX_WORKSPACE_BYTES = 268435456;
-const MAX_COMMAND_OUTPUT_CHARS = 1e5;
 function registerTools(ctx, runtime) {
 	const pendingScans = /* @__PURE__ */ new Map();
 	const uploadLocks = /* @__PURE__ */ new Map();
@@ -28060,15 +28259,10 @@ function registerTools(ctx, runtime) {
 		timeoutMs: 12e4,
 		async execute(args, exec) {
 			if (args.cwd !== void 0 && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(["cwd must be an absolute path inside the sandbox"]);
-			const result = await runtime.run(requireAgent(exec), args.command, args.cwd, exec.signal);
-			const stdout = result.stdout.slice(0, MAX_COMMAND_OUTPUT_CHARS);
-			const remaining = Math.max(0, MAX_COMMAND_OUTPUT_CHARS - stdout.length);
-			const stderr = result.stderr.slice(0, remaining);
+			const result = await runtime.run(requireAgent(exec), args.command, args.cwd, exec.signal, exec.callId, safeCommandPreview(args));
 			return {
-				exitCode: result.exitCode,
-				stdout,
-				stderr,
-				truncated: stdout.length < result.stdout.length || stderr.length < result.stderr.length
+				...result,
+				truncated: result.truncated ?? false
 			};
 		}
 	}));
@@ -28674,7 +28868,7 @@ function parseSnapshot(value) {
 	identifier(frame.sessionId);
 	return frame;
 }
-const panelDescriptors = [{
+const panelDescriptor = {
 	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
 	service: panelService,
 	namespace: panelService,
@@ -28688,7 +28882,8 @@ const panelDescriptors = [{
 		typeSymbol: "PanelSnapshot",
 		create: () => ({ parse: parseSnapshot })
 	}
-}, {
+};
+const manageDescriptor = {
 	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
 	service: panelService,
 	namespace: panelService,
@@ -28707,7 +28902,46 @@ const panelDescriptors = [{
 		create: () => ({ parse: panelResult }),
 		decode: panelResult
 	}
-}];
+};
+function parseOutput(value) {
+	const frame = value;
+	identifier(frame?.sessionId);
+	identifier(frame.sandboxId);
+	identifier(frame.selectionId);
+	if (!Array.isArray(frame.commands)) throw new TypeError("Invalid command output");
+	for (const command of frame.commands) {
+		identifier(command.id);
+		identifier(command.callId);
+		if (!Array.isArray(command.chunks) || command.chunks.some((chunk) => !Number.isSafeInteger(chunk.sequence) || typeof chunk.text !== "string" || chunk.stream !== "stdout" && chunk.stream !== "stderr")) throw new TypeError("Invalid command chunk");
+	}
+	return frame;
+}
+const target = [
+	parameter("sessionId", "SessionId"),
+	parameter("sandboxId", "string"),
+	parameter("selectionId", "string")
+];
+const panelDescriptors = [
+	panelDescriptor,
+	manageDescriptor,
+	{
+		...panelDescriptor,
+		id: PLUGIN_ID + "#e2bSandboxPanel/output",
+		method: "output",
+		parameters: target,
+		result: {
+			mode: "strict",
+			typeSymbol: "CommandSnapshot",
+			create: () => ({ parse: parseOutput })
+		}
+	},
+	{
+		...manageDescriptor,
+		id: PLUGIN_ID + "#e2bSandboxPanel/stop",
+		method: "stop",
+		parameters: [...target, parameter("id", "string")]
+	}
+];
 // src/panel-remote.ts
 var __runInitializers = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
@@ -28774,11 +29008,45 @@ async function* panelStream(panel, sessionId, signal) {
 		unsubscribe();
 	}
 }
+async function* outputStream(store, signal, allowed) {
+	let dirty = true;
+	let wake;
+	let timer;
+	const notify = () => {
+		dirty = true;
+		wake?.();
+	};
+	const unsubscribe = store.subscribe(notify);
+	signal.addEventListener("abort", notify, { once: true });
+	try {
+		while (!signal.aborted && !store.closed && allowed()) if (dirty) {
+			dirty = false;
+			yield store.snapshot();
+			if (signal.aborted || store.closed) break;
+			await new Promise((resolve) => {
+				timer = setTimeout(resolve, 80);
+			});
+		} else {
+			await new Promise((resolve) => {
+				wake = resolve;
+				timer = setTimeout(resolve, 1e3);
+			});
+			wake = void 0;
+			clearTimeout(timer);
+		}
+	} finally {
+		clearTimeout(timer);
+		signal.removeEventListener("abort", notify);
+		unsubscribe();
+	}
+}
 let PanelController = (() => {
 	let _classSuper = TypertRemoteService;
 	let _instanceExtraInitializers = [];
 	let _watch_decorators;
 	let _manage_decorators;
+	let _output_decorators;
+	let _stop_decorators;
 	return class PanelController extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
@@ -28787,6 +29055,11 @@ let PanelController = (() => {
 				resources: { session: (sessionId) => sessionId }
 			})];
 			_manage_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_output_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (sessionId) => sessionId }
+			})];
+			_stop_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			__esDecorate(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
@@ -28806,6 +29079,28 @@ let PanelController = (() => {
 				access: {
 					has: (obj) => "manage" in obj,
 					get: (obj) => obj.manage
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _output_decorators, {
+				kind: "method",
+				name: "output",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "output" in obj,
+					get: (obj) => obj.output
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _stop_decorators, {
+				kind: "method",
+				name: "stop",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "stop" in obj,
+					get: (obj) => obj.stop
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
@@ -28844,6 +29139,37 @@ let PanelController = (() => {
 				AbortSignal.timeout(3e4)
 			]);
 			return this.runtime.manage(sessionId, sandboxId, selectionId, action, lifetime, allowed);
+		}
+		async *output(sessionId, sandboxId, selectionId, signal) {
+			const lifetime = AbortSignal.any([signal, this.lifetime.signal]);
+			const target = await this.runtime.commandSelection(sessionId, sandboxId, selectionId, lifetime);
+			if (!target) return;
+			const allowed = () => this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+			for await (const commands of outputStream(target.commands, lifetime, allowed)) {
+				if (lifetime.aborted || target.commands.closed || !allowed()) return;
+				yield {
+					sessionId,
+					sandboxId,
+					selectionId,
+					commands
+				};
+			}
+		}
+		async stop(sessionId, sandboxId, selectionId, id, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(15e3)
+			]);
+			const target = await this.runtime.commandSelection(sessionId, sandboxId, selectionId, lifetime);
+			if (!target || !this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return "stale";
+			return target.commands.stop(id, target.sandbox, lifetime);
 		}
 	};
 })();
