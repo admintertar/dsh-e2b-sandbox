@@ -1,0 +1,28 @@
+/** Public sandbox metadata and service error classification. */
+import { SandboxError, SandboxNotFoundError, type SandboxInfo } from 'e2b'
+
+/** The only sandbox metadata projected into Agent results. */
+export interface SandboxView {
+  sandboxId: string
+  templateId: string
+  state: string
+  endAt: string
+}
+
+export function view(info: SandboxInfo): SandboxView {
+  return {
+    sandboxId: info.sandboxId,
+    templateId: info.templateId,
+    state: info.state,
+    endAt: timestamp(info.endAt) ?? '',
+  }
+}
+
+export function timestamp(date: Date): string | undefined {
+  return date instanceof Date && Number.isFinite(date.getTime()) ? date.toISOString() : undefined
+}
+
+export function isMissingSandbox(error: unknown): boolean {
+  return error instanceof SandboxNotFoundError
+    || (error instanceof SandboxError && (error.statusCode === 404 || error.statusCode === 410))
+}

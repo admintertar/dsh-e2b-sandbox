@@ -1,0 +1,4 @@
+interface:
+  display_name: "单项 Issue 开发"
+  short_description: "在独立工作树实现单个 GitHub Issue，逐项验收并交付提交"
+  default_prompt: "使用 $issue-development 实现我指定的 GitHub Issue，按仓库流程测试、构建并汇报验收结果。"
