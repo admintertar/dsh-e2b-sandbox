@@ -1,11 +1,12 @@
 # Issue #4 开发文档
 
 - 任务码  `fe72c6c7`
-- 基线  `origin/main` `de2420c10a4af428c26e3912d75345841a59ca27`
+- 初始审计基线  `origin/main` `de2420c10a4af428c26e3912d75345841a59ca27`
+- 实现基线  已同步 `origin/main` `81b4d5662a254758494ddf4658f8e91de4ebccd5`，合并提交 `8f80738cd7d8e5dcdb4d19ddde1c8ad253515747`
 - 分支  `codex/issue-4-fe72c6c7`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-4-fe72c6c7`
 - 执行会话  `执行会话 #4 · 续期与恢复 · fe72c6c7`
-- 文档状态  审计完成、设计完成，待文档提交
+- 文档状态  实现中
 
 ## 需求目标
 
@@ -158,6 +159,7 @@
 | 时间 | 阶段 | 变化 | 证据 | 下一步 |
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | 需求梳理与现状审计 | 核对 Issue #4、总览 #1、#15、基线源码/测试/dist；建立需求矩阵与模块设计，未改生产源码和测试 | Issue #4 验收清单；`de2420c10a4af428c26e3912d75345841a59ca27`；审计见本文件 | 提交并推送本开发文档，在 Issue 发布完整 SHA blob 链接 |
+| 2026-12-20 | 主线同步 | 按调度要求 fetch 并将 `origin/main@81b4d5662a254758494ddf4658f8e91de4ebccd5` 合入本分支；无冲突，合并提交已推送回读确认 | merge `8f80738cd7d8e5dcdb4d19ddde1c8ad253515747`；远端分支 head 一致；旧文档不可变链接已在 Issue 评论留存 | 更新本文并发布新版不可变链接后开始源码实现 |
 
 ## 交接结论
 
