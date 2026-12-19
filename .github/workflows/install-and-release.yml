@@ -40,6 +40,7 @@ jobs:
 
   activate:
     needs: package
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
