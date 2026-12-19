@@ -27,6 +27,7 @@ description: 作为调度会话，按 GitHub Issue 的依赖和并发上限规�
 3. 对有界面需求的 Issue 检查正文中的等宽字符示意图，涉及交互变更时要求执行会话同步补图。单个 Issue 大到需要多阶段交付时，先按原验收清单分步实施，保持一个负责的执行会话。
 4. **派单明确目标。** 派发前读取 Issue 全文，把每一条验收条件改写为可观察的检查点，保留原范围和例外。对代码、测试、构建、界面、服务商联调及交接分别注明预期证据。目标要说明通过标准和实际入口，不能只写“实现此功能”或只复述标题。列出必要前置和必须保留的既有行为。给执行会话提供完整清单，并要求在新增进度评论和交接报告中逐项标记“通过 / 未通过 / 未验证”，附测试、构建或联调证据。未完成时给原因、阻塞和下一步。缺少真实端点、凭据、服务能力或 UI 条件时准确标为未验证，不改写为通过，也不以非必要云验证扩大范围。
 5. 用户要求给执行会话设置目标时，把该要求和实际交付终点写入派单。执行会话在其自己的线程使用可用的 goals 工具登记持续目标，目标正文包含 Issue、逐项验收清单和交付终点。续做时沿用原目标。调度巡查和验收对照目标与证据检查遗漏，未通过或必要项未验收时继续推进、安排修复或登记具体阻塞。
+6. **锁定范围与验收时限。** 每项执行、修复和验收都只服务当前 Issue 已列目标。开始前记录目标清单、必需证据、环境约束和结束条件。验收按原目标所需的最小可复现测试集执行，保留目标明确要求的输入范围和多场景检查，完成后按证据标记通过、未通过或未验证。首轮证据有缺口、测试无法安全复现、依赖外部条件、设备或采样窗口时，记录缺口与原因并结束本轮，不为补充信心而扩大测试数量、负载、资源、运行时长或环境范围。调度在启动前按既定目标登记单轮时间预算，默认 30 分钟，可按目标实际需要调整；达到预算时提交现有结论并释放唯一验收名额。超时或缺证据不自动新增验收轮次。发现原 Issue 未覆盖的问题，先记录现象和影响并交回调度，原目标内的明确失败由原执行会话返修；额外修复、兼容范围、压力/性能研究或新功能由调度会话核实后另行拆分/派单。
 
 ## 同一 Issue 的单一负责人
 
@@ -69,21 +70,26 @@ python3 "$sandbox" assign "$box" --issue "$issue" --run "$run" --session "$sessi
 
 本机 DSH Desktop profile 与插件安装是共享资源。所有需求的真实会话和 UI 验收共用一个 FIFO 队列和唯一 Desktop 占用。验收会话仅在提交已合入本地 main、主线测试与构建通过后操作 Desktop。执行会话不操作本机 Desktop profile，开发任务仍可并行运行或使用 Box。
 
+验收范围由原 Issue 的逐项目标、用户已确认的目标和本轮台账记录共同限定。验收会话按每项目标编排最小可复现的真实会话和 UI 检查；目标要求多场景或指定输入范围时照单覆盖，不增加重复采样。预估总时长并写入验收启动记录。单轮时间预算默认 30 分钟，由调度按目标需要预先调整并登记，用户指定的时限优先。目标都已有结论或时限到达时立即停止新增测试，整理通过、未通过、未验证及证据，安全释放 Desktop 并结束本轮。不得为了追求完整度自行增加重复采样、更大负载、更长时间或额外环境测试。缺少证据要明确记录缺口、原因和需要的最小后续条件。已发生的失败或未验证项交给调度会话，由调度判断返工、有限复验或新 Issue。
+
 队列台账位于 Git common-dir 的 issue-verification.json，由同一克隆所有 worktree 共享，并使用 dispatch.py 的文件锁。调度会话登记待验收任务，验收会话登记 Desktop 占用、实际插件版本和结果。#15 的验收信息须放在明确独立的验收队列表中，不能与同编号的执行会话表行混淆。写入 #15 前后均使用 issue-development/scripts/progress.py 的 sync_lock()，按原格式读回并追加验收行。验收会话 ID 只记录在本机台账，Issue 评论和公开验证码不写真实线程 ID。
 
 示例命令展示 #2 的当前既有任务。其他项目需使用实际任务码、SHA、验收线程和公开验证码。
 
     verification=.agents/skills/issue-orchestrator/scripts/verification.py
     python3 "$verification" status
-    python3 "$verification" enqueue 2 --run 279e1101 --commit 06e81701312d124ff2958df43ad3df7e5a94df02 --code v2d203 --owner "$owner"
-    python3 "$verification" start 2 --run 279e1101 --code v2d203 --thread "$validator" --host local --session "$session" --worktree "$worktree" --tested-main "$tested_main"
+    python3 "$verification" enqueue 2 --run 279e1101 --commit 6761f92488feefa0bca64e2be3fef2506ea3d75a --code v2d203 --owner "$owner"
+    python3 "$verification" start 2 --run 279e1101 --code v2d203 --thread "$validator" --host local --session "$session" --worktree "$worktree" --tested-main "$tested_main" --goals $'1. 实时输出与失败反馈\n2. 并发命令与单项停止\n3. 重开、选择切换和授权撤销' --max-minutes 30
     python3 "$verification" loaded 2 --run 279e1101 --code v2d203 --thread "$validator" --loaded-plugin "$loaded_plugin" --installed-artifact "$artifact_sha256"
-    python3 "$verification" pass 2 --run 279e1101 --code v2d203 --thread "$validator" --report "$acceptance_comment_url" --desktop-released
+    python3 "$verification" pass 2 --run 279e1101 --code v2d203 --thread "$validator" --goal-result '通过:评论中列明的实际证据' --goal-result '通过:评论中列明的实际证据' --goal-result '通过:评论中列明的实际证据' --report "$acceptance_comment_url" --desktop-released
+    python3 "$verification" fail 2 --run 279e1101 --code v2d203 --thread "$validator" --goal-result '通过:评论中列明的实际证据' --goal-result '未通过:评论中列明的复现证据' --goal-result '通过:评论中列明的实际证据' --report "$acceptance_comment_url" --desktop-released
+    python3 "$verification" inconclusive 2 --run 279e1101 --code v2d203 --thread "$validator" --goal-result '通过:评论中列明的实际证据' --goal-result '未验证:评论中列明的环境或证据缺口' --goal-result '未验证:评论中列明的环境或证据缺口' --report "$acceptance_comment_url" --desktop-released
 
-- 入队前核对 #15 执行行、需求 Issue 最新进度评论、该 Issue 最新调度任务码和主线 SHA，只登记已合并且主线检查通过的提交。示例中的 #2、任务码和 v2d203 是当前任务的已知记录。其后项目依实际提交排在队尾，每个验收周期使用新验证码。相同任务码已有 queued、active 或 blocked 项时复用原条目，不重复登记。
-- 只有 FIFO 队首可启动。start 先登记验收线程、主机、DSH session、worktree 和计划测试的 main SHA，并立即取得 Desktop 唯一占用，进入 preparing。命令成功并回读后，才允许安装或重启 Desktop、切换 profile 和安装插件。完成安装与加载后运行 loaded，记录安装包不可变摘要与实际加载完整 SHA。加载 SHA 必须等于本轮测试 main SHA。pass 需要 testing 阶段及有效加载证据。adopt 只用于迁移开始登记前已存在的验收现场，并记录采用原因。
-- 每个验收会话维护自己 Issue 的独立新增评论，记录逐项真实会话功能检查、UI 检查、截图或可复现证据、失败与未验证原因。验收失败通过 fail 记录并释放 Desktop 后，将新评论链接、失败条件和复现步骤交给原执行会话。原执行会话返修、合入并完成主线检查后，使用新提交 SHA、新验证码把复验追加到队尾，并要求原验收线程优先复验。
-- blocked 仍持有 Desktop。恢复条件后由同一验收线程 resume，再继续操作。pass、fail 或 cancel 前先停止验收进程并确认 Desktop 已安全释放，再传 --desktop-released。排队或返修项取消由调度会话登记并提供原因。排队、active、blocked、repair_required 均是待处理工作，须继续巡查。收到用户明确暂停整批的指令时才用 watchdog.py pause --explicit，普通 pause 不会跳过未完成验收。台账损坏、锁不可用或机器状态不明时保留现场并通知调度会话。
+- 入队前核对 #15 执行行、需求 Issue 最新进度评论、该 Issue 最新调度任务码和主线 SHA，只登记已合并且主线检查通过的提交。示例中的 #2、任务码、提交和 v2d203 是本轮已知的验收记录。新任务必须替换为刚核实的完整 SHA。其后项目依实际提交排在队尾，每个验收周期使用新验证码。相同任务码已有 queued、active 或 blocked 项时复用原条目，不重复登记。
+- 只有 FIFO 队首可启动。start 先登记验收线程、主机、DSH session、worktree、逐项目标、最长时限和计划测试的 main SHA，并立即取得 Desktop 唯一占用，进入 preparing。目标每行一项，必须来自原 Issue 或用户确认的范围。重复 start 只有参数与台账完全相同才幂等返回；计划有变先结束本轮，由调度明确批准并重新登记。超时由 `status` 标记 `timed_out` 并显示时长，不自动假定 Desktop 已释放。调度立即要求验收会话停止新增操作、按现有证据收尾；只有确认测试进程已结束后才执行 pass/fail/inconclusive 并释放。命令成功并回读后，才允许安装或重启 Desktop、切换 profile 和安装插件。完成安装与加载后运行 loaded，记录安装包不可变摘要与实际加载完整 SHA。加载 SHA 必须等于本轮测试 main SHA。pass 需要 testing 阶段及有效加载证据。adopt 只用于迁移开始登记前已存在的验收现场，并记录采用原因。
+- pass/fail/inconclusive 必须为每个 start 登记的目标各传一次 `--goal-result '通过|未通过|未验证:证据'`，顺序与清单一致。`pass` 只接受全数通过。`fail` 至少含一项目标未通过，调度据此安排原执行会话返修。`inconclusive` 仅用于无目标失败、至少一项目标未验证的情况，释放 Desktop 并结束本轮，记录留在历史中但不进入 repair_required，也不自动开启复验；调度核实缺口后决定是否补条件或另排一轮。若仍在 preparing 且插件未能加载，凭据、安装或环境缺口使用 inconclusive，只有目标范围内明确复现的功能失败才用 fail。评论需写入同样的逐项目标结论，台账结果与评论链接共同用于巡查。
+- 每个验收会话维护自己 Issue 的独立新增评论，记录逐项真实会话功能检查、UI 检查、截图或可复现证据、失败与未验证原因，以及本轮用时。每个 Issue 目标只做满足通过标准的最小验证。出现明确目标失败时用 fail 记录并释放 Desktop，再将评论链接、失败条件和复现步骤交给原执行会话。原执行会话返修、合入并完成主线检查后，由调度确认确需复验，再使用新提交 SHA、新验证码把复验追加到队尾，并要求原验收线程优先复验。仅因证据不全、观测窗口错过或缺少环境时，用 inconclusive 逐项记未验证并释放名额；不得将此状态当成代码返修或自动追加测试轮次。
+- blocked 仅用于必须等待用户、凭据或外部系统恢复且 Desktop 必须保留时，记录阻塞原因与复查条件。可用现有证据给出结论时优先结束本轮，不以 blocked 延长探索。未到期且开始时间可核实时，由同一验收线程 resume 并沿原清单继续；时限到达或开始时间未知时不得续占，先由调度核实并要求按 pass、fail 或 inconclusive 收尾。终结前先停止验收进程并确认 Desktop 已安全释放，再传 --desktop-released。排队或返修项取消由调度会话登记并提供原因。排队、active、blocked、repair_required 均是未完成工作。inconclusive 是已结束且已释放的历史记录，调度需复核缺口是否影响交付，但不得自动派代码返修或复验。收到用户明确暂停整批的指令时才用 watchdog.py pause --explicit，普通 pause 不会跳过未完成验收。台账损坏、锁不可用或机器状态不明时保留现场并通知调度会话。
 
 ## 派发与跟进
 

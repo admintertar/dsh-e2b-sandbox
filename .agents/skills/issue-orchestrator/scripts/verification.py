@@ -8,7 +8,7 @@ import re
 import secrets
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -17,12 +17,14 @@ import dispatch
 
 
 HELD = {"active", "blocked"}
-FINISHED = {"passed", "cancelled", "superseded"}
+FINISHED = {"passed", "inconclusive", "cancelled", "superseded"}
 STATUSES = HELD | FINISHED | {"queued", "repair_required"}
+GOAL_RESULTS = {"通过", "未通过", "未验证"}
 CODE = re.compile(r"[a-z][a-z0-9-]{3,31}")
 RUN = re.compile(r"[0-9a-f]{8}")
 SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
 METADATA = ("thread", "host", "session", "worktree")
+DEFAULT_MAX_MINUTES = 30
 
 
 def ledger_path():
@@ -31,6 +33,43 @@ def ledger_path():
 
 def stamp():
     return datetime.now(timezone.utc).isoformat()
+
+
+def parse_stamp(value):
+    try:
+        parsed = datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
+
+
+def migrate_legacy_item(item):
+    """Keep pre-contract Desktop reservations recoverable for orderly closeout."""
+    if item.get("status") in HELD:
+        item.setdefault("max_minutes", DEFAULT_MAX_MINUTES)
+        item.setdefault("tested_goals", ["Legacy acceptance plan. See the linked Issue report."])
+
+
+def deadline_state(item, now=None):
+    started = parse_stamp(item.get("started_at"))
+    if started is None:
+        return {"elapsed_minutes": None, "deadline_at": None, "timed_out": None,
+                "needs_reconciliation": True}
+    now = now or datetime.now(timezone.utc)
+    elapsed = max(0, int((now - started).total_seconds() // 60))
+    deadline = started + timedelta(minutes=item.get("max_minutes", DEFAULT_MAX_MINUTES))
+    return {"elapsed_minutes": elapsed, "deadline_at": deadline.isoformat(),
+            "timed_out": now >= deadline, "needs_reconciliation": False}
+
+
+def goal_results(item):
+    saved = item.get("goal_results")
+    if isinstance(saved, list) and len(saved) == len(item["tested_goals"]):
+        return saved
+    return [
+        {"goal": goal, "result": "pending", "evidence": ""}
+        for goal in item["tested_goals"]
+    ]
 
 
 def save(path, state):
@@ -72,6 +111,7 @@ def load(path):
                 or not item.get("execution_thread")
                 or not item.get("queued_at") or not item.get("updated_at")):
             raise ValueError("本机验收项格式异常")
+        migrate_legacy_item(item)
         if item["id"] in ids or item["code"] in codes:
             raise ValueError("本机验收队列存在重复项目或验证码")
         ids.add(item["id"])
@@ -80,10 +120,29 @@ def load(path):
             if item["issue"] in pending:
                 raise ValueError("同一 Issue 存在多个未完成验收轮次")
             pending.add(item["issue"])
+        if item.get("goal_results") is not None:
+            saved_results = item["goal_results"]
+            goals = item.get("tested_goals", [])
+            if (not isinstance(saved_results, list) or not isinstance(goals, list)
+                    or len(saved_results) != len(goals)
+                    or any(not isinstance(row, dict) or row.get("goal") != goal
+                           or row.get("result") not in (GOAL_RESULTS | {"pending"})
+                           or not isinstance(row.get("evidence"), str)
+                           or (row.get("result") in GOAL_RESULTS and not row["evidence"].strip())
+                           or (row.get("result") == "pending" and item["status"] not in HELD)
+                           for row, goal in zip(saved_results, goals))):
+                raise ValueError("验收逐项目标结果与登记范围不一致")
         if item["status"] in HELD and (not SHA.fullmatch(item.get("tested_main", ""))
                 or item.get("stage") not in {"preparing", "testing"}
                 or any(not item.get(field) for field in METADATA)):
             raise ValueError("Desktop 占用缺少真实线程或测试版本")
+        if item["status"] in HELD and (type(item.get("max_minutes")) is not int
+                or item["max_minutes"] < 1):
+            raise ValueError("Desktop 验收缺少有效的本轮最长时限")
+        if item["status"] in HELD and (not isinstance(item.get("tested_goals"), list)
+                or not item["tested_goals"]
+                or any(not isinstance(goal, str) or not goal.strip() for goal in item["tested_goals"])):
+            raise ValueError("Desktop 验收缺少有效的逐项目标")
         if item.get("stage") == "testing" and (
                 item.get("loaded_plugin") != item.get("tested_main")
                 or not item.get("installed_artifact")):
@@ -115,6 +174,10 @@ def merged_commit(value):
 
 
 def enqueue(state, dispatch_state, args):
+    outstanding = next((item for item in reversed(state["items"])
+                        if item["issue"] == args.issue and item["status"] not in FINISHED), None)
+    if outstanding and outstanding.get("run") != args.run:
+        raise ValueError("同一 Issue 已有其他执行任务的未完成验收项")
     original = next((run for run in reversed(dispatch_state["runs"])
                      if run["number"] == args.issue), None)
     if (not original or original["run"] != args.run or not original.get("thread")
@@ -157,7 +220,10 @@ def activate(state, item, args):
     if held:
         if (held["id"] == item["id"]
                 and all(held[field] == getattr(args, field) for field in METADATA)
-                and tested_main == held["tested_main"]):
+                and tested_main == held["tested_main"]
+                and args.max_minutes == held["max_minutes"]
+                and [goal.strip() for goal in args.goals.splitlines() if goal.strip()]
+                == held["tested_goals"]):
             if args.command == "adopt":
                 return record_loaded(item, args)
             return held
@@ -176,7 +242,16 @@ def activate(state, item, args):
         raise ValueError("本机验收需要独立于原执行线程的验收会话")
     if item.get("preferred_thread") and args.thread != item["preferred_thread"]:
         raise ValueError("修复复验请恢复该 Issue 原验收线程")
-    item.update(status="active", stage="preparing", tested_main=tested_main, main_at_start=current_main,
+    if args.max_minutes < 1:
+        raise ValueError("单轮验收时限须为正整数分钟")
+    goals = [goal.strip() for goal in args.goals.splitlines() if goal.strip()]
+    if not goals:
+        raise ValueError("至少登记一个来自原 Issue 的验收目标")
+    item.update(status="active", stage="preparing", tested_main=tested_main, max_minutes=args.max_minutes,
+                tested_goals=goals,
+                goal_results=[{"goal": goal, "result": "pending", "evidence": ""}
+                              for goal in goals],
+                main_at_start=current_main,
                 started_at=stamp(), updated_at=stamp())
     item.update({field: getattr(args, field) for field in METADATA})
     if args.command == "adopt":
@@ -211,21 +286,49 @@ def transition(state, args):
                 or args.thread != item["thread"]):
             raise ValueError("只有当前 Desktop 占用的原验收线程可以登记加载版本")
         return record_loaded(item, args)
-    target = {"pass": "passed", "fail": "repair_required", "cancel": "cancelled"}.get(args.command)
+    target = {"pass": "passed", "fail": "repair_required",
+              "inconclusive": "inconclusive", "cancel": "cancelled"}.get(args.command)
     if target and item["status"] == target and item.get("result_thread") == args.thread:
         return item
     if args.command == "cancel" and item["status"] in {"queued", "repair_required"}:
         if (args.thread != args.owner or not args.reason.strip()):
             raise ValueError("排队或返修项取消须由当前调度会话记录原因")
-        item.update(status="cancelled", report=args.report, result_thread=args.thread,
+        item.update(status="cancelled", report=args.report, cancellation_reason=args.reason, result_thread=args.thread,
                     desktop_released=True, updated_at=stamp())
         item.setdefault("report_history", []).append(
-            {"status": "cancelled", "report": args.report, "at": item["updated_at"]})
+            {"status": "cancelled", "report": args.report, "reason": args.reason,
+             "at": item["updated_at"]})
         return item
+    if args.command == "cancel":
+        raise ValueError("cancel 只适用于尚未占用 Desktop 的 queued 或 repair_required 项")
     if item["status"] not in HELD or active_item(state) is not item or args.thread != item["thread"]:
         raise ValueError("只有当前 Desktop 占用的原验收线程可以报告结果")
     if args.command == "pass" and item["stage"] != "testing":
         raise ValueError("请先核对并登记本轮实际加载的插件版本")
+    if args.command in {"block", "resume"}:
+        deadline = deadline_state(item)
+        if deadline["needs_reconciliation"]:
+            raise ValueError("无法确认本轮开始时间，请先由调度核实现场")
+        if deadline["timed_out"]:
+            raise ValueError("本轮已超时，请按现有证据结论并结束，不得续占 Desktop")
+    if args.command in {"pass", "fail", "inconclusive"}:
+        if len(args.goal_result) != len(item["tested_goals"]):
+            raise ValueError("每个已登记目标必须且只能提供一条结论")
+        results = []
+        for goal, entry in zip(item["tested_goals"], args.goal_result):
+            result, separator, evidence = entry.partition(":")
+            if not separator or result not in GOAL_RESULTS or not evidence.strip():
+                raise ValueError("目标结论格式须为 通过|未通过|未验证:证据")
+            results.append({"goal": goal, "result": result, "evidence": evidence.strip()})
+        if args.command == "pass" and any(row["result"] != "通过" for row in results):
+            raise ValueError("存在未通过或未验证目标时不能登记 pass")
+        if args.command == "inconclusive" and (
+                not any(row["result"] == "未验证" for row in results)
+                or any(row["result"] == "未通过" for row in results)):
+            raise ValueError("inconclusive 仅用于无功能失败且至少一项目标未验证的本轮")
+        if args.command == "fail" and not any(row["result"] == "未通过" for row in results):
+            raise ValueError("fail 至少需要一项目标为未通过；仅有未验证项请使用 inconclusive")
+        item["goal_results"] = results
     item.update(report=args.report, updated_at=stamp())
     item.setdefault("report_history", []).append(
         {"status": args.command, "report": args.report, "at": item["updated_at"]})
@@ -252,7 +355,8 @@ def main():
     add.add_argument("--commit", required=True)
     add.add_argument("--code", help="公开验证码，缺省随机生成，与真实线程 ID 分离")
     add.add_argument("--owner", required=True, help="登记本项的当前调度会话")
-    for name in ("start", "adopt", "loaded", "pass", "fail", "block", "resume", "cancel"):
+    for name in ("start", "adopt", "loaded", "pass", "fail",
+                 "inconclusive", "block", "resume", "cancel"):
         command = commands.add_parser(name)
         command.add_argument("issue", type=int)
         command.add_argument("--run", required=True)
@@ -262,6 +366,12 @@ def main():
             for field in METADATA[1:]:
                 command.add_argument("--" + field, required=True)
             command.add_argument("--tested-main", required=True, help="本轮计划安装的已合并完整 main SHA")
+            command.add_argument("--goals", required=True, help="原 Issue 中逐项验收目标，一行一项，不可扩展")
+            command.add_argument("--max-minutes", type=int, default=DEFAULT_MAX_MINUTES,
+                                 help="本轮最大分钟数，默认30分钟")
+        if name in {"pass", "fail", "inconclusive"}:
+            command.add_argument("--goal-result", action="append", required=True,
+                                 help="逐项结果，格式为通过|未通过|未验证:证据，每项目标一次")
         if name in {"loaded", "adopt"}:
             command.add_argument("--loaded-plugin", required=True,
                                  help="实际加载插件的40位或64位完整提交 SHA")
@@ -272,7 +382,7 @@ def main():
         if name in {"cancel"}:
             command.add_argument("--owner", required=True, help="当前调度会话")
             command.add_argument("--reason", required=True)
-        if name in {"pass", "fail", "cancel"}:
+        if name in {"pass", "fail", "inconclusive", "cancel"}:
             command.add_argument("--desktop-released", action="store_true", required=True,
                                  help="确认本轮测试进程和操作已收尾，可安全交给下一项")
         if name == "adopt":
@@ -288,9 +398,11 @@ def main():
         parser.error("原执行任务码须为八位小写十六进制")
     if getattr(args, "code", None) and not CODE.fullmatch(args.code):
         parser.error("公开验证码须为4至32位小写字母、数字或连字符，且以字母开头")
-    for field in (*METADATA, "report", "reason", "installed_artifact", "loaded_plugin"):
+    for field in (*METADATA, "goals", "report", "reason", "installed_artifact", "loaded_plugin"):
         if hasattr(args, field) and not getattr(args, field).strip():
             parser.error(field + " 不可为空")
+    if hasattr(args, "goal_result") and any(not value.strip() for value in args.goal_result):
+        parser.error("目标结论不可为空")
     if getattr(args, "loaded_plugin", None) and not SHA.fullmatch(args.loaded_plugin):
         parser.error("loaded-plugin 须为40位或64位完整提交 SHA")
     if getattr(args, "installed_artifact", None) and not re.fullmatch(
@@ -298,9 +410,14 @@ def main():
         parser.error("installed-artifact 须为可复核的摘要或不可变包标识")
     path = ledger_path()
     with dispatch.writer_lock(dispatch.ledger_path()):
+        original = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
         state = load(path)
         if args.command == "status":
-            result = {"validator": state["validator"], "active": active_item(state),
+            active = active_item(state)
+            if active:
+                active = {**active, **deadline_state(active)}
+            result = {"validator": state["validator"], "active": active,
+                      "active_goal_results": goal_results(active) if active else [],
                       "queue": [item for item in state["items"] if item["status"] == "queued"],
                       "repair_required": [item for item in state["items"] if item["status"] == "repair_required"],
                       "blocked": [item for item in state["items"] if item["status"] == "blocked"],
@@ -308,6 +425,7 @@ def main():
         else:
             result = (enqueue(state, dispatch.read_state(dispatch.ledger_path()), args)
                       if args.command == "enqueue" else transition(state, args))
+        if args.command != "status" or state != original:
             save(path, state)
         print(json.dumps(result, ensure_ascii=False, indent=2))
 
