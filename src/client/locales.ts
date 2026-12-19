@@ -21,6 +21,9 @@ export type E2bSettingsKey =
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
+  | 'panel.ptyConnected' | 'panel.ptyDisconnected' | 'panel.ptyRelease' | 'panel.ptyTakeControl' | 'panel.ptyClose'
+  | 'panel.ptyInput' | 'panel.ptyInputHint' | 'panel.ptyReadOnly' | 'panel.ptyUserControl' | 'panel.ptyAgentControl'
+  | 'panel.ptyEmpty' | 'panel.ptyOpenFailed' | 'panel.ptyControlDenied' | 'panel.ptyControlStale'
 
 export const en: Record<E2bSettingsKey, string> = {
   'command.starting': 'Starting…', 'command.current': 'Current command', 'command.full': 'View full output',
@@ -76,6 +79,9 @@ export const en: Record<E2bSettingsKey, string> = {
   'panel.write': 'Write file', 'panel.upload': 'Upload workspace', 'panel.other': 'E2B operation',
   save: 'Save', saving: 'Saving…', saveFailed: 'The settings were not accepted. Review them and retry.', readOnly: 'This deployment stores settings read-only.',
   unavailable: 'The Host plugin is not loaded.', invalidEndpoint: 'Enter an HTTP(S) API URL and a hostname-only sandbox domain.', invalidTimeout: 'Enter a positive integer of at least 1000.',
+  'panel.ptyConnected': 'Connected', 'panel.ptyDisconnected': 'Disconnected', 'panel.ptyRelease': 'Return control', 'panel.ptyTakeControl': 'Take control', 'panel.ptyClose': 'Close terminal',
+  'panel.ptyInput': 'PTY input', 'panel.ptyInputHint': 'Type or paste input', 'panel.ptyReadOnly': 'Read-only observation', 'panel.ptyUserControl': 'You control input', 'panel.ptyAgentControl': 'Agent controls input',
+  'panel.ptyEmpty': 'No terminals. Open a terminal to start an interactive shell.', 'panel.ptyOpenFailed': 'Could not open a terminal.', 'panel.ptyControlDenied': 'Input control is already held or unavailable.', 'panel.ptyControlStale': 'Input control expired. Request control again.',
 }
 
 export const zh: Record<E2bSettingsKey, string> = {
@@ -130,4 +136,7 @@ export const zh: Record<E2bSettingsKey, string> = {
   'panel.write': '写入文件', 'panel.upload': '上传工作区', 'panel.other': 'E2B 操作',
   save: '保存', saving: '保存中…', saveFailed: '设置未被接受，请检查后重试。', readOnly: '此部署的设置为只读。',
   unavailable: 'Host 插件尚未加载。', invalidEndpoint: '请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。', invalidTimeout: '请输入不小于 1000 的正整数。',
+  'panel.ptyConnected': '已连接', 'panel.ptyDisconnected': '已断开', 'panel.ptyRelease': '交还控制', 'panel.ptyTakeControl': '申请接管', 'panel.ptyClose': '关闭终端',
+  'panel.ptyInput': 'PTY 输入', 'panel.ptyInputHint': '输入或粘贴内容', 'panel.ptyReadOnly': '只读观察', 'panel.ptyUserControl': '当前由你控制输入', 'panel.ptyAgentControl': '当前由 Agent 控制输入',
+  'panel.ptyEmpty': '暂无终端。打开终端后启动交互 Shell。', 'panel.ptyOpenFailed': '无法打开终端。', 'panel.ptyControlDenied': '输入控制已被占用或不可用。', 'panel.ptyControlStale': '输入控制已失效，请重新申请接管。',
 }

@@ -63,21 +63,21 @@ function pick(source, keys, forced) {
 	return result;
 }
 const write = Symbol.for("cosmokit.volatile.write");
-function snapshot(value, ancestors = /* @__PURE__ */ new Set()) {
+function snapshot$1(value, ancestors = /* @__PURE__ */ new Set()) {
 	if (typeof value === "function") throw new TypeError("volatile config cannot contain functions");
 	if (value === null || typeof value !== "object") return value;
 	if (ancestors.has(value)) throw new TypeError("volatile config cannot contain cycles");
 	ancestors.add(value);
 	try {
-		if (Array.isArray(value)) return Object.freeze(value.map((item) => snapshot(item, ancestors)));
+		if (Array.isArray(value)) return Object.freeze(value.map((item) => snapshot$1(item, ancestors)));
 		if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError("volatile config objects must be plain objects or arrays");
-		return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshot(item, ancestors)])));
+		return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshot$1(item, ancestors)])));
 	} finally {
 		ancestors.delete(value);
 	}
 }
 function createVolatile(value) {
-	let current = snapshot(value);
+	let current = snapshot$1(value);
 	return Object.freeze({
 		get: () => current,
 		[write]: (value) => {
@@ -17387,10 +17387,10 @@ var main_exports$1 = /* @__PURE__ */ __exportAll({
 	WorkspaceEdit: () => WorkspaceEdit,
 	WorkspaceFolder: () => WorkspaceFolder,
 	WorkspaceSymbol: () => WorkspaceSymbol,
-	integer: () => integer,
+	integer: () => integer$1,
 	uinteger: () => uinteger
 });
-var DocumentUri, URI, integer, uinteger, Position, Range, Location, LocationLink, Color, ColorInformation, ColorPresentation, FoldingRangeKind, FoldingRange, DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag, CodeDescription, Diagnostic, Command, TextEdit, ChangeAnnotation, ChangeAnnotationIdentifier, AnnotatedTextEdit, TextDocumentEdit, CreateFile, RenameFile, DeleteFile, WorkspaceEdit, TextEditChangeImpl, SnippetTextEdit, ChangeAnnotations, WorkspaceChange, TextDocumentIdentifier, VersionedTextDocumentIdentifier, OptionalVersionedTextDocumentIdentifier, LanguageKind, TextDocumentItem, MarkupKind, MarkupContent, CompletionItemKind, InsertTextFormat, CompletionItemTag, InsertReplaceEdit, InsertTextMode, ApplyKind, CompletionItemLabelDetails, CompletionItem, CompletionList, MarkedString, Hover, ParameterInformation, SignatureInformation, DocumentHighlightKind, DocumentHighlight, SymbolKind, SymbolTag, SymbolInformation, WorkspaceSymbol, DocumentSymbol, CodeActionKind, CodeActionTriggerKind, CodeActionContext, CodeActionTag, CodeAction, CodeLens, FormattingOptions, DocumentLink, SelectionRange, SemanticTokenTypes, SemanticTokenModifiers, SemanticTokens, InlineValueText, InlineValueVariableLookup, InlineValueEvaluatableExpression, InlineValueContext, InlayHintKind, InlayHintLabelPart, InlayHint, StringValue, InlineCompletionItem, InlineCompletionList, InlineCompletionTriggerKind, SelectedCompletionInfo, InlineCompletionContext, WorkspaceFolder, EOL, TextDocument$1, FullTextDocument$1, Is;
+var DocumentUri, URI, integer$1, uinteger, Position, Range, Location, LocationLink, Color, ColorInformation, ColorPresentation, FoldingRangeKind, FoldingRange, DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag, CodeDescription, Diagnostic, Command, TextEdit, ChangeAnnotation, ChangeAnnotationIdentifier, AnnotatedTextEdit, TextDocumentEdit, CreateFile, RenameFile, DeleteFile, WorkspaceEdit, TextEditChangeImpl, SnippetTextEdit, ChangeAnnotations, WorkspaceChange, TextDocumentIdentifier, VersionedTextDocumentIdentifier, OptionalVersionedTextDocumentIdentifier, LanguageKind, TextDocumentItem, MarkupKind, MarkupContent, CompletionItemKind, InsertTextFormat, CompletionItemTag, InsertReplaceEdit, InsertTextMode, ApplyKind, CompletionItemLabelDetails, CompletionItem, CompletionList, MarkedString, Hover, ParameterInformation, SignatureInformation, DocumentHighlightKind, DocumentHighlight, SymbolKind, SymbolTag, SymbolInformation, WorkspaceSymbol, DocumentSymbol, CodeActionKind, CodeActionTriggerKind, CodeActionContext, CodeActionTag, CodeAction, CodeLens, FormattingOptions, DocumentLink, SelectionRange, SemanticTokenTypes, SemanticTokenModifiers, SemanticTokens, InlineValueText, InlineValueVariableLookup, InlineValueEvaluatableExpression, InlineValueContext, InlayHintKind, InlayHintLabelPart, InlayHint, StringValue, InlineCompletionItem, InlineCompletionList, InlineCompletionTriggerKind, SelectedCompletionInfo, InlineCompletionContext, WorkspaceFolder, EOL, TextDocument$1, FullTextDocument$1, Is;
 var init_main$1 = __esmMin((() => {
 	(function(DocumentUri) {
 		function is(value) {
@@ -17411,7 +17411,7 @@ var init_main$1 = __esmMin((() => {
 			return typeof value === "number" && integer.MIN_VALUE <= value && value <= integer.MAX_VALUE;
 		}
 		integer.is = is;
-	})(integer || (integer = {}));
+	})(integer$1 || (integer$1 = {}));
 	(function(uinteger) {
 		uinteger.MIN_VALUE = 0;
 		uinteger.MAX_VALUE = 2147483647;
@@ -27399,14 +27399,14 @@ const RESULT_LIMIT = 1e5;
 const LOG_LIMIT = 32768;
 const CHUNK_LIMIT = 256;
 const HISTORY_LIMIT = 3;
-function copy(text) {
+function copy$1(text) {
 	return Buffer.from(text).toString();
 }
 function tail(text, limit) {
 	if (text.length <= limit) return text;
 	const start = text.length - limit;
 	const code = text.charCodeAt(start);
-	return copy(text.slice(code >= 56320 && code <= 57343 ? start + 1 : start));
+	return copy$1(text.slice(code >= 56320 && code <= 57343 ? start + 1 : start));
 }
 function discardSdkBuffers(handle) {
 	for (const field of ["_stdout", "_stderr"]) {
@@ -27469,7 +27469,7 @@ var CommandTask = class {
 		const receive = (stream, text) => {
 			const remaining = RESULT_LIMIT - prefix[stream].length;
 			if (text.length > remaining) truncated = true;
-			if (remaining > 0) prefix[stream] += text.length > remaining ? copy(text.slice(0, remaining)) : text;
+			if (remaining > 0) prefix[stream] += text.length > remaining ? copy$1(text.slice(0, remaining)) : text;
 			if (stream === "stderr") errorTail = tail(errorTail + text, 4096);
 			this.append(stream, text);
 		};
@@ -27694,7 +27694,7 @@ var PanelState = class {
 const PLUGIN_ID = "dsh-e2b-sandbox";
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-function identifier(value) {
+function identifier$2(value) {
 	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
 }
@@ -27711,7 +27711,7 @@ function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "shorten" || value === "limit" || value === "denied" || value === "unsupported" || value === "network" || value === "unverified") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
-function parameter(name, typeSymbol, parse = identifier) {
+function parameter$1(name, typeSymbol, parse = identifier$2) {
 	return {
 		name,
 		wire: name,
@@ -27726,7 +27726,7 @@ function parameter(name, typeSymbol, parse = identifier) {
 function parseSnapshot(value) {
 	const frame = value;
 	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	identifier(frame.sessionId);
+	identifier$2(frame.sessionId);
 	return frame;
 }
 const panelDescriptor = {
@@ -27736,7 +27736,7 @@ const panelDescriptor = {
 	method: "watch",
 	mode: "stream",
 	invocation: { kind: "direct" },
-	parameters: [parameter("sessionId", "SessionId")],
+	parameters: [parameter$1("sessionId", "SessionId")],
 	cancellation: { parameter: "signal" },
 	result: {
 		mode: "strict",
@@ -27751,10 +27751,10 @@ const manageDescriptor = {
 	method: "manage",
 	invocation: { kind: "direct" },
 	parameters: [
-		parameter("sessionId", "SessionId"),
-		parameter("sandboxId", "string"),
-		parameter("selectionId", "string"),
-		parameter("action", "PanelAction", action)
+		parameter$1("sessionId", "SessionId"),
+		parameter$1("sandboxId", "string"),
+		parameter$1("selectionId", "string"),
+		parameter$1("action", "PanelAction", action)
 	],
 	cancellation: { parameter: "signal" },
 	result: {
@@ -27766,21 +27766,21 @@ const manageDescriptor = {
 };
 function parseOutput(value) {
 	const frame = value;
-	identifier(frame?.sessionId);
-	identifier(frame.sandboxId);
-	identifier(frame.selectionId);
+	identifier$2(frame?.sessionId);
+	identifier$2(frame.sandboxId);
+	identifier$2(frame.selectionId);
 	if (!Array.isArray(frame.commands)) throw new TypeError("Invalid command output");
 	for (const command of frame.commands) {
-		identifier(command.id);
-		identifier(command.callId);
+		identifier$2(command.id);
+		identifier$2(command.callId);
 		if (!Array.isArray(command.chunks) || command.chunks.some((chunk) => !Number.isSafeInteger(chunk.sequence) || typeof chunk.text !== "string" || chunk.stream !== "stdout" && chunk.stream !== "stderr")) throw new TypeError("Invalid command chunk");
 	}
 	return frame;
 }
-const target = [
-	parameter("sessionId", "SessionId"),
-	parameter("sandboxId", "string"),
-	parameter("selectionId", "string")
+const target$2 = [
+	parameter$1("sessionId", "SessionId"),
+	parameter$1("sandboxId", "string"),
+	parameter$1("selectionId", "string")
 ];
 const panelDescriptors = [
 	panelDescriptor,
@@ -27789,7 +27789,7 @@ const panelDescriptors = [
 		...panelDescriptor,
 		id: PLUGIN_ID + "#e2bSandboxPanel/output",
 		method: "output",
-		parameters: target,
+		parameters: target$2,
 		result: {
 			mode: "strict",
 			typeSymbol: "CommandSnapshot",
@@ -27800,9 +27800,361 @@ const panelDescriptors = [
 		...manageDescriptor,
 		id: PLUGIN_ID + "#e2bSandboxPanel/stop",
 		method: "stop",
-		parameters: [...target, parameter("id", "string")]
+		parameters: [...target$2, parameter$1("id", "string")]
 	}
 ];
+// src/pty-runtime.ts
+function identifier$1(value, label) {
+	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing PTY " + label);
+	return value;
+}
+function dimension(value, label) {
+	if (!Number.isSafeInteger(value) || value < 1 || value > 1e3) throw new RangeError("Invalid PTY " + label);
+	return value;
+}
+function key(target) {
+	return target.sessionId + "\0" + target.sandboxId + "\0" + target.ptyId;
+}
+function timestamp$1() {
+	return (/* @__PURE__ */ new Date()).toISOString();
+}
+function copy(data) {
+	return new Uint8Array(data);
+}
+var PtyRuntime = class {
+	defaultProvider;
+	entries = /* @__PURE__ */ new Map();
+	disposed = false;
+	constructor(defaultProvider) {
+		this.defaultProvider = defaultProvider;
+	}
+	async create(target, options, provider = this.provider()) {
+		this.active();
+		const descriptor = {
+			sessionId: identifier$1(target.sessionId, "session"),
+			sandboxId: identifier$1(target.sandboxId, "sandbox"),
+			ptyId: identifier$1(target.ptyId || randomUUID(), "id")
+		};
+		const entry = {
+			key: key(descriptor),
+			target: descriptor,
+			provider,
+			createdAt: timestamp$1(),
+			chunks: [],
+			listeners: /* @__PURE__ */ new Set(),
+			cols: dimension(options.cols, "columns"),
+			rows: dimension(options.rows, "rows"),
+			cwd: options.cwd,
+			state: "connecting",
+			connected: false,
+			controller: "none",
+			generation: 0,
+			sequence: 0,
+			updatedAt: timestamp$1()
+		};
+		if (this.entries.has(entry.key)) throw new Error("PTY already exists");
+		this.entries.set(entry.key, entry);
+		try {
+			const handle = await provider.create({
+				...options,
+				cols: entry.cols,
+				rows: entry.rows,
+				onData: (data) => this.data(entry, data)
+			});
+			if (this.entries.get(entry.key) !== entry || this.disposed) {
+				await handle.disconnect?.();
+				throw new Error("PTY was closed while connecting");
+			}
+			entry.handle = handle;
+			entry.pid = handle.pid;
+			entry.connected = true;
+			entry.state = "running";
+			this.changed(entry);
+			this.watchExit(entry, handle);
+			return this.snapshotEntry(entry);
+		} catch (error) {
+			this.entries.delete(entry.key);
+			throw error;
+		}
+	}
+	async reconnect(target, options = {}, provider) {
+		const entry = this.entry(target);
+		this.active();
+		if (!entry.pid) throw new Error("PTY has no valid PID");
+		const handle = await (provider || entry.provider).connect(entry.pid, {
+			...options,
+			onData: (data) => this.data(entry, data)
+		});
+		if (this.entries.get(entry.key) !== entry || this.disposed) {
+			await handle.disconnect?.();
+			throw new Error("PTY was closed while reconnecting");
+		}
+		await entry.handle?.disconnect?.();
+		entry.handle = handle;
+		entry.pid = handle.pid;
+		entry.connected = true;
+		entry.state = "running";
+		entry.generation++;
+		this.revokeLease(entry);
+		this.changed(entry);
+		this.watchExit(entry, handle);
+		return this.snapshotEntry(entry);
+	}
+	list(sessionId, sandboxId) {
+		return Array.from(this.entries.values()).filter((item) => (sessionId === void 0 || item.target.sessionId === sessionId) && (sandboxId === void 0 || item.target.sandboxId === sandboxId)).map((item) => this.snapshotEntry(item));
+	}
+	snapshot(target) {
+		return this.snapshotEntry(this.entry(target));
+	}
+	async *watch(target, signal) {
+		const entry = this.entry(target);
+		if (signal?.aborted) return;
+		let cursor = 0;
+		let stateSent = false;
+		let resolve;
+		const notify = () => {
+			resolve?.();
+			resolve = void 0;
+		};
+		const abort = () => notify();
+		entry.listeners.add(notify);
+		signal?.addEventListener("abort", abort, { once: true });
+		try {
+			while (!signal?.aborted && this.entries.get(entry.key) === entry) {
+				if (!stateSent) {
+					stateSent = true;
+					yield {
+						type: "state",
+						snapshot: this.snapshotEntry(entry)
+					};
+					continue;
+				}
+				if (cursor < entry.chunks.length) {
+					yield entry.chunks[cursor++];
+					continue;
+				}
+				if (entry.state === "exited" || entry.state === "closed" || entry.state === "invalid") return;
+				await new Promise((done) => {
+					resolve = done;
+				});
+			}
+		} finally {
+			signal?.removeEventListener("abort", abort);
+			entry.listeners.delete(notify);
+		}
+	}
+	async sendInput(target, lease, data, signal) {
+		const entry = this.authorized(target, lease);
+		if (!(data instanceof Uint8Array)) throw new TypeError("PTY input must be bytes");
+		if (!entry.connected || entry.state !== "running" || entry.pid === void 0) throw new Error("PTY is not connected");
+		await entry.provider.sendInput(entry.pid, copy(data), { signal });
+		this.assertLease(entry, lease);
+	}
+	async resize(target, cols, rows, signal) {
+		const entry = this.entry(target);
+		cols = dimension(cols, "columns");
+		rows = dimension(rows, "rows");
+		if (!entry.connected || entry.state !== "running" || entry.pid === void 0) throw new Error("PTY is not connected");
+		await entry.provider.resize(entry.pid, {
+			cols,
+			rows
+		}, { signal });
+		entry.cols = cols;
+		entry.rows = rows;
+		this.changed(entry);
+		return this.snapshotEntry(entry);
+	}
+	requestControl(target, source) {
+		const entry = this.entry(target);
+		identifier$1(source, "control source");
+		if (entry.state !== "running") throw new Error("PTY is not running");
+		if (entry.lease) throw new Error("PTY input is already controlled");
+		const lease = {
+			...entry.target,
+			source,
+			token: randomUUID(),
+			generation: entry.generation
+		};
+		entry.lease = lease;
+		entry.controller = source === "agent" ? "agent" : source === "user" ? "user" : "none";
+		this.changed(entry);
+		return { ...lease };
+	}
+	releaseControl(target, lease) {
+		const entry = this.authorized(target, lease);
+		this.revokeLease(entry);
+		this.changed(entry);
+	}
+	revoke(sessionId, sandboxId) {
+		for (const entry of this.entries.values()) {
+			if (entry.target.sessionId !== sessionId || sandboxId !== void 0 && entry.target.sandboxId !== sandboxId) continue;
+			entry.generation++;
+			this.revokeLease(entry);
+			this.changed(entry);
+		}
+	}
+	async disconnect(target) {
+		const entry = this.entry(target);
+		await entry.handle?.disconnect?.();
+		entry.handle = void 0;
+		entry.connected = false;
+		if (entry.state === "running") entry.state = "disconnected";
+		entry.generation++;
+		this.revokeLease(entry);
+		this.changed(entry);
+		return this.snapshotEntry(entry);
+	}
+	async kill(target, signal) {
+		const entry = this.entry(target);
+		if (entry.pid === void 0) return false;
+		const killed = await entry.provider.kill(entry.pid, { signal });
+		entry.connected = false;
+		entry.state = killed ? "exited" : "invalid";
+		entry.generation++;
+		this.revokeLease(entry);
+		this.changed(entry);
+		return killed;
+	}
+	async close(target, signal) {
+		const entry = this.entry(target);
+		const killed = entry.state === "exited" || entry.state === "invalid" ? false : await this.kill(target, signal);
+		await entry.handle?.disconnect?.();
+		entry.handle = void 0;
+		entry.state = "closed";
+		entry.connected = false;
+		entry.generation++;
+		this.revokeLease(entry);
+		this.changed(entry);
+		this.entries.delete(entry.key);
+		return killed;
+	}
+	dispose() {
+		this.disposed = true;
+		for (const entry of this.entries.values()) {
+			entry.handle?.disconnect?.();
+			entry.state = "closed";
+			entry.connected = false;
+			this.revokeLease(entry);
+			this.changed(entry);
+		}
+		this.entries.clear();
+	}
+	watchExit(entry, handle) {
+		if (!handle.wait) return;
+		handle.wait().then((result) => {
+			if (this.entries.get(entry.key) !== entry || entry.handle !== handle) return;
+			entry.connected = false;
+			entry.state = "exited";
+			entry.exitCode = result.exitCode;
+			entry.generation++;
+			this.revokeLease(entry);
+			this.changed(entry);
+		}).catch(() => {
+			if (this.entries.get(entry.key) === entry && entry.handle === handle) {
+				entry.connected = false;
+				entry.state = "invalid";
+				this.revokeLease(entry);
+				this.changed(entry);
+			}
+		});
+	}
+	data(entry, bytes) {
+		if (this.entries.get(entry.key) !== entry || !(bytes instanceof Uint8Array)) return;
+		entry.chunks.push({
+			type: "data",
+			sequence: ++entry.sequence,
+			data: copy(bytes)
+		});
+		entry.updatedAt = timestamp$1();
+		this.notify(entry);
+	}
+	changed(entry) {
+		entry.updatedAt = timestamp$1();
+		this.notify(entry);
+	}
+	notify(entry) {
+		for (const listener of Array.from(entry.listeners)) listener();
+	}
+	snapshotEntry(entry) {
+		return {
+			...entry.target,
+			pid: entry.pid || 0,
+			cwd: entry.cwd,
+			cols: entry.cols,
+			rows: entry.rows,
+			state: entry.state,
+			controller: entry.controller,
+			sequence: entry.sequence,
+			...entry.exitCode === void 0 ? {} : { exitCode: entry.exitCode },
+			connected: entry.connected,
+			createdAt: entry.createdAt,
+			updatedAt: entry.updatedAt
+		};
+	}
+	entry(target) {
+		const found = this.entries.get(key({
+			sessionId: identifier$1(target.sessionId, "session"),
+			sandboxId: identifier$1(target.sandboxId, "sandbox"),
+			ptyId: identifier$1(target.ptyId, "id")
+		}));
+		if (!found) throw new Error("PTY was not found");
+		return found;
+	}
+	authorized(target, lease) {
+		const entry = this.entry(target);
+		this.assertLease(entry, lease);
+		return entry;
+	}
+	assertLease(entry, lease) {
+		if (!lease || lease.token !== entry.lease?.token || lease.source !== entry.lease?.source || lease.generation !== entry.generation || lease.sessionId !== entry.target.sessionId || lease.sandboxId !== entry.target.sandboxId || lease.ptyId !== entry.target.ptyId) throw new Error("PTY control lease is stale or unauthorized");
+	}
+	revokeLease(entry) {
+		entry.lease = void 0;
+		entry.controller = "none";
+	}
+	provider() {
+		if (!this.defaultProvider) throw new Error("A PTY provider is required");
+		return this.defaultProvider;
+	}
+	active() {
+		if (this.disposed) throw new Error("PTY runtime has been disposed");
+	}
+};
+// src/pty-provider.ts
+var SandboxPtyProvider = class {
+	current;
+	constructor(sandbox) {
+		this.current = sandbox;
+	}
+	setSandbox(sandbox) {
+		this.current = sandbox;
+	}
+	sandbox() {
+		if (!this.current) throw new Error("A current sandbox handle is required for PTY access");
+		return this.current;
+	}
+	async create(options) {
+		return this.sandbox().pty.create({
+			...options,
+			timeoutMs: options.timeoutMs ?? 0
+		});
+	}
+	async connect(pid, options) {
+		return this.sandbox().pty.connect(pid, {
+			...options,
+			timeoutMs: options.timeoutMs ?? 0
+		});
+	}
+	async sendInput(pid, data, options) {
+		await this.sandbox().pty.sendInput(pid, data, options);
+	}
+	async resize(pid, size, options) {
+		await this.sandbox().pty.resize(pid, size, options);
+	}
+	async kill(pid, options) {
+		return this.sandbox().pty.kill(pid, options);
+	}
+};
 // src/runtime.ts
 var SafeSdkError = class extends Error {
 	statusCode;
@@ -27855,6 +28207,7 @@ var SandboxRuntime = class extends Service {
 	config;
 	panel = new PanelState();
 	sessions = /* @__PURE__ */ new Map();
+	ptyPools = /* @__PURE__ */ new Map();
 	disposedSessions = /* @__PURE__ */ new WeakSet();
 	management = /* @__PURE__ */ new Set();
 	changing = /* @__PURE__ */ new WeakSet();
@@ -27875,8 +28228,9 @@ var SandboxRuntime = class extends Service {
 		});
 	}
 	forget(id) {
-		this.sessions.get(id)?.commands.close();
-		clearTimeout(this.sessions.get(id)?.timer);
+		const selected = this.sessions.get(id);
+		selected?.commands.close();
+		clearTimeout(selected?.timer);
 		this.sessions.delete(id);
 		this.panel.clear(id);
 	}
@@ -27996,20 +28350,30 @@ var SandboxRuntime = class extends Service {
 		if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": sandbox is unavailable");
 		const active = await this.deployment(signal);
 		if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
-		const { provider = "custom", domain } = active.settings;
+		const { provider: serviceProvider = "custom", domain } = active.settings;
 		const info = {
 			...metadata,
-			provider,
+			provider: serviceProvider,
 			selectionId: randomUUID(),
-			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
+			...serviceProvider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
 		clearTimeout(this.sessions.get(id)?.timer);
 		this.sessions.get(id)?.commands.close();
+		const ptyKey = connection + "\0" + sandbox.sandboxId;
+		const existing = this.ptyPools.get(ptyKey);
+		const ptyProvider = existing?.provider ?? new SandboxPtyProvider(sandbox);
+		ptyProvider.setSandbox(sandbox);
+		const pty = existing?.runtime ?? new PtyRuntime(ptyProvider);
+		this.ptyPools.set(ptyKey, {
+			runtime: pty,
+			provider: ptyProvider
+		});
 		this.sessions.set(id, {
 			sandbox,
 			connection,
 			info,
-			commands: new CommandStore()
+			commands: new CommandStore(),
+			pty
 		});
 		this.refresh(connection, result.sandboxId, metadata, void 0, sandbox);
 		return result;
@@ -28144,6 +28508,8 @@ var SandboxRuntime = class extends Service {
 				return paused;
 			}
 			const destroyed = await sandbox.kill({ signal });
+			this.ptyPools.get(connection + "\0" + sandbox.sandboxId)?.runtime.dispose();
+			this.ptyPools.delete(connection + "\0" + sandbox.sandboxId);
 			this.refresh(connection, sandbox.sandboxId, null);
 			return destroyed;
 		} catch (error) {
@@ -28263,6 +28629,15 @@ var SandboxRuntime = class extends Service {
 			sandbox: target.sandbox
 		};
 	}
+	async ptySelection(sessionId, sandboxId, selectionId, signal) {
+		const selected = this.sessions.get(sessionId);
+		if (selected?.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId) return;
+		const target = await this.resolveSelection(sessionId, signal).catch(() => void 0);
+		if (target && !signal.aborted && this.sessions.get(sessionId) === selected) return {
+			pty: selected.pty,
+			sandbox: target.sandbox
+		};
+	}
 	async run(agent, command, cwd, signal, callId = randomUUID(), preview) {
 		const { sandbox, commands, redact } = await this.selection(agent, signal);
 		try {
@@ -28277,6 +28652,8 @@ var SandboxRuntime = class extends Service {
 			clearTimeout(selected.timer);
 			selected.commands.close();
 		}
+		for (const pty of this.ptyPools.values()) pty.runtime.dispose();
+		this.ptyPools.clear();
 		this.sessions.clear();
 		this.management.clear();
 		this.panel.dispose();
@@ -29185,12 +29562,12 @@ function sandboxView(value) {
 	};
 }
 // src/panel-remote.ts
-var __runInitializers = function(thisArg, initializers, value) {
+var __runInitializers$1 = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
 	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
 	return useValue ? value : void 0;
 };
-var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+var __esDecorate$1 = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
 	function accept(f) {
 		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
 		return f;
@@ -29302,7 +29679,7 @@ let PanelController = (() => {
 				resources: { session: (sessionId) => sessionId }
 			})];
 			_stop_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
-			__esDecorate(this, null, _watch_decorators, {
+			__esDecorate$1(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
 				static: false,
@@ -29313,7 +29690,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _manage_decorators, {
+			__esDecorate$1(this, null, _manage_decorators, {
 				kind: "method",
 				name: "manage",
 				static: false,
@@ -29324,7 +29701,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _output_decorators, {
+			__esDecorate$1(this, null, _output_decorators, {
 				kind: "method",
 				name: "output",
 				static: false,
@@ -29335,7 +29712,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _stop_decorators, {
+			__esDecorate$1(this, null, _stop_decorators, {
 				kind: "method",
 				name: "stop",
 				static: false,
@@ -29353,7 +29730,7 @@ let PanelController = (() => {
 				value: _metadata
 			});
 		}
-		runtime = __runInitializers(this, _instanceExtraInitializers);
+		runtime = __runInitializers$1(this, _instanceExtraInitializers);
 		lifetime = new AbortController();
 		constructor(ctx, runtime) {
 			super(ctx, panelService);
@@ -29431,6 +29808,559 @@ function servePanel(ctx, runtime) {
 		});
 	});
 }
+// src/pty-wire.ts
+const ptyService = "e2bSandboxPty";
+function identifier(value, label) {
+	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing PTY " + label);
+	return value;
+}
+function integer(value, label, minimum = 0) {
+	if (!Number.isSafeInteger(value) || value < minimum) throw new TypeError("Invalid PTY " + label);
+	return value;
+}
+function encodeBytes(data) {
+	if (!(data instanceof Uint8Array)) throw new TypeError("PTY data must be bytes");
+	return Buffer.from(data).toString("base64");
+}
+function decodeBytes(value) {
+	if (typeof value !== "string" || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) throw new TypeError("Invalid PTY byte stream");
+	return new Uint8Array(Buffer.from(value, "base64"));
+}
+function encodeSnapshot(snapshot) {
+	return {
+		...snapshot,
+		controller: snapshot.controller
+	};
+}
+function decodeSnapshot(value) {
+	const frame = value;
+	identifier(frame?.sessionId, "session");
+	identifier(frame?.sandboxId, "sandbox");
+	identifier(frame?.ptyId, "id");
+	integer(frame.pid, "pid");
+	integer(frame.cols, "columns", 1);
+	integer(frame.rows, "rows", 1);
+	integer(frame.sequence, "sequence");
+	if (![
+		"connecting",
+		"running",
+		"disconnected",
+		"exited",
+		"closed",
+		"invalid"
+	].includes(String(frame.state))) throw new TypeError("Invalid PTY state");
+	if (![
+		"agent",
+		"user",
+		"none"
+	].includes(String(frame.controller))) throw new TypeError("Invalid PTY controller");
+	if (typeof frame.connected !== "boolean" || typeof frame.createdAt !== "string" || typeof frame.updatedAt !== "string") throw new TypeError("Invalid PTY snapshot");
+	if (frame.cwd !== void 0 && typeof frame.cwd !== "string") throw new TypeError("Invalid PTY cwd");
+	return frame;
+}
+function encodeFrame(frame) {
+	return frame.type === "data" ? {
+		type: "data",
+		sequence: integer(frame.sequence, "sequence"),
+		data: encodeBytes(frame.data)
+	} : {
+		type: "state",
+		snapshot: encodeSnapshot(frame.snapshot)
+	};
+}
+function decodeFrame(value) {
+	const frame = value;
+	if (frame?.type === "data") return {
+		type: "data",
+		sequence: integer(frame.sequence, "sequence", 1),
+		data: decodeBytes(frame.data)
+	};
+	if (frame?.type === "state") return {
+		type: "state",
+		snapshot: decodeSnapshot(frame.snapshot)
+	};
+	throw new TypeError("Invalid PTY frame");
+}
+function target$1(sessionId, sandboxId, ptyId) {
+	return {
+		sessionId: identifier(sessionId, "session"),
+		sandboxId: identifier(sandboxId, "sandbox"),
+		ptyId: identifier(ptyId, "id")
+	};
+}
+function lease(value) {
+	const input = value;
+	return {
+		...target$1(input?.sessionId, input?.sandboxId, input?.ptyId),
+		source: identifier(input?.source, "control source"),
+		token: identifier(input?.token, "control lease"),
+		generation: integer(input?.generation, "control generation")
+	};
+}
+function parameter(name, typeSymbol, parse = (value) => identifier(value, name)) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse })
+		}
+	};
+}
+const stringParameter = (name) => parameter(name, "string");
+const snapshot = (value) => decodeSnapshot(value);
+const snapshots = (value) => {
+	if (!Array.isArray(value)) throw new TypeError("Invalid PTY snapshots");
+	return value.map(snapshot);
+};
+const openOptions = (value) => {
+	const input = value;
+	const cols = integer(input?.cols, "columns", 1), rows = integer(input?.rows, "rows", 1);
+	if (input?.ptyId !== void 0) identifier(input.ptyId, "id");
+	if (input?.cwd !== void 0 && typeof input.cwd !== "string") throw new TypeError("Invalid PTY cwd");
+	return {
+		...input,
+		cols,
+		rows
+	};
+};
+const result = (value) => {
+	if (![
+		"ok",
+		"stale",
+		"failed",
+		"busy",
+		"denied",
+		"network",
+		"not-found",
+		"invalid"
+	].includes(String(value))) throw new TypeError("Invalid PTY result");
+	return value;
+};
+const control = (value) => lease(value);
+const source = (value) => value === "agent" || value === "user" ? value : (() => {
+	throw new TypeError("Invalid PTY source");
+})();
+const selection = [...[stringParameter("sessionId"), stringParameter("sandboxId")], stringParameter("selectionId")];
+const ptyTarget = [...selection, stringParameter("ptyId")];
+const descriptor = (id, method, parameters, output, mode) => ({
+	id: "dsh-e2b-sandbox#" + id,
+	service: ptyService,
+	namespace: ptyService,
+	method,
+	mode,
+	invocation: { kind: "direct" },
+	parameters,
+	cancellation: { parameter: "signal" },
+	result: output
+});
+const snapshotResult = {
+	mode: "strict",
+	typeSymbol: "PtySnapshot",
+	create: () => ({ parse: snapshot })
+};
+const snapshotsResult = {
+	mode: "strict",
+	typeSymbol: "PtySnapshots",
+	create: () => ({ parse: snapshots })
+};
+const resultResult = {
+	mode: "strict",
+	typeSymbol: "PtyResult",
+	create: () => ({ parse: result }),
+	decode: result
+};
+const leaseResult = {
+	mode: "strict",
+	typeSymbol: "PtyControlLease",
+	create: () => ({ parse: control })
+};
+const frameResult = {
+	mode: "strict",
+	typeSymbol: "PtyFrame",
+	create: () => ({ parse: (value) => encodeFrame(decodeFrame(value)) })
+};
+const ptyDescriptors = [
+	descriptor("list", "list", selection, snapshotsResult),
+	descriptor("open", "open", [...selection, parameter("options", "PtyOpenOptions", openOptions)], snapshotResult),
+	descriptor("reconnect", "reconnect", ptyTarget, snapshotResult),
+	descriptor("watch", "watch", [
+		stringParameter("sessionId"),
+		stringParameter("sandboxId"),
+		stringParameter("selectionId"),
+		stringParameter("ptyId")
+	], frameResult, "stream"),
+	descriptor("input", "input", [
+		...selection,
+		stringParameter("ptyId"),
+		parameter("control", "PtyControlLease", control),
+		parameter("data", "string")
+	], resultResult),
+	descriptor("resize", "resize", [
+		...ptyTarget,
+		parameter("cols", "number", (value) => integer(value, "columns", 1)),
+		parameter("rows", "number", (value) => integer(value, "rows", 1))
+	], snapshotResult),
+	descriptor("requestControl", "requestControl", [
+		...selection,
+		stringParameter("ptyId"),
+		parameter("source", "PtyControlSource", source)
+	], leaseResult),
+	descriptor("releaseControl", "releaseControl", [
+		...selection,
+		stringParameter("ptyId"),
+		parameter("control", "PtyControlLease", control)
+	], resultResult),
+	descriptor("disconnect", "disconnect", ptyTarget, snapshotResult),
+	descriptor("close", "close", ptyTarget, resultResult)
+];
+// src/pty-remote.ts
+var __runInitializers = function(thisArg, initializers, value) {
+	var useValue = arguments.length > 2;
+	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
+	return useValue ? value : void 0;
+};
+var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+	function accept(f) {
+		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
+		return f;
+	}
+	var kind = contextIn.kind, key = kind === "getter" ? "get" : kind === "setter" ? "set" : "value";
+	var target = !descriptorIn && ctor ? contextIn["static"] ? ctor : ctor.prototype : null;
+	var descriptor = descriptorIn || (target ? Object.getOwnPropertyDescriptor(target, contextIn.name) : {});
+	var _, done = false;
+	for (var i = decorators.length - 1; i >= 0; i--) {
+		var context = {};
+		for (var p in contextIn) context[p] = p === "access" ? {} : contextIn[p];
+		for (var p in contextIn.access) context.access[p] = contextIn.access[p];
+		context.addInitializer = function(f) {
+			if (done) throw new TypeError("Cannot add initializers after decoration has completed");
+			extraInitializers.push(accept(f || null));
+		};
+		var result = (0, decorators[i])(kind === "accessor" ? {
+			get: descriptor.get,
+			set: descriptor.set
+		} : descriptor[key], context);
+		if (kind === "accessor") {
+			if (result === void 0) continue;
+			if (result === null || typeof result !== "object") throw new TypeError("Object expected");
+			if (_ = accept(result.get)) descriptor.get = _;
+			if (_ = accept(result.set)) descriptor.set = _;
+			if (_ = accept(result.init)) initializers.unshift(_);
+		} else if (_ = accept(result)) {
+			if (kind === "field") initializers.unshift(_);
+			else descriptor[key] = _;
+		}
+	}
+	if (target) Object.defineProperty(target, contextIn.name, descriptor);
+	done = true;
+};
+const target = (sessionId, sandboxId, ptyId) => ({
+	sessionId,
+	sandboxId,
+	ptyId
+});
+const baseRemote = Remote({ resources: {
+	session: (...args) => args[0],
+	sandbox: (...args) => args[1]
+} });
+const ptyRemote = Remote({ resources: {
+	session: (...args) => args[0],
+	sandbox: (...args) => args[1],
+	pty: (...args) => args[3]
+} });
+const ptyWatchRemote = Remote({
+	mode: "stream",
+	resources: {
+		session: (...args) => args[0],
+		sandbox: (...args) => args[1],
+		pty: (...args) => args[3]
+	}
+});
+let PtyController = (() => {
+	let _classSuper = TypertRemoteService;
+	let _instanceExtraInitializers = [];
+	let _list_decorators;
+	let _open_decorators;
+	let _reconnect_decorators;
+	let _watch_decorators;
+	let _input_decorators;
+	let _resize_decorators;
+	let _requestControl_decorators;
+	let _releaseControl_decorators;
+	let _disconnect_decorators;
+	let _close_decorators;
+	return class PtyController extends _classSuper {
+		static {
+			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+			_list_decorators = [baseRemote];
+			_open_decorators = [baseRemote];
+			_reconnect_decorators = [ptyRemote];
+			_watch_decorators = [ptyWatchRemote];
+			_input_decorators = [ptyRemote];
+			_resize_decorators = [ptyRemote];
+			_requestControl_decorators = [ptyRemote];
+			_releaseControl_decorators = [ptyRemote];
+			_disconnect_decorators = [ptyRemote];
+			_close_decorators = [ptyRemote];
+			__esDecorate(this, null, _list_decorators, {
+				kind: "method",
+				name: "list",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "list" in obj,
+					get: (obj) => obj.list
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _open_decorators, {
+				kind: "method",
+				name: "open",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "open" in obj,
+					get: (obj) => obj.open
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _reconnect_decorators, {
+				kind: "method",
+				name: "reconnect",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "reconnect" in obj,
+					get: (obj) => obj.reconnect
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _watch_decorators, {
+				kind: "method",
+				name: "watch",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "watch" in obj,
+					get: (obj) => obj.watch
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _input_decorators, {
+				kind: "method",
+				name: "input",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "input" in obj,
+					get: (obj) => obj.input
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _resize_decorators, {
+				kind: "method",
+				name: "resize",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "resize" in obj,
+					get: (obj) => obj.resize
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _requestControl_decorators, {
+				kind: "method",
+				name: "requestControl",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "requestControl" in obj,
+					get: (obj) => obj.requestControl
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _releaseControl_decorators, {
+				kind: "method",
+				name: "releaseControl",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "releaseControl" in obj,
+					get: (obj) => obj.releaseControl
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _disconnect_decorators, {
+				kind: "method",
+				name: "disconnect",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "disconnect" in obj,
+					get: (obj) => obj.disconnect
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _close_decorators, {
+				kind: "method",
+				name: "close",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "close" in obj,
+					get: (obj) => obj.close
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			if (_metadata) Object.defineProperty(this, Symbol.metadata, {
+				enumerable: true,
+				configurable: true,
+				writable: true,
+				value: _metadata
+			});
+		}
+		runtime = __runInitializers(this, _instanceExtraInitializers);
+		lifetime = new AbortController();
+		owners = /* @__PURE__ */ new Map();
+		constructor(ctx, runtime) {
+			super(ctx, ptyService);
+			this.runtime = runtime;
+			ctx.effect(() => () => this.lifetime.abort(), PLUGIN_ID + ": PTY streams");
+		}
+		lifetimeOf(signal) {
+			const peer = this.ctx.invocation?.peer.signal;
+			return peer ? AbortSignal.any([
+				signal,
+				peer,
+				this.lifetime.signal
+			]) : AbortSignal.any([signal, this.lifetime.signal]);
+		}
+		allowed(sessionId, sandboxId, ptyId) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return false;
+			if (!this.ctx.remoteAccess.allows({
+				kind: "sandbox",
+				id: sandboxId
+			})) return false;
+			return !ptyId || this.ctx.remoteAccess.allows({
+				kind: "pty",
+				id: ptyId
+			});
+		}
+		async selection(sessionId, sandboxId, selectionId, signal) {
+			return this.runtime.ptySelection(sessionId, sandboxId, selectionId, this.lifetimeOf(signal));
+		}
+		async list(sessionId, sandboxId, selectionId, signal) {
+			if (!this.allowed(sessionId, sandboxId)) return [];
+			return (await this.selection(sessionId, sandboxId, selectionId, signal))?.pty.list(sessionId, sandboxId) ?? [];
+		}
+		async open(sessionId, sandboxId, selectionId, options, signal) {
+			if (!this.allowed(sessionId, sandboxId)) return;
+			return (await this.selection(sessionId, sandboxId, selectionId, signal))?.pty.create({
+				sessionId,
+				sandboxId,
+				ptyId: options.ptyId
+			}, {
+				...options,
+				signal
+			});
+		}
+		async reconnect(sessionId, sandboxId, selectionId, ptyId, signal) {
+			if (!this.allowed(sessionId, sandboxId, ptyId)) return;
+			return (await this.selection(sessionId, sandboxId, selectionId, signal))?.pty.reconnect(target(sessionId, sandboxId, ptyId), { signal });
+		}
+		async *watch(sessionId, sandboxId, selectionId, ptyId, signal) {
+			if (!this.allowed(sessionId, sandboxId, ptyId)) return;
+			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
+			if (!selected) return;
+			const lifetime = this.lifetimeOf(signal);
+			for await (const frame of selected.pty.watch(target(sessionId, sandboxId, ptyId), lifetime)) {
+				if (lifetime.aborted || !this.allowed(sessionId, sandboxId, ptyId)) return;
+				yield encodeFrame(frame);
+			}
+		}
+		async input(sessionId, sandboxId, selectionId, ptyId, control, data, signal) {
+			if (!this.allowed(sessionId, sandboxId, ptyId)) return "denied";
+			if (control.sessionId !== sessionId || control.sandboxId !== sandboxId || control.ptyId !== ptyId || this.owners.get(control.token) !== String(this.ctx.invocation?.peer.id ?? "")) return "denied";
+			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
+			if (!selected) return "stale";
+			try {
+				await selected.pty.sendInput(target(sessionId, sandboxId, ptyId), control, decodeBytes(data), this.lifetimeOf(signal));
+				return "ok";
+			} catch {
+				return "stale";
+			}
+		}
+		async resize(sessionId, sandboxId, selectionId, ptyId, cols, rows, signal) {
+			if (!this.allowed(sessionId, sandboxId, ptyId)) return;
+			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
+			try {
+				return selected && await selected.pty.resize(target(sessionId, sandboxId, ptyId), cols, rows, this.lifetimeOf(signal));
+			} catch {
+				return;
+			}
+		}
+		async requestControl(sessionId, sandboxId, selectionId, ptyId, source, signal) {
+			if (!this.allowed(sessionId, sandboxId, ptyId) || !["agent", "user"].includes(source)) return;
+			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
+			try {
+				if (!selected) return;
+				const lease = selected.pty.requestControl(target(sessionId, sandboxId, ptyId), source);
+				this.owners.set(lease.token, String(this.ctx.invocation?.peer.id ?? ""));
+				return lease;
+			} catch {
+				return;
+			}
+		}
+		async releaseControl(sessionId, sandboxId, selectionId, ptyId, control, signal) {
+			if (!this.allowed(sessionId, sandboxId, ptyId) || control.sessionId !== sessionId || control.sandboxId !== sandboxId || control.ptyId !== ptyId || this.owners.get(control.token) !== String(this.ctx.invocation?.peer.id ?? "")) return "denied";
+			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
+			try {
+				selected?.pty.releaseControl(target(sessionId, sandboxId, ptyId), control);
+				this.owners.delete(control.token);
+				return selected ? "ok" : "stale";
+			} catch {
+				return "stale";
+			}
+		}
+		async disconnect(sessionId, sandboxId, selectionId, ptyId, signal) {
+			if (!this.allowed(sessionId, sandboxId, ptyId)) return;
+			return (await this.selection(sessionId, sandboxId, selectionId, signal))?.pty.disconnect(target(sessionId, sandboxId, ptyId));
+		}
+		async close(sessionId, sandboxId, selectionId, ptyId, signal) {
+			if (!this.allowed(sessionId, sandboxId, ptyId)) return "denied";
+			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
+			try {
+				if (!selected) return "stale";
+				await selected.pty.close(target(sessionId, sandboxId, ptyId), this.lifetimeOf(signal));
+				return "ok";
+			} catch {
+				return "failed";
+			}
+		}
+	};
+})();
+function servePty(ctx, runtime) {
+	ctx.inject(["typert", "remoteAccess"], (scope) => {
+		new PtyController(scope, runtime);
+		scope.typert.register({
+			package: PLUGIN_ID,
+			face: "host",
+			schemas: [],
+			invocations: ptyDescriptors,
+			model: {
+				services: [],
+				events: [],
+				objects: []
+			}
+		});
+	});
+}
 // src/credential-refs.ts
 const refFields = {
 	aliyun: "apiKeyRef",
@@ -29488,6 +30418,7 @@ function apply(ctx, config) {
 	}, `${PLUGIN_ID}: runtime`);
 	registerTools(ctx, runtime);
 	servePanel(ctx, runtime);
+	servePty(ctx, runtime);
 	ctx.inject(["settings"], (child) => {
 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
 	});

@@ -303,7 +303,21 @@ const en = {
 	readOnly: "This deployment stores settings read-only.",
 	unavailable: "The Host plugin is not loaded.",
 	invalidEndpoint: "Enter an HTTP(S) API URL and a hostname-only sandbox domain.",
-	invalidTimeout: "Enter a positive integer of at least 1000."
+	invalidTimeout: "Enter a positive integer of at least 1000.",
+	"panel.ptyConnected": "Connected",
+	"panel.ptyDisconnected": "Disconnected",
+	"panel.ptyRelease": "Return control",
+	"panel.ptyTakeControl": "Take control",
+	"panel.ptyClose": "Close terminal",
+	"panel.ptyInput": "PTY input",
+	"panel.ptyInputHint": "Type or paste input",
+	"panel.ptyReadOnly": "Read-only observation",
+	"panel.ptyUserControl": "You control input",
+	"panel.ptyAgentControl": "Agent controls input",
+	"panel.ptyEmpty": "No terminals. Open a terminal to start an interactive shell.",
+	"panel.ptyOpenFailed": "Could not open a terminal.",
+	"panel.ptyControlDenied": "Input control is already held or unavailable.",
+	"panel.ptyControlStale": "Input control expired. Request control again."
 };
 const zh = {
 	"command.starting": "正在启动…",
@@ -427,7 +441,21 @@ const zh = {
 	readOnly: "此部署的设置为只读。",
 	unavailable: "Host 插件尚未加载。",
 	invalidEndpoint: "请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。",
-	invalidTimeout: "请输入不小于 1000 的正整数。"
+	invalidTimeout: "请输入不小于 1000 的正整数。",
+	"panel.ptyConnected": "已连接",
+	"panel.ptyDisconnected": "已断开",
+	"panel.ptyRelease": "交还控制",
+	"panel.ptyTakeControl": "申请接管",
+	"panel.ptyClose": "关闭终端",
+	"panel.ptyInput": "PTY 输入",
+	"panel.ptyInputHint": "输入或粘贴内容",
+	"panel.ptyReadOnly": "只读观察",
+	"panel.ptyUserControl": "当前由你控制输入",
+	"panel.ptyAgentControl": "当前由 Agent 控制输入",
+	"panel.ptyEmpty": "暂无终端。打开终端后启动交互 Shell。",
+	"panel.ptyOpenFailed": "无法打开终端。",
+	"panel.ptyControlDenied": "输入控制已被占用或不可用。",
+	"panel.ptyControlStale": "输入控制已失效，请重新申请接管。"
 };
 // src/plugin-id.ts
 /** Cordis entry ID and DSH settings namespace, matching cordis.patch.yml. */
@@ -742,7 +770,7 @@ var E2bSettingsController = class {
 };
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-function identifier(value) {
+function identifier$1(value) {
 	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
 }
@@ -759,7 +787,7 @@ function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "shorten" || value === "limit" || value === "denied" || value === "unsupported" || value === "network" || value === "unverified") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
-function parameter(name, typeSymbol, parse = identifier) {
+function parameter$1(name, typeSymbol, parse = identifier$1) {
 	return {
 		name,
 		wire: name,
@@ -775,7 +803,7 @@ function parameter(name, typeSymbol, parse = identifier) {
 function parseSnapshot(value) {
 	const frame = value;
 	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	identifier(frame.sessionId);
+	identifier$1(frame.sessionId);
 	return frame;
 }
 const panelDescriptor = {
@@ -785,7 +813,7 @@ const panelDescriptor = {
 	method: "watch",
 	mode: "stream",
 	invocation: { kind: "direct" },
-	parameters: [parameter("sessionId", "SessionId")],
+	parameters: [parameter$1("sessionId", "SessionId")],
 	cancellation: { parameter: "signal" },
 	result: {
 		mode: "strict",
@@ -800,10 +828,10 @@ const manageDescriptor = {
 	method: "manage",
 	invocation: { kind: "direct" },
 	parameters: [
-		parameter("sessionId", "SessionId"),
-		parameter("sandboxId", "string"),
-		parameter("selectionId", "string"),
-		parameter("action", "PanelAction", action)
+		parameter$1("sessionId", "SessionId"),
+		parameter$1("sandboxId", "string"),
+		parameter$1("selectionId", "string"),
+		parameter$1("action", "PanelAction", action)
 	],
 	cancellation: { parameter: "signal" },
 	result: {
@@ -815,21 +843,21 @@ const manageDescriptor = {
 };
 function parseOutput(value) {
 	const frame = value;
-	identifier(frame?.sessionId);
-	identifier(frame.sandboxId);
-	identifier(frame.selectionId);
+	identifier$1(frame?.sessionId);
+	identifier$1(frame.sandboxId);
+	identifier$1(frame.selectionId);
 	if (!Array.isArray(frame.commands)) throw new TypeError("Invalid command output");
 	for (const command of frame.commands) {
-		identifier(command.id);
-		identifier(command.callId);
+		identifier$1(command.id);
+		identifier$1(command.callId);
 		if (!Array.isArray(command.chunks) || command.chunks.some((chunk) => !Number.isSafeInteger(chunk.sequence) || typeof chunk.text !== "string" || chunk.stream !== "stdout" && chunk.stream !== "stderr")) throw new TypeError("Invalid command chunk");
 	}
 	return frame;
 }
-const target = [
-	parameter("sessionId", "SessionId"),
-	parameter("sandboxId", "string"),
-	parameter("selectionId", "string")
+const target$1 = [
+	parameter$1("sessionId", "SessionId"),
+	parameter$1("sandboxId", "string"),
+	parameter$1("selectionId", "string")
 ];
 const panelDescriptors = [
 	panelDescriptor,
@@ -838,7 +866,7 @@ const panelDescriptors = [
 		...panelDescriptor,
 		id: PLUGIN_ID + "#e2bSandboxPanel/output",
 		method: "output",
-		parameters: target,
+		parameters: target$1,
 		result: {
 			mode: "strict",
 			typeSymbol: "CommandSnapshot",
@@ -849,8 +877,216 @@ const panelDescriptors = [
 		...manageDescriptor,
 		id: PLUGIN_ID + "#e2bSandboxPanel/stop",
 		method: "stop",
-		parameters: [...target, parameter("id", "string")]
+		parameters: [...target$1, parameter$1("id", "string")]
 	}
+];
+// src/pty-wire.ts
+const ptyService = "e2bSandboxPty";
+function identifier(value, label) {
+	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing PTY " + label);
+	return value;
+}
+function integer(value, label, minimum = 0) {
+	if (!Number.isSafeInteger(value) || value < minimum) throw new TypeError("Invalid PTY " + label);
+	return value;
+}
+function encodeBytes(data) {
+	if (!(data instanceof Uint8Array)) throw new TypeError("PTY data must be bytes");
+	return Buffer.from(data).toString("base64");
+}
+function decodeBytes(value) {
+	if (typeof value !== "string" || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) throw new TypeError("Invalid PTY byte stream");
+	return new Uint8Array(Buffer.from(value, "base64"));
+}
+function encodeSnapshot(snapshot) {
+	return {
+		...snapshot,
+		controller: snapshot.controller
+	};
+}
+function decodeSnapshot(value) {
+	const frame = value;
+	identifier(frame?.sessionId, "session");
+	identifier(frame?.sandboxId, "sandbox");
+	identifier(frame?.ptyId, "id");
+	integer(frame.pid, "pid");
+	integer(frame.cols, "columns", 1);
+	integer(frame.rows, "rows", 1);
+	integer(frame.sequence, "sequence");
+	if (![
+		"connecting",
+		"running",
+		"disconnected",
+		"exited",
+		"closed",
+		"invalid"
+	].includes(String(frame.state))) throw new TypeError("Invalid PTY state");
+	if (![
+		"agent",
+		"user",
+		"none"
+	].includes(String(frame.controller))) throw new TypeError("Invalid PTY controller");
+	if (typeof frame.connected !== "boolean" || typeof frame.createdAt !== "string" || typeof frame.updatedAt !== "string") throw new TypeError("Invalid PTY snapshot");
+	if (frame.cwd !== void 0 && typeof frame.cwd !== "string") throw new TypeError("Invalid PTY cwd");
+	return frame;
+}
+function encodeFrame(frame) {
+	return frame.type === "data" ? {
+		type: "data",
+		sequence: integer(frame.sequence, "sequence"),
+		data: encodeBytes(frame.data)
+	} : {
+		type: "state",
+		snapshot: encodeSnapshot(frame.snapshot)
+	};
+}
+function decodeFrame(value) {
+	const frame = value;
+	if (frame?.type === "data") return {
+		type: "data",
+		sequence: integer(frame.sequence, "sequence", 1),
+		data: decodeBytes(frame.data)
+	};
+	if (frame?.type === "state") return {
+		type: "state",
+		snapshot: decodeSnapshot(frame.snapshot)
+	};
+	throw new TypeError("Invalid PTY frame");
+}
+function target(sessionId, sandboxId, ptyId) {
+	return {
+		sessionId: identifier(sessionId, "session"),
+		sandboxId: identifier(sandboxId, "sandbox"),
+		ptyId: identifier(ptyId, "id")
+	};
+}
+function lease(value) {
+	const input = value;
+	return {
+		...target(input?.sessionId, input?.sandboxId, input?.ptyId),
+		source: identifier(input?.source, "control source"),
+		token: identifier(input?.token, "control lease"),
+		generation: integer(input?.generation, "control generation")
+	};
+}
+function parameter(name, typeSymbol, parse = (value) => identifier(value, name)) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse })
+		}
+	};
+}
+const stringParameter = (name) => parameter(name, "string");
+const snapshot = (value) => decodeSnapshot(value);
+const snapshots = (value) => {
+	if (!Array.isArray(value)) throw new TypeError("Invalid PTY snapshots");
+	return value.map(snapshot);
+};
+const openOptions = (value) => {
+	const input = value;
+	const cols = integer(input?.cols, "columns", 1), rows = integer(input?.rows, "rows", 1);
+	if (input?.ptyId !== void 0) identifier(input.ptyId, "id");
+	if (input?.cwd !== void 0 && typeof input.cwd !== "string") throw new TypeError("Invalid PTY cwd");
+	return {
+		...input,
+		cols,
+		rows
+	};
+};
+const result = (value) => {
+	if (![
+		"ok",
+		"stale",
+		"failed",
+		"busy",
+		"denied",
+		"network",
+		"not-found",
+		"invalid"
+	].includes(String(value))) throw new TypeError("Invalid PTY result");
+	return value;
+};
+const control = (value) => lease(value);
+const source = (value) => value === "agent" || value === "user" ? value : (() => {
+	throw new TypeError("Invalid PTY source");
+})();
+const selection = [...[stringParameter("sessionId"), stringParameter("sandboxId")], stringParameter("selectionId")];
+const ptyTarget = [...selection, stringParameter("ptyId")];
+const descriptor = (id, method, parameters, output, mode) => ({
+	id: "dsh-e2b-sandbox#" + id,
+	service: ptyService,
+	namespace: ptyService,
+	method,
+	mode,
+	invocation: { kind: "direct" },
+	parameters,
+	cancellation: { parameter: "signal" },
+	result: output
+});
+const snapshotResult = {
+	mode: "strict",
+	typeSymbol: "PtySnapshot",
+	create: () => ({ parse: snapshot })
+};
+const snapshotsResult = {
+	mode: "strict",
+	typeSymbol: "PtySnapshots",
+	create: () => ({ parse: snapshots })
+};
+const resultResult = {
+	mode: "strict",
+	typeSymbol: "PtyResult",
+	create: () => ({ parse: result }),
+	decode: result
+};
+const leaseResult = {
+	mode: "strict",
+	typeSymbol: "PtyControlLease",
+	create: () => ({ parse: control })
+};
+const frameResult = {
+	mode: "strict",
+	typeSymbol: "PtyFrame",
+	create: () => ({ parse: (value) => encodeFrame(decodeFrame(value)) })
+};
+const ptyDescriptors = [
+	descriptor("list", "list", selection, snapshotsResult),
+	descriptor("open", "open", [...selection, parameter("options", "PtyOpenOptions", openOptions)], snapshotResult),
+	descriptor("reconnect", "reconnect", ptyTarget, snapshotResult),
+	descriptor("watch", "watch", [
+		stringParameter("sessionId"),
+		stringParameter("sandboxId"),
+		stringParameter("selectionId"),
+		stringParameter("ptyId")
+	], frameResult, "stream"),
+	descriptor("input", "input", [
+		...selection,
+		stringParameter("ptyId"),
+		parameter("control", "PtyControlLease", control),
+		parameter("data", "string")
+	], resultResult),
+	descriptor("resize", "resize", [
+		...ptyTarget,
+		parameter("cols", "number", (value) => integer(value, "columns", 1)),
+		parameter("rows", "number", (value) => integer(value, "rows", 1))
+	], snapshotResult),
+	descriptor("requestControl", "requestControl", [
+		...selection,
+		stringParameter("ptyId"),
+		parameter("source", "PtyControlSource", source)
+	], leaseResult),
+	descriptor("releaseControl", "releaseControl", [
+		...selection,
+		stringParameter("ptyId"),
+		parameter("control", "PtyControlLease", control)
+	], resultResult),
+	descriptor("disconnect", "disconnect", ptyTarget, snapshotResult),
+	descriptor("close", "close", ptyTarget, resultResult)
 ];
 // src/client/lifecycle-controls.tsx
 const actions = {
@@ -1274,6 +1510,221 @@ function CommandRow({ command, sandboxId, t, stop }) {
 		]
 	});
 }
+// src/client/pty-terminal.tsx
+/** Compact interactive PTY tabs for the sandbox details drawer. */
+function resultValue(value) {
+	return value?.ok ? value.value : void 0;
+}
+function tabLabel(snapshot, index) {
+	return "PTY " + (index + 1) + " · " + (snapshot.pid || "—");
+}
+function PtyTerminal({ remote, sessionId, sandboxId, selectionId, t }) {
+	const [tabs, setTabs] = (0, react.useState)([]);
+	const [active, setActive] = (0, react.useState)();
+	const [output, setOutput] = (0, react.useState)("");
+	const [lease, setLease] = (0, react.useState)();
+	const [notice, setNotice] = (0, react.useState)();
+	const watchOwner = (0, react.useRef)(void 0);
+	const current = tabs.find((item) => item.ptyId === active);
+	async function refresh() {
+		const next = resultValue(await remote.list(sessionId, sandboxId, selectionId, AbortSignal.timeout(1e4)).catch(() => void 0)) ?? [];
+		setTabs(next);
+		setActive((value) => value && next.some((item) => item.ptyId === value) ? value : next[0]?.ptyId);
+	}
+	(0, react.useEffect)(() => {
+		refresh();
+		return () => watchOwner.current?.abort();
+	}, [
+		sessionId,
+		sandboxId,
+		selectionId
+	]);
+	(0, react.useEffect)(() => {
+		watchOwner.current?.abort();
+		setOutput("");
+		setLease(void 0);
+		if (!current) return;
+		const owner = new AbortController();
+		watchOwner.current = owner;
+		(async () => {
+			try {
+				for await (const frame of remote.watch(sessionId, sandboxId, selectionId, current.ptyId, owner.signal)) {
+					if (owner.signal.aborted) return;
+					const decoded = decodeFrame(frame);
+					if (decoded.type === "data") setOutput((value) => value + new TextDecoder().decode(decoded.data));
+					else setTabs((value) => value.map((item) => item.ptyId === decoded.snapshot.ptyId ? decoded.snapshot : item));
+				}
+			} catch {
+				if (!owner.signal.aborted) setNotice("panel.ptyDisconnected");
+			}
+		})();
+		return () => owner.abort();
+	}, [
+		current?.ptyId,
+		remote,
+		sandboxId,
+		selectionId,
+		sessionId
+	]);
+	async function open() {
+		const next = resultValue(await remote.open(sessionId, sandboxId, selectionId, {
+			cols: 120,
+			rows: 32,
+			cwd: "/workspace"
+		}, AbortSignal.timeout(15e3)).catch(() => void 0));
+		if (!next) return setNotice("panel.ptyOpenFailed");
+		setTabs((value) => [...value.filter((item) => item.ptyId !== next.ptyId), next]);
+		setActive(next.ptyId);
+		setNotice(void 0);
+	}
+	async function takeControl() {
+		if (!current) return;
+		const next = resultValue(await remote.requestControl(sessionId, sandboxId, selectionId, current.ptyId, "user", AbortSignal.timeout(1e4)).catch(() => void 0));
+		if (next) setLease(next);
+		else setNotice("panel.ptyControlDenied");
+	}
+	async function release() {
+		if (!current || !lease) return;
+		await remote.releaseControl(sessionId, sandboxId, selectionId, current.ptyId, lease, AbortSignal.timeout(1e4)).catch(() => void 0);
+		setLease(void 0);
+	}
+	async function send(data) {
+		if (!current || !lease) return;
+		const response = await remote.input(sessionId, sandboxId, selectionId, current.ptyId, lease, encodeBytes(data), AbortSignal.timeout(1e4)).catch(() => void 0);
+		if (!response?.ok || response.value !== "ok") {
+			setLease(void 0);
+			setNotice("panel.ptyControlStale");
+		}
+	}
+	async function close() {
+		if (!current) return;
+		await remote.close(sessionId, sandboxId, selectionId, current.ptyId, AbortSignal.timeout(1e4)).catch(() => void 0);
+		setTabs((value) => value.filter((item) => item.ptyId !== current.ptyId));
+		setActive(void 0);
+		setLease(void 0);
+	}
+	function keyDown(event) {
+		if (event.ctrlKey && event.key.toLowerCase() === "c") {
+			event.preventDefault();
+			send(new Uint8Array([3]));
+		} else if (event.key === "Enter") {
+			event.preventDefault();
+			send(new TextEncoder().encode("\r"));
+		} else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey) {
+			event.preventDefault();
+			send(new TextEncoder().encode(event.key));
+		}
+	}
+	function paste(event) {
+		event.preventDefault();
+		send(new TextEncoder().encode(event.clipboardData.getData("text")));
+	}
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		style: {
+			display: "grid",
+			gap: 6,
+			marginTop: 8,
+			fontFamily: "var(--dsw-font-mono, monospace)"
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					gap: 4,
+					flexWrap: "wrap",
+					alignItems: "center"
+				},
+				children: [tabs.map((item, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					variant: item.ptyId === active ? "primary" : "outline",
+					onClick: () => setActive(item.ptyId),
+					children: [tabLabel(item, index), " ×"]
+				}, item.ptyId)), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					variant: "outline",
+					onClick: () => void open(),
+					children: "+"
+				})]
+			}),
+			current ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: {
+						display: "flex",
+						gap: 6,
+						flexWrap: "wrap",
+						alignItems: "center",
+						fontSize: 12
+					},
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: current.connected ? "● " + t("panel.ptyConnected") : t("panel.ptyDisconnected") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["PID ", current.pid] }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: current.cwd ?? "/workspace" }),
+						lease ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							onClick: () => void release(),
+							children: t("panel.ptyRelease")
+						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							onClick: () => void takeControl(),
+							children: t("panel.ptyTakeControl")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							onClick: () => void close(),
+							children: t("panel.ptyClose")
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+					style: {
+						margin: 0,
+						minHeight: 120,
+						maxHeight: 260,
+						overflow: "auto",
+						padding: 8,
+						whiteSpace: "pre-wrap",
+						background: "var(--dsw-alias-fill-tertiary)"
+					},
+					children: output
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
+					"aria-label": t("panel.ptyInput"),
+					disabled: !lease || current.state !== "running",
+					onKeyDown: keyDown,
+					onPaste: paste,
+					placeholder: lease ? t("panel.ptyInputHint") : t("panel.ptyReadOnly"),
+					rows: 2,
+					style: {
+						fontFamily: "inherit",
+						resize: "vertical"
+					}
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+					style: { fontSize: 12 },
+					children: [
+						t(lease ? "panel.ptyUserControl" : "panel.ptyAgentControl"),
+						" · ",
+						current.cols,
+						"×",
+						current.rows,
+						" · seq ",
+						current.sequence
+					]
+				})
+			] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				style: { fontSize: 12 },
+				children: t("panel.ptyEmpty")
+			}),
+			notice && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				role: "status",
+				children: t(notice)
+			})
+		]
+	});
+}
 // src/client/panel-details.tsx
 function duration(ms, t) {
 	if (!Number.isFinite(ms)) return "—";
@@ -1295,7 +1746,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, commands, pty, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -1368,7 +1819,14 @@ function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }) {
 				sandbox,
 				now,
 				run: (action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)
-			}, selectionId)
+			}, selectionId),
+			selectionId && pty && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PtyTerminal, {
+				remote: pty,
+				sessionId: frame.sessionId,
+				sandboxId: sandbox.sandboxId,
+				selectionId,
+				t
+			})
 		]
 	});
 }
@@ -1466,7 +1924,7 @@ function PanelActivityIcon() {
 	return (0, react.createElement)(_deepseek_ai_dsh_client_ui_primitives_client.IconTerminalOutlineRegular, { size: 16 });
 }
 /** Register the E2B activity group and its Session Island icon. */
-function registerPanel(ctx, observe) {
+function registerPanel(ctx, observe, pty) {
 	const t = ctx.locale.bind("settings.e2bSandbox");
 	const sources = /* @__PURE__ */ new Map();
 	const commands = {
@@ -1477,7 +1935,8 @@ function registerPanel(ctx, observe) {
 		commands,
 		keyedHooks: { panel: (key) => sources.get(key) },
 		panelSessionId: id,
-		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args)
+		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+		pty
 	});
 	ctx.slots.inject("conversation.session.panel.activity.item.status", () => ctx.slots.register({
 		name: "conversation.session.panel.activity.item.status",
@@ -1624,10 +2083,10 @@ function apply(ctx) {
 	ctx.inject(["sessionPanelActivities"], async (scope) => {
 		await scope.remote.$mount({
 			package: PLUGIN_ID,
-			descriptors: panelDescriptors
+			descriptors: [...panelDescriptors, ...ptyDescriptors]
 		});
-		scope.inject(["remote.e2bSandboxPanel"], (client) => {
-			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id));
+		scope.inject(["remote.e2bSandboxPanel", "remote.e2bSandboxPty"], (client) => {
+			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id), client.remote.e2bSandboxPty);
 		});
 	});
 	const controller = new E2bSettingsController(ctx, ctx.configForms.get(PLUGIN_ID));

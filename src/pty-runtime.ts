@@ -49,12 +49,15 @@ export class PtyRuntime {
     if (this.entries.get(entry.key) !== entry || this.disposed) { await handle.disconnect?.(); throw new Error('PTY was closed while reconnecting') }
     await entry.handle?.disconnect?.(); entry.handle = handle; entry.pid = handle.pid; entry.connected = true; entry.state = 'running'; entry.generation++; this.revokeLease(entry); this.changed(entry); this.watchExit(entry, handle); return this.snapshotEntry(entry)
   }
+  /** Replace the provider's current Sandbox SDK handle without dropping PTYs. */
   list(sessionId?: string, sandboxId?: string): PtySnapshot[] { return Array.from(this.entries.values()).filter(item => (sessionId === undefined || item.target.sessionId === sessionId) && (sandboxId === undefined || item.target.sandboxId === sandboxId)).map(item => this.snapshotEntry(item)) }
   snapshot(target: PtyTarget): PtySnapshot { return this.snapshotEntry(this.entry(target)) }
 
   async *watch(target: PtyTarget, signal?: AbortSignal): AsyncGenerator<PtyFrame> {
     const entry = this.entry(target); if (signal?.aborted) return
     let cursor = 0; let stateSent = false; let resolve: (() => void) | undefined
+    // A watcher that attaches after buffered output starts at the beginning of
+    // the bounded in-memory byte log, preserving sequence order for reconnects.
     const notify = () => { resolve?.(); resolve = undefined }; const abort = () => notify(); entry.listeners.add(notify); signal?.addEventListener('abort', abort, { once: true })
     try {
       while (!signal?.aborted && this.entries.get(entry.key) === entry) {
@@ -82,7 +85,30 @@ export class PtyRuntime {
   async close(target: PtyTarget, signal?: AbortSignal): Promise<boolean> { const entry = this.entry(target); const killed = entry.state === 'exited' || entry.state === 'invalid' ? false : await this.kill(target, signal); await entry.handle?.disconnect?.(); entry.handle = undefined; entry.state = 'closed'; entry.connected = false; entry.generation++; this.revokeLease(entry); this.changed(entry); this.entries.delete(entry.key); return killed }
   dispose(): void { this.disposed = true; for (const entry of this.entries.values()) { void entry.handle?.disconnect?.(); entry.state = 'closed'; entry.connected = false; this.revokeLease(entry); this.changed(entry) } this.entries.clear() }
 
-  private watchExit(entry: Entry, handle: PtyProviderHandle): void { if (!handle.wait) return; void handle.wait().then(result => { if (this.entries.get(entry.key) !== entry || entry.handle !== handle) return; entry.connected = false; entry.state = 'exited'; entry.exitCode = result.exitCode; entry.generation++; this.revokeLease(entry); this.changed(entry) }).catch(() => { if (this.entries.get(entry.key) === entry && entry.handle === handle) { entry.connected = false; entry.state = 'invalid'; this.revokeLease(entry); this.changed(entry) } }) }
+  private watchExit(entry: Entry, handle: PtyProviderHandle): void {
+    if (!handle.wait) return
+    void handle.wait().then(result => {
+      if (this.entries.get(entry.key) !== entry || entry.handle !== handle) return
+      entry.connected = false
+      entry.state = 'exited'
+      entry.exitCode = result.exitCode
+      entry.generation++
+      this.revokeLease(entry)
+      this.changed(entry)
+    }).catch(error => {
+      if (this.entries.get(entry.key) !== entry || entry.handle !== handle) return
+      entry.connected = false
+      const exitCode = (error as { exitCode?: unknown })?.exitCode
+      if (Number.isSafeInteger(exitCode)) {
+        entry.state = 'exited'
+        entry.exitCode = exitCode as number
+      } else {
+        entry.state = 'invalid'
+      }
+      this.revokeLease(entry)
+      this.changed(entry)
+    })
+  }
   private data(entry: Entry, bytes: Uint8Array): void { if (this.entries.get(entry.key) !== entry || !(bytes instanceof Uint8Array)) return; entry.chunks.push({ type: 'data', sequence: ++entry.sequence, data: copy(bytes) }); entry.updatedAt = timestamp(); this.notify(entry) }
   private changed(entry: Entry): void { entry.updatedAt = timestamp(); this.notify(entry) }
   private notify(entry: Entry): void { for (const listener of Array.from(entry.listeners)) listener() }

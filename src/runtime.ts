@@ -9,6 +9,8 @@ import { validateConfig, type ResolvedConfig } from './index.js'
 import { PanelState, type PanelSandbox } from './panel.js'
 import { validMinutes, type PanelAction, type PanelResult, type Renewal } from './panel-wire.js'
 import { PLUGIN_ID } from './plugin-id.js'
+import { PtyRuntime } from './pty-runtime.js'
+import { SandboxPtyProvider } from './pty-provider.js'
 
 interface SessionSandbox {
   commands: CommandStore
@@ -18,6 +20,7 @@ interface SessionSandbox {
   retryDelay?: number
   /** Identifies the endpoint and credential that authorized this SDK handle. */
   connection: string
+  pty: PtyRuntime
 }
 
 class SafeSdkError extends Error {
@@ -90,6 +93,9 @@ function lifecycleError(error: unknown, duration: boolean): PanelResult {
 export class SandboxRuntime extends Service {
   readonly panel = new PanelState()
   private readonly sessions = new Map<string, SessionSandbox>()
+  /** PTY pools are keyed by authorized deployment and sandbox, so a fresh
+   * selection can reconnect to the same remote PID without creating a shell. */
+  private readonly ptyPools = new Map<string, { runtime: PtyRuntime; provider: SandboxPtyProvider }>()
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions = new WeakSet<Agent['session']>()
   /** Serialize panel lifecycle actions per remote sandbox. */
@@ -111,8 +117,9 @@ export class SandboxRuntime extends Service {
   }
 
   private forget(id: string): void {
-    this.sessions.get(id)?.commands.close()
-    clearTimeout(this.sessions.get(id)?.timer)
+    const selected = this.sessions.get(id)
+    selected?.commands.close()
+    clearTimeout(selected?.timer)
     this.sessions.delete(id)
     this.panel.clear(id)
   }
@@ -234,14 +241,20 @@ export class SandboxRuntime extends Service {
     if (active.connection !== connection || this.disposedSessions.has(agent.session)) {
       throw new Error(PLUGIN_ID + ': connection changed or session was disposed')
     }
-    const { provider = 'custom', domain } = active.settings
+    const { provider: serviceProvider = 'custom', domain } = active.settings
     const info: PanelSandbox = {
-      ...metadata, provider, selectionId: randomUUID(),
-      ...(provider === 'aliyun' ? { region: domain.split('.')[0] } : {}),
+      ...metadata, provider: serviceProvider, selectionId: randomUUID(),
+      ...(serviceProvider === 'aliyun' ? { region: domain.split('.')[0] } : {}),
     }
     clearTimeout(this.sessions.get(id)?.timer)
     this.sessions.get(id)?.commands.close()
-    this.sessions.set(id, { sandbox, connection, info, commands: new CommandStore() })
+    const ptyKey = connection + '\u0000' + sandbox.sandboxId
+    const existing = this.ptyPools.get(ptyKey)
+    const ptyProvider = existing?.provider ?? new SandboxPtyProvider(sandbox)
+    ptyProvider.setSandbox(sandbox)
+    const pty = existing?.runtime ?? new PtyRuntime(ptyProvider)
+    this.ptyPools.set(ptyKey, { runtime: pty, provider: ptyProvider })
+    this.sessions.set(id, { sandbox, connection, info, commands: new CommandStore(), pty })
     this.refresh(connection, result.sandboxId, metadata, undefined, sandbox)
     return result
   }
@@ -378,6 +391,8 @@ export class SandboxRuntime extends Service {
         return paused
       }
       const destroyed = await sandbox.kill({ signal })
+      this.ptyPools.get(connection + '\u0000' + sandbox.sandboxId)?.runtime.dispose()
+      this.ptyPools.delete(connection + '\u0000' + sandbox.sandboxId)
       this.refresh(connection, sandbox.sandboxId, null)
       return destroyed
     } catch (error) {
@@ -525,6 +540,16 @@ export class SandboxRuntime extends Service {
     }
   }
 
+  /** PTY handles are scoped to the selected sandbox and survive panel streams. */
+  async ptySelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal) {
+    const selected = this.sessions.get(sessionId)
+    if (selected?.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId) return
+    const target = await this.resolveSelection(sessionId, signal).catch(() => undefined)
+    if (target && !signal.aborted && this.sessions.get(sessionId) === selected) {
+      return { pty: selected.pty, sandbox: target.sandbox }
+    }
+  }
+
   async run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId: string = randomUUID(), preview?: string) {
     const { sandbox, commands, redact } = await this.selection(agent, signal)
     try {
@@ -541,6 +566,8 @@ export class SandboxRuntime extends Service {
       clearTimeout(selected.timer)
       selected.commands.close()
     }
+    for (const pty of this.ptyPools.values()) pty.runtime.dispose()
+    this.ptyPools.clear()
     this.sessions.clear()
     this.management.clear()
     this.panel.dispose()
