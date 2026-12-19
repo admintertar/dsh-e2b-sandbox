@@ -4,6 +4,7 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { SessionPanelActivityItem } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import { IconTerminalOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PanelActivity, PanelSnapshot } from '../panel.js'
+import type { FilesRemote } from '../files-wire.js'
 import type { E2bSettingsKey } from './locales.ts'
 import { createElement } from 'react'
 import { duration as formatDuration, SandboxDetails, SandboxStatus, type PanelFace } from './panel-details.tsx'
@@ -127,8 +128,10 @@ export function registerPanel(
     output: (...args) => ctx.remote.e2bSandboxPanel.output(...args),
     stop: (...args) => ctx.remote.e2bSandboxPanel.stop(...args),
   }
+  const files: PanelFace['files'] = ctx.remote?.e2bSandboxFiles
   const inject = (id: string): PanelFace => ({
     commands,
+    files,
     keyedHooks: { panel: key => sources.get(key) },
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),

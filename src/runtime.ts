@@ -525,6 +525,26 @@ export class SandboxRuntime extends Service {
     }
   }
 
+  /** Bind file work to the exact SDK handle, connection and running selection. */
+  async fileSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal) {
+    const selected = this.sessions.get(sessionId)
+    if (!selected || selected.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId
+      || selected.info.state !== 'running') return
+    const target = await this.resolveSelection(sessionId, signal).catch(() => undefined)
+    if (!target || signal.aborted || this.sessions.get(sessionId) !== selected) return
+    return {
+      sandbox: target.sandbox,
+      check: () => {
+        signal.throwIfAborted()
+        const current = this.sessions.get(sessionId)
+        if (this.disposed || current !== selected || current.sandbox !== target.sandbox
+          || current.info.selectionId !== selectionId || current.info.state !== 'running') {
+          throw new Error('Sandbox selection changed. Refresh files.')
+        }
+      },
+    }
+  }
+
   async run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId: string = randomUUID(), preview?: string) {
     const { sandbox, commands, redact } = await this.selection(agent, signal)
     try {

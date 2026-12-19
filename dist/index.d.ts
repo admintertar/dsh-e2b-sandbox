@@ -181,6 +181,11 @@ declare class SandboxRuntime extends Service {
     commands: CommandStore;
     sandbox: Sandbox;
   } | undefined>;
+  /** Bind file work to the exact SDK handle, connection and running selection. */
+  fileSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<{
+    sandbox: Sandbox;
+    check: () => void;
+  } | undefined>;
   run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId?: string, preview?: string): Promise<{
     exitCode: number;
     stdout: string;

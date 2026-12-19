@@ -7,12 +7,15 @@ import type { PanelSnapshot } from '../panel.js'
 import { LifecycleControls } from './lifecycle-controls.tsx'
 import { panelToolLabel, type PanelTranslate } from './session-panel.js'
 import { CommandOutput } from './command-output.tsx'
+import { FileBrowser } from './file-browser.tsx'
+import type { FilesRemote } from '../files-wire.js'
 
 export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
   commands: Pick<PanelRemote, 'output' | 'stop'>
+  files?: FilesRemote
 }
 
 export function duration(ms: number, t: PanelTranslate): string {
@@ -36,7 +39,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, commands, files, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -95,6 +98,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }
           ))}
         </div>
       )}
+      {selectionId && sandbox.state === 'running' && files && <FileBrowser key={'files-' + selectionId}
+        sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId} remote={files} t={t} />}
       {selectionId && (
         <LifecycleControls key={selectionId} t={t} sandbox={sandbox} now={now}
           run={(action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)} />

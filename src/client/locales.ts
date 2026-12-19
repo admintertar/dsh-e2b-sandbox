@@ -1,6 +1,8 @@
 /** English and Chinese E2B settings copy. */
+import { filesEn, filesZh, type FileSettingsKey } from './files-locales.js'
 
 export type E2bSettingsKey =
+  | FileSettingsKey
   | 'onTimeout' | 'timeoutKill' | 'timeoutPause' | 'autoResume' | 'autoResumeHint' | 'lifecycleHint' | 'pauseGuide'
   | 'panel.renew' | 'panel.renewing' | 'panel.renewed' | 'panel.confirmRenew' | 'panel.resuming' | 'panel.storage'
   | 'panel.keepFor' | 'panel.custom' | 'panel.minutes' | 'panel.estimate' | 'panel.invalidMinutes'
@@ -23,6 +25,7 @@ export type E2bSettingsKey =
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
 
 export const en: Record<E2bSettingsKey, string> = {
+  ...filesEn,
   'command.starting': 'Starting…', 'command.current': 'Current command', 'command.full': 'View full output',
   'command.output': 'Command output', 'command.close': 'Close', 'command.follow': 'Follow latest',
   'command.exit': 'Exit code', 'command.stop': 'Stop command', 'command.stopping': 'Stopping…',
@@ -79,6 +82,7 @@ export const en: Record<E2bSettingsKey, string> = {
 }
 
 export const zh: Record<E2bSettingsKey, string> = {
+  ...filesZh,
   'command.starting': '正在启动…', 'command.current': '当前命令', 'command.full': '查看完整输出',
   'command.output': '命令输出', 'command.close': '关闭', 'command.follow': '跟随最新',
   'command.exit': '退出码', 'command.stop': '停止命令', 'command.stopping': '正在停止…',
