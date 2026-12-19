@@ -263,9 +263,9 @@ export class SandboxRuntime extends Service {
     if (active.connection !== connection || this.disposedSessions.has(agent.session)) {
       throw new Error(PLUGIN_ID + ': connection changed or session was disposed')
     }
-    const { provider = 'custom', domain } = active.settings
+    const { provider = 'custom', apiUrl, domain } = active.settings
     const info: PanelSandbox = {
-      ...metadata, provider, selectionId: randomUUID(),
+      ...metadata, provider, apiUrl, domain, selectionId: randomUUID(),
       ...(provider === 'aliyun' ? { region: domain.split('.')[0] } : {}),
     }
     clearTimeout(this.sessions.get(id)?.timer)
@@ -370,7 +370,7 @@ export class SandboxRuntime extends Service {
       this.assertActive(signal)
       if (result.sandboxId !== sandboxId) throw new Error(PLUGIN_ID + ': unexpected sandbox ID')
       if (result.state === 'expired' || result.state === 'deleted') {
-        this.refresh(connection, sandboxId, null, previous)
+        this.expire(connection, sandboxId, previous)
         return result
       }
       if (result.state !== 'running' && result.state !== 'paused') throw new Error(PLUGIN_ID + ': unrecognized sandbox state')
@@ -378,8 +378,24 @@ export class SandboxRuntime extends Service {
       this.refresh(connection, sandboxId, { ...result, startedAt: timestamp(raw.startedAt) }, previous)
       return result
     } catch (error) {
-      if (isMissingSandbox(error)) this.refresh(connection, sandboxId, null, previous)
+      if (isMissingSandbox(error)) this.expire(connection, sandboxId, previous)
       throw redact(error)
+    }
+  }
+
+  /** Retain safe expired metadata in the panel while dropping every live handle. */
+  private expire(connection: string, sandboxId: string, previous?: Map<string, PanelSandbox>): void {
+    for (const [id, selected] of this.sessions) {
+      if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue
+      if (previous && previous.get(id) !== selected.info) continue
+      clearTimeout(selected.timer)
+      const background = this.backgroundContext(id, selected)
+      void this.backgroundTasks.closeContext(background, AbortSignal.timeout(15_000))
+        .catch(() => {})
+        .finally(() => selected.commands.close())
+      this.sessions.delete(id)
+      this.panel.clearActivities(id)
+      this.panel.select(id, { ...selected.info, state: 'expired', lastState: undefined, pausedAt: undefined, selectionId: undefined })
     }
   }
 
@@ -609,6 +625,26 @@ export class SandboxRuntime extends Service {
     const context = await this.backgroundSelection(sessionId, sandboxId, selectionId, signal)
     if (!context) return 'stale'
     return this.backgroundTasks.stop(id, context, signal).catch(() => signal.aborted ? 'stale' : 'failed')
+  }
+
+  /** Bind file work to the exact SDK handle, connection and running selection. */
+  async fileSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal) {
+    const selected = this.sessions.get(sessionId)
+    if (!selected || selected.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId
+      || selected.info.state !== 'running') return
+    const target = await this.resolveSelection(sessionId, signal).catch(() => undefined)
+    if (!target || signal.aborted || this.sessions.get(sessionId) !== selected) return
+    return {
+      sandbox: target.sandbox,
+      check: () => {
+        signal.throwIfAborted()
+        const current = this.sessions.get(sessionId)
+        if (this.disposed || current !== selected || current.sandbox !== target.sandbox
+          || current.info.selectionId !== selectionId || current.info.state !== 'running') {
+          throw new Error('Sandbox selection changed. Refresh files.')
+        }
+      },
+    }
   }
 
   async run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId: string = randomUUID(), preview?: string) {

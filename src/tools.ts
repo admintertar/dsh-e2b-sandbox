@@ -18,6 +18,12 @@ const WORKSPACE_DIR = '/home/user/workspace'
 const MAX_WORKSPACE_FILES = 10_000
 const MAX_WORKSPACE_BYTES = 256 * 1024 * 1024
 
+function sameCommandRequest(args: unknown): boolean {
+  const command = (args as { command?: unknown } | null)?.command
+  const cwd = (args as { cwd?: unknown } | null)?.cwd
+  return typeof command === 'string' && (cwd === undefined || typeof cwd === 'string')
+}
+
 /** Register all E2B tools for the calling Host plugin fiber. */
 export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
   const pendingScans = new Map<string, PendingScan>()
@@ -121,6 +127,7 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
     host: 'independent',
+    isConcurrencySafe: sameCommandRequest,
     timeoutMs: 120_000,
     async execute(args, exec) {
       if (args.cwd !== undefined && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(['cwd must be an absolute path inside the sandbox'])

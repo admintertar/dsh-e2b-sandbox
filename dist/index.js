@@ -27658,6 +27658,13 @@ var PanelState = class {
 		state.activities.clear();
 		this.select(id, null);
 	}
+	clearActivities(id) {
+		const state = this.sessions.get(id);
+		if (!state) return;
+		clearTimeout(state.timer);
+		state.activities.clear();
+		this.changed(id, state);
+	}
 	dispose() {
 		for (const id of this.sessions.keys()) this.clear(id);
 		this.sessions.clear();
@@ -27722,7 +27729,7 @@ function inputValue(value) {
 	if (typeof value !== "string" || !value.length || value.length > 16384) throw new TypeError("Invalid background command input");
 	return value;
 }
-function parameter(name, typeSymbol, parse = identifier) {
+function parameter$1(name, typeSymbol, parse = identifier) {
 	return {
 		name,
 		wire: name,
@@ -27747,7 +27754,7 @@ const panelDescriptor = {
 	method: "watch",
 	mode: "stream",
 	invocation: { kind: "direct" },
-	parameters: [parameter("sessionId", "SessionId")],
+	parameters: [parameter$1("sessionId", "SessionId")],
 	cancellation: { parameter: "signal" },
 	result: {
 		mode: "strict",
@@ -27762,10 +27769,10 @@ const manageDescriptor = {
 	method: "manage",
 	invocation: { kind: "direct" },
 	parameters: [
-		parameter("sessionId", "SessionId"),
-		parameter("sandboxId", "string"),
-		parameter("selectionId", "string"),
-		parameter("action", "PanelAction", action)
+		parameter$1("sessionId", "SessionId"),
+		parameter$1("sandboxId", "string"),
+		parameter$1("selectionId", "string"),
+		parameter$1("action", "PanelAction", action)
 	],
 	cancellation: { parameter: "signal" },
 	result: {
@@ -27788,16 +27795,16 @@ function parseOutput(value) {
 	}
 	return frame;
 }
-const target = [
-	parameter("sessionId", "SessionId"),
-	parameter("sandboxId", "string"),
-	parameter("selectionId", "string")
+const target$1 = [
+	parameter$1("sessionId", "SessionId"),
+	parameter$1("sandboxId", "string"),
+	parameter$1("selectionId", "string")
 ];
 const outputDescriptor = {
 	...panelDescriptor,
 	id: PLUGIN_ID + "#e2bSandboxPanel/output",
 	method: "output",
-	parameters: target,
+	parameters: target$1,
 	result: {
 		mode: "strict",
 		typeSymbol: "CommandSnapshot",
@@ -27808,9 +27815,9 @@ const stopDescriptor = {
 	...manageDescriptor,
 	id: PLUGIN_ID + "#e2bSandboxPanel/stop",
 	method: "stop",
-	parameters: [...target, parameter("id", "string")]
+	parameters: [...target$1, parameter$1("id", "string")]
 };
-const taskTarget = [...target];
+const taskTarget = [...target$1];
 const panelDescriptors = [
 	panelDescriptor,
 	manageDescriptor,
@@ -27833,16 +27840,16 @@ const panelDescriptors = [
 		id: PLUGIN_ID + "#e2bSandboxPanel/input",
 		method: "input",
 		parameters: [
-			...target,
-			parameter("id", "string"),
-			parameter("value", "string", inputValue)
+			...target$1,
+			parameter$1("id", "string"),
+			parameter$1("value", "string", inputValue)
 		]
 	},
 	{
 		...manageDescriptor,
 		id: PLUGIN_ID + "#e2bSandboxPanel/stopTask",
 		method: "stopTask",
-		parameters: [...target, parameter("id", "string")]
+		parameters: [...target$1, parameter$1("id", "string")]
 	}
 ];
 // src/background-tasks.ts
@@ -28781,10 +28788,12 @@ var SandboxRuntime = class extends Service {
 		if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": sandbox is unavailable");
 		const active = await this.deployment(signal);
 		if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
-		const { provider = "custom", domain } = active.settings;
+		const { provider = "custom", apiUrl, domain } = active.settings;
 		const info = {
 			...metadata,
 			provider,
+			apiUrl,
+			domain,
 			selectionId: randomUUID(),
 			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
@@ -28893,7 +28902,7 @@ var SandboxRuntime = class extends Service {
 			this.assertActive(signal);
 			if (result.sandboxId !== sandboxId) throw new Error(PLUGIN_ID + ": unexpected sandbox ID");
 			if (result.state === "expired" || result.state === "deleted") {
-				this.refresh(connection, sandboxId, null, previous);
+				this.expire(connection, sandboxId, previous);
 				return result;
 			}
 			if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": unrecognized sandbox state");
@@ -28904,8 +28913,26 @@ var SandboxRuntime = class extends Service {
 			}, previous);
 			return result;
 		} catch (error) {
-			if (isMissingSandbox(error)) this.refresh(connection, sandboxId, null, previous);
+			if (isMissingSandbox(error)) this.expire(connection, sandboxId, previous);
 			throw redact(error);
+		}
+	}
+	expire(connection, sandboxId, previous) {
+		for (const [id, selected] of this.sessions) {
+			if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue;
+			if (previous && previous.get(id) !== selected.info) continue;
+			clearTimeout(selected.timer);
+			const background = this.backgroundContext(id, selected);
+			this.backgroundTasks.closeContext(background, AbortSignal.timeout(15e3)).catch(() => {}).finally(() => selected.commands.close());
+			this.sessions.delete(id);
+			this.panel.clearActivities(id);
+			this.panel.select(id, {
+				...selected.info,
+				state: "expired",
+				lastState: void 0,
+				pausedAt: void 0,
+				selectionId: void 0
+			});
 		}
 	}
 	lifecycleFailure(error, signal, connection, id) {
@@ -29100,6 +29127,20 @@ var SandboxRuntime = class extends Service {
 		if (!context) return "stale";
 		return this.backgroundTasks.stop(id, context, signal).catch(() => signal.aborted ? "stale" : "failed");
 	}
+	async fileSelection(sessionId, sandboxId, selectionId, signal) {
+		const selected = this.sessions.get(sessionId);
+		if (!selected || selected.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId || selected.info.state !== "running") return;
+		const target = await this.resolveSelection(sessionId, signal).catch(() => void 0);
+		if (!target || signal.aborted || this.sessions.get(sessionId) !== selected) return;
+		return {
+			sandbox: target.sandbox,
+			check: () => {
+				signal.throwIfAborted();
+				const current = this.sessions.get(sessionId);
+				if (this.disposed || current !== selected || current.sandbox !== target.sandbox || current.info.selectionId !== selectionId || current.info.state !== "running") throw new Error("Sandbox selection changed. Refresh files.");
+			}
+		};
+	}
 	async run(agent, command, cwd, signal, callId = randomUUID(), preview) {
 		const { sandbox, commands, redact } = await this.selection(agent, signal);
 		try {
@@ -29273,6 +29314,11 @@ const MAX_TEXT_FILE_BYTES = 2097152;
 const WORKSPACE_DIR = "/home/user/workspace";
 const MAX_WORKSPACE_FILES = 1e4;
 const MAX_WORKSPACE_BYTES = 268435456;
+function sameCommandRequest(args) {
+	const command = args?.command;
+	const cwd = args?.cwd;
+	return typeof command === "string" && (cwd === void 0 || typeof cwd === "string");
+}
 function registerTools(ctx, runtime) {
 	const pendingScans = /* @__PURE__ */ new Map();
 	const uploadLocks = /* @__PURE__ */ new Map();
@@ -29459,6 +29505,7 @@ function registerTools(ctx, runtime) {
 			}]
 		},
 		host: "independent",
+		isConcurrencySafe: sameCommandRequest,
 		timeoutMs: 12e4,
 		async execute(args, exec) {
 			if (args.cwd !== void 0 && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(["cwd must be an absolute path inside the sandbox"]);
@@ -30179,12 +30226,12 @@ function sandboxView(value) {
 	};
 }
 // src/panel-remote.ts
-var __runInitializers = function(thisArg, initializers, value) {
+var __runInitializers$1 = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
 	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
 	return useValue ? value : void 0;
 };
-var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+var __esDecorate$1 = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
 	function accept(f) {
 		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
 		return f;
@@ -30305,7 +30352,7 @@ let PanelController = (() => {
 			})];
 			_input_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_stopTask_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
-			__esDecorate(this, null, _watch_decorators, {
+			__esDecorate$1(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
 				static: false,
@@ -30316,7 +30363,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _manage_decorators, {
+			__esDecorate$1(this, null, _manage_decorators, {
 				kind: "method",
 				name: "manage",
 				static: false,
@@ -30327,7 +30374,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _output_decorators, {
+			__esDecorate$1(this, null, _output_decorators, {
 				kind: "method",
 				name: "output",
 				static: false,
@@ -30338,7 +30385,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _stop_decorators, {
+			__esDecorate$1(this, null, _stop_decorators, {
 				kind: "method",
 				name: "stop",
 				static: false,
@@ -30349,7 +30396,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _tasks_decorators, {
+			__esDecorate$1(this, null, _tasks_decorators, {
 				kind: "method",
 				name: "tasks",
 				static: false,
@@ -30360,7 +30407,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _input_decorators, {
+			__esDecorate$1(this, null, _input_decorators, {
 				kind: "method",
 				name: "input",
 				static: false,
@@ -30371,7 +30418,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _stopTask_decorators, {
+			__esDecorate$1(this, null, _stopTask_decorators, {
 				kind: "method",
 				name: "stopTask",
 				static: false,
@@ -30389,7 +30436,7 @@ let PanelController = (() => {
 				value: _metadata
 			});
 		}
-		runtime = __runInitializers(this, _instanceExtraInitializers);
+		runtime = __runInitializers$1(this, _instanceExtraInitializers);
 		lifetime = new AbortController();
 		constructor(ctx, runtime) {
 			super(ctx, panelService);
@@ -30504,6 +30551,1218 @@ function servePanel(ctx, runtime) {
 		});
 	});
 }
+// src/files.ts
+const PREVIEW_BYTES = 8388608;
+const TEXT_BYTES = 2097152;
+function sandboxPath(value) {
+	const path = posix.resolve("/", value);
+	if (!posix.isAbsolute(value) || value.includes("\0") || path !== (value.replace(/\/+$/u, "") || "/")) throw new ToolArgsError(["Use a normalized absolute sandbox path"]);
+	return path;
+}
+async function safeSandboxPath(sandbox, value, signal, includeLeaf = true) {
+	const parts = sandboxPath(value).split("/").filter(Boolean);
+	const directories = includeLeaf ? parts : parts.slice(0, -1);
+	let current = "";
+	for (const [index, part] of directories.entries()) {
+		signal.throwIfAborted();
+		current += "/" + part;
+		const entry = await sandbox.files.getInfo(current, { signal });
+		if (entry.type === import_dist.FileType.SYMLINK || entry.symlinkTarget !== void 0 || index < parts.length - 1 && entry.type !== import_dist.FileType.DIR) throw new ToolArgsError(["Sandbox path contains a symbolic link or non-directory component"]);
+	}
+}
+function sameFingerprint$1(a, b) {
+	return a?.kind === b?.kind && a?.size === b?.size && a?.hash === b?.hash;
+}
+async function verifiedFileBytes(sandbox, path, signal, limit = MAX_WORKSPACE_FILE_BYTES) {
+	await safeSandboxPath(sandbox, path, signal);
+	const before = await remoteFingerprint(sandbox, path, signal);
+	if (before?.kind !== "file" || before.size > limit) throw new ToolArgsError(["File is unavailable or exceeds the file limit"]);
+	const reader = (await sandbox.files.read(path, {
+		format: "stream",
+		signal,
+		streamIdleTimeoutMs: 15e3
+	})).getReader();
+	const chunks = [];
+	let size = 0;
+	let complete = false;
+	try {
+		while (true) {
+			signal.throwIfAborted();
+			const part = await reader.read();
+			if (part.done) {
+				complete = true;
+				break;
+			}
+			size += part.value.byteLength;
+			if (size > limit) throw new ToolArgsError(["File exceeds the file limit"]);
+			chunks.push(part.value);
+		}
+	} finally {
+		if (!complete) try {
+			await reader.cancel();
+		} catch {}
+		reader.releaseLock();
+	}
+	const bytes = new Uint8Array(size);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	await safeSandboxPath(sandbox, path, signal);
+	const after = await remoteFingerprint(sandbox, path, signal);
+	if (size !== before.size || hashBytes(bytes) !== before.hash || !sameFingerprint$1(before, after)) throw new ToolArgsError(["File changed while reading. Refresh and retry"]);
+	return bytes;
+}
+function contentType(bytes) {
+	const start = Buffer.from(bytes.subarray(0, 16));
+	if (start.subarray(0, 8).equals(Buffer.from([
+		137,
+		80,
+		78,
+		71,
+		13,
+		10,
+		26,
+		10
+	]))) return {
+		mime: "image/png",
+		kind: "image"
+	};
+	if (start[0] === 255 && start[1] === 216 && start[2] === 255) return {
+		mime: "image/jpeg",
+		kind: "image"
+	};
+	if (/^GIF8[79]a/u.test(start.toString("ascii"))) return {
+		mime: "image/gif",
+		kind: "image"
+	};
+	if (start.toString("ascii", 0, 4) === "RIFF" && start.toString("ascii", 8, 12) === "WEBP") return {
+		mime: "image/webp",
+		kind: "image"
+	};
+	if (start[0] === 66 && start[1] === 77) return {
+		mime: "image/bmp",
+		kind: "image"
+	};
+	if (start.toString("ascii", 0, 5) === "%PDF-") return {
+		mime: "application/pdf",
+		kind: "binary"
+	};
+	if (start[0] === 80 && start[1] === 75 && start[2] === 3 && start[3] === 4) return {
+		mime: "application/zip",
+		kind: "binary"
+	};
+	try {
+		const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+		if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(text)) throw new Error("Binary content");
+		return {
+			mime: "text/plain;charset=utf-8",
+			kind: "text",
+			text
+		};
+	} catch {
+		return {
+			mime: "application/octet-stream",
+			kind: "binary"
+		};
+	}
+}
+async function readSandboxFile(target, value, preview, signal) {
+	const path = sandboxPath(value);
+	const fallback = {
+		status: "failed",
+		path,
+		mime: "application/octet-stream",
+		size: 0,
+		kind: "binary"
+	};
+	try {
+		target.check();
+		await safeSandboxPath(target.sandbox, path, signal);
+		const info = await target.sandbox.files.getInfo(path, { signal });
+		fallback.size = info.size;
+		if (info.type !== import_dist.FileType.FILE) return {
+			...fallback,
+			status: "unsupported"
+		};
+		if (info.size > (preview ? PREVIEW_BYTES : 67108864)) return {
+			...fallback,
+			status: "too-large"
+		};
+		const bytes = await verifiedFileBytes(target.sandbox, path, signal, preview ? PREVIEW_BYTES : MAX_WORKSPACE_FILE_BYTES);
+		target.check();
+		const content = contentType(bytes);
+		const result = {
+			...fallback,
+			...content,
+			size: bytes.byteLength,
+			hash: hashBytes(bytes)
+		};
+		if (preview && (content.kind === "binary" || content.kind === "text" && bytes.byteLength > TEXT_BYTES)) return {
+			...result,
+			text: void 0,
+			status: content.kind === "binary" ? "unsupported" : "too-large"
+		};
+		return {
+			...result,
+			status: "ok",
+			...!preview || content.kind === "image" ? { data: Buffer.from(bytes).toString("base64") } : {}
+		};
+	} catch {
+		return fallback;
+	}
+}
+async function directory(target, path, signal) {
+	const frame = {
+		sessionId: target.sessionId,
+		sandboxId: target.sandboxId,
+		selectionId: target.selectionId,
+		path,
+		status: "failed",
+		entries: []
+	};
+	try {
+		target.check();
+		if (!await target.sandbox.files.exists(path, { signal })) return {
+			...frame,
+			status: "missing"
+		};
+		await safeSandboxPath(target.sandbox, path, signal);
+		const raw = await target.sandbox.files.list(path, {
+			depth: 1,
+			signal
+		});
+		target.check();
+		const entries = raw.filter((entry) => entry.name && entry.name !== "." && entry.name !== ".." && !/[\/\0]/u.test(entry.name)).map((entry) => ({
+			name: entry.name,
+			path: posix.join(path, entry.name),
+			size: Math.max(0, entry.size),
+			type: entry.symlinkTarget !== void 0 ? "symlink" : entry.type === import_dist.FileType.FILE ? "file" : entry.type === import_dist.FileType.DIR ? "dir" : entry.type === import_dist.FileType.SYMLINK ? "symlink" : "other",
+			...entry.modifiedTime instanceof Date && Number.isFinite(entry.modifiedTime.getTime()) ? { modifiedAt: entry.modifiedTime.toISOString() } : {}
+		}));
+		entries.sort((a, b) => Number(b.type === "dir") - Number(a.type === "dir") || a.name.localeCompare(b.name));
+		return {
+			...frame,
+			status: "ready",
+			entries
+		};
+	} catch {
+		try {
+			target.check();
+		} catch {
+			frame.status = "stale";
+		}
+		return frame;
+	}
+}
+async function* watchSandboxDirectory(target, value, signal) {
+	const path = sandboxPath(value);
+	let wake;
+	let dirty = false;
+	let disconnected = false;
+	let watch;
+	let timer;
+	const changed = () => {
+		dirty = true;
+		wake?.();
+	};
+	const aborted = () => wake?.();
+	signal.addEventListener("abort", aborted, { once: true });
+	try {
+		const initial = await directory(target, path, signal);
+		if (signal.aborted) return;
+		if (initial.status !== "ready") {
+			yield initial;
+			return;
+		}
+		try {
+			watch = await target.sandbox.files.watchDir(path, changed, {
+				signal,
+				timeoutMs: 0,
+				recursive: false,
+				onExit: () => {
+					disconnected = true;
+					wake?.();
+				}
+			});
+		} catch {
+			disconnected = true;
+		}
+		if (signal.aborted) return;
+		yield await directory(target, path, signal);
+		while (!signal.aborted) {
+			target.check();
+			if (disconnected) {
+				yield {
+					...initial,
+					status: "disconnected",
+					entries: []
+				};
+				return;
+			}
+			if (!dirty) {
+				await new Promise((resolve) => {
+					wake = resolve;
+					timer = setTimeout(resolve, 1e3);
+				});
+				wake = void 0;
+				clearTimeout(timer);
+				continue;
+			}
+			await new Promise((resolve) => {
+				wake = resolve;
+				timer = setTimeout(resolve, 80);
+			});
+			wake = void 0;
+			clearTimeout(timer);
+			if (signal.aborted) return;
+			dirty = false;
+			const frame = await directory(target, path, signal);
+			if (!signal.aborted) yield frame;
+			if (frame.status !== "ready") return;
+		}
+	} catch {
+		if (!signal.aborted) yield {
+			sessionId: target.sessionId,
+			sandboxId: target.sandboxId,
+			selectionId: target.selectionId,
+			path,
+			entries: [],
+			status: "stale"
+		};
+	} finally {
+		clearTimeout(timer);
+		signal.removeEventListener("abort", aborted);
+		await watch?.stop().catch(() => void 0);
+	}
+}
+async function mutateSandboxFile(target, request, signal) {
+	const path = sandboxPath(request.path);
+	if (path === "/") return {
+		status: "failed",
+		path
+	};
+	try {
+		target.check();
+		await safeSandboxPath(target.sandbox, path, signal, request.kind !== "mkdir");
+		target.check();
+		if (request.kind === "mkdir") {
+			if (await target.sandbox.files.exists(path, { signal })) return {
+				status: "conflict",
+				path
+			};
+			target.check();
+			await target.sandbox.files.makeDir(path, { signal });
+		} else if (request.kind === "rename") {
+			if (!request.name || request.name === "." || request.name === ".." || /[\/\0]/u.test(request.name)) return {
+				status: "failed",
+				path
+			};
+			const destination = posix.join(posix.dirname(path), request.name);
+			if (await target.sandbox.files.exists(destination, { signal })) return {
+				status: "conflict",
+				path
+			};
+			target.check();
+			await target.sandbox.files.rename(path, destination, { signal });
+		} else {
+			if (request.confirmedPath !== path) return {
+				status: "failed",
+				path
+			};
+			target.check();
+			await target.sandbox.files.remove(path, { signal });
+		}
+		target.check();
+		return {
+			status: "ok",
+			path
+		};
+	} catch {
+		return {
+			status: signal.aborted ? "canceled" : "failed",
+			path
+		};
+	}
+}
+var BrowserUploads = class {
+	scans = /* @__PURE__ */ new Map();
+	locks = /* @__PURE__ */ new Set();
+	dispose() {
+		this.scans.clear();
+	}
+	async upload(target, request, signal) {
+		const path = sandboxPath(request.path);
+		const lock = target.sandboxId + ":" + path;
+		if (this.locks.has(lock)) return {
+			status: "failed",
+			path,
+			message: "A transfer is in progress. Refresh and retry."
+		};
+		this.locks.add(lock);
+		const pending = request.scanId ? this.scans.get(request.scanId) : void 0;
+		if (request.scanId) this.scans.delete(request.scanId);
+		try {
+			target.check();
+			if (request.data.length > Math.ceil(67108864 / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(request.data)) return {
+				status: "failed",
+				path,
+				message: "Use a file up to 64 MiB."
+			};
+			const bytes = Buffer.from(request.data, "base64");
+			if (bytes.byteLength > 67108864) return {
+				status: "failed",
+				path
+			};
+			const hash = hashBytes(bytes);
+			if (request.scanId && (!pending || pending.expiresAt < Date.now() || pending.sandbox !== target.sandbox || pending.target.sessionId !== target.sessionId || pending.target.selectionId !== target.selectionId || pending.path !== path || pending.hash !== hash)) return {
+				status: "stale",
+				path
+			};
+			await safeSandboxPath(target.sandbox, path, signal, false);
+			const expected = await remoteFingerprint(target.sandbox, path, signal);
+			target.check();
+			if (expected?.kind === "other") return {
+				status: "failed",
+				path,
+				message: "Target is a link, directory or unsupported file."
+			};
+			if (request.scanId && !sameFingerprint$1(expected, pending?.expected)) return {
+				status: "stale",
+				path
+			};
+			if (!request.scanId && expected) {
+				for (const [id, scan] of this.scans) if (scan.expiresAt < Date.now() || scan.target.sessionId === target.sessionId) this.scans.delete(id);
+				while (this.scans.size >= 32) this.scans.delete(this.scans.keys().next().value);
+				const scanId = randomUUID();
+				this.scans.set(scanId, {
+					target,
+					sandbox: target.sandbox,
+					path,
+					hash,
+					expected,
+					expiresAt: Date.now() + 6e5
+				});
+				return {
+					status: "confirm",
+					path,
+					scanId
+				};
+			}
+			const result = await transferFile(target.sandbox, path, bytes, {
+				signal,
+				provider: target.sandbox.sandboxDomain.endsWith(".sandbox.aliyuncs.com") ? "aliyun" : "custom",
+				hash,
+				expected,
+				checkSource: target.check,
+				checkParents: () => safeSandboxPath(target.sandbox, path, signal, false),
+				progress: () => {}
+			});
+			if (result.ok) return {
+				status: "ok",
+				path,
+				confirmedBytes: bytes.byteLength,
+				totalBytes: bytes.byteLength,
+				cleaned: result.cleaned
+			};
+			return {
+				status: signal.aborted ? "canceled" : "failed",
+				path,
+				message: result.reason,
+				confirmedBytes: result.confirmed,
+				totalBytes: result.total,
+				phase: result.phase,
+				cleaned: result.cleaned
+			};
+		} catch {
+			return {
+				status: signal.aborted ? "canceled" : "failed",
+				path,
+				message: "Refresh and retry the transfer."
+			};
+		} finally {
+			this.locks.delete(lock);
+		}
+	}
+};
+const RETURN_TEXT_BYTES = 65536;
+function validRelative(value) {
+	if (!value || value.includes("\0") || posix.isAbsolute(value)) return;
+	const parts = value.replaceAll("\\", "/").split("/");
+	if (parts.some((part) => !part || part === "." || part === "..")) return;
+	return parts.join("/");
+}
+function textPreview(bytes) {
+	if (!bytes || bytes.byteLength > RETURN_TEXT_BYTES) return;
+	try {
+		return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+	} catch {
+		return;
+	}
+}
+function sameFingerprint(a, b) {
+	return a?.kind === b?.kind && a?.size === b?.size && a?.hash === b?.hash;
+}
+function stale(message = "源文件、目标工作区或选择已变化，请重新比较") {
+	return new Error(message);
+}
+var FileReturnStore = class {
+	ctx;
+	fs;
+	scans = /* @__PURE__ */ new Map();
+	constructor(ctx, fs = ctx.fs) {
+		this.ctx = ctx;
+		this.fs = fs;
+	}
+	async assertRemoteParents(target, path, signal, includeLeaf) {
+		const parts = path.split("/").filter(Boolean);
+		const checked = includeLeaf ? parts : parts.slice(0, -1);
+		let current = "";
+		for (let index = 0; index < checked.length; index++) {
+			signal.throwIfAborted();
+			current += "/" + checked[index];
+			const info = await target.sandbox.files.getInfo(current, { signal });
+			if (info.type === import_dist.FileType.SYMLINK || info.symlinkTarget !== void 0 || index < parts.length - 1 && info.type !== import_dist.FileType.DIR) throw stale("沙箱路径包含符号链接或非目录组件");
+		}
+	}
+	async assertLocalParents(root, absolutePath, signal, includeLeaf) {
+		const relativePath = relative(root.displayPath, absolutePath);
+		if (relativePath === ".." || relativePath.startsWith(".." + sep) || isAbsolute(relativePath)) throw stale("工作区目标越界");
+		const parts = relativePath.split(sep).filter(Boolean);
+		const checked = includeLeaf ? parts : parts.slice(0, -1);
+		for (let index = 0; index < checked.length; index++) {
+			signal.throwIfAborted();
+			const current = resolve(root.displayPath, ...parts.slice(0, index + 1));
+			const link = await this.fs.lstat(current, void 0, signal);
+			if (!link) {
+				if (index < parts.length - 1) throw stale("工作区目标父目录不存在，请先创建目录并重新比较");
+				continue;
+			}
+			if (link.type === "symlink" || link.type === "other" || index < parts.length - 1 && link.type !== "directory") throw stale("工作区目标路径包含符号链接或非目录组件");
+			const resolved = await this.fs.resolve(current, { signal });
+			if (!this.fs.contains(root, resolved)) throw stale("工作区目标越界");
+		}
+	}
+	async localBlockReason(root, absolutePath, signal) {
+		const relativePath = relative(root.displayPath, absolutePath);
+		if (relativePath === ".." || relativePath.startsWith(".." + sep) || isAbsolute(relativePath)) return "目标路径越过当前工作区边界";
+		const parts = relativePath.split(sep).filter(Boolean);
+		for (let index = 0; index < parts.length; index++) {
+			signal.throwIfAborted();
+			const current = resolve(root.displayPath, ...parts.slice(0, index + 1));
+			let link;
+			try {
+				link = await this.fs.lstat(current, void 0, signal);
+			} catch {
+				if (signal.aborted) throw signal.reason;
+				return "无法安全检查工作区目标路径";
+			}
+			if (!link) {
+				if (index < parts.length - 1) return "目标父目录不存在，请先创建目录并重新比较";
+				continue;
+			}
+			if (link.type === "symlink") return "工作区目标路径包含符号链接";
+			if (link.type === "other" || index < parts.length - 1 && link.type !== "directory" || index === parts.length - 1 && link.type !== "file") return "工作区目标路径包含非普通文件组件";
+			try {
+				const resolved = await this.fs.resolve(current, { signal });
+				if (!this.fs.contains(root, resolved)) return "目标路径越过当前工作区边界";
+			} catch {
+				if (signal.aborted) throw signal.reason;
+				return "无法安全解析工作区目标路径";
+			}
+		}
+	}
+	async compare(target, basePath, selectedPaths, signal) {
+		target.check();
+		signal.throwIfAborted();
+		if (this.ctx.workingDirectory.host(target.session)) throw stale("当前会话选择了远程工作区，请切回本机工作区后重试");
+		const workspace = this.ctx.workingDirectory.get(target.session);
+		const root = await this.fs.resolve(workspace, { signal });
+		if ((await this.fs.stat(root, signal))?.type !== "directory") throw stale("当前工作区不可用");
+		const base = posix.resolve("/", basePath);
+		if (!posix.isAbsolute(basePath) || base !== basePath.replace(/\/+$/u, "") || !base.startsWith("/")) throw new Error("沙箱路径必须是规范绝对路径");
+		const files = /* @__PURE__ */ new Map();
+		const entries = /* @__PURE__ */ new Map();
+		const source = /* @__PURE__ */ new Map();
+		const localVersions = /* @__PURE__ */ new Map();
+		let totalBytes = 0;
+		const baseRelative = posix.relative("/home/user/workspace", base);
+		if (base !== "/home/user/workspace" && (!base.startsWith("/home/user/workspace/") || baseRelative.startsWith(".."))) throw new Error("仅支持回传沙箱工作区内的文件");
+		const blocked = (path, sourcePath, reason, size = 0) => entries.set(path, {
+			path,
+			sourcePath,
+			size,
+			status: "blocked",
+			reason
+		});
+		const visit = async (sourcePath, outputPath) => {
+			signal.throwIfAborted();
+			target.check();
+			const normalized = validRelative(outputPath);
+			if (!normalized) {
+				blocked(outputPath || sourcePath, sourcePath, "路径必须是当前目录下的相对路径");
+				return;
+			}
+			const info = await target.sandbox.files.getInfo(sourcePath, { signal });
+			if (info.symlinkTarget !== void 0 || info.type === import_dist.FileType.SYMLINK) {
+				blocked(normalized, sourcePath, "符号链接不回传", info.size);
+				return;
+			}
+			if (info.type === import_dist.FileType.DIR) {
+				const children = await target.sandbox.files.list(sourcePath, {
+					depth: 1,
+					signal
+				});
+				for (const child of children) {
+					if (files.size + entries.size >= 1e3) throw new Error("选择的文件超过 1000 项限制");
+					if (!child.name || /[\/\0]/u.test(child.name)) continue;
+					await visit(posix.join(sourcePath, child.name), normalized + "/" + child.name);
+				}
+				return;
+			}
+			if (info.type !== import_dist.FileType.FILE) {
+				blocked(normalized, sourcePath, "源路径不是普通文件", info.size);
+				return;
+			}
+			await this.assertRemoteParents(target, sourcePath, signal, true);
+			if (info.size > 67108864) {
+				blocked(normalized, sourcePath, "文件超过 64 MiB 限制", info.size);
+				return;
+			}
+			if (totalBytes + info.size > 268435456) throw new Error("选择的文件超过 256 MiB 限制");
+			const before = await remoteFingerprint(target.sandbox, sourcePath, signal);
+			const bytes = await target.sandbox.files.read(sourcePath, {
+				format: "bytes",
+				signal
+			});
+			if (!sameFingerprint(before, await remoteFingerprint(target.sandbox, sourcePath, signal)) || before?.kind !== "file" || hashBytes(bytes) !== before.hash) throw stale("沙箱文件在比较时发生变化，请重新比较");
+			source.set(normalized, before);
+			files.set(normalized, {
+				path: normalized,
+				sourcePath,
+				size: bytes.byteLength,
+				hash: before.hash,
+				bytes
+			});
+			totalBytes += bytes.byteLength;
+		};
+		for (const selected of selectedPaths) {
+			const name = validRelative(selected);
+			if (!name) {
+				blocked(selected, posix.join(base, selected), "路径必须是当前目录下的相对路径");
+				continue;
+			}
+			await visit(posix.join(base, name), name);
+		}
+		if (!files.size && !entries.size) throw new Error("未选择文件");
+		const remote = /* @__PURE__ */ new Map();
+		for (const file of files.values()) {
+			const targetPath = resolve(workspace, ...[baseRelative, file.path].filter(Boolean).join("/").split("/"));
+			const blockReason = await this.localBlockReason(root, targetPath, signal);
+			if (blockReason) {
+				entries.set(file.path, {
+					path: file.path,
+					sourcePath: file.sourcePath,
+					size: file.size,
+					status: "blocked",
+					reason: blockReason,
+					sourceHash: file.hash,
+					sourceText: textPreview(file.bytes)
+				});
+				continue;
+			}
+			const destination = await this.fs.resolve(targetPath, { signal });
+			if (!this.fs.contains(root, destination)) {
+				blocked(file.path, file.sourcePath, "目标路径越过当前工作区边界", file.size);
+				continue;
+			}
+			const link = await this.fs.lstat(targetPath, void 0, signal);
+			const info = await this.fs.stat(destination, signal);
+			localVersions.set(file.path, info === void 0 ? void 0 : String(info.version));
+			const targetBytes = info?.type === "file" ? await this.fs.readBytes(destination, signal, MAX_WORKSPACE_FILE_BYTES) : void 0;
+			const targetHash = targetBytes ? hashBytes(targetBytes) : void 0;
+			const fingerprint = info === void 0 ? void 0 : info.type === "file" ? {
+				kind: "file",
+				size: info.size ?? targetBytes?.byteLength ?? 0,
+				hash: targetHash
+			} : {
+				kind: "other",
+				size: info.size ?? 0
+			};
+			remote.set(file.path, fingerprint);
+			let status = fingerprint === void 0 ? "new" : fingerprint.kind === "other" || link?.type === "symlink" ? "blocked" : fingerprint.hash === file.hash && fingerprint.size === file.size ? "same" : "conflict";
+			entries.set(file.path, {
+				path: file.path,
+				sourcePath: file.sourcePath,
+				size: file.size,
+				status,
+				reason: status === "blocked" ? "目标路径是符号链接、目录或越界路径" : void 0,
+				sourceHash: file.hash,
+				targetHash,
+				targetSize: fingerprint?.size,
+				sourceText: textPreview(file.bytes),
+				targetText: textPreview(targetBytes)
+			});
+		}
+		target.check();
+		const scan = {
+			sessionId: String(target.session.id),
+			sandboxId: target.sandboxId,
+			selectionId: target.selectionId,
+			workspace,
+			rootKey: String(root.targetKey),
+			basePath: baseRelative,
+			expiresAt: Date.now() + 6e5,
+			files,
+			entries,
+			source,
+			remote,
+			localVersions
+		};
+		const scanId = randomUUID();
+		this.prune();
+		this.scans.set(scanId, scan);
+		return {
+			scanId,
+			workspace,
+			entries: [...entries.values()]
+		};
+	}
+	async apply(target, scanId, paths, overwritePaths, signal) {
+		const scan = this.scans.get(scanId);
+		if (!scan || scan.expiresAt <= Date.now() || scan.sessionId !== String(target.session.id) || scan.sandboxId !== target.sandboxId || scan.selectionId !== target.selectionId) throw stale("比较已过期或不属于当前会话");
+		if (scan.active) throw stale("回传已在进行");
+		if (paths.some((path) => !scan.entries.has(path)) || new Set(paths).size !== paths.length || overwritePaths.some((path) => !paths.includes(path) || scan.entries.get(path)?.status !== "conflict") || new Set(overwritePaths).size !== overwritePaths.length) throw stale("所选路径或覆盖选项与比较结果不一致，请重新比较");
+		scan.active = new AbortController();
+		const combined = AbortSignal.any([signal, scan.active.signal]);
+		const selected = new Set(paths);
+		const overwrite = new Set(overwritePaths);
+		const completed = [];
+		const pending = [];
+		let failedPath;
+		try {
+			target.check();
+			combined.throwIfAborted();
+			if (this.ctx.workingDirectory.host(target.session)) throw stale("当前会话已切换到远程工作区，请重新比较");
+			const workspace = this.ctx.workingDirectory.get(target.session);
+			const root = await this.fs.resolve(workspace, { signal: combined });
+			if (workspace !== scan.workspace || String(root.targetKey) !== scan.rootKey) throw stale();
+			for (const file of scan.files.values()) {
+				if (!selected.has(file.path)) continue;
+				const entry = scan.entries.get(file.path);
+				if (!entry || entry.status === "blocked" || entry.status !== "new" && !overwrite.has(file.path)) {
+					pending.push(file.path);
+					continue;
+				}
+				combined.throwIfAborted();
+				target.check();
+				if (this.ctx.workingDirectory.host(target.session)) throw stale("当前会话已切换到远程工作区，请重新比较");
+				const currentWorkspace = this.ctx.workingDirectory.get(target.session);
+				const currentRoot = await this.fs.resolve(currentWorkspace, { signal: combined });
+				if (currentWorkspace !== scan.workspace || String(currentRoot.targetKey) !== scan.rootKey) throw stale();
+				const targetPath = resolve(currentWorkspace, ...[scan.basePath, file.path].filter(Boolean).join("/").split("/"));
+				const destination = await this.fs.resolve(targetPath, { signal: combined });
+				await this.assertLocalParents(currentRoot, targetPath, combined, true);
+				if (!this.fs.contains(root, destination)) {
+					pending.push(file.path);
+					continue;
+				}
+				if ((await this.fs.lstat(targetPath, void 0, combined))?.type === "symlink") {
+					pending.push(file.path);
+					continue;
+				}
+				const info = await this.fs.stat(destination, combined);
+				if ((info === void 0 ? void 0 : String(info.version)) !== scan.localVersions.get(file.path)) throw stale();
+				const currentBytes = info?.type === "file" ? await this.fs.readBytes(destination, combined, MAX_WORKSPACE_FILE_BYTES) : void 0;
+				if (!sameFingerprint(info === void 0 ? void 0 : info.type === "file" ? {
+					kind: "file",
+					size: info.size ?? currentBytes?.byteLength ?? 0,
+					hash: currentBytes ? hashBytes(currentBytes) : void 0
+				} : {
+					kind: "other",
+					size: info.size ?? 0
+				}, scan.remote.get(file.path))) throw stale();
+				let expected;
+				if (!info) expected = { kind: "createIfAbsent" };
+				else if (info.type === "file" && String(info.version) === scan.localVersions.get(file.path)) expected = {
+					kind: "replaceIfVersion",
+					version: info.version
+				};
+				if (!expected) {
+					pending.push(file.path);
+					continue;
+				}
+				await this.assertRemoteParents(target, file.sourcePath, combined, true);
+				const currentSource = await remoteFingerprint(target.sandbox, file.sourcePath, combined);
+				if (!sameFingerprint(currentSource, scan.source.get(file.path)) || currentSource?.hash !== file.hash) throw stale();
+				combined.throwIfAborted();
+				target.check();
+				if (this.ctx.workingDirectory.host(target.session)) throw stale("当前会话已切换到远程工作区，请重新比较");
+				if (this.ctx.workingDirectory.get(target.session) !== currentWorkspace) throw stale();
+				try {
+					await this.fs.writeBytes(destination, file.bytes, expected, combined, {
+						mode: "workspace-write",
+						workspaceRoot: currentWorkspace,
+						sessionId: String(target.session.id)
+					});
+					completed.push(file.path);
+				} catch {
+					if (combined.aborted) throw new Error("canceled");
+					failedPath = file.path;
+					pending.push(file.path);
+					break;
+				}
+			}
+			for (const path of selected) if (!completed.includes(path) && !pending.includes(path)) pending.push(path);
+			return {
+				status: failedPath ? "failed" : "completed",
+				completedPaths: completed,
+				pendingPaths: pending,
+				...failedPath ? { failedPath } : {},
+				message: pending.length ? "部分文件未写入，请查看结果后重试" : "文件已回传"
+			};
+		} catch (error) {
+			for (const path of selected) if (!completed.includes(path) && !pending.includes(path)) pending.push(path);
+			if (combined.aborted || error instanceof Error && error.message === "canceled") return {
+				status: "canceled",
+				completedPaths: completed,
+				pendingPaths: pending,
+				message: "回传已取消"
+			};
+			if (error instanceof Error && error.message.includes("重新比较")) return {
+				status: "stale",
+				completedPaths: completed,
+				pendingPaths: pending,
+				message: error.message
+			};
+			return {
+				status: "failed",
+				completedPaths: completed,
+				pendingPaths: pending,
+				...failedPath ? { failedPath } : {},
+				message: "回传失败，请查看未完成文件后重试"
+			};
+		} finally {
+			scan.active = void 0;
+			this.scans.delete(scanId);
+		}
+	}
+	cancel(sessionId, scanId) {
+		const scan = this.scans.get(scanId);
+		if (!scan || scan.sessionId !== sessionId) return;
+		if (scan.active) scan.active.abort();
+		else this.scans.delete(scanId);
+	}
+	prune() {
+		const now = Date.now();
+		for (const [id, scan] of this.scans) if (scan.expiresAt <= now && !scan.active) this.scans.delete(id);
+		while (this.scans.size >= 32) {
+			const oldest = [...this.scans].find(([, scan]) => !scan.active)?.[0];
+			if (!oldest) return;
+			this.scans.delete(oldest);
+		}
+	}
+	dispose() {
+		for (const scan of this.scans.values()) scan.active?.abort();
+		this.scans.clear();
+	}
+};
+// src/files-wire.ts
+const filesService = "e2bSandboxFiles";
+function text(value) {
+	if (typeof value !== "string" || value.length === 0 || value.includes("\0")) throw new TypeError("Invalid file parameter");
+	return value;
+}
+function target(value) {
+	const item = value;
+	return {
+		sessionId: text(item?.sessionId),
+		sandboxId: text(item?.sandboxId),
+		selectionId: text(item?.selectionId)
+	};
+}
+function paths(value) {
+	if (!Array.isArray(value) || value.length > 1e3) throw new TypeError("Invalid file paths");
+	return value.map(text);
+}
+function mutation(value) {
+	const item = value;
+	const path = text(item?.path);
+	if (item.kind === "mkdir") return {
+		kind: item.kind,
+		path
+	};
+	if (item.kind === "rename") return {
+		kind: item.kind,
+		path,
+		name: text(item.name)
+	};
+	if (item.kind === "delete") return {
+		kind: item.kind,
+		path,
+		confirmedPath: text(item.confirmedPath)
+	};
+	throw new TypeError("Invalid file mutation");
+}
+function upload(value) {
+	const item = value;
+	const path = text(item?.path);
+	if (typeof item.data !== "string" || item.data.length > 94371840) throw new TypeError("Invalid file bytes");
+	return {
+		path,
+		data: item.data,
+		...item.scanId === void 0 ? {} : { scanId: text(item.scanId) }
+	};
+}
+function boolean(value) {
+	if (typeof value !== "boolean") throw new TypeError("Invalid file flag");
+	return value;
+}
+function record(value) {
+	if (!value || typeof value !== "object") throw new TypeError("Invalid file response");
+	return value;
+}
+function parameter(name, parse) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol: name,
+			create: () => ({ parse })
+		}
+	};
+}
+function descriptor(method, parameters, stream = false) {
+	return {
+		id: PLUGIN_ID + "#e2bSandboxFiles/" + method,
+		service: filesService,
+		namespace: filesService,
+		method,
+		...stream ? { mode: "stream" } : {},
+		invocation: { kind: "direct" },
+		parameters: [parameter("target", target), ...parameters],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: method + "Result",
+			create: () => ({ parse: record }),
+			decode: record
+		}
+	};
+}
+const filesDescriptors = [
+	descriptor("watch", [parameter("path", text)], true),
+	descriptor("read", [parameter("path", text), parameter("preview", boolean)]),
+	descriptor("mutate", [parameter("request", mutation)]),
+	descriptor("upload", [parameter("request", upload)]),
+	descriptor("compare", [parameter("path", text), parameter("paths", paths)]),
+	descriptor("apply", [
+		parameter("scanId", text),
+		parameter("paths", paths),
+		parameter("overwritePaths", paths)
+	]),
+	{
+		...descriptor("cancel", [parameter("scanId", text)]),
+		result: {
+			mode: "strict",
+			typeSymbol: "boolean",
+			create: () => ({ parse: boolean }),
+			decode: boolean
+		}
+	}
+];
+// src/files-remote.ts
+var __runInitializers = function(thisArg, initializers, value) {
+	var useValue = arguments.length > 2;
+	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
+	return useValue ? value : void 0;
+};
+var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+	function accept(f) {
+		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
+		return f;
+	}
+	var kind = contextIn.kind, key = kind === "getter" ? "get" : kind === "setter" ? "set" : "value";
+	var target = !descriptorIn && ctor ? contextIn["static"] ? ctor : ctor.prototype : null;
+	var descriptor = descriptorIn || (target ? Object.getOwnPropertyDescriptor(target, contextIn.name) : {});
+	var _, done = false;
+	for (var i = decorators.length - 1; i >= 0; i--) {
+		var context = {};
+		for (var p in contextIn) context[p] = p === "access" ? {} : contextIn[p];
+		for (var p in contextIn.access) context.access[p] = contextIn.access[p];
+		context.addInitializer = function(f) {
+			if (done) throw new TypeError("Cannot add initializers after decoration has completed");
+			extraInitializers.push(accept(f || null));
+		};
+		var result = (0, decorators[i])(kind === "accessor" ? {
+			get: descriptor.get,
+			set: descriptor.set
+		} : descriptor[key], context);
+		if (kind === "accessor") {
+			if (result === void 0) continue;
+			if (result === null || typeof result !== "object") throw new TypeError("Object expected");
+			if (_ = accept(result.get)) descriptor.get = _;
+			if (_ = accept(result.set)) descriptor.set = _;
+			if (_ = accept(result.init)) initializers.unshift(_);
+		} else if (_ = accept(result)) {
+			if (kind === "field") initializers.unshift(_);
+			else descriptor[key] = _;
+		}
+	}
+	if (target) Object.defineProperty(target, contextIn.name, descriptor);
+	done = true;
+};
+let FilesController = (() => {
+	let _classSuper = TypertRemoteService;
+	let _instanceExtraInitializers = [];
+	let _watch_decorators;
+	let _read_decorators;
+	let _mutate_decorators;
+	let _upload_decorators;
+	let _compare_decorators;
+	let _apply_decorators;
+	let _cancel_decorators;
+	return class FilesController extends _classSuper {
+		static {
+			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+			_watch_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (target) => target.sessionId }
+			})];
+			_read_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			_mutate_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			_upload_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			_compare_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			_apply_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			_cancel_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			__esDecorate(this, null, _watch_decorators, {
+				kind: "method",
+				name: "watch",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "watch" in obj,
+					get: (obj) => obj.watch
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _read_decorators, {
+				kind: "method",
+				name: "read",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "read" in obj,
+					get: (obj) => obj.read
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _mutate_decorators, {
+				kind: "method",
+				name: "mutate",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "mutate" in obj,
+					get: (obj) => obj.mutate
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _upload_decorators, {
+				kind: "method",
+				name: "upload",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "upload" in obj,
+					get: (obj) => obj.upload
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _compare_decorators, {
+				kind: "method",
+				name: "compare",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "compare" in obj,
+					get: (obj) => obj.compare
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _apply_decorators, {
+				kind: "method",
+				name: "apply",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "apply" in obj,
+					get: (obj) => obj.apply
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _cancel_decorators, {
+				kind: "method",
+				name: "cancel",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "cancel" in obj,
+					get: (obj) => obj.cancel
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			if (_metadata) Object.defineProperty(this, Symbol.metadata, {
+				enumerable: true,
+				configurable: true,
+				writable: true,
+				value: _metadata
+			});
+		}
+		runtime = __runInitializers(this, _instanceExtraInitializers);
+		lifetime = new AbortController();
+		uploads = new BrowserUploads();
+		returns;
+		constructor(ctx, runtime) {
+			super(ctx, filesService);
+			this.runtime = runtime;
+			this.returns = new FileReturnStore(ctx);
+			ctx.effect(() => () => {
+				this.lifetime.abort();
+				this.uploads.dispose();
+				this.returns.dispose();
+			}, "E2B files");
+		}
+		async target(target, signal) {
+			const selected = await this.runtime.fileSelection(target.sessionId, target.sandboxId, target.selectionId, signal);
+			if (!selected) throw new Error("Sandbox selection changed. Refresh files.");
+			const check = () => {
+				selected.check();
+				if (!this.ctx.remoteAccess.allows({
+					kind: "session",
+					id: target.sessionId
+				})) throw new Error("Session access changed");
+			};
+			check();
+			return {
+				...target,
+				...selected,
+				check
+			};
+		}
+		async *watch(target, path, signal) {
+			const owner = new AbortController();
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				owner.signal
+			]);
+			const access = await this.target(target, lifetime);
+			const off = this.runtime.panel.subscribe(target.sessionId, () => {
+				try {
+					access.check();
+				} catch {
+					owner.abort();
+				}
+			});
+			const timer = setInterval(() => {
+				try {
+					access.check();
+				} catch {
+					owner.abort();
+				}
+			}, 1e3);
+			try {
+				yield* watchSandboxDirectory(access, path, lifetime);
+			} finally {
+				clearInterval(timer);
+				off();
+				owner.abort();
+			}
+		}
+		async read(target, path, preview, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(9e4)
+			]);
+			return readSandboxFile(await this.target(target, lifetime), path, preview, lifetime);
+		}
+		async mutate(target, request, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(3e4)
+			]);
+			return mutateSandboxFile(await this.target(target, lifetime), request, lifetime);
+		}
+		async upload(target, request, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(18e4)
+			]);
+			return this.uploads.upload(await this.target(target, lifetime), request, lifetime);
+		}
+		async returnTarget(target, signal) {
+			const access = await this.target(target, signal);
+			const session = this.ctx.sessions.get(target.sessionId);
+			if (!session) throw new Error("Session is unavailable");
+			return {
+				...access,
+				session,
+				check: () => {
+					access.check();
+					if (this.ctx.sessions.get(session.id) !== session) throw new Error("Session is unavailable");
+				}
+			};
+		}
+		async compare(target, path, paths, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(18e4)
+			]);
+			return this.returns.compare(await this.returnTarget(target, lifetime), path, paths, lifetime);
+		}
+		async apply(target, scanId, paths, overwritePaths, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(18e4)
+			]);
+			return this.returns.apply(await this.returnTarget(target, lifetime), scanId, paths, overwritePaths, lifetime);
+		}
+		async cancel(target, scanId, signal) {
+			const lifetime = AbortSignal.any([signal, this.lifetime.signal]);
+			await this.target(target, lifetime);
+			return this.returns.cancel(target.sessionId, scanId);
+		}
+	};
+})();
+function serveFiles(ctx, runtime) {
+	ctx.inject([
+		"typert",
+		"remoteAccess",
+		"sessions"
+	], (scope) => {
+		new FilesController(scope, runtime);
+		scope.typert.register({
+			package: PLUGIN_ID,
+			face: "host",
+			schemas: [],
+			invocations: filesDescriptors,
+			model: {
+				services: [],
+				events: [],
+				objects: []
+			}
+		});
+	});
+}
 // src/credential-refs.ts
 const refFields = {
 	aliyun: "apiKeyRef",
@@ -30561,6 +31820,7 @@ function apply(ctx, config) {
 	}, `${PLUGIN_ID}: runtime`);
 	registerTools(ctx, runtime);
 	servePanel(ctx, runtime);
+	serveFiles(ctx, runtime);
 	ctx.inject(["settings"], (child) => {
 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
 	});
