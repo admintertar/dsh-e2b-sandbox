@@ -19,6 +19,13 @@ PHASES = EXECUTING | INTEGRATING | FINISHED | {"blocked", "ready"}
 DETAILS = ("thread", "branch", "worktree", "commit", "note")
 
 
+def ledger_path():
+    common = subprocess.check_output(
+        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], text=True
+    ).rstrip("\n")
+    return Path(common) / "issue-orchestrator.json"
+
+
 @contextmanager
 def writer_lock(path):
     # Lock a stable sibling. Atomic replacement changes the ledger's inode.
@@ -116,10 +123,7 @@ def main():
         parser.error("Issue number and limit must be positive integers")
 
     try:
-        common = subprocess.check_output(
-            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], text=True
-        ).rstrip("\n")
-        path = Path(common) / "issue-orchestrator.json"
+        path = ledger_path()
         if args.command == "status":
             result = read_state(path)
         else:
