@@ -1,11 +1,11 @@
 import { createRequire } from "node:module";
-import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import { createHash, randomUUID } from "node:crypto";
 import { Service } from "@deepseek-ai/cordis";
 import process$1 from "node:process";
 import os from "node:os";
 import tty from "node:tty";
 import { isAbsolute, posix, relative, resolve, sep } from "node:path";
+import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import { ToolArgsError, ToolContextUnavailableError, defineTool } from "@deepseek-ai/dsh-tools";
 import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 // \0rolldown/runtime.js
@@ -43,862 +43,6 @@ var __copyProps$1 = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __hasOwnProp$1.call(mod, "module.exports") ? mod["module.exports"] : __copyProps$1(__defProp$1({}, "__esModule", { value: true }), mod);
 var __require = /* #__PURE__ */ (() => createRequire(import.meta.url))();
-// node_modules/@deepseek-ai/cosmokit/lib/index.js
-function isNullable(value) {
-	return value === null || value === void 0;
-}
-function isPlainObject(data) {
-	return data && typeof data === "object" && !Array.isArray(data);
-}
-function filterKeys(object, filter) {
-	return Object.fromEntries(Object.entries(object).filter(([key, value]) => filter(key, value)));
-}
-function mapValues(object, transform) {
-	return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, transform(value, key)]));
-}
-function pick(source, keys, forced) {
-	if (!keys) return { ...source };
-	const result = {};
-	for (const key of keys) if (forced || source[key] !== void 0) result[key] = source[key];
-	return result;
-}
-const write = Symbol.for("cosmokit.volatile.write");
-function snapshot(value, ancestors = /* @__PURE__ */ new Set()) {
-	if (typeof value === "function") throw new TypeError("volatile config cannot contain functions");
-	if (value === null || typeof value !== "object") return value;
-	if (ancestors.has(value)) throw new TypeError("volatile config cannot contain cycles");
-	ancestors.add(value);
-	try {
-		if (Array.isArray(value)) return Object.freeze(value.map((item) => snapshot(item, ancestors)));
-		if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError("volatile config objects must be plain objects or arrays");
-		return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshot(item, ancestors)])));
-	} finally {
-		ancestors.delete(value);
-	}
-}
-function createVolatile(value) {
-	let current = snapshot(value);
-	return Object.freeze({
-		get: () => current,
-		[write]: (value) => {
-			current = value;
-		}
-	});
-}
-function isVolatile(value) {
-	return typeof value === "object" && value !== null && write in value;
-}
-function is(type, value) {
-	if (arguments.length === 1) return (value) => is(type, value);
-	return type in globalThis && value instanceof globalThis[type] || Object.prototype.toString.call(value).slice(8, -1) === type;
-}
-function isArrayBufferLike(value) {
-	return is("ArrayBuffer", value) || is("SharedArrayBuffer", value);
-}
-function isArrayBufferSource(value) {
-	return isArrayBufferLike(value) || ArrayBuffer.isView(value);
-}
-var Binary;
-(function(Binary) {
-	Binary.is = isArrayBufferLike;
-	Binary.isSource = isArrayBufferSource;
-	function fromSource(source) {
-		if (ArrayBuffer.isView(source)) return source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
-		else return source;
-	}
-	Binary.fromSource = fromSource;
-	function toBase64(source) {
-		source = fromSource(source);
-		if (typeof Buffer !== "undefined") return Buffer.from(source).toString("base64");
-		let binary = "";
-		const bytes = new Uint8Array(source);
-		for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-		return btoa(binary);
-	}
-	Binary.toBase64 = toBase64;
-	function fromBase64(source) {
-		if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "base64"));
-		return Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
-	}
-	Binary.fromBase64 = fromBase64;
-	function toHex(source) {
-		source = fromSource(source);
-		if (typeof Buffer !== "undefined") return Buffer.from(source).toString("hex");
-		return Array.from(new Uint8Array(source), (byte) => byte.toString(16).padStart(2, "0")).join("");
-	}
-	Binary.toHex = toHex;
-	function fromHex(source) {
-		if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "hex"));
-		const hex = source.length % 2 === 0 ? source : source.slice(0, source.length - 1);
-		const buffer = [];
-		for (let i = 0; i < hex.length; i += 2) buffer.push(parseInt(`${hex[i]}${hex[i + 1]}`, 16));
-		return Uint8Array.from(buffer).buffer;
-	}
-	Binary.fromHex = fromHex;
-})(Binary || (Binary = {}));
-Binary.fromBase64;
-Binary.toBase64;
-Binary.fromHex;
-Binary.toHex;
-function clone(source, refs = /* @__PURE__ */ new Map()) {
-	if (!source || typeof source !== "object") return source;
-	if (is("Date", source)) return new Date(source.valueOf());
-	if (is("RegExp", source)) return new RegExp(source.source, source.flags);
-	if (isArrayBufferLike(source)) return source.slice(0);
-	if (ArrayBuffer.isView(source)) return source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
-	const cached = refs.get(source);
-	if (cached) return cached;
-	if (Array.isArray(source)) {
-		const result = [];
-		refs.set(source, result);
-		source.forEach((value, index) => {
-			result[index] = Reflect.apply(clone, null, [value, refs]);
-		});
-		return result;
-	}
-	const result = Object.create(Object.getPrototypeOf(source));
-	refs.set(source, result);
-	for (const key of Reflect.ownKeys(source)) {
-		const descriptor = { ...Reflect.getOwnPropertyDescriptor(source, key) };
-		if ("value" in descriptor) descriptor.value = Reflect.apply(clone, null, [descriptor.value, refs]);
-		Reflect.defineProperty(result, key, descriptor);
-	}
-	return result;
-}
-function deepEqual(a, b, strict) {
-	const ancestors = /* @__PURE__ */ new Set();
-	function compare(a, b) {
-		if (a === b) return true;
-		if (isVolatile(a) || isVolatile(b)) return isVolatile(a) && isVolatile(b);
-		if (!strict && isNullable(a) && isNullable(b)) return true;
-		if (typeof a !== typeof b || typeof a !== "object" || !a || !b) return false;
-		if (ancestors.has(a)) return false;
-		function check(test, then) {
-			return test(a) ? test(b) ? then(a, b) : false : test(b) ? false : void 0;
-		}
-		ancestors.add(a);
-		try {
-			return check(Array.isArray, (a, b) => {
-				if (a.length !== b.length) return false;
-				for (let index = 0; index < a.length; index++) if (!compare(a[index], b[index])) return false;
-				return true;
-			}) ?? check(is("Date"), (a, b) => a.valueOf() === b.valueOf()) ?? check(is("URL"), (a, b) => a.href === b.href) ?? check(is("RegExp"), (a, b) => a.source === b.source && a.flags === b.flags) ?? check(isArrayBufferLike, (a, b) => {
-				if (a.byteLength !== b.byteLength) return false;
-				const viewA = new Uint8Array(a);
-				const viewB = new Uint8Array(b);
-				for (let i = 0; i < viewA.length; i++) if (viewA[i] !== viewB[i]) return false;
-				return true;
-			}) ?? ((!strict || [a, b].every((value) => Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) && Object.keys({
-				...a,
-				...b
-			}).every((key) => compare(a[key], b[key])));
-		} finally {
-			ancestors.delete(a);
-		}
-	}
-	return compare(a, b);
-}
-var Time;
-(function(Time) {
-	Time.millisecond = 1;
-	Time.second = 1e3;
-	Time.minute = Time.second * 60;
-	Time.hour = Time.minute * 60;
-	Time.day = Time.hour * 24;
-	Time.week = Time.day * 7;
-	let timezoneOffset = (/* @__PURE__ */ new Date()).getTimezoneOffset();
-	function setTimezoneOffset(offset) {
-		timezoneOffset = offset;
-	}
-	Time.setTimezoneOffset = setTimezoneOffset;
-	function getTimezoneOffset() {
-		return timezoneOffset;
-	}
-	Time.getTimezoneOffset = getTimezoneOffset;
-	function getDateNumber(date = /* @__PURE__ */ new Date(), offset) {
-		if (typeof date === "number") date = new Date(date);
-		if (offset === void 0) offset = timezoneOffset;
-		return Math.floor((date.valueOf() / Time.minute - offset) / 1440);
-	}
-	Time.getDateNumber = getDateNumber;
-	function fromDateNumber(value, offset) {
-		const date = new Date(value * Time.day);
-		if (offset === void 0) offset = timezoneOffset;
-		return new Date(+date + offset * Time.minute);
-	}
-	Time.fromDateNumber = fromDateNumber;
-	const numeric = /\d+(?:\.\d+)?/.source;
-	const timeRegExp = new RegExp(`^${[
-		"w(?:eek(?:s)?)?",
-		"d(?:ay(?:s)?)?",
-		"h(?:our(?:s)?)?",
-		"m(?:in(?:ute)?(?:s)?)?",
-		"s(?:ec(?:ond)?(?:s)?)?"
-	].map((unit) => `(${numeric}${unit})?`).join("")}$`);
-	function parseTime(source) {
-		const capture = timeRegExp.exec(source);
-		if (!capture) return 0;
-		return (parseFloat(capture[1]) * Time.week || 0) + (parseFloat(capture[2]) * Time.day || 0) + (parseFloat(capture[3]) * Time.hour || 0) + (parseFloat(capture[4]) * Time.minute || 0) + (parseFloat(capture[5]) * Time.second || 0);
-	}
-	Time.parseTime = parseTime;
-	function parseDate(date) {
-		const parsed = parseTime(date);
-		if (parsed) date = Date.now() + parsed;
-		else if (/^\d{1,2}(:\d{1,2}){1,2}$/.test(date)) date = `${(/* @__PURE__ */ new Date()).toLocaleDateString()}-${date}`;
-		else if (/^\d{1,2}-\d{1,2}-\d{1,2}(:\d{1,2}){1,2}$/.test(date)) date = `${(/* @__PURE__ */ new Date()).getFullYear()}-${date}`;
-		return date ? new Date(date) : /* @__PURE__ */ new Date();
-	}
-	Time.parseDate = parseDate;
-	function format(ms) {
-		const abs = Math.abs(ms);
-		if (abs >= Time.day - Time.hour / 2) return Math.round(ms / Time.day) + "d";
-		else if (abs >= Time.hour - Time.minute / 2) return Math.round(ms / Time.hour) + "h";
-		else if (abs >= Time.minute - Time.second / 2) return Math.round(ms / Time.minute) + "m";
-		else if (abs >= Time.second) return Math.round(ms / Time.second) + "s";
-		return ms + "ms";
-	}
-	Time.format = format;
-	function toDigits(source, length = 2) {
-		return source.toString().padStart(length, "0");
-	}
-	Time.toDigits = toDigits;
-	function template(template, time = /* @__PURE__ */ new Date()) {
-		return template.replace("yyyy", time.getFullYear().toString()).replace("yy", time.getFullYear().toString().slice(2)).replace("MM", toDigits(time.getMonth() + 1)).replace("dd", toDigits(time.getDate())).replace("hh", toDigits(time.getHours())).replace("mm", toDigits(time.getMinutes())).replace("ss", toDigits(time.getSeconds())).replace("SSS", toDigits(time.getMilliseconds(), 3));
-	}
-	Time.template = template;
-})(Time || (Time = {}));
-// node_modules/@deepseek-ai/schemastery/lib/index.mjs
-const kSchema = Symbol.for("schemastery");
-const kValidationError = Symbol.for("ValidationError");
-globalThis.__schemastery_index__ ??= 0;
-globalThis.__schemastery_refs__ = void 0;
-var ValidationError = class extends TypeError {
-	options;
-	name = "ValidationError";
-	constructor(message, options) {
-		let prefix = "$";
-		for (const segment of options.path || []) if (typeof segment === "string") prefix += "." + segment;
-		else if (typeof segment === "number") prefix += "[" + segment + "]";
-		else if (typeof segment === "symbol") prefix += `[Symbol(${segment.toString()})]`;
-		if (prefix.startsWith(".")) prefix = prefix.slice(1);
-		super((prefix === "$" ? "" : `${prefix} `) + message);
-		this.options = options;
-	}
-	static is(error) {
-		return !!error?.[kValidationError];
-	}
-};
-Object.defineProperty(ValidationError.prototype, kValidationError, { value: true });
-const Schema = function(options) {
-	const schema = function(data, options = {}) {
-		return Schema.resolve(data, schema, options)[0];
-	};
-	if (options.refs) {
-		const refs = mapValues(options.refs, (options) => new Schema(options));
-		const getRef = (uid) => refs[uid];
-		for (const key in refs) {
-			const options = refs[key];
-			options.sKey = getRef(options.sKey);
-			options.inner = getRef(options.inner);
-			options.list = options.list && options.list.map(getRef);
-			options.dict = options.dict && mapValues(options.dict, getRef);
-		}
-		return refs[options.uid];
-	}
-	Object.assign(schema, options);
-	if (typeof schema.callback === "string") try {
-		schema.callback = new Function("return " + schema.callback)();
-	} catch {}
-	Object.defineProperty(schema, "uid", { value: globalThis.__schemastery_index__++ });
-	Object.setPrototypeOf(schema, Schema.prototype);
-	schema.meta ||= {};
-	schema.toString = schema.toString.bind(schema);
-	return schema;
-};
-Schema.prototype = Object.create(Function.prototype);
-Schema.prototype[kSchema] = true;
-Object.defineProperty(Schema.prototype, "~standard", { get() {
-	return {
-		version: 1,
-		vendor: "schemastery",
-		validate: (value) => {
-			try {
-				return { value: Schema.resolve(value, this, {})[0] };
-			} catch (error) {
-				if (ValidationError.is(error)) return { issues: [{
-					message: error.message,
-					path: error.options.path
-				}] };
-				throw error;
-			}
-		}
-	};
-} });
-Schema.ValidationError = ValidationError;
-Schema.prototype.toJSON = function toJSON() {
-	if (globalThis.__schemastery_refs__) {
-		globalThis.__schemastery_refs__[this.uid] ??= JSON.parse(JSON.stringify({ ...this }));
-		return this.uid;
-	}
-	globalThis.__schemastery_refs__ = { [this.uid]: { ...this } };
-	globalThis.__schemastery_refs__[this.uid] = JSON.parse(JSON.stringify({ ...this }));
-	const result = {
-		uid: this.uid,
-		refs: globalThis.__schemastery_refs__
-	};
-	globalThis.__schemastery_refs__ = void 0;
-	return result;
-};
-Schema.prototype.set = function set(key, value) {
-	this.dict[key] = value;
-	return this;
-};
-Schema.prototype.push = function push(value) {
-	this.list.push(value);
-	return this;
-};
-function mergeDesc(original, messages) {
-	const result = typeof original === "string" ? { "": original } : { ...original };
-	for (const locale in messages) {
-		const value = messages[locale];
-		if (value?.$description || value?.$desc) result[locale] = value.$description || value.$desc;
-		else if (typeof value === "string") result[locale] = value;
-	}
-	return result;
-}
-function getInner(value) {
-	return value?.$value ?? value?.$inner;
-}
-function extractKeys(data) {
-	return filterKeys(data ?? {}, (key) => !key.startsWith("$"));
-}
-Schema.prototype.i18n = function i18n(messages) {
-	const schema = Schema(this);
-	const desc = mergeDesc(schema.meta.description, messages);
-	if (Object.keys(desc).length) schema.meta.description = desc;
-	if (schema.dict) schema.dict = mapValues(schema.dict, (inner, key) => {
-		return inner.i18n(mapValues(messages, (data) => getInner(data)?.[key] ?? data?.[key]));
-	});
-	if (schema.list) schema.list = schema.list.map((inner, index) => {
-		return inner.i18n(mapValues(messages, (data = {}) => {
-			if (Array.isArray(getInner(data))) return getInner(data)[index];
-			if (Array.isArray(data)) return data[index];
-			return extractKeys(data);
-		}));
-	});
-	if (schema.inner) schema.inner = schema.inner.i18n(mapValues(messages, (data) => {
-		if (getInner(data)) return getInner(data);
-		return extractKeys(data);
-	}));
-	if (schema.sKey) schema.sKey = schema.sKey.i18n(mapValues(messages, (data) => data?.$key));
-	return schema;
-};
-Schema.prototype.extra = function extra(key, value) {
-	const schema = Schema(this);
-	schema.meta = {
-		...schema.meta,
-		[key]: value
-	};
-	return schema;
-};
-for (const key of [
-	"required",
-	"disabled",
-	"collapse",
-	"hidden",
-	"loose"
-]) Object.assign(Schema.prototype, { [key](value = true) {
-	const schema = Schema(this);
-	schema.meta = {
-		...schema.meta,
-		[key]: value
-	};
-	return schema;
-} });
-Schema.prototype.deprecated = function deprecated() {
-	const schema = Schema(this);
-	schema.meta.badges ||= [];
-	schema.meta.badges.push({
-		text: "deprecated",
-		type: "danger"
-	});
-	return schema;
-};
-Schema.prototype.experimental = function experimental() {
-	const schema = Schema(this);
-	schema.meta.badges ||= [];
-	schema.meta.badges.push({
-		text: "experimental",
-		type: "warning"
-	});
-	return schema;
-};
-Schema.prototype.pattern = function pattern(regexp) {
-	const schema = Schema(this);
-	const pattern = pick(regexp, ["source", "flags"]);
-	schema.meta = {
-		...schema.meta,
-		pattern
-	};
-	return schema;
-};
-Schema.prototype.simplify = function simplify(value) {
-	if (isVolatile(value)) value = value.get();
-	if (deepEqual(value, this.meta.default, this.type === "dict")) return null;
-	if (isNullable(value)) return value;
-	if (this.type === "object" || this.type === "dict") {
-		const result = {};
-		for (const key in value) {
-			const item = (this.type === "object" ? this.dict[key] : this.inner)?.simplify(value[key]);
-			if (this.type === "dict" || !isNullable(item)) result[key] = item;
-		}
-		if (deepEqual(result, this.meta.default, this.type === "dict")) return null;
-		return result;
-	} else if (this.type === "array" || this.type === "tuple") {
-		const result = [];
-		value.forEach((value, index) => {
-			const schema = this.type === "array" ? this.inner : this.list[index];
-			const item = schema ? schema.simplify(value) : value;
-			result.push(item);
-		});
-		return result;
-	} else if (this.type === "intersect") {
-		const result = {};
-		for (const item of this.list) Object.assign(result, item.simplify(value));
-		return result;
-	} else if (this.type === "union") for (const schema of this.list) try {
-		Schema.resolve(value, schema, {});
-		return schema.simplify(value);
-	} catch {}
-	return value;
-};
-Schema.prototype.toString = function toString(inline) {
-	return formatters[this.type]?.(this, inline) ?? `Schema<${this.type}>`;
-};
-Schema.prototype.role = function role(role, extra) {
-	const schema = Schema(this);
-	schema.meta = {
-		...schema.meta,
-		role,
-		extra
-	};
-	return schema;
-};
-for (const key of [
-	"default",
-	"link",
-	"comment",
-	"description",
-	"max",
-	"min",
-	"step"
-]) Object.assign(Schema.prototype, { [key](value) {
-	const schema = Schema(this);
-	schema.meta = {
-		...schema.meta,
-		[key]: value
-	};
-	return schema;
-} });
-Schema.prototype.volatile = function volatile() {
-	if (this.meta.volatile) throw new TypeError("volatile schema is already wrapped");
-	return this.extra("volatile", true);
-};
-const resolvers = {};
-const checkedVolatile = Symbol("checked-volatile-schema");
-function validateVolatileSchema(schema, path = [], blocked = false, seen = /* @__PURE__ */ new Map()) {
-	const states = seen.get(schema) ?? /* @__PURE__ */ new Set();
-	if (states.has(blocked)) return;
-	states.add(blocked);
-	seen.set(schema, states);
-	if (schema.meta?.volatile && blocked) throw new ValidationError("volatile fields require a fixed object path without an enclosing volatile field", { path });
-	const nested = blocked || !!schema.meta?.volatile;
-	if (schema.dict) for (const [key, child] of Object.entries(schema.dict)) validateVolatileSchema(child, [...path, key], nested, seen);
-	if (schema.sKey) validateVolatileSchema(schema.sKey, [...path, "<key>"], true, seen);
-	if (schema.inner && (schema.type !== "lazy" || schema.inner[kSchema])) validateVolatileSchema(schema.inner, [...path, "*"], true, seen);
-	if (schema.list) for (let index = 0; index < schema.list.length; index++) validateVolatileSchema(schema.list[index], [...path, String(index)], true, seen);
-}
-Schema.extend = function extend(type, resolve) {
-	resolvers[type] = resolve;
-};
-Schema.resolve = function resolve(data, schema, options = {}, strict = false) {
-	if (!schema) return [data];
-	if (!options[checkedVolatile]) {
-		validateVolatileSchema(schema, options.path);
-		options = {
-			...options,
-			[checkedVolatile]: true
-		};
-	}
-	if (schema.meta?.volatile) {
-		const inner = Schema(schema);
-		inner.meta = {
-			...schema.meta,
-			volatile: false
-		};
-		const [value, adapted] = Schema.resolve(data, inner, options, strict);
-		try {
-			return [createVolatile(value), adapted];
-		} catch (error) {
-			throw new ValidationError(error instanceof Error ? error.message : String(error), options);
-		}
-	}
-	if (options.ignore?.(data, schema)) return [data];
-	if (isNullable(data) && schema.type !== "lazy") {
-		if (schema.meta.required) throw new ValidationError(`missing required value`, options);
-		let current = schema;
-		let fallback = schema.meta.default;
-		while (current?.type === "intersect" && isNullable(fallback)) {
-			current = current.list[0];
-			fallback = current?.meta.default;
-		}
-		if (isNullable(fallback)) return [data];
-		data = clone(fallback);
-	}
-	const callback = resolvers[schema.type];
-	if (!callback) throw new ValidationError(`unsupported type "${schema.type}"`, options);
-	try {
-		return callback(data, schema, options, strict);
-	} catch (error) {
-		if (!schema.meta.loose) throw error;
-		return [schema.meta.default];
-	}
-};
-Schema.from = function from(source) {
-	if (isNullable(source)) return Schema.any();
-	else if ([
-		"string",
-		"number",
-		"boolean"
-	].includes(typeof source)) return Schema.const(source).required();
-	else if (source[kSchema]) return source;
-	else if (typeof source === "function") switch (source) {
-		case String: return Schema.string().required();
-		case Number: return Schema.number().required();
-		case Boolean: return Schema.boolean().required();
-		case Function: return Schema.function().required();
-		default: return Schema.is(source).required();
-	}
-	else throw new TypeError(`cannot infer schema from ${source}`);
-};
-Schema.lazy = function lazy(builder) {
-	const toJSON = () => {
-		if (!schema.inner[kSchema]) {
-			schema.inner = schema.builder();
-			schema.inner.meta = {
-				...schema.meta,
-				...schema.inner.meta
-			};
-		}
-		return schema.inner.toJSON();
-	};
-	const schema = new Schema({
-		type: "lazy",
-		builder,
-		inner: { toJSON }
-	});
-	return schema;
-};
-Schema.natural = function natural() {
-	return Schema.number().step(1).min(0);
-};
-Schema.percent = function percent() {
-	return Schema.number().step(.01).min(0).max(1).role("slider");
-};
-Schema.date = function date() {
-	return Schema.union([Schema.is(Date), Schema.transform(Schema.string().role("datetime"), (value, options) => {
-		const date = new Date(value);
-		if (isNaN(+date)) throw new ValidationError(`invalid date "${value}"`, options);
-		return date;
-	}, true)]);
-};
-Schema.regExp = function regExp(flag = "") {
-	return Schema.union([Schema.is(RegExp), Schema.transform(Schema.string().role("regexp", { flag }), (value, options) => {
-		try {
-			return new RegExp(value, flag);
-		} catch (e) {
-			throw new ValidationError(e.message, options);
-		}
-	}, true)]);
-};
-Schema.arrayBuffer = function arrayBuffer(encoding) {
-	return Schema.union([
-		Schema.is(ArrayBuffer),
-		Schema.is(SharedArrayBuffer),
-		Schema.transform(Schema.any(), (value, options) => {
-			if (Binary.isSource(value)) return Binary.fromSource(value);
-			throw new ValidationError(`expected ArrayBufferSource but got ${value}`, options);
-		}, true),
-		...encoding ? [Schema.transform(Schema.string(), (value, options) => {
-			try {
-				return encoding === "base64" ? Binary.fromBase64(value) : Binary.fromHex(value);
-			} catch (e) {
-				throw new ValidationError(e.message, options);
-			}
-		}, true)] : []
-	]);
-};
-Schema.extend("lazy", (data, schema, options, strict) => {
-	if (!schema.inner[kSchema]) {
-		schema.inner = schema.builder();
-		schema.inner.meta = {
-			...schema.meta,
-			...schema.inner.meta
-		};
-		validateVolatileSchema(schema.inner, options.path, true);
-	}
-	return Schema.resolve(data, schema.inner, options, strict);
-});
-Schema.extend("any", (data) => {
-	return [data];
-});
-Schema.extend("never", (data, _, options) => {
-	throw new ValidationError(`expected nullable but got ${data}`, options);
-});
-Schema.extend("const", (data, { value }, options) => {
-	if (deepEqual(data, value)) return [value];
-	throw new ValidationError(`expected ${value} but got ${data}`, options);
-});
-function checkWithinRange(data, meta, description, options, skipMin = false) {
-	const { max = Infinity, min = -Infinity } = meta;
-	if (data > max) throw new ValidationError(`expected ${description} <= ${max} but got ${data}`, options);
-	if (data < min && !skipMin) throw new ValidationError(`expected ${description} >= ${min} but got ${data}`, options);
-}
-Schema.extend("string", (data, { meta }, options) => {
-	if (typeof data !== "string") throw new ValidationError(`expected string but got ${data}`, options);
-	if (meta.pattern) {
-		const regexp = new RegExp(meta.pattern.source, meta.pattern.flags);
-		if (!regexp.test(data)) throw new ValidationError(`expect string to match regexp ${regexp}`, options);
-	}
-	checkWithinRange(data.length, meta, "string length", options);
-	return [data];
-});
-function decimalShift(data, digits) {
-	const str = data.toString();
-	if (str.includes("e")) return data * Math.pow(10, digits);
-	const index = str.indexOf(".");
-	if (index === -1) return data * Math.pow(10, digits);
-	const frac = str.slice(index + 1);
-	const integer = str.slice(0, index);
-	if (frac.length <= digits) return +(integer + frac.padEnd(digits, "0"));
-	return +(integer + frac.slice(0, digits) + "." + frac.slice(digits));
-}
-function isMultipleOf(data, min, step) {
-	step = Math.abs(step);
-	if (!/^\d+\.\d+$/.test(step.toString())) return (data - min) % step === 0;
-	const index = step.toString().indexOf(".");
-	const digits = step.toString().slice(index + 1).length;
-	return Math.abs(decimalShift(data, digits) - decimalShift(min, digits)) % decimalShift(step, digits) === 0;
-}
-Schema.extend("number", (data, { meta }, options) => {
-	if (typeof data !== "number") throw new ValidationError(`expected number but got ${data}`, options);
-	checkWithinRange(data, meta, "number", options);
-	const { step } = meta;
-	if (step && !isMultipleOf(data, meta.min ?? 0, step)) throw new ValidationError(`expected number multiple of ${step} but got ${data}`, options);
-	return [data];
-});
-Schema.extend("boolean", (data, _, options) => {
-	if (typeof data === "boolean") return [data];
-	throw new ValidationError(`expected boolean but got ${data}`, options);
-});
-Schema.extend("bitset", (data, { bits, meta }, options) => {
-	let value = 0, keys = [];
-	if (typeof data === "number") {
-		value = data;
-		for (const key in bits) if (data & bits[key]) keys.push(key);
-	} else if (Array.isArray(data)) {
-		keys = data;
-		for (const key of keys) {
-			if (typeof key !== "string") throw new ValidationError(`expected string but got ${key}`, options);
-			if (key in bits) value |= bits[key];
-		}
-	} else throw new ValidationError(`expected number or array but got ${data}`, options);
-	if (value === meta.default) return [value];
-	return [value, keys];
-});
-Schema.extend("function", (data, _, options) => {
-	if (typeof data === "function") return [data];
-	throw new ValidationError(`expected function but got ${data}`, options);
-});
-Schema.extend("is", (data, { constructor }, options) => {
-	if (typeof constructor === "function") {
-		if (data instanceof constructor) return [data];
-		throw new ValidationError(`expected ${constructor.name} but got ${data}`, options);
-	} else {
-		if (isNullable(data)) throw new ValidationError(`expected ${constructor} but got ${data}`, options);
-		let prototype = Object.getPrototypeOf(data);
-		while (prototype) {
-			if (prototype.constructor?.name === constructor) return [data];
-			prototype = Object.getPrototypeOf(prototype);
-		}
-		throw new ValidationError(`expected ${constructor} but got ${data}`, options);
-	}
-});
-function property(data, key, schema, options) {
-	try {
-		const [value, adapted] = Schema.resolve(data[key], schema, {
-			...options,
-			path: [...options.path || [], key]
-		});
-		if (adapted !== void 0) data[key] = adapted;
-		return value;
-	} catch (e) {
-		if (!options?.autofix) throw e;
-		delete data[key];
-		return schema.meta.volatile ? createVolatile(schema.meta.default) : schema.meta.default;
-	}
-}
-Schema.extend("array", (data, { inner, meta }, options) => {
-	if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
-	checkWithinRange(data.length, meta, "array length", options, !isNullable(inner.meta.default));
-	return [data.map((_, index) => property(data, index, inner, options))];
-});
-Schema.extend("dict", (data, { inner, sKey }, options, strict) => {
-	if (!isPlainObject(data)) throw new ValidationError(`expected object but got ${data}`, options);
-	const result = {};
-	for (const key in data) {
-		let rKey;
-		try {
-			rKey = Schema.resolve(key, sKey, options)[0];
-		} catch (error) {
-			if (strict) continue;
-			throw error;
-		}
-		result[rKey] = property(data, key, inner, options);
-		data[rKey] = data[key];
-		if (key !== rKey) delete data[key];
-	}
-	return [result];
-});
-Schema.extend("tuple", (data, { list }, options, strict) => {
-	if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
-	const result = list.map((inner, index) => property(data, index, inner, options));
-	if (strict) return [result];
-	result.push(...data.slice(list.length));
-	return [result];
-});
-function merge(result, data) {
-	for (const key in data) {
-		if (key in result) continue;
-		result[key] = data[key];
-	}
-}
-Schema.extend("object", (data, { dict }, options, strict) => {
-	if (!isPlainObject(data)) throw new ValidationError(`expected object but got ${data}`, options);
-	const result = {};
-	for (const key in dict) {
-		const value = property(data, key, dict[key], options);
-		if (!isNullable(value) || key in data) result[key] = value;
-	}
-	if (!strict) merge(result, data);
-	return [result];
-});
-Schema.extend("union", (data, { list, toString }, options, strict) => {
-	const messages = [];
-	for (const inner of list) try {
-		return Schema.resolve(data, inner, options, strict);
-	} catch (error) {
-		messages.push(error);
-	}
-	throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
-});
-Schema.extend("intersect", (data, { list, toString }, options, strict) => {
-	if (!list.length) return [data];
-	let result;
-	for (const inner of list) {
-		const value = Schema.resolve(data, inner, options, true)[0];
-		if (isNullable(value)) continue;
-		if (isNullable(result)) result = value;
-		else if (typeof result !== typeof value) throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
-		else if (typeof value === "object") merge(result ??= {}, value);
-		else if (result !== value) throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
-	}
-	if (!strict && isPlainObject(data)) merge(result, data);
-	return [result];
-});
-Schema.extend("transform", (data, { inner, callback, preserve }, options) => {
-	const [result, adapted = data] = Schema.resolve(data, inner, options, true);
-	if (preserve) return [callback(result)];
-	else return [callback(result), callback(adapted)];
-});
-const formatters = {};
-function defineMethod(name, keys, format) {
-	formatters[name] = format;
-	Object.assign(Schema, { [name](...args) {
-		const schema = new Schema({ type: name });
-		keys.forEach((key, index) => {
-			switch (key) {
-				case "sKey":
-					schema.sKey = args[index] ?? Schema.string();
-					break;
-				case "inner":
-					schema.inner = Schema.from(args[index]);
-					break;
-				case "list":
-					schema.list = args[index].map(Schema.from);
-					break;
-				case "dict":
-					schema.dict = mapValues(args[index], Schema.from);
-					break;
-				case "bits":
-					schema.bits = {};
-					for (const key in args[index]) {
-						if (typeof args[index][key] !== "number") continue;
-						schema.bits[key] = args[index][key];
-					}
-					break;
-				case "callback": {
-					const callback = schema.callback = args[index];
-					callback["toJSON"] ||= () => callback.toString();
-					break;
-				}
-				case "constructor": {
-					const constructor = schema.constructor = args[index];
-					if (typeof constructor === "function") constructor["toJSON"] ||= () => constructor["name"];
-					break;
-				}
-				default: schema[key] = args[index];
-			}
-		});
-		if (name === "object" || name === "dict") schema.meta.default = {};
-		else if (name === "array" || name === "tuple") schema.meta.default = [];
-		else if (name === "bitset") schema.meta.default = 0;
-		return schema;
-	} });
-}
-defineMethod("is", ["constructor"], ({ constructor }) => {
-	if (typeof constructor === "function") return constructor.name;
-	else return constructor;
-});
-defineMethod("any", [], () => "any");
-defineMethod("never", [], () => "never");
-defineMethod("const", ["value"], ({ value }) => typeof value === "string" ? JSON.stringify(value) : value);
-defineMethod("string", [], () => "string");
-defineMethod("number", [], () => "number");
-defineMethod("boolean", [], () => "boolean");
-defineMethod("bitset", ["bits"], () => "bitset");
-defineMethod("function", [], () => "function");
-defineMethod("array", ["inner"], ({ inner }) => `${inner.toString(true)}[]`);
-defineMethod("dict", ["inner", "sKey"], ({ inner, sKey }) => `{ [key: ${sKey.toString()}]: ${inner.toString()} }`);
-defineMethod("tuple", ["list"], ({ list }) => `[${list.map((inner) => inner.toString()).join(", ")}]`);
-defineMethod("object", ["dict"], ({ dict }) => {
-	if (Object.keys(dict).length === 0) return "{}";
-	return `{ ${Object.entries(dict).map(([key, inner]) => {
-		return `${key}${inner.meta.required ? "" : "?"}: ${inner.toString()}`;
-	}).join(", ")} }`;
-});
-defineMethod("union", ["list"], ({ list }, inline) => {
-	const result = list.map(({ toString: format }) => format()).join(" | ");
-	return inline ? `(${result})` : result;
-});
-defineMethod("intersect", ["list"], ({ list }) => {
-	return `${list.map((inner) => inner.toString(true)).join(" & ")}`;
-});
-defineMethod("transform", [
-	"inner",
-	"callback",
-	"preserve"
-], ({ inner }, isInner) => inner.toString(isInner));
 // node_modules/openapi-fetch/dist/index.cjs
 var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
@@ -27493,7 +26637,944 @@ var PanelState = class {
 };
 // src/plugin-id.ts
 const PLUGIN_ID = "dsh-e2b-sandbox";
-// src/runtime.ts
+// node_modules/@deepseek-ai/cosmokit/lib/index.js
+function isNullable(value) {
+	return value === null || value === void 0;
+}
+function isPlainObject(data) {
+	return data && typeof data === "object" && !Array.isArray(data);
+}
+function filterKeys(object, filter) {
+	return Object.fromEntries(Object.entries(object).filter(([key, value]) => filter(key, value)));
+}
+function mapValues(object, transform) {
+	return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, transform(value, key)]));
+}
+function pick(source, keys, forced) {
+	if (!keys) return { ...source };
+	const result = {};
+	for (const key of keys) if (forced || source[key] !== void 0) result[key] = source[key];
+	return result;
+}
+const write = Symbol.for("cosmokit.volatile.write");
+function snapshot(value, ancestors = /* @__PURE__ */ new Set()) {
+	if (typeof value === "function") throw new TypeError("volatile config cannot contain functions");
+	if (value === null || typeof value !== "object") return value;
+	if (ancestors.has(value)) throw new TypeError("volatile config cannot contain cycles");
+	ancestors.add(value);
+	try {
+		if (Array.isArray(value)) return Object.freeze(value.map((item) => snapshot(item, ancestors)));
+		if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError("volatile config objects must be plain objects or arrays");
+		return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshot(item, ancestors)])));
+	} finally {
+		ancestors.delete(value);
+	}
+}
+function createVolatile(value) {
+	let current = snapshot(value);
+	return Object.freeze({
+		get: () => current,
+		[write]: (value) => {
+			current = value;
+		}
+	});
+}
+function isVolatile(value) {
+	return typeof value === "object" && value !== null && write in value;
+}
+function is(type, value) {
+	if (arguments.length === 1) return (value) => is(type, value);
+	return type in globalThis && value instanceof globalThis[type] || Object.prototype.toString.call(value).slice(8, -1) === type;
+}
+function isArrayBufferLike(value) {
+	return is("ArrayBuffer", value) || is("SharedArrayBuffer", value);
+}
+function isArrayBufferSource(value) {
+	return isArrayBufferLike(value) || ArrayBuffer.isView(value);
+}
+var Binary;
+(function(Binary) {
+	Binary.is = isArrayBufferLike;
+	Binary.isSource = isArrayBufferSource;
+	function fromSource(source) {
+		if (ArrayBuffer.isView(source)) return source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
+		else return source;
+	}
+	Binary.fromSource = fromSource;
+	function toBase64(source) {
+		source = fromSource(source);
+		if (typeof Buffer !== "undefined") return Buffer.from(source).toString("base64");
+		let binary = "";
+		const bytes = new Uint8Array(source);
+		for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+		return btoa(binary);
+	}
+	Binary.toBase64 = toBase64;
+	function fromBase64(source) {
+		if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "base64"));
+		return Uint8Array.from(atob(source), (c) => c.charCodeAt(0));
+	}
+	Binary.fromBase64 = fromBase64;
+	function toHex(source) {
+		source = fromSource(source);
+		if (typeof Buffer !== "undefined") return Buffer.from(source).toString("hex");
+		return Array.from(new Uint8Array(source), (byte) => byte.toString(16).padStart(2, "0")).join("");
+	}
+	Binary.toHex = toHex;
+	function fromHex(source) {
+		if (typeof Buffer !== "undefined") return fromSource(Buffer.from(source, "hex"));
+		const hex = source.length % 2 === 0 ? source : source.slice(0, source.length - 1);
+		const buffer = [];
+		for (let i = 0; i < hex.length; i += 2) buffer.push(parseInt(`${hex[i]}${hex[i + 1]}`, 16));
+		return Uint8Array.from(buffer).buffer;
+	}
+	Binary.fromHex = fromHex;
+})(Binary || (Binary = {}));
+Binary.fromBase64;
+Binary.toBase64;
+Binary.fromHex;
+Binary.toHex;
+function clone(source, refs = /* @__PURE__ */ new Map()) {
+	if (!source || typeof source !== "object") return source;
+	if (is("Date", source)) return new Date(source.valueOf());
+	if (is("RegExp", source)) return new RegExp(source.source, source.flags);
+	if (isArrayBufferLike(source)) return source.slice(0);
+	if (ArrayBuffer.isView(source)) return source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
+	const cached = refs.get(source);
+	if (cached) return cached;
+	if (Array.isArray(source)) {
+		const result = [];
+		refs.set(source, result);
+		source.forEach((value, index) => {
+			result[index] = Reflect.apply(clone, null, [value, refs]);
+		});
+		return result;
+	}
+	const result = Object.create(Object.getPrototypeOf(source));
+	refs.set(source, result);
+	for (const key of Reflect.ownKeys(source)) {
+		const descriptor = { ...Reflect.getOwnPropertyDescriptor(source, key) };
+		if ("value" in descriptor) descriptor.value = Reflect.apply(clone, null, [descriptor.value, refs]);
+		Reflect.defineProperty(result, key, descriptor);
+	}
+	return result;
+}
+function deepEqual(a, b, strict) {
+	const ancestors = /* @__PURE__ */ new Set();
+	function compare(a, b) {
+		if (a === b) return true;
+		if (isVolatile(a) || isVolatile(b)) return isVolatile(a) && isVolatile(b);
+		if (!strict && isNullable(a) && isNullable(b)) return true;
+		if (typeof a !== typeof b || typeof a !== "object" || !a || !b) return false;
+		if (ancestors.has(a)) return false;
+		function check(test, then) {
+			return test(a) ? test(b) ? then(a, b) : false : test(b) ? false : void 0;
+		}
+		ancestors.add(a);
+		try {
+			return check(Array.isArray, (a, b) => {
+				if (a.length !== b.length) return false;
+				for (let index = 0; index < a.length; index++) if (!compare(a[index], b[index])) return false;
+				return true;
+			}) ?? check(is("Date"), (a, b) => a.valueOf() === b.valueOf()) ?? check(is("URL"), (a, b) => a.href === b.href) ?? check(is("RegExp"), (a, b) => a.source === b.source && a.flags === b.flags) ?? check(isArrayBufferLike, (a, b) => {
+				if (a.byteLength !== b.byteLength) return false;
+				const viewA = new Uint8Array(a);
+				const viewB = new Uint8Array(b);
+				for (let i = 0; i < viewA.length; i++) if (viewA[i] !== viewB[i]) return false;
+				return true;
+			}) ?? ((!strict || [a, b].every((value) => Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)) && Object.keys({
+				...a,
+				...b
+			}).every((key) => compare(a[key], b[key])));
+		} finally {
+			ancestors.delete(a);
+		}
+	}
+	return compare(a, b);
+}
+var Time;
+(function(Time) {
+	Time.millisecond = 1;
+	Time.second = 1e3;
+	Time.minute = Time.second * 60;
+	Time.hour = Time.minute * 60;
+	Time.day = Time.hour * 24;
+	Time.week = Time.day * 7;
+	let timezoneOffset = (/* @__PURE__ */ new Date()).getTimezoneOffset();
+	function setTimezoneOffset(offset) {
+		timezoneOffset = offset;
+	}
+	Time.setTimezoneOffset = setTimezoneOffset;
+	function getTimezoneOffset() {
+		return timezoneOffset;
+	}
+	Time.getTimezoneOffset = getTimezoneOffset;
+	function getDateNumber(date = /* @__PURE__ */ new Date(), offset) {
+		if (typeof date === "number") date = new Date(date);
+		if (offset === void 0) offset = timezoneOffset;
+		return Math.floor((date.valueOf() / Time.minute - offset) / 1440);
+	}
+	Time.getDateNumber = getDateNumber;
+	function fromDateNumber(value, offset) {
+		const date = new Date(value * Time.day);
+		if (offset === void 0) offset = timezoneOffset;
+		return new Date(+date + offset * Time.minute);
+	}
+	Time.fromDateNumber = fromDateNumber;
+	const numeric = /\d+(?:\.\d+)?/.source;
+	const timeRegExp = new RegExp(`^${[
+		"w(?:eek(?:s)?)?",
+		"d(?:ay(?:s)?)?",
+		"h(?:our(?:s)?)?",
+		"m(?:in(?:ute)?(?:s)?)?",
+		"s(?:ec(?:ond)?(?:s)?)?"
+	].map((unit) => `(${numeric}${unit})?`).join("")}$`);
+	function parseTime(source) {
+		const capture = timeRegExp.exec(source);
+		if (!capture) return 0;
+		return (parseFloat(capture[1]) * Time.week || 0) + (parseFloat(capture[2]) * Time.day || 0) + (parseFloat(capture[3]) * Time.hour || 0) + (parseFloat(capture[4]) * Time.minute || 0) + (parseFloat(capture[5]) * Time.second || 0);
+	}
+	Time.parseTime = parseTime;
+	function parseDate(date) {
+		const parsed = parseTime(date);
+		if (parsed) date = Date.now() + parsed;
+		else if (/^\d{1,2}(:\d{1,2}){1,2}$/.test(date)) date = `${(/* @__PURE__ */ new Date()).toLocaleDateString()}-${date}`;
+		else if (/^\d{1,2}-\d{1,2}-\d{1,2}(:\d{1,2}){1,2}$/.test(date)) date = `${(/* @__PURE__ */ new Date()).getFullYear()}-${date}`;
+		return date ? new Date(date) : /* @__PURE__ */ new Date();
+	}
+	Time.parseDate = parseDate;
+	function format(ms) {
+		const abs = Math.abs(ms);
+		if (abs >= Time.day - Time.hour / 2) return Math.round(ms / Time.day) + "d";
+		else if (abs >= Time.hour - Time.minute / 2) return Math.round(ms / Time.hour) + "h";
+		else if (abs >= Time.minute - Time.second / 2) return Math.round(ms / Time.minute) + "m";
+		else if (abs >= Time.second) return Math.round(ms / Time.second) + "s";
+		return ms + "ms";
+	}
+	Time.format = format;
+	function toDigits(source, length = 2) {
+		return source.toString().padStart(length, "0");
+	}
+	Time.toDigits = toDigits;
+	function template(template, time = /* @__PURE__ */ new Date()) {
+		return template.replace("yyyy", time.getFullYear().toString()).replace("yy", time.getFullYear().toString().slice(2)).replace("MM", toDigits(time.getMonth() + 1)).replace("dd", toDigits(time.getDate())).replace("hh", toDigits(time.getHours())).replace("mm", toDigits(time.getMinutes())).replace("ss", toDigits(time.getSeconds())).replace("SSS", toDigits(time.getMilliseconds(), 3));
+	}
+	Time.template = template;
+})(Time || (Time = {}));
+// node_modules/@deepseek-ai/schemastery/lib/index.mjs
+const kSchema = Symbol.for("schemastery");
+const kValidationError = Symbol.for("ValidationError");
+globalThis.__schemastery_index__ ??= 0;
+globalThis.__schemastery_refs__ = void 0;
+var ValidationError = class extends TypeError {
+	options;
+	name = "ValidationError";
+	constructor(message, options) {
+		let prefix = "$";
+		for (const segment of options.path || []) if (typeof segment === "string") prefix += "." + segment;
+		else if (typeof segment === "number") prefix += "[" + segment + "]";
+		else if (typeof segment === "symbol") prefix += `[Symbol(${segment.toString()})]`;
+		if (prefix.startsWith(".")) prefix = prefix.slice(1);
+		super((prefix === "$" ? "" : `${prefix} `) + message);
+		this.options = options;
+	}
+	static is(error) {
+		return !!error?.[kValidationError];
+	}
+};
+Object.defineProperty(ValidationError.prototype, kValidationError, { value: true });
+const Schema = function(options) {
+	const schema = function(data, options = {}) {
+		return Schema.resolve(data, schema, options)[0];
+	};
+	if (options.refs) {
+		const refs = mapValues(options.refs, (options) => new Schema(options));
+		const getRef = (uid) => refs[uid];
+		for (const key in refs) {
+			const options = refs[key];
+			options.sKey = getRef(options.sKey);
+			options.inner = getRef(options.inner);
+			options.list = options.list && options.list.map(getRef);
+			options.dict = options.dict && mapValues(options.dict, getRef);
+		}
+		return refs[options.uid];
+	}
+	Object.assign(schema, options);
+	if (typeof schema.callback === "string") try {
+		schema.callback = new Function("return " + schema.callback)();
+	} catch {}
+	Object.defineProperty(schema, "uid", { value: globalThis.__schemastery_index__++ });
+	Object.setPrototypeOf(schema, Schema.prototype);
+	schema.meta ||= {};
+	schema.toString = schema.toString.bind(schema);
+	return schema;
+};
+Schema.prototype = Object.create(Function.prototype);
+Schema.prototype[kSchema] = true;
+Object.defineProperty(Schema.prototype, "~standard", { get() {
+	return {
+		version: 1,
+		vendor: "schemastery",
+		validate: (value) => {
+			try {
+				return { value: Schema.resolve(value, this, {})[0] };
+			} catch (error) {
+				if (ValidationError.is(error)) return { issues: [{
+					message: error.message,
+					path: error.options.path
+				}] };
+				throw error;
+			}
+		}
+	};
+} });
+Schema.ValidationError = ValidationError;
+Schema.prototype.toJSON = function toJSON() {
+	if (globalThis.__schemastery_refs__) {
+		globalThis.__schemastery_refs__[this.uid] ??= JSON.parse(JSON.stringify({ ...this }));
+		return this.uid;
+	}
+	globalThis.__schemastery_refs__ = { [this.uid]: { ...this } };
+	globalThis.__schemastery_refs__[this.uid] = JSON.parse(JSON.stringify({ ...this }));
+	const result = {
+		uid: this.uid,
+		refs: globalThis.__schemastery_refs__
+	};
+	globalThis.__schemastery_refs__ = void 0;
+	return result;
+};
+Schema.prototype.set = function set(key, value) {
+	this.dict[key] = value;
+	return this;
+};
+Schema.prototype.push = function push(value) {
+	this.list.push(value);
+	return this;
+};
+function mergeDesc(original, messages) {
+	const result = typeof original === "string" ? { "": original } : { ...original };
+	for (const locale in messages) {
+		const value = messages[locale];
+		if (value?.$description || value?.$desc) result[locale] = value.$description || value.$desc;
+		else if (typeof value === "string") result[locale] = value;
+	}
+	return result;
+}
+function getInner(value) {
+	return value?.$value ?? value?.$inner;
+}
+function extractKeys(data) {
+	return filterKeys(data ?? {}, (key) => !key.startsWith("$"));
+}
+Schema.prototype.i18n = function i18n(messages) {
+	const schema = Schema(this);
+	const desc = mergeDesc(schema.meta.description, messages);
+	if (Object.keys(desc).length) schema.meta.description = desc;
+	if (schema.dict) schema.dict = mapValues(schema.dict, (inner, key) => {
+		return inner.i18n(mapValues(messages, (data) => getInner(data)?.[key] ?? data?.[key]));
+	});
+	if (schema.list) schema.list = schema.list.map((inner, index) => {
+		return inner.i18n(mapValues(messages, (data = {}) => {
+			if (Array.isArray(getInner(data))) return getInner(data)[index];
+			if (Array.isArray(data)) return data[index];
+			return extractKeys(data);
+		}));
+	});
+	if (schema.inner) schema.inner = schema.inner.i18n(mapValues(messages, (data) => {
+		if (getInner(data)) return getInner(data);
+		return extractKeys(data);
+	}));
+	if (schema.sKey) schema.sKey = schema.sKey.i18n(mapValues(messages, (data) => data?.$key));
+	return schema;
+};
+Schema.prototype.extra = function extra(key, value) {
+	const schema = Schema(this);
+	schema.meta = {
+		...schema.meta,
+		[key]: value
+	};
+	return schema;
+};
+for (const key of [
+	"required",
+	"disabled",
+	"collapse",
+	"hidden",
+	"loose"
+]) Object.assign(Schema.prototype, { [key](value = true) {
+	const schema = Schema(this);
+	schema.meta = {
+		...schema.meta,
+		[key]: value
+	};
+	return schema;
+} });
+Schema.prototype.deprecated = function deprecated() {
+	const schema = Schema(this);
+	schema.meta.badges ||= [];
+	schema.meta.badges.push({
+		text: "deprecated",
+		type: "danger"
+	});
+	return schema;
+};
+Schema.prototype.experimental = function experimental() {
+	const schema = Schema(this);
+	schema.meta.badges ||= [];
+	schema.meta.badges.push({
+		text: "experimental",
+		type: "warning"
+	});
+	return schema;
+};
+Schema.prototype.pattern = function pattern(regexp) {
+	const schema = Schema(this);
+	const pattern = pick(regexp, ["source", "flags"]);
+	schema.meta = {
+		...schema.meta,
+		pattern
+	};
+	return schema;
+};
+Schema.prototype.simplify = function simplify(value) {
+	if (isVolatile(value)) value = value.get();
+	if (deepEqual(value, this.meta.default, this.type === "dict")) return null;
+	if (isNullable(value)) return value;
+	if (this.type === "object" || this.type === "dict") {
+		const result = {};
+		for (const key in value) {
+			const item = (this.type === "object" ? this.dict[key] : this.inner)?.simplify(value[key]);
+			if (this.type === "dict" || !isNullable(item)) result[key] = item;
+		}
+		if (deepEqual(result, this.meta.default, this.type === "dict")) return null;
+		return result;
+	} else if (this.type === "array" || this.type === "tuple") {
+		const result = [];
+		value.forEach((value, index) => {
+			const schema = this.type === "array" ? this.inner : this.list[index];
+			const item = schema ? schema.simplify(value) : value;
+			result.push(item);
+		});
+		return result;
+	} else if (this.type === "intersect") {
+		const result = {};
+		for (const item of this.list) Object.assign(result, item.simplify(value));
+		return result;
+	} else if (this.type === "union") for (const schema of this.list) try {
+		Schema.resolve(value, schema, {});
+		return schema.simplify(value);
+	} catch {}
+	return value;
+};
+Schema.prototype.toString = function toString(inline) {
+	return formatters[this.type]?.(this, inline) ?? `Schema<${this.type}>`;
+};
+Schema.prototype.role = function role(role, extra) {
+	const schema = Schema(this);
+	schema.meta = {
+		...schema.meta,
+		role,
+		extra
+	};
+	return schema;
+};
+for (const key of [
+	"default",
+	"link",
+	"comment",
+	"description",
+	"max",
+	"min",
+	"step"
+]) Object.assign(Schema.prototype, { [key](value) {
+	const schema = Schema(this);
+	schema.meta = {
+		...schema.meta,
+		[key]: value
+	};
+	return schema;
+} });
+Schema.prototype.volatile = function volatile() {
+	if (this.meta.volatile) throw new TypeError("volatile schema is already wrapped");
+	return this.extra("volatile", true);
+};
+const resolvers = {};
+const checkedVolatile = Symbol("checked-volatile-schema");
+function validateVolatileSchema(schema, path = [], blocked = false, seen = /* @__PURE__ */ new Map()) {
+	const states = seen.get(schema) ?? /* @__PURE__ */ new Set();
+	if (states.has(blocked)) return;
+	states.add(blocked);
+	seen.set(schema, states);
+	if (schema.meta?.volatile && blocked) throw new ValidationError("volatile fields require a fixed object path without an enclosing volatile field", { path });
+	const nested = blocked || !!schema.meta?.volatile;
+	if (schema.dict) for (const [key, child] of Object.entries(schema.dict)) validateVolatileSchema(child, [...path, key], nested, seen);
+	if (schema.sKey) validateVolatileSchema(schema.sKey, [...path, "<key>"], true, seen);
+	if (schema.inner && (schema.type !== "lazy" || schema.inner[kSchema])) validateVolatileSchema(schema.inner, [...path, "*"], true, seen);
+	if (schema.list) for (let index = 0; index < schema.list.length; index++) validateVolatileSchema(schema.list[index], [...path, String(index)], true, seen);
+}
+Schema.extend = function extend(type, resolve) {
+	resolvers[type] = resolve;
+};
+Schema.resolve = function resolve(data, schema, options = {}, strict = false) {
+	if (!schema) return [data];
+	if (!options[checkedVolatile]) {
+		validateVolatileSchema(schema, options.path);
+		options = {
+			...options,
+			[checkedVolatile]: true
+		};
+	}
+	if (schema.meta?.volatile) {
+		const inner = Schema(schema);
+		inner.meta = {
+			...schema.meta,
+			volatile: false
+		};
+		const [value, adapted] = Schema.resolve(data, inner, options, strict);
+		try {
+			return [createVolatile(value), adapted];
+		} catch (error) {
+			throw new ValidationError(error instanceof Error ? error.message : String(error), options);
+		}
+	}
+	if (options.ignore?.(data, schema)) return [data];
+	if (isNullable(data) && schema.type !== "lazy") {
+		if (schema.meta.required) throw new ValidationError(`missing required value`, options);
+		let current = schema;
+		let fallback = schema.meta.default;
+		while (current?.type === "intersect" && isNullable(fallback)) {
+			current = current.list[0];
+			fallback = current?.meta.default;
+		}
+		if (isNullable(fallback)) return [data];
+		data = clone(fallback);
+	}
+	const callback = resolvers[schema.type];
+	if (!callback) throw new ValidationError(`unsupported type "${schema.type}"`, options);
+	try {
+		return callback(data, schema, options, strict);
+	} catch (error) {
+		if (!schema.meta.loose) throw error;
+		return [schema.meta.default];
+	}
+};
+Schema.from = function from(source) {
+	if (isNullable(source)) return Schema.any();
+	else if ([
+		"string",
+		"number",
+		"boolean"
+	].includes(typeof source)) return Schema.const(source).required();
+	else if (source[kSchema]) return source;
+	else if (typeof source === "function") switch (source) {
+		case String: return Schema.string().required();
+		case Number: return Schema.number().required();
+		case Boolean: return Schema.boolean().required();
+		case Function: return Schema.function().required();
+		default: return Schema.is(source).required();
+	}
+	else throw new TypeError(`cannot infer schema from ${source}`);
+};
+Schema.lazy = function lazy(builder) {
+	const toJSON = () => {
+		if (!schema.inner[kSchema]) {
+			schema.inner = schema.builder();
+			schema.inner.meta = {
+				...schema.meta,
+				...schema.inner.meta
+			};
+		}
+		return schema.inner.toJSON();
+	};
+	const schema = new Schema({
+		type: "lazy",
+		builder,
+		inner: { toJSON }
+	});
+	return schema;
+};
+Schema.natural = function natural() {
+	return Schema.number().step(1).min(0);
+};
+Schema.percent = function percent() {
+	return Schema.number().step(.01).min(0).max(1).role("slider");
+};
+Schema.date = function date() {
+	return Schema.union([Schema.is(Date), Schema.transform(Schema.string().role("datetime"), (value, options) => {
+		const date = new Date(value);
+		if (isNaN(+date)) throw new ValidationError(`invalid date "${value}"`, options);
+		return date;
+	}, true)]);
+};
+Schema.regExp = function regExp(flag = "") {
+	return Schema.union([Schema.is(RegExp), Schema.transform(Schema.string().role("regexp", { flag }), (value, options) => {
+		try {
+			return new RegExp(value, flag);
+		} catch (e) {
+			throw new ValidationError(e.message, options);
+		}
+	}, true)]);
+};
+Schema.arrayBuffer = function arrayBuffer(encoding) {
+	return Schema.union([
+		Schema.is(ArrayBuffer),
+		Schema.is(SharedArrayBuffer),
+		Schema.transform(Schema.any(), (value, options) => {
+			if (Binary.isSource(value)) return Binary.fromSource(value);
+			throw new ValidationError(`expected ArrayBufferSource but got ${value}`, options);
+		}, true),
+		...encoding ? [Schema.transform(Schema.string(), (value, options) => {
+			try {
+				return encoding === "base64" ? Binary.fromBase64(value) : Binary.fromHex(value);
+			} catch (e) {
+				throw new ValidationError(e.message, options);
+			}
+		}, true)] : []
+	]);
+};
+Schema.extend("lazy", (data, schema, options, strict) => {
+	if (!schema.inner[kSchema]) {
+		schema.inner = schema.builder();
+		schema.inner.meta = {
+			...schema.meta,
+			...schema.inner.meta
+		};
+		validateVolatileSchema(schema.inner, options.path, true);
+	}
+	return Schema.resolve(data, schema.inner, options, strict);
+});
+Schema.extend("any", (data) => {
+	return [data];
+});
+Schema.extend("never", (data, _, options) => {
+	throw new ValidationError(`expected nullable but got ${data}`, options);
+});
+Schema.extend("const", (data, { value }, options) => {
+	if (deepEqual(data, value)) return [value];
+	throw new ValidationError(`expected ${value} but got ${data}`, options);
+});
+function checkWithinRange(data, meta, description, options, skipMin = false) {
+	const { max = Infinity, min = -Infinity } = meta;
+	if (data > max) throw new ValidationError(`expected ${description} <= ${max} but got ${data}`, options);
+	if (data < min && !skipMin) throw new ValidationError(`expected ${description} >= ${min} but got ${data}`, options);
+}
+Schema.extend("string", (data, { meta }, options) => {
+	if (typeof data !== "string") throw new ValidationError(`expected string but got ${data}`, options);
+	if (meta.pattern) {
+		const regexp = new RegExp(meta.pattern.source, meta.pattern.flags);
+		if (!regexp.test(data)) throw new ValidationError(`expect string to match regexp ${regexp}`, options);
+	}
+	checkWithinRange(data.length, meta, "string length", options);
+	return [data];
+});
+function decimalShift(data, digits) {
+	const str = data.toString();
+	if (str.includes("e")) return data * Math.pow(10, digits);
+	const index = str.indexOf(".");
+	if (index === -1) return data * Math.pow(10, digits);
+	const frac = str.slice(index + 1);
+	const integer = str.slice(0, index);
+	if (frac.length <= digits) return +(integer + frac.padEnd(digits, "0"));
+	return +(integer + frac.slice(0, digits) + "." + frac.slice(digits));
+}
+function isMultipleOf(data, min, step) {
+	step = Math.abs(step);
+	if (!/^\d+\.\d+$/.test(step.toString())) return (data - min) % step === 0;
+	const index = step.toString().indexOf(".");
+	const digits = step.toString().slice(index + 1).length;
+	return Math.abs(decimalShift(data, digits) - decimalShift(min, digits)) % decimalShift(step, digits) === 0;
+}
+Schema.extend("number", (data, { meta }, options) => {
+	if (typeof data !== "number") throw new ValidationError(`expected number but got ${data}`, options);
+	checkWithinRange(data, meta, "number", options);
+	const { step } = meta;
+	if (step && !isMultipleOf(data, meta.min ?? 0, step)) throw new ValidationError(`expected number multiple of ${step} but got ${data}`, options);
+	return [data];
+});
+Schema.extend("boolean", (data, _, options) => {
+	if (typeof data === "boolean") return [data];
+	throw new ValidationError(`expected boolean but got ${data}`, options);
+});
+Schema.extend("bitset", (data, { bits, meta }, options) => {
+	let value = 0, keys = [];
+	if (typeof data === "number") {
+		value = data;
+		for (const key in bits) if (data & bits[key]) keys.push(key);
+	} else if (Array.isArray(data)) {
+		keys = data;
+		for (const key of keys) {
+			if (typeof key !== "string") throw new ValidationError(`expected string but got ${key}`, options);
+			if (key in bits) value |= bits[key];
+		}
+	} else throw new ValidationError(`expected number or array but got ${data}`, options);
+	if (value === meta.default) return [value];
+	return [value, keys];
+});
+Schema.extend("function", (data, _, options) => {
+	if (typeof data === "function") return [data];
+	throw new ValidationError(`expected function but got ${data}`, options);
+});
+Schema.extend("is", (data, { constructor }, options) => {
+	if (typeof constructor === "function") {
+		if (data instanceof constructor) return [data];
+		throw new ValidationError(`expected ${constructor.name} but got ${data}`, options);
+	} else {
+		if (isNullable(data)) throw new ValidationError(`expected ${constructor} but got ${data}`, options);
+		let prototype = Object.getPrototypeOf(data);
+		while (prototype) {
+			if (prototype.constructor?.name === constructor) return [data];
+			prototype = Object.getPrototypeOf(prototype);
+		}
+		throw new ValidationError(`expected ${constructor} but got ${data}`, options);
+	}
+});
+function property(data, key, schema, options) {
+	try {
+		const [value, adapted] = Schema.resolve(data[key], schema, {
+			...options,
+			path: [...options.path || [], key]
+		});
+		if (adapted !== void 0) data[key] = adapted;
+		return value;
+	} catch (e) {
+		if (!options?.autofix) throw e;
+		delete data[key];
+		return schema.meta.volatile ? createVolatile(schema.meta.default) : schema.meta.default;
+	}
+}
+Schema.extend("array", (data, { inner, meta }, options) => {
+	if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
+	checkWithinRange(data.length, meta, "array length", options, !isNullable(inner.meta.default));
+	return [data.map((_, index) => property(data, index, inner, options))];
+});
+Schema.extend("dict", (data, { inner, sKey }, options, strict) => {
+	if (!isPlainObject(data)) throw new ValidationError(`expected object but got ${data}`, options);
+	const result = {};
+	for (const key in data) {
+		let rKey;
+		try {
+			rKey = Schema.resolve(key, sKey, options)[0];
+		} catch (error) {
+			if (strict) continue;
+			throw error;
+		}
+		result[rKey] = property(data, key, inner, options);
+		data[rKey] = data[key];
+		if (key !== rKey) delete data[key];
+	}
+	return [result];
+});
+Schema.extend("tuple", (data, { list }, options, strict) => {
+	if (!Array.isArray(data)) throw new ValidationError(`expected array but got ${data}`, options);
+	const result = list.map((inner, index) => property(data, index, inner, options));
+	if (strict) return [result];
+	result.push(...data.slice(list.length));
+	return [result];
+});
+function merge(result, data) {
+	for (const key in data) {
+		if (key in result) continue;
+		result[key] = data[key];
+	}
+}
+Schema.extend("object", (data, { dict }, options, strict) => {
+	if (!isPlainObject(data)) throw new ValidationError(`expected object but got ${data}`, options);
+	const result = {};
+	for (const key in dict) {
+		const value = property(data, key, dict[key], options);
+		if (!isNullable(value) || key in data) result[key] = value;
+	}
+	if (!strict) merge(result, data);
+	return [result];
+});
+Schema.extend("union", (data, { list, toString }, options, strict) => {
+	const messages = [];
+	for (const inner of list) try {
+		return Schema.resolve(data, inner, options, strict);
+	} catch (error) {
+		messages.push(error);
+	}
+	throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
+});
+Schema.extend("intersect", (data, { list, toString }, options, strict) => {
+	if (!list.length) return [data];
+	let result;
+	for (const inner of list) {
+		const value = Schema.resolve(data, inner, options, true)[0];
+		if (isNullable(value)) continue;
+		if (isNullable(result)) result = value;
+		else if (typeof result !== typeof value) throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
+		else if (typeof value === "object") merge(result ??= {}, value);
+		else if (result !== value) throw new ValidationError(`expected ${toString()} but got ${JSON.stringify(data)}`, options);
+	}
+	if (!strict && isPlainObject(data)) merge(result, data);
+	return [result];
+});
+Schema.extend("transform", (data, { inner, callback, preserve }, options) => {
+	const [result, adapted = data] = Schema.resolve(data, inner, options, true);
+	if (preserve) return [callback(result)];
+	else return [callback(result), callback(adapted)];
+});
+const formatters = {};
+function defineMethod(name, keys, format) {
+	formatters[name] = format;
+	Object.assign(Schema, { [name](...args) {
+		const schema = new Schema({ type: name });
+		keys.forEach((key, index) => {
+			switch (key) {
+				case "sKey":
+					schema.sKey = args[index] ?? Schema.string();
+					break;
+				case "inner":
+					schema.inner = Schema.from(args[index]);
+					break;
+				case "list":
+					schema.list = args[index].map(Schema.from);
+					break;
+				case "dict":
+					schema.dict = mapValues(args[index], Schema.from);
+					break;
+				case "bits":
+					schema.bits = {};
+					for (const key in args[index]) {
+						if (typeof args[index][key] !== "number") continue;
+						schema.bits[key] = args[index][key];
+					}
+					break;
+				case "callback": {
+					const callback = schema.callback = args[index];
+					callback["toJSON"] ||= () => callback.toString();
+					break;
+				}
+				case "constructor": {
+					const constructor = schema.constructor = args[index];
+					if (typeof constructor === "function") constructor["toJSON"] ||= () => constructor["name"];
+					break;
+				}
+				default: schema[key] = args[index];
+			}
+		});
+		if (name === "object" || name === "dict") schema.meta.default = {};
+		else if (name === "array" || name === "tuple") schema.meta.default = [];
+		else if (name === "bitset") schema.meta.default = 0;
+		return schema;
+	} });
+}
+defineMethod("is", ["constructor"], ({ constructor }) => {
+	if (typeof constructor === "function") return constructor.name;
+	else return constructor;
+});
+defineMethod("any", [], () => "any");
+defineMethod("never", [], () => "never");
+defineMethod("const", ["value"], ({ value }) => typeof value === "string" ? JSON.stringify(value) : value);
+defineMethod("string", [], () => "string");
+defineMethod("number", [], () => "number");
+defineMethod("boolean", [], () => "boolean");
+defineMethod("bitset", ["bits"], () => "bitset");
+defineMethod("function", [], () => "function");
+defineMethod("array", ["inner"], ({ inner }) => `${inner.toString(true)}[]`);
+defineMethod("dict", ["inner", "sKey"], ({ inner, sKey }) => `{ [key: ${sKey.toString()}]: ${inner.toString()} }`);
+defineMethod("tuple", ["list"], ({ list }) => `[${list.map((inner) => inner.toString()).join(", ")}]`);
+defineMethod("object", ["dict"], ({ dict }) => {
+	if (Object.keys(dict).length === 0) return "{}";
+	return `{ ${Object.entries(dict).map(([key, inner]) => {
+		return `${key}${inner.meta.required ? "" : "?"}: ${inner.toString()}`;
+	}).join(", ")} }`;
+});
+defineMethod("union", ["list"], ({ list }, inline) => {
+	const result = list.map(({ toString: format }) => format()).join(" | ");
+	return inline ? `(${result})` : result;
+});
+defineMethod("intersect", ["list"], ({ list }) => {
+	return `${list.map((inner) => inner.toString(true)).join(" & ")}`;
+});
+defineMethod("transform", [
+	"inner",
+	"callback",
+	"preserve"
+], ({ inner }, isInner) => inner.toString(isInner));
+// src/credential-refs.ts
+const refFields = {
+	aliyun: "apiKeyRef",
+	custom: "customApiKeyRef"
+};
+const defaults = {
+	aliyun: "ali_e2b_api_key",
+	custom: "custom_e2b_api_key"
+};
+const legacy = {
+	aliyun: "DSH_E2B_API_KEY",
+	custom: "DSH_E2B_CUSTOM_API_KEY"
+};
+function credentialRefs(provider, settings) {
+	const explicit = settings[refFields[provider]];
+	if (explicit !== void 0) return { apiKeyRef: explicit };
+	const other = settings[refFields[provider === "aliyun" ? "custom" : "aliyun"]];
+	if (other === defaults[provider]) return { apiKeyRef: legacy[provider] };
+	if (other === legacy[provider]) return { apiKeyRef: defaults[provider] };
+	return {
+		apiKeyRef: defaults[provider],
+		legacyApiKeyRef: legacy[provider]
+	};
+}
+// src/config.ts
+const Config = Schema.object({
+	provider: Schema.string().pattern(/^(aliyun|custom)$/).default("aliyun").volatile(),
+	customApiUrl: Schema.string().default("https://api.e2b.app").volatile(),
+	customDomain: Schema.string().default("e2b.app").volatile(),
+	customTemplate: Schema.string().default("base").volatile(),
+	customTimeoutMs: Schema.number().step(1).min(1e3).default(3e5).volatile(),
+	customApiKeyRef: Schema.string().role("credential-ref").volatile(),
+	apiUrl: Schema.string().default("https://api.cn-hangzhou.sandbox.aliyuncs.com").volatile(),
+	domain: Schema.string().default("cn-hangzhou.sandbox.aliyuncs.com").volatile(),
+	template: Schema.string().default("code-interpreter-v1").volatile(),
+	timeoutMs: Schema.number().step(1).min(1e3).default(3e5).volatile(),
+	apiKeyRef: Schema.string().role("credential-ref").volatile()
+});
+function readConfig(config) {
+	const refs = {
+		apiKeyRef: config.apiKeyRef.get(),
+		customApiKeyRef: config.customApiKeyRef.get()
+	};
+	if (refs.apiKeyRef !== void 0 && refs.apiKeyRef === refs.customApiKeyRef) throw new Error(`${PLUGIN_ID}: use distinct credential references for each provider`);
+	if (config.provider.get() === "custom") return {
+		provider: "custom",
+		apiUrl: config.customApiUrl.get(),
+		domain: config.customDomain.get(),
+		template: config.customTemplate.get(),
+		timeoutMs: config.customTimeoutMs.get(),
+		...credentialRefs("custom", refs)
+	};
+	const domain = config.domain.get().toLowerCase();
+	const apiUrl = config.apiUrl.get().toLowerCase().replace(/[/]$/, "");
+	if (!/^[a-z0-9-]+[.]sandbox[.]aliyuncs[.]com$/.test(domain) || apiUrl !== "https://api." + domain) throw new Error(`${PLUGIN_ID}: Aliyun API URL and sandbox domain must match the same region`);
+	return {
+		provider: "aliyun",
+		apiUrl,
+		domain,
+		template: config.template.get(),
+		timeoutMs: config.timeoutMs.get(),
+		...credentialRefs("aliyun", refs)
+	};
+}
+function validateConfig(config) {
+	let apiUrl;
+	try {
+		apiUrl = new URL(config.apiUrl);
+	} catch {
+		throw new Error(`${PLUGIN_ID}: apiUrl must be an absolute HTTP(S) URL`);
+	}
+	if (!["https:", "http:"].includes(apiUrl.protocol) || apiUrl.username || apiUrl.password || apiUrl.hash || apiUrl.search) throw new Error(`${PLUGIN_ID}: apiUrl must be an HTTP(S) URL without credentials, query or fragment`);
+	if (config.domain.length > 253 || config.domain.split(".").some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) throw new Error(`${PLUGIN_ID}: domain must be a hostname without scheme or path`);
+	if (config.template.trim().length === 0) throw new Error(`${PLUGIN_ID}: template must not be empty`);
+	if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 1e3) throw new Error(`${PLUGIN_ID}: timeoutMs must be an integer of at least 1000`);
+	credentialRef(config.apiKeyRef);
+	return {
+		...config,
+		apiUrl: apiUrl.href.replace(/\/$/u, "")
+	};
+}
+// src/runtime/deployment.ts
 function sanitizeError(error, secret) {
 	const text = (value) => String(value).split(secret).join("[redacted]");
 	if (error instanceof Error) {
@@ -27504,6 +27585,39 @@ function sanitizeError(error, secret) {
 	}
 	return new Error(text(error));
 }
+async function resolveDeployment(ctx, config, signal, assertActive) {
+	assertActive();
+	const settings = validateConfig(config());
+	const { apiUrl, domain, legacyApiKeyRef } = settings;
+	let apiKeyRef = settings.apiKeyRef;
+	let key = await ctx.credentials.resolve(credentialRef(apiKeyRef));
+	if (!key?.value && legacyApiKeyRef) {
+		assertActive();
+		apiKeyRef = legacyApiKeyRef;
+		key = await ctx.credentials.resolve(credentialRef(apiKeyRef));
+	}
+	assertActive();
+	if (!key?.value) throw new Error(`${PLUGIN_ID}: configure the API key in DSH settings`);
+	return {
+		connection: createHash("sha256").update(JSON.stringify([
+			apiUrl,
+			domain,
+			apiKeyRef,
+			key.value
+		])).digest("hex"),
+		settings,
+		client: new import_dist.E2B({
+			apiKey: key.value,
+			apiUrl,
+			domain
+		}),
+		redact: (error) => {
+			signal.throwIfAborted();
+			return sanitizeError(error, key.value);
+		}
+	};
+}
+// src/runtime/metadata.ts
 function view(info) {
 	return {
 		sandboxId: info.sandboxId,
@@ -27518,26 +27632,32 @@ function timestamp(date) {
 function isMissingSandbox(error) {
 	return error instanceof import_dist.SandboxNotFoundError || error instanceof import_dist.SandboxError && (error.statusCode === 404 || error.statusCode === 410);
 }
-var SandboxRuntime = class extends Service {
-	config;
-	panel = new PanelState();
+// src/runtime/selection-store.ts
+var SandboxSelections = class {
+	panel;
+	check;
 	sessions = /* @__PURE__ */ new Map();
-	disposedSessions = /* @__PURE__ */ new WeakSet();
-	management = /* @__PURE__ */ new Set();
-	disposed = false;
-	constructor(ctx, config) {
-		super(ctx, "e2bSandbox");
-		this.config = config;
-		ctx.on("session/disposed", (session) => {
-			const id = String(session.id);
-			this.forget(id);
-			this.disposedSessions.add(session);
-		});
-		ctx.on("credentials/reference-updated", () => {
-			this.revalidate();
-		});
-		ctx.on("settings/document-updated", (ns) => {
-			if (String(ns) === "dsh-e2b-sandbox") this.revalidate();
+	constructor(panel, check) {
+		this.panel = panel;
+		this.check = check;
+	}
+	get size() {
+		return this.sessions.size;
+	}
+	get(id) {
+		return this.sessions.get(id);
+	}
+	snapshot() {
+		return new Map(this.sessions);
+	}
+	select(id, selected) {
+		clearTimeout(this.sessions.get(id)?.timer);
+		this.sessions.set(id, selected);
+	}
+	replaceHandle(id, selected, sandbox) {
+		this.sessions.set(id, {
+			...selected,
+			sandbox
 		});
 	}
 	forget(id) {
@@ -27545,14 +27665,22 @@ var SandboxRuntime = class extends Service {
 		this.sessions.delete(id);
 		this.panel.clear(id);
 	}
-	async revalidate() {
-		if (!this.sessions.size) return;
-		const previous = new Map(this.sessions);
-		let connection;
-		try {
-			connection = (await this.deployment(new AbortController().signal)).connection;
-		} catch {}
-		for (const [id, selected] of previous) if (selected === this.sessions.get(id) && selected.connection !== connection) this.forget(id);
+	refresh(connection, sandboxId, update, previous) {
+		for (const [id, selected] of this.sessions) {
+			if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue;
+			if (previous && previous.get(id) !== selected.info) continue;
+			if (!update) this.forget(id);
+			else this.publish(id, selected, {
+				...selected.info,
+				...update,
+				lastState: void 0,
+				pausedAt: update.state === "running" ? void 0 : update.pausedAt ?? selected.info.pausedAt
+			});
+		}
+	}
+	dispose() {
+		for (const selected of this.sessions.values()) clearTimeout(selected.timer);
+		this.sessions.clear();
 	}
 	publish(id, selected, info) {
 		clearTimeout(selected.timer);
@@ -27585,7 +27713,7 @@ var SandboxRuntime = class extends Service {
 			}
 			const checking = selected.info;
 			selected.retryDelay = Math.min(3e4, (selected.retryDelay ?? 500) * 2);
-			this.getInfo(info.sandboxId, AbortSignal.timeout(1e4), selected.connection).catch(() => {
+			this.check(info.sandboxId, AbortSignal.timeout(1e4), selected.connection).catch(() => {
 				if (this.sessions.get(id) === selected && selected.info === checking) this.publish(id, selected, {
 					...checking,
 					state: "unknown"
@@ -27593,58 +27721,49 @@ var SandboxRuntime = class extends Service {
 			});
 		}, delay).unref();
 	}
-	refresh(connection, sandboxId, update, previous) {
-		for (const [id, selected] of this.sessions) {
-			if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue;
-			if (previous && previous.get(id) !== selected.info) continue;
-			if (!update) this.forget(id);
-			else this.publish(id, selected, {
-				...selected.info,
-				...update,
-				lastState: void 0,
-				pausedAt: update.state === "running" ? void 0 : update.pausedAt ?? selected.info.pausedAt
-			});
-		}
+};
+// src/runtime.ts
+var SandboxRuntime = class extends Service {
+	config;
+	panel = new PanelState();
+	selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args));
+	disposedSessions = /* @__PURE__ */ new WeakSet();
+	management = /* @__PURE__ */ new Set();
+	disposed = false;
+	constructor(ctx, config) {
+		super(ctx, "e2bSandbox");
+		this.config = config;
+		ctx.on("session/disposed", (session) => {
+			const id = String(session.id);
+			this.selections.forget(id);
+			this.disposedSessions.add(session);
+		});
+		ctx.on("credentials/reference-updated", () => {
+			this.revalidate();
+		});
+		ctx.on("settings/document-updated", (ns) => {
+			if (String(ns) === "dsh-e2b-sandbox") this.revalidate();
+		});
+	}
+	async revalidate() {
+		if (!this.selections.size) return;
+		const previous = this.selections.snapshot();
+		let connection;
+		try {
+			connection = (await this.deployment(new AbortController().signal)).connection;
+		} catch {}
+		for (const [id, selected] of previous) if (selected === this.selections.get(id) && selected.connection !== connection) this.selections.forget(id);
 	}
 	assertActive(signal) {
 		signal.throwIfAborted();
 		if (this.disposed) throw new Error(`${PLUGIN_ID}: plugin runtime has been disposed`);
 	}
-	async deployment(signal) {
-		this.assertActive(signal);
-		const settings = validateConfig(this.config());
-		const { apiUrl, domain, legacyApiKeyRef } = settings;
-		let apiKeyRef = settings.apiKeyRef;
-		let key = await this.ctx.credentials.resolve(credentialRef(apiKeyRef));
-		if (!key?.value && legacyApiKeyRef) {
-			this.assertActive(signal);
-			apiKeyRef = legacyApiKeyRef;
-			key = await this.ctx.credentials.resolve(credentialRef(apiKeyRef));
-		}
-		this.assertActive(signal);
-		if (!key?.value) throw new Error(`${PLUGIN_ID}: configure the API key in DSH settings`);
-		return {
-			connection: createHash("sha256").update(JSON.stringify([
-				apiUrl,
-				domain,
-				apiKeyRef,
-				key.value
-			])).digest("hex"),
-			settings,
-			client: new import_dist.E2B({
-				apiKey: key.value,
-				apiUrl,
-				domain
-			}),
-			redact: (error) => {
-				signal.throwIfAborted();
-				return sanitizeError(error, key.value);
-			}
-		};
+	deployment(signal) {
+		return resolveDeployment(this.ctx, this.config, signal, () => this.assertActive(signal));
 	}
 	async select(agent, sandbox, connection, signal, previous) {
 		this.assertActive(signal);
-		const beforeResume = previous && new Map(Array.from(this.sessions, ([id, selected]) => [id, selected.info]));
+		const beforeResume = previous && new Map(Array.from(this.selections.snapshot(), ([id, selected]) => [id, selected.info]));
 		const raw = await sandbox.getInfo({ signal });
 		const result = view(raw);
 		const metadata = {
@@ -27659,12 +27778,9 @@ var SandboxRuntime = class extends Service {
 		const active = await this.deployment(signal);
 		if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
 		if (beforeResume) {
-			const current = this.sessions.get(id);
-			if (current && current.sandbox === previous && current.info === beforeResume.get(id)) this.sessions.set(id, {
-				...current,
-				sandbox
-			});
-			this.refresh(connection, result.sandboxId, metadata, beforeResume);
+			const current = this.selections.get(id);
+			if (current && current.sandbox === previous && current.info === beforeResume.get(id)) this.selections.replaceHandle(id, current, sandbox);
+			this.selections.refresh(connection, result.sandboxId, metadata, beforeResume);
 			return result;
 		}
 		const { provider = "custom", domain } = active.settings;
@@ -27674,13 +27790,12 @@ var SandboxRuntime = class extends Service {
 			selectionId: randomUUID(),
 			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
-		clearTimeout(this.sessions.get(id)?.timer);
-		this.sessions.set(id, {
+		this.selections.select(id, {
 			sandbox,
 			connection,
 			info
 		});
-		this.refresh(connection, result.sandboxId, metadata);
+		this.selections.refresh(connection, result.sandboxId, metadata);
 		return result;
 	}
 	async create(agent, template, signal) {
@@ -27732,14 +27847,14 @@ var SandboxRuntime = class extends Service {
 		return this.resolveSelection(String(agent.session.id), signal);
 	}
 	async resolveSelection(id, signal) {
-		const selected = this.sessions.get(id);
+		const selected = this.selections.get(id);
 		if (!selected) throw new Error(`${PLUGIN_ID}: no sandbox is selected; create or connect one first`);
 		const active = await this.deployment(signal).catch((error) => {
-			if (!signal.aborted && this.sessions.get(id) === selected) this.forget(id);
+			if (!signal.aborted && this.selections.get(id) === selected) this.selections.forget(id);
 			throw error;
 		});
-		if (this.sessions.get(id) !== selected || active.connection !== selected.connection) {
-			if (this.sessions.get(id) === selected) this.forget(id);
+		if (this.selections.get(id) !== selected || active.connection !== selected.connection) {
+			if (this.selections.get(id) === selected) this.selections.forget(id);
 			throw new Error(`${PLUGIN_ID}: connection changed; create or connect a sandbox again`);
 		}
 		return {
@@ -27752,10 +27867,10 @@ var SandboxRuntime = class extends Service {
 		return (await this.selection(agent, signal)).sandbox;
 	}
 	async getInfo(sandboxId, signal, expectedConnection) {
-		const previous = new Map(Array.from(this.sessions, ([id, selected]) => [id, selected.info]));
+		const previous = new Map(Array.from(this.selections.snapshot(), ([id, selected]) => [id, selected.info]));
 		const { client, connection, redact } = await this.deployment(signal);
 		if (expectedConnection && expectedConnection !== connection) {
-			this.refresh(expectedConnection, sandboxId, null, previous);
+			this.selections.refresh(expectedConnection, sandboxId, null, previous);
 			throw new Error(PLUGIN_ID + ": deployment changed during expiry check");
 		}
 		try {
@@ -27764,23 +27879,23 @@ var SandboxRuntime = class extends Service {
 			this.assertActive(signal);
 			if (result.sandboxId !== sandboxId) throw new Error(PLUGIN_ID + ": unexpected sandbox ID");
 			if (result.state === "expired" || result.state === "deleted") {
-				this.refresh(connection, sandboxId, null, previous);
+				this.selections.refresh(connection, sandboxId, null, previous);
 				return result;
 			}
 			if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": unrecognized sandbox state");
-			this.refresh(connection, sandboxId, {
+			this.selections.refresh(connection, sandboxId, {
 				...result,
 				startedAt: timestamp(raw.startedAt)
 			}, previous);
 			return result;
 		} catch (error) {
-			if (isMissingSandbox(error)) this.refresh(connection, sandboxId, null, previous);
+			if (isMissingSandbox(error)) this.selections.refresh(connection, sandboxId, null, previous);
 			throw redact(error);
 		}
 	}
 	lifecycleFailure(error, signal, connection, id) {
-		if (isMissingSandbox(error)) this.refresh(connection, id, null);
-		else if (signal.aborted || error instanceof TypeError || error instanceof Error && error.name === "TimeoutError") this.refresh(connection, id, { state: "unknown" });
+		if (isMissingSandbox(error)) this.selections.refresh(connection, id, null);
+		else if (signal.aborted || error instanceof TypeError || error instanceof Error && error.name === "TimeoutError") this.selections.refresh(connection, id, { state: "unknown" });
 	}
 	async pause(agent, signal) {
 		const selected = await this.selection(agent, signal);
@@ -27793,14 +27908,14 @@ var SandboxRuntime = class extends Service {
 					keepMemory: true,
 					signal
 				});
-				this.refresh(connection, sandbox.sandboxId, {
+				this.selections.refresh(connection, sandbox.sandboxId, {
 					state: "paused",
 					pausedAt: paused ? (/* @__PURE__ */ new Date()).toISOString() : void 0
 				});
 				return paused;
 			}
 			const destroyed = await sandbox.kill({ signal });
-			this.refresh(connection, sandbox.sandboxId, null);
+			this.selections.refresh(connection, sandbox.sandboxId, null);
 			return destroyed;
 		} catch (error) {
 			this.lifecycleFailure(error, signal, connection, sandbox.sandboxId);
@@ -27823,20 +27938,20 @@ var SandboxRuntime = class extends Service {
 	}
 	async manage(sessionId, sandboxId, selectionId, action, signal, allowed) {
 		if (!allowed()) return "stale";
-		const selected = this.sessions.get(sessionId);
+		const selected = this.selections.get(sessionId);
 		if (!selected || selected.info.sandboxId !== sandboxId || selected.info.selectionId !== selectionId) return "stale";
 		const lock = selected.connection + ":" + sandboxId;
 		if (this.management.has(lock)) return "busy";
 		this.management.add(lock);
 		try {
 			const target = await this.resolveSelection(sessionId, signal);
-			if (this.sessions.get(sessionId) !== selected || !allowed()) return "stale";
+			if (this.selections.get(sessionId) !== selected || !allowed()) return "stale";
 			if (selected.info.state === "unknown" || action === "pause" && selected.info.state !== "running") return "stale";
 			signal.throwIfAborted();
 			const changed = await this.changeState(target, action, signal);
 			return action === "destroy" && !changed ? "stale" : "ok";
 		} catch {
-			return this.sessions.get(sessionId) === selected ? "failed" : "stale";
+			return this.selections.get(sessionId) === selected ? "failed" : "stale";
 		} finally {
 			this.management.delete(lock);
 		}
@@ -27856,31 +27971,36 @@ var SandboxRuntime = class extends Service {
 	}
 	dispose() {
 		this.disposed = true;
-		for (const selected of this.sessions.values()) clearTimeout(selected.timer);
-		this.sessions.clear();
+		this.selections.dispose();
 		this.management.clear();
 		this.panel.dispose();
 	}
 };
-// src/tools.ts
+// src/tools/shared.ts
 const RESULT_OBJECT = { type: "json" };
 const EMPTY_RESULT = { type: "json" };
 const MAX_TEXT_FILE_BYTES = 2097152;
-const WORKSPACE_DIR = "/home/user/workspace";
-const MAX_WORKSPACE_FILE_BYTES = 67108864;
-const MAX_WORKSPACE_FILES = 1e4;
-const MAX_WORKSPACE_BYTES = 268435456;
 const MAX_COMMAND_OUTPUT_CHARS = 1e5;
-function registerTools(ctx, runtime) {
-	const pendingScans = /* @__PURE__ */ new Map();
-	const uploadLocks = /* @__PURE__ */ new Map();
-	const registrations = [];
-	const register = (tool) => {
-		registrations.push(ctx.tools.register({
-			...tool,
-			execute: (args, exec) => trackTool(runtime, tool.name, args, exec, () => tool.execute(args, exec))
-		}));
+function requireAgent(exec) {
+	if (exec.agent === void 0) throw new ToolContextUnavailableError("E2B tools require a calling Agent");
+	return exec.agent;
+}
+function absoluteSandboxPath(path) {
+	if (!posix.isAbsolute(path) || path.includes("\0")) throw new ToolArgsError(["path must be an absolute path inside the sandbox"]);
+	const normalized = posix.resolve("/", path);
+	if (normalized !== path.replace(/\/+$/u, "") && normalized !== "/") throw new ToolArgsError(["path must be normalized and must not contain traversal segments"]);
+	return normalized;
+}
+function sandboxView(value) {
+	return {
+		sandboxId: value.sandboxId,
+		templateId: value.templateId,
+		state: value.state,
+		endAt: value.endAt
 	};
+}
+// src/tools/sandbox.ts
+function registerSandboxTools(register, runtime) {
 	register(defineTool({
 		name: "e2b_create_sandbox",
 		description: "Create an E2B-compatible sandbox and select it for this session.",
@@ -28014,6 +28134,9 @@ function registerTools(ctx, runtime) {
 			return runtime.destroy(requireAgent(exec), exec.signal);
 		}
 	}));
+}
+// src/tools/commands.ts
+function registerCommandTools(register, runtime) {
 	register(defineTool({
 		name: "e2b_run_command",
 		description: "Run a shell command in the sandbox selected in this session.",
@@ -28072,6 +28195,25 @@ function registerTools(ctx, runtime) {
 			};
 		}
 	}));
+}
+// src/tools/locks.ts
+async function withUploadLock(locks, sandboxId, action) {
+	const previous = locks.get(sandboxId) ?? Promise.resolve();
+	let release;
+	const current = new Promise((resolve) => {
+		release = resolve;
+	});
+	locks.set(sandboxId, current);
+	await previous;
+	try {
+		return await action();
+	} finally {
+		release();
+		if (locks.get(sandboxId) === current) locks.delete(sandboxId);
+	}
+}
+// src/tools/files.ts
+function registerFileTools(register, runtime, locks) {
 	register(defineTool({
 		name: "e2b_read_file",
 		description: "Read a UTF-8 text file from the sandbox selected in this session.",
@@ -28107,7 +28249,7 @@ function registerTools(ctx, runtime) {
 			const sandbox = await runtime.selected(requireAgent(exec), exec.signal);
 			const info = await sandbox.files.getInfo(sandboxPath, { signal: exec.signal });
 			if (info.type !== "file") throw new ToolArgsError(["path must point to a regular file"]);
-			if (info.size > MAX_TEXT_FILE_BYTES) throw new ToolArgsError([`file exceeds the ${MAX_TEXT_FILE_BYTES} byte text limit`]);
+			if (info.size > 2097152) throw new ToolArgsError([`file exceeds the ${MAX_TEXT_FILE_BYTES} byte text limit`]);
 			return {
 				content: await sandbox.files.read(sandboxPath, {
 					format: "text",
@@ -28148,7 +28290,7 @@ function registerTools(ctx, runtime) {
 		async execute(args, exec) {
 			const sandboxPath = absoluteSandboxPath(args.path);
 			const sandbox = await runtime.selected(requireAgent(exec), exec.signal);
-			return withUploadLock(uploadLocks, sandbox.sandboxId, async () => {
+			return withUploadLock(locks, sandbox.sandboxId, async () => {
 				const exists = await sandbox.files.exists(sandboxPath, { signal: exec.signal });
 				if (exists && args.overwrite !== true) return {
 					status: "conflict",
@@ -28168,151 +28310,194 @@ function registerTools(ctx, runtime) {
 			});
 		}
 	}));
-	register(defineTool({
-		name: "e2b_upload_workspace",
-		description: "Upload new files from the DSH session workspace to /home/user/workspace in the selected sandbox. Excludes .git, node_modules, links, .env files and common private key names. Existing paths are reported and skipped. Tell the user which duplicates you will skip or replace. If intent is unclear or valuable data could be lost, ask first. To replace files call again with overwrite_scan_id set to the returned scan_id and exact overwrite_paths.",
-		parameters: {
-			overwrite_scan_id: {
-				type: "string",
-				description: "Scan ID returned by a previous upload call."
-			},
-			overwrite_paths: {
-				type: "array",
-				items: { type: "string" },
-				description: "Exact conflicting relative paths the Agent has chosen to overwrite."
-			}
-		},
-		output: {
-			schema: {
-				type: "object",
-				additionalProperties: false,
-				properties: {
-					status: {
-						type: "string",
-						required: true
-					},
-					sandbox_id: {
-						type: "string",
-						required: true
-					},
-					workspace_dir: {
-						type: "string",
-						required: true
-					},
-					uploaded_paths: {
-						type: "array",
-						items: { type: "string" },
-						required: true
-					},
-					scan_id: { type: "string" },
-					uploaded: {
-						type: "integer",
-						required: true
-					},
-					unchanged: {
-						type: "integer",
-						required: true
-					},
-					unchanged_paths: {
-						type: "array",
-						items: { type: "string" },
-						required: true
-					},
-					skipped_paths: {
-						type: "array",
-						items: { type: "string" },
-						required: true
-					},
-					conflicts: {
-						type: "array",
-						items: { type: "string" },
-						required: true
-					},
-					blocked_paths: {
-						type: "array",
-						items: { type: "string" },
-						required: true
-					},
-					message: { type: "string" }
-				}
-			},
-			render: (_args, value) => [{
-				type: "text",
-				text: JSON.stringify(value)
-			}]
-		},
-		timeoutMs: 18e4,
-		async execute(args, exec) {
-			return uploadWorkspace(ctx, runtime, pendingScans, uploadLocks, args.overwrite_scan_id, args.overwrite_paths, exec);
-		}
-	}));
-	ctx.effect(() => () => {
-		for (const dispose of registrations.reverse()) dispose();
-		pendingScans.clear();
-	}, `${PLUGIN_ID}: agent tools`);
 }
-function safeCommandPreview(args) {
-	const value = args?.command;
-	if (typeof value !== "string" || value.length > 80 || /[\r\n]/u.test(value)) return;
-	const command = value.trim().replace(/[ \t]+/gu, " ");
-	if (/^(?:npm|pnpm|yarn|bun) (?:run )?(?:build|test|start|dev|lint|typecheck|install|ci)$/u.test(command)) return command;
-	if (/^(?:git (?:status|diff|log)|(?:python3?|node|npm) --version|pwd|ls|pytest|make|cargo (?:build|test))$/u.test(command)) return command;
+// src/tools/workspace-upload/types.ts
+const WORKSPACE_DIR = "/home/user/workspace";
+const MAX_WORKSPACE_FILE_BYTES = 67108864;
+const MAX_WORKSPACE_FILES = 1e4;
+const MAX_WORKSPACE_BYTES = 268435456;
+function createWorkspaceUploadState() {
+	return {
+		pendingScans: /* @__PURE__ */ new Map(),
+		uploadLocks: /* @__PURE__ */ new Map()
+	};
 }
-async function trackTool(runtime, tool, args, exec, execute) {
-	const session = exec.agent?.session;
-	if (!session) return execute();
-	const sessionId = String(session.id);
-	let sandboxId;
-	if (tool === "e2b_connect_sandbox" || tool === "e2b_get_sandbox_info") {
-		const target = args?.sandbox_id;
-		if (typeof target === "string" && /^[a-z0-9_-]{1,256}$/iu.test(target)) sandboxId = target;
-	} else if (tool !== "e2b_create_sandbox" && tool !== "e2b_list_sandboxes") sandboxId = runtime.panel.snapshot(sessionId).sandbox?.sandboxId;
-	exec.signal.throwIfAborted();
-	const commandPreview = sandboxId && tool === "e2b_run_command" ? safeCommandPreview(args) : void 0;
-	const finish = runtime.panel.start(sessionId, {
-		id: exec.callId ?? randomUUID(),
-		tool,
-		...sandboxId ? { sandboxId } : {},
-		...commandPreview ? { commandPreview } : {}
-	});
-	const abort = () => finish("canceled");
-	exec.signal.addEventListener("abort", abort, { once: true });
-	try {
-		const value = await execute();
-		const result = value;
-		if (value === false || result.exitCode || result.status === "blocked" || result.status === "conflict") finish("failed");
-		else finish("done", result.status === "duplicates" ? "duplicates" : "ok");
-		return value;
-	} catch (error) {
-		finish(exec.signal.aborted ? "canceled" : "failed");
-		throw error;
-	} finally {
-		exec.signal.removeEventListener("abort", abort);
+// src/tools/workspace-upload/manifest.ts
+function hashBytes(bytes) {
+	return createHash("sha256").update(bytes).digest("hex");
+}
+function prunePendingScans(scans) {
+	const now = Date.now();
+	for (const [id, scan] of scans) if (scan.expiresAt <= now) scans.delete(id);
+	while (scans.size > 32) {
+		const oldest = scans.keys().next().value;
+		if (oldest === void 0) break;
+		scans.delete(oldest);
 	}
 }
-async function uploadWorkspace(ctx, runtime, pendingScans, uploadLocks, scanId, overwritePaths, exec) {
+function sameManifest(previous, current) {
+	if (previous.size !== current.size) return false;
+	for (const [path, before] of previous) {
+		const after = current.get(path);
+		if (after === void 0 || before.target.targetKey !== after.target.targetKey || before.hash !== after.hash || before.version !== after.version || before.size !== after.size) return false;
+	}
+	return true;
+}
+// src/tools/workspace-upload/file-scan.ts
+const EXCLUDED_NAMES = /^(?:[.]git|node_modules|[.]ssh|[.]aws|[.]npmrc|[.]netrc|[.]env(?:[.].*)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*[.](?:key|pem|p12|pfx|ppk))$/iu;
+async function collectFiles(ctx, root, directory, files, sizeBudget, signal) {
+	signal.throwIfAborted();
+	const entries = await ctx.fs.listDir(directory, signal);
+	for (const entry of entries) {
+		signal.throwIfAborted();
+		if (entry.type === "other" || EXCLUDED_NAMES.test(entry.name)) continue;
+		if (!entry.name || entry.name === "." || entry.name === ".." || /[\\/\0]/u.test(entry.name)) continue;
+		const lexicalPath = resolve(directory.displayPath, entry.name);
+		const linkInfo = await ctx.fs.lstat(lexicalPath, void 0, signal);
+		if (linkInfo === void 0 || linkInfo.type === "symlink" || linkInfo.type === "other") continue;
+		const target = await ctx.fs.resolve(lexicalPath, { signal });
+		if (!ctx.fs.contains(root, target) || target.targetKey === directory.targetKey) continue;
+		if (entry.type === "directory" || linkInfo.type === "directory") {
+			await collectFiles(ctx, root, target, files, sizeBudget, signal);
+			continue;
+		}
+		const info = await ctx.fs.stat(target, signal);
+		if (info?.type !== "file") continue;
+		const filePath = relative(root.displayPath, lexicalPath).split(sep).join("/");
+		if (filePath.startsWith("../") || filePath === ".." || isAbsolute(filePath)) continue;
+		if (files.length >= 1e4) throw new ToolArgsError([`workspace contains more than ${MAX_WORKSPACE_FILES} files`]);
+		const size = info.size ?? 0;
+		if (size > 67108864) throw new ToolArgsError([`file exceeds the workspace upload file limit: ${filePath}`]);
+		if (sizeBudget.totalBytes + size > 268435456) throw new ToolArgsError([`workspace exceeds the ${MAX_WORKSPACE_BYTES} byte upload limit`]);
+		const limit = Math.min(MAX_WORKSPACE_FILE_BYTES, MAX_WORKSPACE_BYTES - sizeBudget.totalBytes);
+		const bytes = await ctx.fs.readBytes(target, signal, limit);
+		if (bytes.byteLength > limit) throw new ToolArgsError(["workspace upload limit exceeded"]);
+		sizeBudget.totalBytes += bytes.byteLength;
+		const after = await ctx.fs.stat(target, signal);
+		if (after?.type !== "file" || String(after.version) !== String(info.version) || after.size !== void 0 && after.size !== bytes.byteLength) throw new ToolArgsError([`workspace file changed while scanning: ${filePath}; scan again`]);
+		files.push({
+			path: filePath,
+			target,
+			hash: hashBytes(bytes),
+			version: String(after.version),
+			size: bytes.byteLength
+		});
+	}
+}
+// src/tools/workspace-upload/remote-files.ts
+async function remoteFingerprint(sandbox, path, signal) {
+	if (!await sandbox.files.exists(path, { signal })) return void 0;
+	const entry = await sandbox.files.getInfo(path, { signal });
+	if (entry.type !== import_dist.FileType.FILE || entry.symlinkTarget !== void 0) return {
+		kind: "other",
+		size: entry.size
+	};
+	if (entry.size > 67108864) return {
+		kind: "other",
+		size: entry.size
+	};
+	const reader = (await sandbox.files.read(path, {
+		format: "stream",
+		signal,
+		streamIdleTimeoutMs: 15e3
+	})).getReader();
+	const hash = createHash("sha256");
+	let size = 0;
+	let complete = false;
+	try {
+		while (true) {
+			signal.throwIfAborted();
+			const part = await reader.read();
+			if (part.done) {
+				complete = true;
+				break;
+			}
+			size += part.value.byteLength;
+			if (size > 67108864) return {
+				kind: "other",
+				size: (await sandbox.files.getInfo(path, { signal })).size
+			};
+			hash.update(part.value);
+		}
+	} finally {
+		if (!complete) try {
+			await reader.cancel();
+		} catch {}
+		reader.releaseLock();
+	}
+	const after = await sandbox.files.getInfo(path, { signal });
+	if (after.type !== import_dist.FileType.FILE || after.size !== size || entry.size !== size) throw new ToolArgsError([`remote file changed while scanning: ${path}; scan again`]);
+	return {
+		kind: "file",
+		size,
+		hash: hash.digest("hex")
+	};
+}
+async function ensureWorkspaceDirectory(sandbox, signal) {
+	await ensureRemoteDirectory(sandbox, "/home", signal);
+	await ensureRemoteDirectory(sandbox, "/home/user", signal);
+	await ensureRemoteDirectory(sandbox, WORKSPACE_DIR, signal);
+}
+async function ensureWorkspaceParents(sandbox, relativePath, signal) {
+	const parts = relativePath.split("/");
+	let current = WORKSPACE_DIR;
+	for (const part of parts.slice(0, -1)) {
+		signal.throwIfAborted();
+		current += "/" + part;
+		await ensureRemoteDirectory(sandbox, current, signal);
+	}
+}
+async function verifyWorkspaceParents(sandbox, files, signal) {
+	await verifyRemoteDirectory(sandbox, "/home", signal);
+	await verifyRemoteDirectory(sandbox, "/home/user", signal);
+	await verifyRemoteDirectory(sandbox, WORKSPACE_DIR, signal);
+	for (const file of files) {
+		const parts = file.path.split("/");
+		let current = WORKSPACE_DIR;
+		for (const part of parts.slice(0, -1)) {
+			current += "/" + part;
+			await verifyRemoteDirectory(sandbox, current, signal);
+		}
+	}
+}
+async function verifyRemoteDirectory(sandbox, path, signal) {
+	signal.throwIfAborted();
+	if (!await sandbox.files.exists(path, { signal })) throw new ToolArgsError([`sandbox workspace directory changed since the scan: ${path}; scan again`]);
+	const entry = await sandbox.files.getInfo(path, { signal });
+	if (entry.type !== import_dist.FileType.DIR || entry.symlinkTarget !== void 0) throw new ToolArgsError([`sandbox workspace path is no longer a safe directory: ${path}; scan again`]);
+}
+async function ensureRemoteDirectory(sandbox, path, signal) {
+	signal.throwIfAborted();
+	if (!await sandbox.files.exists(path, { signal })) await sandbox.files.makeDir(path, { signal });
+	const entry = await sandbox.files.getInfo(path, { signal });
+	if (entry.type !== import_dist.FileType.DIR || entry.symlinkTarget !== void 0) throw new ToolArgsError([`workspace upload path is not a safe directory: ${path}`]);
+}
+async function inspectRemotePaths(sandbox, paths, signal) {
+	const entries = /* @__PURE__ */ new Map();
+	for (const path of paths) {
+		signal.throwIfAborted();
+		const current = await remoteFingerprint(sandbox, WORKSPACE_DIR + "/" + path, signal);
+		if (current !== void 0) entries.set(path, current);
+	}
+	return entries;
+}
+function sameRemoteManifest(before, after) {
+	if (before.size !== after.size) return false;
+	for (const [path, fingerprint] of before) {
+		const current = after.get(path);
+		if (current === void 0 || current.kind !== fingerprint.kind || current.size !== fingerprint.size || current.hash !== fingerprint.hash) return false;
+	}
+	return true;
+}
+// src/tools/workspace-upload/upload.ts
+async function uploadWorkspace(ctx, runtime, state, scanId, overwritePaths, exec) {
 	const agent = requireAgent(exec);
 	const sandbox = await runtime.selected(agent, exec.signal);
-	return withUploadLock(uploadLocks, sandbox.sandboxId, async () => {
+	return withUploadLock(state.uploadLocks, sandbox.sandboxId, async () => {
 		if (ctx.workingDirectory.host(agent.session)) throw new ToolArgsError(["select a local DSH workspace before uploading"]);
 		if (await runtime.selected(agent, exec.signal) !== sandbox) throw new ToolArgsError(["the selected sandbox changed while waiting to upload. Scan again"]);
-		return uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwritePaths, agent, exec);
+		return uploadWorkspaceLocked(ctx, sandbox, state.pendingScans, scanId, overwritePaths, agent, exec);
 	});
-}
-async function withUploadLock(locks, sandboxId, action) {
-	const previous = locks.get(sandboxId) ?? Promise.resolve();
-	let release;
-	const current = new Promise((resolve) => {
-		release = resolve;
-	});
-	locks.set(sandboxId, current);
-	await previous;
-	try {
-		return await action();
-	} finally {
-		release();
-		if (locks.get(sandboxId) === current) locks.delete(sandboxId);
-	}
 }
 async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwritePaths, agent, exec) {
 	exec.signal.throwIfAborted();
@@ -28460,187 +28645,145 @@ async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwri
 		message: "Skipped duplicates. To replace selected files within 10 minutes, pass overwrite_scan_id and exact overwrite_paths from conflicts or unchanged_paths. Blocked paths cannot be replaced."
 	};
 }
-const EXCLUDED_NAMES = /^(?:[.]git|node_modules|[.]ssh|[.]aws|[.]npmrc|[.]netrc|[.]env(?:[.].*)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*[.](?:key|pem|p12|pfx|ppk))$/iu;
-async function collectFiles(ctx, root, directory, files, sizeBudget, signal) {
-	signal.throwIfAborted();
-	const entries = await ctx.fs.listDir(directory, signal);
-	for (const entry of entries) {
-		signal.throwIfAborted();
-		if (entry.type === "other" || EXCLUDED_NAMES.test(entry.name)) continue;
-		if (!entry.name || entry.name === "." || entry.name === ".." || /[\\/\0]/u.test(entry.name)) continue;
-		const lexicalPath = resolve(directory.displayPath, entry.name);
-		const linkInfo = await ctx.fs.lstat(lexicalPath, void 0, signal);
-		if (linkInfo === void 0 || linkInfo.type === "symlink" || linkInfo.type === "other") continue;
-		const target = await ctx.fs.resolve(lexicalPath, { signal });
-		if (!ctx.fs.contains(root, target) || target.targetKey === directory.targetKey) continue;
-		if (entry.type === "directory" || linkInfo.type === "directory") {
-			await collectFiles(ctx, root, target, files, sizeBudget, signal);
-			continue;
-		}
-		const info = await ctx.fs.stat(target, signal);
-		if (info?.type !== "file") continue;
-		const filePath = relative(root.displayPath, lexicalPath).split(sep).join("/");
-		if (filePath.startsWith("../") || filePath === ".." || isAbsolute(filePath)) continue;
-		if (files.length >= MAX_WORKSPACE_FILES) throw new ToolArgsError([`workspace contains more than ${MAX_WORKSPACE_FILES} files`]);
-		const size = info.size ?? 0;
-		if (size > MAX_WORKSPACE_FILE_BYTES) throw new ToolArgsError([`file exceeds the workspace upload file limit: ${filePath}`]);
-		if (sizeBudget.totalBytes + size > MAX_WORKSPACE_BYTES) throw new ToolArgsError([`workspace exceeds the ${MAX_WORKSPACE_BYTES} byte upload limit`]);
-		const limit = Math.min(MAX_WORKSPACE_FILE_BYTES, MAX_WORKSPACE_BYTES - sizeBudget.totalBytes);
-		const bytes = await ctx.fs.readBytes(target, signal, limit);
-		if (bytes.byteLength > limit) throw new ToolArgsError(["workspace upload limit exceeded"]);
-		sizeBudget.totalBytes += bytes.byteLength;
-		const after = await ctx.fs.stat(target, signal);
-		if (after?.type !== "file" || String(after.version) !== String(info.version) || after.size !== void 0 && after.size !== bytes.byteLength) throw new ToolArgsError([`workspace file changed while scanning: ${filePath}; scan again`]);
-		files.push({
-			path: filePath,
-			target,
-			hash: hashBytes(bytes),
-			version: String(after.version),
-			size: bytes.byteLength
-		});
-	}
-}
-function requireAgent(exec) {
-	if (exec.agent === void 0) throw new ToolContextUnavailableError("E2B tools require a calling Agent");
-	return exec.agent;
-}
-function absoluteSandboxPath(path) {
-	if (!posix.isAbsolute(path) || path.includes("\0")) throw new ToolArgsError(["path must be an absolute path inside the sandbox"]);
-	const normalized = posix.resolve("/", path);
-	if (normalized !== path.replace(/\/+$/u, "") && normalized !== "/") throw new ToolArgsError(["path must be normalized and must not contain traversal segments"]);
-	return normalized;
-}
-function hashBytes(bytes) {
-	return createHash("sha256").update(bytes).digest("hex");
-}
-function prunePendingScans(scans) {
-	const now = Date.now();
-	for (const [id, scan] of scans) if (scan.expiresAt <= now) scans.delete(id);
-	while (scans.size > 32) {
-		const oldest = scans.keys().next().value;
-		if (oldest === void 0) break;
-		scans.delete(oldest);
-	}
-}
-function sameManifest(previous, current) {
-	if (previous.size !== current.size) return false;
-	for (const [path, before] of previous) {
-		const after = current.get(path);
-		if (after === void 0 || before.target.targetKey !== after.target.targetKey || before.hash !== after.hash || before.version !== after.version || before.size !== after.size) return false;
-	}
-	return true;
-}
-async function remoteFingerprint(sandbox, path, signal) {
-	if (!await sandbox.files.exists(path, { signal })) return void 0;
-	const entry = await sandbox.files.getInfo(path, { signal });
-	if (entry.type !== import_dist.FileType.FILE || entry.symlinkTarget !== void 0) return {
-		kind: "other",
-		size: entry.size
-	};
-	if (entry.size > MAX_WORKSPACE_FILE_BYTES) return {
-		kind: "other",
-		size: entry.size
-	};
-	const reader = (await sandbox.files.read(path, {
-		format: "stream",
-		signal,
-		streamIdleTimeoutMs: 15e3
-	})).getReader();
-	const hash = createHash("sha256");
-	let size = 0;
-	let complete = false;
-	try {
-		while (true) {
-			signal.throwIfAborted();
-			const part = await reader.read();
-			if (part.done) {
-				complete = true;
-				break;
+// src/tools/workspace-upload.ts
+function registerWorkspaceUploadTools(register, runtime, state, ctx) {
+	register(defineTool({
+		name: "e2b_upload_workspace",
+		description: "Upload new files from the DSH session workspace to /home/user/workspace in the selected sandbox. Excludes .git, node_modules, links, .env files and common private key names. Existing paths are reported and skipped. Tell the user which duplicates you will skip or replace. If intent is unclear or valuable data could be lost, ask first. To replace files call again with overwrite_scan_id set to the returned scan_id and exact overwrite_paths.",
+		parameters: {
+			overwrite_scan_id: {
+				type: "string",
+				description: "Scan ID returned by a previous upload call."
+			},
+			overwrite_paths: {
+				type: "array",
+				items: { type: "string" },
+				description: "Exact conflicting relative paths the Agent has chosen to overwrite."
 			}
-			size += part.value.byteLength;
-			if (size > MAX_WORKSPACE_FILE_BYTES) return {
-				kind: "other",
-				size: (await sandbox.files.getInfo(path, { signal })).size
-			};
-			hash.update(part.value);
+		},
+		output: {
+			schema: {
+				type: "object",
+				additionalProperties: false,
+				properties: {
+					status: {
+						type: "string",
+						required: true
+					},
+					sandbox_id: {
+						type: "string",
+						required: true
+					},
+					workspace_dir: {
+						type: "string",
+						required: true
+					},
+					uploaded_paths: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					scan_id: { type: "string" },
+					uploaded: {
+						type: "integer",
+						required: true
+					},
+					unchanged: {
+						type: "integer",
+						required: true
+					},
+					unchanged_paths: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					skipped_paths: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					conflicts: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					blocked_paths: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					message: { type: "string" }
+				}
+			},
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		timeoutMs: 18e4,
+		async execute(args, exec) {
+			return uploadWorkspace(ctx, runtime, state, args.overwrite_scan_id, args.overwrite_paths, exec);
 		}
+	}));
+}
+// src/tools/tracking.ts
+function safeCommandPreview(args) {
+	const value = args?.command;
+	if (typeof value !== "string" || value.length > 80 || /[\r\n]/u.test(value)) return;
+	const command = value.trim().replace(/[ \t]+/gu, " ");
+	if (/^(?:npm|pnpm|yarn|bun) (?:run )?(?:build|test|start|dev|lint|typecheck|install|ci)$/u.test(command)) return command;
+	if (/^(?:git (?:status|diff|log)|(?:python3?|node|npm) --version|pwd|ls|pytest|make|cargo (?:build|test))$/u.test(command)) return command;
+}
+async function trackTool(runtime, tool, args, exec, execute) {
+	const session = exec.agent?.session;
+	if (!session) return execute();
+	const sessionId = String(session.id);
+	let sandboxId;
+	if (tool === "e2b_connect_sandbox" || tool === "e2b_get_sandbox_info") {
+		const target = args?.sandbox_id;
+		if (typeof target === "string" && /^[a-z0-9_-]{1,256}$/iu.test(target)) sandboxId = target;
+	} else if (tool !== "e2b_create_sandbox" && tool !== "e2b_list_sandboxes") sandboxId = runtime.panel.snapshot(sessionId).sandbox?.sandboxId;
+	exec.signal.throwIfAborted();
+	const commandPreview = sandboxId && tool === "e2b_run_command" ? safeCommandPreview(args) : void 0;
+	const finish = runtime.panel.start(sessionId, {
+		id: exec.callId ?? randomUUID(),
+		tool,
+		...sandboxId ? { sandboxId } : {},
+		...commandPreview ? { commandPreview } : {}
+	});
+	const abort = () => finish("canceled");
+	exec.signal.addEventListener("abort", abort, { once: true });
+	try {
+		const value = await execute();
+		const result = value;
+		if (value === false || result.exitCode || result.status === "blocked" || result.status === "conflict") finish("failed");
+		else finish("done", result.status === "duplicates" ? "duplicates" : "ok");
+		return value;
+	} catch (error) {
+		finish(exec.signal.aborted ? "canceled" : "failed");
+		throw error;
 	} finally {
-		if (!complete) try {
-			await reader.cancel();
-		} catch {}
-		reader.releaseLock();
+		exec.signal.removeEventListener("abort", abort);
 	}
-	const after = await sandbox.files.getInfo(path, { signal });
-	if (after.type !== import_dist.FileType.FILE || after.size !== size || entry.size !== size) throw new ToolArgsError([`remote file changed while scanning: ${path}; scan again`]);
-	return {
-		kind: "file",
-		size,
-		hash: hash.digest("hex")
+}
+// src/tools.ts
+function registerTools(ctx, runtime) {
+	const state = createWorkspaceUploadState();
+	const registrations = [];
+	const register = (tool) => {
+		registrations.push(ctx.tools.register({
+			...tool,
+			execute: (args, exec) => trackTool(runtime, tool.name, args, exec, () => tool.execute(args, exec))
+		}));
 	};
-}
-async function ensureWorkspaceDirectory(sandbox, signal) {
-	await ensureRemoteDirectory(sandbox, "/home", signal);
-	await ensureRemoteDirectory(sandbox, "/home/user", signal);
-	await ensureRemoteDirectory(sandbox, WORKSPACE_DIR, signal);
-}
-async function ensureWorkspaceParents(sandbox, relativePath, signal) {
-	const parts = relativePath.split("/");
-	let current = WORKSPACE_DIR;
-	for (const part of parts.slice(0, -1)) {
-		signal.throwIfAborted();
-		current += "/" + part;
-		await ensureRemoteDirectory(sandbox, current, signal);
-	}
-}
-async function verifyWorkspaceParents(sandbox, files, signal) {
-	await verifyRemoteDirectory(sandbox, "/home", signal);
-	await verifyRemoteDirectory(sandbox, "/home/user", signal);
-	await verifyRemoteDirectory(sandbox, WORKSPACE_DIR, signal);
-	for (const file of files) {
-		const parts = file.path.split("/");
-		let current = WORKSPACE_DIR;
-		for (const part of parts.slice(0, -1)) {
-			current += "/" + part;
-			await verifyRemoteDirectory(sandbox, current, signal);
-		}
-	}
-}
-async function verifyRemoteDirectory(sandbox, path, signal) {
-	signal.throwIfAborted();
-	if (!await sandbox.files.exists(path, { signal })) throw new ToolArgsError([`sandbox workspace directory changed since the scan: ${path}; scan again`]);
-	const entry = await sandbox.files.getInfo(path, { signal });
-	if (entry.type !== import_dist.FileType.DIR || entry.symlinkTarget !== void 0) throw new ToolArgsError([`sandbox workspace path is no longer a safe directory: ${path}; scan again`]);
-}
-async function ensureRemoteDirectory(sandbox, path, signal) {
-	signal.throwIfAborted();
-	if (!await sandbox.files.exists(path, { signal })) await sandbox.files.makeDir(path, { signal });
-	const entry = await sandbox.files.getInfo(path, { signal });
-	if (entry.type !== import_dist.FileType.DIR || entry.symlinkTarget !== void 0) throw new ToolArgsError([`workspace upload path is not a safe directory: ${path}`]);
-}
-async function inspectRemotePaths(sandbox, paths, signal) {
-	const entries = /* @__PURE__ */ new Map();
-	for (const path of paths) {
-		signal.throwIfAborted();
-		const current = await remoteFingerprint(sandbox, WORKSPACE_DIR + "/" + path, signal);
-		if (current !== void 0) entries.set(path, current);
-	}
-	return entries;
-}
-function sameRemoteManifest(before, after) {
-	if (before.size !== after.size) return false;
-	for (const [path, fingerprint] of before) {
-		const current = after.get(path);
-		if (current === void 0 || current.kind !== fingerprint.kind || current.size !== fingerprint.size || current.hash !== fingerprint.hash) return false;
-	}
-	return true;
-}
-function sandboxView(value) {
-	return {
-		sandboxId: value.sandboxId,
-		templateId: value.templateId,
-		state: value.state,
-		endAt: value.endAt
-	};
+	registerSandboxTools(register, runtime);
+	registerCommandTools(register, runtime);
+	registerFileTools(register, runtime, state.uploadLocks);
+	registerWorkspaceUploadTools(register, runtime, state, ctx);
+	ctx.effect(() => () => {
+		for (const dispose of registrations.reverse()) dispose();
+		state.pendingScans.clear();
+	}, PLUGIN_ID + ": agent tools");
 }
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
@@ -28863,30 +29006,6 @@ function servePanel(ctx, runtime) {
 		});
 	});
 }
-// src/credential-refs.ts
-const refFields = {
-	aliyun: "apiKeyRef",
-	custom: "customApiKeyRef"
-};
-const defaults = {
-	aliyun: "ali_e2b_api_key",
-	custom: "custom_e2b_api_key"
-};
-const legacy = {
-	aliyun: "DSH_E2B_API_KEY",
-	custom: "DSH_E2B_CUSTOM_API_KEY"
-};
-function credentialRefs(provider, settings) {
-	const explicit = settings[refFields[provider]];
-	if (explicit !== void 0) return { apiKeyRef: explicit };
-	const other = settings[refFields[provider === "aliyun" ? "custom" : "aliyun"]];
-	if (other === defaults[provider]) return { apiKeyRef: legacy[provider] };
-	if (other === legacy[provider]) return { apiKeyRef: defaults[provider] };
-	return {
-		apiKeyRef: defaults[provider],
-		legacyApiKeyRef: legacy[provider]
-	};
-}
 // src/index.ts
 const name = PLUGIN_ID;
 const inject = [
@@ -28896,19 +29015,6 @@ const inject = [
 	"workingDirectory",
 	"fs"
 ];
-const Config = Schema.object({
-	provider: Schema.string().pattern(/^(aliyun|custom)$/).default("aliyun").volatile(),
-	customApiUrl: Schema.string().default("https://api.e2b.app").volatile(),
-	customDomain: Schema.string().default("e2b.app").volatile(),
-	customTemplate: Schema.string().default("base").volatile(),
-	customTimeoutMs: Schema.number().step(1).min(1e3).default(3e5).volatile(),
-	customApiKeyRef: Schema.string().role("credential-ref").volatile(),
-	apiUrl: Schema.string().default("https://api.cn-hangzhou.sandbox.aliyuncs.com").volatile(),
-	domain: Schema.string().default("cn-hangzhou.sandbox.aliyuncs.com").volatile(),
-	template: Schema.string().default("code-interpreter-v1").volatile(),
-	timeoutMs: Schema.number().step(1).min(1e3).default(3e5).volatile(),
-	apiKeyRef: Schema.string().role("credential-ref").volatile()
-});
 function apply(ctx, config) {
 	const runtime = new SandboxRuntime(ctx, () => readConfig(config));
 	ctx.effect(() => async () => {
@@ -28919,49 +29025,6 @@ function apply(ctx, config) {
 	ctx.inject(["settings"], (child) => {
 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
 	});
-}
-function readConfig(config) {
-	const refs = {
-		apiKeyRef: config.apiKeyRef.get(),
-		customApiKeyRef: config.customApiKeyRef.get()
-	};
-	if (refs.apiKeyRef !== void 0 && refs.apiKeyRef === refs.customApiKeyRef) throw new Error(`${PLUGIN_ID}: use distinct credential references for each provider`);
-	if (config.provider.get() === "custom") return {
-		provider: "custom",
-		apiUrl: config.customApiUrl.get(),
-		domain: config.customDomain.get(),
-		template: config.customTemplate.get(),
-		timeoutMs: config.customTimeoutMs.get(),
-		...credentialRefs("custom", refs)
-	};
-	const domain = config.domain.get().toLowerCase();
-	const apiUrl = config.apiUrl.get().toLowerCase().replace(/[/]$/, "");
-	if (!/^[a-z0-9-]+[.]sandbox[.]aliyuncs[.]com$/.test(domain) || apiUrl !== "https://api." + domain) throw new Error(`${PLUGIN_ID}: Aliyun API URL and sandbox domain must match the same region`);
-	return {
-		provider: "aliyun",
-		apiUrl,
-		domain,
-		template: config.template.get(),
-		timeoutMs: config.timeoutMs.get(),
-		...credentialRefs("aliyun", refs)
-	};
-}
-function validateConfig(config) {
-	let apiUrl;
-	try {
-		apiUrl = new URL(config.apiUrl);
-	} catch {
-		throw new Error(`${PLUGIN_ID}: apiUrl must be an absolute HTTP(S) URL`);
-	}
-	if (!["https:", "http:"].includes(apiUrl.protocol) || apiUrl.username || apiUrl.password || apiUrl.hash || apiUrl.search) throw new Error(`${PLUGIN_ID}: apiUrl must be an HTTP(S) URL without credentials, query or fragment`);
-	if (config.domain.length > 253 || config.domain.split(".").some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) throw new Error(`${PLUGIN_ID}: domain must be a hostname without scheme or path`);
-	if (config.template.trim().length === 0) throw new Error(`${PLUGIN_ID}: template must not be empty`);
-	if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 1e3) throw new Error(`${PLUGIN_ID}: timeoutMs must be an integer of at least 1000`);
-	credentialRef(config.apiKeyRef);
-	return {
-		...config,
-		apiUrl: apiUrl.href.replace(/\/$/u, "")
-	};
 }
 export { Config, SandboxRuntime, apply, inject, name, readConfig, validateConfig };
 
