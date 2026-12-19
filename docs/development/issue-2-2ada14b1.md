@@ -18,10 +18,10 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 分片 stdout/stderr、中文、未换行半行及结束前错误输出可见 | `e2b_run_command` → E2B 命令句柄回调 → Remote command stream → 会话面板详情 | 运行中首个分片可见；stdout/stderr 顺序、UTF-8 字符和半行保持；最终显示真实退出码、错误尾部及准确截断状态 | 只有工具结束后才显示，中文替换字符，丢失尾部错误、退出码或截断状态不准确 | Box 最终 SHA `e3ce776` 专项和全量测试 76/76 通过，输出缓冲和 Remote 分别有单测；无真实 SDK 字节流/Host 首帧验证 | 未验证（实现和自动化测试通过，真实 SDK/Host/UI 可见性未验证） |
-| 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行；真实服务检查命令子进程 | A 的取消使 B、其子进程或沙箱失效；关闭详情 kill 命令 | Box 最终 SHA `e3ce776` 的 9 项运行时命令测试和 Remote/client 专项通过；无真实配置，未测远端 A/B 和 shell 子进程 | 未验证（mock 覆盖通过，真实服务和进程树未验证） |
-| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别前置或内部缺片，字符级裁剪有独立标记；撤权后结束订阅且不再下发；过期选择的命令不能更新缓存、回传输出或通过 Stop 操作 | 重开空白或遗漏缺片提示；撤权后仍能看或停；切换选择后旧调用污染新选择状态 | Box 最终 SHA `e3ce776` 的输出 store、Remote 授权和旧选择测试通过；无真实 Host/客户端组件重开与撤权操作验证 | 未验证（自动化分层覆盖通过，真实 UI/Remote 时序未验证） |
-| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 `CommandHandle` 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲各有明确上限和高输出断言；stdout 单独输出仍保留旧容量，失败保留 stderr 尾部；注明未知的最大入站分片与瞬时 RSS | 只限制 Remote 快照或工具返回，而 SDK 私有累积、插件历史或订阅对象仍随输出/订阅数量增长 | Box 最终 SHA `e3ce776` 的输出容量单测、`npm test`、typecheck、build 通过；模块模拟 25.6 MB 输入时常驻逻辑上界 40,960,000 UTF-16 单元。无真实 SDK 实例或进程 RSS 测量 | 未验证（缓存上限和构建验证通过，真实 SDK/RSS 峰值未验证） |
+| 1 | 分片 stdout/stderr、中文、未换行半行及结束前错误输出可见 | `e2b_run_command` → E2B 命令句柄回调 → Remote command stream → 会话面板详情 | 运行中首个分片可见；stdout/stderr 顺序、UTF-8 字符和半行保持；最终显示真实退出码、错误尾部及准确截断状态 | 只有工具结束后才显示，中文替换字符，丢失尾部错误、退出码或截断状态不准确 | Box SHA `35cd09f` 专项和全量测试 76/76 通过，输出缓冲和 Remote 分别有单测；无真实 SDK 字节流/Host 首帧验证 | 未验证（实现和自动化测试通过，真实 SDK/Host/UI 可见性未验证） |
+| 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行；真实服务检查命令子进程 | A 的取消使 B、其子进程或沙箱失效；关闭详情 kill 命令 | Box SHA `35cd09f` 的运行时命令测试和 Remote/client 专项通过；无真实配置，未测远端 A/B 和 shell 子进程 | 未验证（mock 覆盖通过，真实服务和进程树未验证） |
+| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别前置或内部缺片，字符级裁剪有独立标记；撤权后结束订阅且不再下发；过期选择的命令不能更新缓存、回传输出或通过 Stop 操作 | 重开空白或遗漏缺片提示；撤权后仍能看或停；切换选择后旧调用污染新选择状态 | Box SHA `35cd09f` 的输出 store、Remote 授权和旧选择测试通过；无真实 Host/客户端组件重开与撤权操作验证 | 未验证（自动化分层覆盖通过，真实 UI/Remote 时序未验证） |
+| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 `CommandHandle` 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲各有明确上限和高输出断言；stdout 单独输出仍保留旧容量，失败保留 stderr 尾部；注明未知的最大入站分片与瞬时 RSS | 只限制 Remote 快照或工具返回，而 SDK 私有累积、插件历史或订阅对象仍随输出/订阅数量增长 | Box SHA `35cd09f` 的输出容量单测、`npm test`、typecheck、build 通过；模块模拟 25.6 MB 输入时常驻逻辑上界 40,960,000 UTF-16 单元。无真实 SDK 实例或进程 RSS 测量 | 未验证（缓存上限和构建验证通过，真实 SDK/RSS 峰值未验证） |
 
 ## 起始审计（提交开发文档时）
 
@@ -61,7 +61,7 @@
 - `CommandResultBuffer` 保留既有四字段工具 JSON，stdout 单独输出最多 100,000 字符；混合输出时为 stderr 尾部保留最多 25,000 字符。输出回调期间同步修剪固定依赖 E2B SDK 2.51 的 `_stdout` 和 `_stderr` 私有字符串。
 - UI 在当前命令行提供完整输出详情和单命令停止，详情显示 stdout/stderr、完成状态、退出码、历史截断和缺失片段提示。旧 Host 快照缺少 `commands` 时兼容为空列表。
 - 新增输出缓冲、运行时并行/停止、准备与撤权竞争、Remote 授权和旧快照覆盖。当前测试对 SDK 字段使用 mock 句柄，没有直接实例化 SDK `CommandHandle` 或验证解码器的分字节 UTF-8 行为。
-- Box 在 `e3ce776687799efe13159aa26a6414460ecf1b8a` 的最终复验中通过专项 54/54、全量 76/76、typecheck 和 build；build 后四个跟踪 `dist/` 产物无漂移。
+- Box 在 `35cd09f99fa8d87a66a0ab397488d54819de2a3b` 的最终复验中通过专项 54/54、全量 76/76、typecheck 和 build；build 后四个跟踪 `dist/` 产物无漂移。
 - 真实 E2B 测试因 main1 未配置 `DSH_E2B_API_KEY` 和 `DSH_E2B_CUSTOM_API_KEY` 未执行。
 
 ## 修改范围
@@ -182,10 +182,10 @@ E2B 沙箱                                                    ①
 
 ## 交接结论
 
-- 最终代码和产物验证 SHA  `7ff23545bea2f4b2519b0e78e880c8d149a098d4`；开发文档最终 SHA 见 Draft PR #26 head
+- 最终代码、产物及文档验证 SHA  `35cd09f99fa8d87a66a0ab397488d54819de2a3b`
 - 远端分支  `codex/issue-2-2ada14b1`
 - Draft PR  [#26](https://github.com/admintertar/dsh-e2b-sandbox/pull/26)，面向 `main`，当前为 draft
-- Box 机器和验证 SHA  `main1 / 7ff23545bea2f4b2519b0e78e880c8d149a098d4`；#15 已释放并回读空闲
+- Box 机器和验证 SHA  `main1 / 35cd09f99fa8d87a66a0ab397488d54819de2a3b`；#15 已释放并回读空闲
 - 测试和构建结果  `main1 专项 54/54、npm test 76/76、typecheck、build 通过；build 后 dist 无漂移`
 - 需求矩阵结论  `自动化测试、缓存上限和构建通过；四个用户目标的真实服务验收未验证，矩阵按项列出证据范围`
 - 未验证项和下一步  `缺少 E2B API key，未测真实 A/B 服务端并行、kill 与 shell 子进程；未实例化 SDK 2.51 CommandHandle 验证字节级 UTF-8；真实 Remote/Host/UI 及本机 Desktop 验收待后续验收`
