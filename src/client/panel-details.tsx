@@ -5,23 +5,14 @@ import { Button, StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-clie
 import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
 import type { E2bSettingsKey } from './locales.ts'
-import { panelToolLabel, type PanelTranslate } from './session-panel.js'
+import { duration, panelToolLabel, type PanelTranslate } from './panel-projection.js'
+
+export { duration } from './panel-projection.js'
 
 export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
-}
-
-export function duration(ms: number, t: PanelTranslate): string {
-  if (!Number.isFinite(ms)) return '—'
-  const seconds = Math.max(0, Math.floor(ms / 1000))
-  const minutes = Math.floor(seconds / 60)
-  const hours = Math.floor(minutes / 60)
-  if (hours >= 24) return Math.floor(hours / 24) + t('panel.day') + hours % 24 + t('panel.hour')
-  if (hours) return hours + t('panel.hour') + minutes % 60 + t('panel.minute')
-  if (minutes) return minutes + t('panel.minute') + seconds % 60 + t('panel.second')
-  return seconds + t('panel.second')
 }
 
 type StatusProps = PropsRuntime<'conversation.session.panel.activity.item.status'> & InjectFace<PanelFace>

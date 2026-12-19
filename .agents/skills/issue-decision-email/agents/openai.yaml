@@ -1,0 +1,4 @@
+interface:
+  display_name: "邮件决策往返"
+  short_description: "用 Gmail 发送待决策事项并跟踪对应线程中的有效回复"
+  default_prompt: "使用 $issue-decision-email 为需要决策的调度事项发送邮件并等待匹配回复。"

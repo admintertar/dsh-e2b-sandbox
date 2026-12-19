@@ -1,12 +1,68 @@
-import { CredentialProvider } from "@deepseek-ai/dsh-credentials";
 import { Context, Service, Volatile } from "@deepseek-ai/cordis";
+import { CredentialProvider } from "@deepseek-ai/dsh-credentials";
 import { ToolsService } from "@deepseek-ai/dsh-tools";
 import { RemoteResult } from "@deepseek-ai/dsh-typert-protocol";
-import z from "@deepseek-ai/schemastery";
 import { FileSystem } from "@deepseek-ai/dsh-fs";
 import { WorkingDirectoryService } from "@deepseek-ai/dsh-working-directory";
 import { Agent } from "@deepseek-ai/dsh-agent";
 import { CommandExitError, Sandbox } from "e2b";
+import z from "@deepseek-ai/schemastery";
+/** Persistent E2B settings resolved by DSH. */
+interface Config {
+  /** Select one complete profile, including its credential reference. */
+  provider: Volatile<string>;
+  customApiUrl: Volatile<string>;
+  customDomain: Volatile<string>;
+  customTemplate: Volatile<string>;
+  customTimeoutMs: Volatile<number>;
+  customApiKeyRef: Volatile<string | undefined>;
+  /** Selected API base URL. */
+  apiUrl: Volatile<string>;
+  /** Sandbox service domain used to resolve sandbox hosts. */
+  domain: Volatile<string>;
+  /** Template used when the Agent creates a sandbox. */
+  template: Volatile<string>;
+  /** Default sandbox timeout in milliseconds. */
+  timeoutMs: Volatile<number>;
+  /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
+  apiKeyRef: Volatile<string | undefined>;
+}
+/** Plain JSON input accepted by the Loader before volatile references are made. */
+interface ConfigInput {
+  provider?: string;
+  customApiUrl?: string;
+  customDomain?: string;
+  customTemplate?: string;
+  customTimeoutMs?: number;
+  customApiKeyRef?: string;
+  apiUrl?: string;
+  domain?: string;
+  template?: string;
+  timeoutMs?: number;
+  apiKeyRef?: string;
+}
+/** DSH schema, with fields that can be edited in the settings page. */
+declare const Config: z<ConfigInput, Config>;
+/** Fully resolved non-secret configuration used by Host operations. */
+interface ResolvedConfig {
+  readonly provider?: 'aliyun' | 'custom';
+  /** Selected API base URL. */
+  readonly apiUrl: string;
+  /** Sandbox service domain. */
+  readonly domain: string;
+  /** Template used for new sandboxes. */
+  readonly template: string;
+  /** Default sandbox lifetime in milliseconds. */
+  readonly timeoutMs: number;
+  /** Credential reference containing the API key. */
+  readonly apiKeyRef: string;
+  /** Omitted when this profile already has a saved reference. */
+  readonly legacyApiKeyRef?: string;
+}
+/** Read a detached snapshot from all volatile DSH settings references. */
+declare function readConfig(config: Config): ResolvedConfig;
+/** Validate a current runtime config and normalize the API URL. */
+declare function validateConfig(config: ResolvedConfig): ResolvedConfig;
 /** The complete wire shape for one authorized session. */
 interface PanelSandbox {
   readonly sandboxId: string;
@@ -75,21 +131,15 @@ interface SandboxView {
 declare class SandboxRuntime extends Service {
   private readonly config;
   readonly panel: PanelState;
-  private readonly sessions;
+  private readonly selections;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
   /** Serialize panel lifecycle actions per remote sandbox. */
   private readonly management;
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
-  private forget;
   private revalidate;
-  /** Use the lease deadline for the first check and back off on failures or stale deadlines. */
-  private publish;
-  /** A late lookup cannot overwrite a newer selection or lifecycle change. */
-  private refresh;
   private assertActive;
-  /** Resolve credentials on every call so changing or clearing a key also invalidates cached handles. */
   private deployment;
   /** Commit the new selection only after the service confirms its public metadata. */
   private select;
@@ -122,67 +172,11 @@ declare class SandboxRuntime extends Service {
 declare const name = "dsh-e2b-sandbox";
 /** Host services used for settings, tools, credentials, and workspace access. */
 declare const inject: string[];
-/** Persistent E2B settings resolved by DSH. */
-interface Config {
-  /** Select one complete profile, including its credential reference. */
-  provider: Volatile<string>;
-  customApiUrl: Volatile<string>;
-  customDomain: Volatile<string>;
-  customTemplate: Volatile<string>;
-  customTimeoutMs: Volatile<number>;
-  customApiKeyRef: Volatile<string | undefined>;
-  /** Selected API base URL. */
-  apiUrl: Volatile<string>;
-  /** Sandbox service domain used to resolve sandbox hosts. */
-  domain: Volatile<string>;
-  /** Template used when the Agent creates a sandbox. */
-  template: Volatile<string>;
-  /** Default sandbox timeout in milliseconds. */
-  timeoutMs: Volatile<number>;
-  /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
-  apiKeyRef: Volatile<string | undefined>;
-}
-/** Plain JSON input accepted by the Loader before volatile references are made. */
-interface ConfigInput {
-  provider?: string;
-  customApiUrl?: string;
-  customDomain?: string;
-  customTemplate?: string;
-  customTimeoutMs?: number;
-  customApiKeyRef?: string;
-  apiUrl?: string;
-  domain?: string;
-  template?: string;
-  timeoutMs?: number;
-  apiKeyRef?: string;
-}
-/** DSH schema, with fields that can be edited in the settings page. */
-declare const Config: z<ConfigInput, Config>;
-/** Fully resolved non-secret configuration used by Host operations. */
-interface ResolvedConfig {
-  readonly provider?: 'aliyun' | 'custom';
-  /** Selected API base URL. */
-  readonly apiUrl: string;
-  /** Sandbox service domain. */
-  readonly domain: string;
-  /** Template used for new sandboxes. */
-  readonly template: string;
-  /** Default sandbox lifetime in milliseconds. */
-  readonly timeoutMs: number;
-  /** Credential reference containing the API key. */
-  readonly apiKeyRef: string;
-  /** Omitted when this profile already has a saved reference. */
-  readonly legacyApiKeyRef?: string;
-}
 /**
  * Install the Host runtime and Agent tools.
  * @param ctx - Cordis Host context.
  */
 declare function apply(ctx: Context, config: Config): void;
-/** Read a detached snapshot from all volatile DSH settings references. */
-declare function readConfig(config: Config): ResolvedConfig;
-/** Validate a current runtime config and normalize the API URL. */
-declare function validateConfig(config: ResolvedConfig): ResolvedConfig;
 declare module '@deepseek-ai/cordis' {
   interface Context {
     /** Per-session E2B sandbox manager and executor. */
@@ -194,5 +188,5 @@ declare module '@deepseek-ai/cordis' {
     workingDirectory: WorkingDirectoryService;
   }
 }
-export { Config, ResolvedConfig, SandboxRuntime, apply, inject, name, readConfig, validateConfig };
+export { Config, type ResolvedConfig, SandboxRuntime, apply, inject, name, readConfig, validateConfig };
 //# sourceMappingURL=index.d.ts.map

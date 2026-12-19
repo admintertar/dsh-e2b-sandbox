@@ -641,7 +641,7 @@ const panelDescriptors = [{
 		decode: panelResult
 	}
 }];
-// src/client/panel-details.tsx
+// src/client/panel-projection.ts
 function duration(ms, t) {
 	if (!Number.isFinite(ms)) return "—";
 	const seconds = Math.max(0, Math.floor(ms / 1e3));
@@ -652,6 +652,88 @@ function duration(ms, t) {
 	if (minutes) return minutes + t("panel.minute") + seconds % 60 + t("panel.second");
 	return seconds + t("panel.second");
 }
+const TOOL_LABELS = {
+	e2b_create_sandbox: "panel.create",
+	e2b_connect_sandbox: "panel.connect",
+	e2b_list_sandboxes: "panel.list",
+	e2b_get_sandbox_info: "panel.info",
+	e2b_pause_sandbox: "panel.pause",
+	e2b_resume_sandbox: "panel.resume",
+	e2b_destroy_sandbox: "panel.destroy",
+	e2b_run_command: "panel.run",
+	e2b_read_file: "panel.read",
+	e2b_write_file: "panel.write",
+	e2b_upload_workspace: "panel.upload"
+};
+const STATUS_LABELS = {
+	running: "panel.running",
+	done: "panel.done",
+	failed: "panel.failed",
+	canceled: "panel.canceled"
+};
+/** Translate a known E2B tool name without exposing command arguments or file contents. */
+function panelToolLabel(tool, t) {
+	return t((Object.hasOwn(TOOL_LABELS, tool) ? TOOL_LABELS[tool] : void 0) ?? "panel.other");
+}
+function shortId(id) {
+	return id.length > 14 ? id.slice(0, 6) + "…" + id.slice(-5) : id;
+}
+/** Only one row per Session. Host expires the transient result after four seconds. */
+function panelItems(snapshot, t, locale) {
+	if (!snapshot) return [];
+	const { sandbox, activities } = snapshot;
+	const visible = activities.filter((item) => !sandbox || !item.sandboxId || item.sandboxId === sandbox.sandboxId || item.tool === "e2b_connect_sandbox" || item.tool === "e2b_get_sandbox_info");
+	const running = visible.filter((item) => item.status === "running");
+	const active = running.find((item) => item.sandboxId === sandbox?.sandboxId) ?? running[0];
+	const activity = active ?? visible[0];
+	if (!activity && !sandbox) return [];
+	const state = t(sandbox?.state === "running" ? "panel.running" : sandbox?.state === "paused" ? "panel.paused" : "panel.unknown");
+	const statusText = activity ? t(STATUS_LABELS[activity.status]) : state;
+	const description = [];
+	if (sandbox) {
+		if (state !== statusText) description.push(state);
+		description.push(t(sandbox.provider === "aliyun" ? "aliyun" : "custom"));
+		if (sandbox.region) description.push(t("panel.region") + ": " + sandbox.region);
+		if (sandbox.templateId) description.push(t("template") + ": " + sandbox.templateId);
+		const expiry = new Date(sandbox.endAt);
+		if (Number.isFinite(expiry.getTime())) {
+			const local = expiry.toLocaleString(locale, {
+				dateStyle: "short",
+				timeStyle: "medium",
+				hourCycle: "h23"
+			});
+			description.push(t("panel.endAt") + ": " + local);
+		}
+	}
+	let label = state;
+	if (activity) {
+		label = panelToolLabel(activity.tool, t);
+		if (activity.outcome === "duplicates") label = t("panel.duplicates");
+		else if (running.length > 1) label += " · " + running.length + " " + t("panel.operations");
+		else if (!active) label += " · " + statusText;
+		if (activity.sandboxId && activity.sandboxId !== sandbox?.sandboxId) description.push(t("panel.target") + ": " + activity.sandboxId);
+	}
+	const target = sandbox?.sandboxId ?? activity?.sandboxId;
+	if (sandbox && activity?.sandboxId && activity.sandboxId !== sandbox.sandboxId) label += " (" + shortId(activity.sandboxId) + ")";
+	const startedAt = Date.parse(sandbox?.startedAt ?? "");
+	const stoppedAt = sandbox?.state === "paused" ? Date.parse(sandbox.pausedAt ?? "") : NaN;
+	const elapsed = (sandbox?.state === "running" ? Date.now() : stoppedAt) - startedAt;
+	const operationDuration = activity?.endedAt === void 0 ? void 0 : Math.max(0, activity.endedAt - activity.startedAt);
+	return [{
+		id: "current",
+		status: activity?.status ?? "inactive",
+		text: target ? shortId(target) + " · " + label : label,
+		time: sandbox ? duration(elapsed, t) : null,
+		action: sandbox ? { kind: "expand" } : void 0,
+		details: {
+			title: sandbox?.sandboxId ?? target ?? label,
+			statusText,
+			description,
+			usage: operationDuration === void 0 ? void 0 : { durationMs: operationDuration }
+		}
+	}];
+}
+// src/client/panel-details.tsx
 function SandboxStatus({ panelSessionId, usePanel, status }) {
 	const state = usePanel(panelSessionId, (frame) => frame?.sandbox?.state) ?? status;
 	if (state === "running") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, {
@@ -801,87 +883,6 @@ function Controls({ run, canPause, t, id }) {
 	] });
 }
 // src/client/session-panel.ts
-const TOOL_LABELS = {
-	e2b_create_sandbox: "panel.create",
-	e2b_connect_sandbox: "panel.connect",
-	e2b_list_sandboxes: "panel.list",
-	e2b_get_sandbox_info: "panel.info",
-	e2b_pause_sandbox: "panel.pause",
-	e2b_resume_sandbox: "panel.resume",
-	e2b_destroy_sandbox: "panel.destroy",
-	e2b_run_command: "panel.run",
-	e2b_read_file: "panel.read",
-	e2b_write_file: "panel.write",
-	e2b_upload_workspace: "panel.upload"
-};
-const STATUS_LABELS = {
-	running: "panel.running",
-	done: "panel.done",
-	failed: "panel.failed",
-	canceled: "panel.canceled"
-};
-/** Translate a known E2B tool name without exposing command arguments or file contents. */
-function panelToolLabel(tool, t) {
-	return t((Object.hasOwn(TOOL_LABELS, tool) ? TOOL_LABELS[tool] : void 0) ?? "panel.other");
-}
-function shortId(id) {
-	return id.length > 14 ? id.slice(0, 6) + "…" + id.slice(-5) : id;
-}
-/** Only one row per Session. Host expires the transient result after four seconds. */
-function panelItems(snapshot, t, locale) {
-	if (!snapshot) return [];
-	const { sandbox, activities } = snapshot;
-	const visible = activities.filter((item) => !sandbox || !item.sandboxId || item.sandboxId === sandbox.sandboxId || item.tool === "e2b_connect_sandbox" || item.tool === "e2b_get_sandbox_info");
-	const running = visible.filter((item) => item.status === "running");
-	const active = running.find((item) => item.sandboxId === sandbox?.sandboxId) ?? running[0];
-	const activity = active ?? visible[0];
-	if (!activity && !sandbox) return [];
-	const state = t(sandbox?.state === "running" ? "panel.running" : sandbox?.state === "paused" ? "panel.paused" : "panel.unknown");
-	const statusText = activity ? t(STATUS_LABELS[activity.status]) : state;
-	const description = [];
-	if (sandbox) {
-		if (state !== statusText) description.push(state);
-		description.push(t(sandbox.provider === "aliyun" ? "aliyun" : "custom"));
-		if (sandbox.region) description.push(t("panel.region") + ": " + sandbox.region);
-		if (sandbox.templateId) description.push(t("template") + ": " + sandbox.templateId);
-		const expiry = new Date(sandbox.endAt);
-		if (Number.isFinite(expiry.getTime())) {
-			const local = expiry.toLocaleString(locale, {
-				dateStyle: "short",
-				timeStyle: "medium",
-				hourCycle: "h23"
-			});
-			description.push(t("panel.endAt") + ": " + local);
-		}
-	}
-	let label = state;
-	if (activity) {
-		label = panelToolLabel(activity.tool, t);
-		if (activity.outcome === "duplicates") label = t("panel.duplicates");
-		else if (running.length > 1) label += " · " + running.length + " " + t("panel.operations");
-		else if (!active) label += " · " + statusText;
-		if (activity.sandboxId && activity.sandboxId !== sandbox?.sandboxId) description.push(t("panel.target") + ": " + activity.sandboxId);
-	}
-	const target = sandbox?.sandboxId ?? activity?.sandboxId;
-	if (sandbox && activity?.sandboxId && activity.sandboxId !== sandbox.sandboxId) label += " (" + shortId(activity.sandboxId) + ")";
-	const startedAt = Date.parse(sandbox?.startedAt ?? "");
-	const stoppedAt = sandbox?.state === "paused" ? Date.parse(sandbox.pausedAt ?? "") : NaN;
-	const elapsed = (sandbox?.state === "running" ? Date.now() : stoppedAt) - startedAt;
-	const duration$1 = activity?.endedAt === void 0 ? void 0 : Math.max(0, activity.endedAt - activity.startedAt);
-	return [{
-		id: "current",
-		status: activity?.status ?? "inactive",
-		text: target ? shortId(target) + " · " + label : label,
-		time: sandbox ? duration(elapsed, t) : null,
-		action: sandbox ? { kind: "expand" } : void 0,
-		details: {
-			title: sandbox?.sandboxId ?? target ?? label,
-			statusText,
-			description,
-			usage: duration$1 === void 0 ? void 0 : { durationMs: duration$1 }
-		}
-	}];
-}
 function PanelActivityIcon() {
 	return (0, react.createElement)(_deepseek_ai_dsh_client_ui_primitives_client.IconTerminalOutlineRegular, { size: 16 });
 }
