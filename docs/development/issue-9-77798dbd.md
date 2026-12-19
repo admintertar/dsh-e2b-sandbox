@@ -6,7 +6,7 @@
 - 分支  `codex/issue-9-77798dbd`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-9-77798dbd`
 - 执行会话  `执行会话 #9 · 大文件上传 · 77798dbd`
-- 文档状态  修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 和含 dist 的 `f40af799b48d96260f924f03c9ca2ac4b23d8e18` 已通过 Box，已同步最新主线 `2e30be67740d33f797bcce035196c69ed88f82e5`，本轮最终 SHA 待 Box 精确复验
+- 文档状态  最新主线候选 `eeb02d5a5ff3f7ea9b76201cab1884a9f53a6213` 已通过 Box 专项、全量测试及 build。包含本验证记录的最终文档提交仍需 main1 精确 SHA 复验，其结果将记录在对应的 Issue 进度评论
 
 ## 需求目标
 
@@ -73,6 +73,14 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 - `npm ci` 成功。上传专项通过 30 项，`npm test` 通过 8 个测试文件和 68 项，`npm run build` 中的 typecheck 与 tsdown 均通过。
 - build 更新仅涉及追踪文件 `dist/index.js`，大小 1,147,763 字节，SHA-256 为 `6a0429e0bc16b52ffacf0123ffa5caab5fba812b9f137d6f58d58ec4ca4d0302`。gzip 传回及解压后的文件摘要均与 Box 端一致。
 - `dist/index.js` 已纳入本地 worktree。推送包含 dist 和验证记录的新最终 SHA 后，main1 仍需从 GitHub fetch 并重跑专项、全量测试和 build/typecheck，确认产物不漂移。
+
+### 最新主线候选 Box 验证
+
+- main1 在 `/workspace/e2b/9-77798dbd` 从 GitHub fetch 并 detached checkout `eeb02d5a5ff3f7ea9b76201cab1884a9f53a6213`，tree 为 `6edd5ebb8c7496cdce717267b9f08037c8083891`。Box 和本地 SHA/tree 一致，Box 工作树检出时干净。
+- `npm ci` 在 Node `v24.21.0`、npm `11.19.0` 成功。npm 报告 5 项依赖审计发现，其中 2 项 moderate、3 项 high，本轮未改依赖。
+- 上传专项通过 30 项，`npm test` 通过 8 个测试文件和 68 项，`npm run build` 中 typecheck 和 tsdown build 均通过。
+- build 后 `dist/index.js` 为 1,147,763 字节，SHA-256 `6a0429e0bc16b52ffacf0123ffa5caab5fba812b9f137d6f58d58ec4ca4d0302`，与提交产物相同。Box 工作树保持干净，无构建漂移。
+- 含本段验证记录的文档提交 SHA 仍须由 main1 fetch 并重复专项、全量测试、build/typecheck 与产物核对。该精确 SHA 结果将在最后的 Issue 进度评论记录，避免验证后继续修改分支提交。
 
 ### 未验证
 
@@ -152,9 +160,9 @@ Agent 工具：e2b_upload_workspace
 | 快速检查 | 分块失败、组装/校验失败、取消、清理失败和部分结果 | SDK/命令 fault injection | 已提交目标可识别，未替换目标字节不变，临时清理状态与确认字节正确 | 本机轻量测试 |
 | 快速检查 | 失败后远端冲突改变，再扫描重试 | 扫描确认集成测试 | 旧 token 不可重放，新调用发现目标变化并拒绝覆盖 | 本机轻量测试 |
 | Box 专项 | 修订候选上上传流程相关检查 | `./node_modules/.bin/vitest run test/tools.upload.test.ts` | 30 项通过 | main1 上修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 已通过 |
-| Box 全量 | 锁文件依赖、完整测试、类型和构建 | `npm ci`、`npm test`、`npm run build` | 8 个文件 68 项通过，typecheck/build 通过 | main1 上 `f40af799b48d96260f924f03c9ca2ac4b23d8e18` 已通过；新增主线提交后 SHA 待复验 |
+| Box 全量 | 锁文件依赖、完整测试、类型和构建 | `npm ci`、`npm test`、`npm run build` | 8 个文件 68 项通过，typecheck/build 通过 | main1 上 `eeb02d5a5ff3f7ea9b76201cab1884a9f53a6213` 已通过 |
 | Box 产物 | build 更新的追踪文件与构建输入一致 | 比较 Box 产物 SHA 并取回 `dist/index.js` | 取回内容与 Box SHA 相同，大小 1,147,763 字节 | dist 已提交并在 `f40af799b48d96260f924f03c9ca2ac4b23d8e18` 复验通过 |
-| Box 复验 | 最新主线同步和文档提交后的 SHA 复验 | 从 GitHub fetch 指定同步后 SHA，重复全量命令并比较产物 | 测试/build 通过，生成物不漂移 | 当前分支 SHA 推送后由 main1 执行 |
+| Box 复验 | 包含当前 Box 记录的最终文档提交 SHA | 从 GitHub fetch 推送后的精确 SHA，重复专项、全量命令并比较产物 | 测试/build 通过，生成物不漂移 | main1 对最终文档提交待执行 |
 | Desktop 验收 | 本机 DSH 真实消息与 UI | 调度安排的唯一验收会话 | 不属于本次 draft PR 交付，待合并及主线检查后 | 未启动 |
 
 ## 云沙箱验证计划
@@ -163,7 +171,7 @@ Agent 工具：e2b_upload_workspace
 - 任务目录 `/workspace/e2b/9-77798dbd`。Box 从 GitHub fetch `codex/issue-9-77798dbd` 并先后 checkout 候选 `b57a345a99d1187edd446bb46187ef0075ac2f65` 和修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3`。
 - 候选 SHA `b57a345a99d1187edd446bb46187ef0075ac2f65` 上的 `npm ci`、28 项上传专项、`npm test` 的 66 项和 `npm run build` 均通过。build 更新了 `dist/index.js`，已核对摘要并取回。
 - 新增 workspace 复核与目标目录竞态保护后，本地专项 30 项通过，typecheck 和 `git diff --check` 通过。修订候选的 30 项专项、68 项全量测试和 build/typecheck 均通过，更新的 `dist/index.js` 已取回。
-- `origin/main` 已推进至 `2e30be67740d33f797bcce035196c69ed88f82e5`，其新增变更仅涉及 issue-development、issue-orchestrator 和 issue-watchdog 技能文档，已合入专属分支。本机专项、typecheck、`git diff --check` 和 dist SHA 复核将在同步文档提交后重跑。同步后分支 SHA 推送并登记至 #15 后，Box 将从远端 fetch 精确 SHA，重跑上传专项、全量测试和构建，核对产物不漂移。源码只从远端 Git 拉取，本地未上传源码归档。
+- `origin/main` 已推进至 `2e30be67740d33f797bcce035196c69ed88f82e5`，其新增变更仅涉及 issue-development、issue-orchestrator 和 issue-watchdog 技能文档，已合入专属分支。本机专项、typecheck、`git diff --check` 和 dist SHA 复核通过。main1 在推送分支 SHA `eeb02d5a5ff3f7ea9b76201cab1884a9f53a6213` 后通过专项、全量测试、build/typecheck 和 dist 不漂移检查。记录本结果的文档提交将作为最终精确 SHA 再验证。源码只从远端 Git 拉取，本地未上传源码归档。
 - 验证结束后停止进程、清理本轮临时传输文件、按 #15 release 并回读空闲。draft PR 前记录 Box 别名、最终验证 SHA、命令结果和产物核对结论。
 
 ## 风险和未验证项
@@ -185,13 +193,14 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | Box 修订候选验证 | main1 在 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 执行依赖安装、专项、全量测试和 build/typecheck | 上传专项 `30 passed`；`npm test` 为 `68 passed`；`npm run build` 通过。新 `dist/index.js` SHA-256 `6a0429e0bc16b52ffacf0123ffa5caab5fba812b9f137d6f58d58ec4ca4d0302` | 提交匹配 dist 和验证记录，Box 对最终 SHA 复验 |
 | 2026-12-20 | 主线同步 | 将 `origin/main` `433404a6598f001a9bae8897c3b2961530e6bf53` 合入专属分支 | 合并提交 `1935abbaa350d4641e60bb5b10bc182098df4bda`；该步本机上传专项 `30 passed`、typecheck、`git diff --check` 与 dist SHA 复核通过 | 后续重新同步有更新的主线提交 |
 | 2026-12-20 | 最新主线同步 | 将 `origin/main` `2e30be67740d33f797bcce035196c69ed88f82e5` 合入专属分支，新增提交只更新技能文档 | 合并提交 `593c6ccff1761712bdb5af55f82e7ae6d6aac6a7`；本地专项 `30 passed`、typecheck、`git diff --check` 通过，`dist/index.js` SHA-256 为 `6a0429e0bc16b52ffacf0123ffa5caab5fba812b9f137d6f58d58ec4ca4d0302` | 推送本记录并按 #15 登记 main1，对最终 SHA 重跑专项、全量测试和 build/typecheck |
+| 2026-12-20 | 最新主线候选 Box 验证 | main1 精确 checkout `eeb02d5a5ff3f7ea9b76201cab1884a9f53a6213`，执行依赖安装、上传专项、全量测试和 build/typecheck | tree `6edd5ebb8c7496cdce717267b9f08037c8083891`；专项 `30 passed`、全量 `68 passed`、build/typecheck 通过；dist 未漂移 | 提交本验证记录，main1 对最终文档 SHA 精确复验 |
 
 ## 交接结论
 
-- 最终提交 SHA  `最新主线同步文档提交后由 Box 复验`
+- 最终提交 SHA  `包含验证记录的文档提交后由 main1 精确复验`
 - 远端分支  `codex/issue-9-77798dbd`
 - Draft PR  `待填写`
-- Box 机器和验证 SHA  `main1 已验证修订候选 dc996a8b22a2c2610dd251f661a56fd4608111c3 和含 dist SHA f40af799b48d96260f924f03c9ca2ac4b23d8e18；最新主线同步后的最终 SHA 待复验`
-- 测试和构建结果  `修订候选专项 30/30、全量 68/68、typecheck/build 通过，dist/index.js 已取回`
+- Box 机器和验证 SHA  `main1 已验证 dc996a8b22a2c2610dd251f661a56fd4608111c3、f40af799b48d96260f924f03c9ca2ac4b23d8e18 和最新主线候选 eeb02d5a5ff3f7ea9b76201cab1884a9f53a6213；包含本验证记录的最终文档提交待精确复验`
+- 测试和构建结果  `eeb02d5a 专项 30/30、全量 68/68、typecheck/build 通过，dist SHA-256 未漂移；最终文档 SHA 由 main1 和最后进度评论补充`
 - 需求矩阵结论  `实现相关自动化目标本地和 Box 通过，实际 Aliyun 模板/地域、256 MiB 与 10,000 文件边界直接测试未覆盖`
 - 未验证项和下一步  `阿里云目标地域及本机 Desktop 实际验收待调度流程`
