@@ -1,3 +1,5 @@
+import type { UploadProgress } from './transfer.js'
+
 /** The complete wire shape for one authorized session. */
 export interface PanelSandbox {
   readonly sandboxId: string
@@ -18,6 +20,7 @@ export interface PanelActivity {
   readonly tool: string
   readonly sandboxId?: string
   readonly commandPreview?: string
+  readonly upload?: UploadProgress
   readonly status: 'running' | 'done' | 'failed' | 'canceled'
   readonly startedAt: number
   readonly endedAt?: number
@@ -86,13 +89,25 @@ export class PanelState {
     return (status: Exclude<PanelActivity['status'], 'running'>, outcome?: PanelActivity['outcome']) => {
       if (!state.activities.delete(item)) return
       this.clearResult(state)
-      const { commandPreview, ...operation } = item
+      const { commandPreview, upload, ...operation } = item
       const result = { ...operation, status, endedAt: Date.now(), ...(outcome ? { outcome } : {}) }
       state.activities.add(result)
       state.timer = setTimeout(() => {
         if (state.activities.delete(result)) this.changed(id, state)
       }, 4_000).unref()
       this.changed(id, state)
+    }
+  }
+
+  uploadProgress(id: string, callId: string, progress: UploadProgress): void {
+    const state = this.sessions.get(id)
+    if (!state) return
+    for (const item of state.activities) {
+      if (item.id === callId && item.tool === 'e2b_upload_workspace' && item.status === 'running') {
+        Object.assign(item, { upload: progress })
+        this.changed(id, state)
+        return
+      }
     }
   }
 

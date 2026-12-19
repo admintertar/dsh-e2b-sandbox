@@ -27438,7 +27438,7 @@ var PanelState = class {
 		return (status, outcome) => {
 			if (!state.activities.delete(item)) return;
 			this.clearResult(state);
-			const { commandPreview, ...operation } = item;
+			const { commandPreview, upload, ...operation } = item;
 			const result = {
 				...operation,
 				status,
@@ -27451,6 +27451,15 @@ var PanelState = class {
 			}, 4e3).unref();
 			this.changed(id, state);
 		};
+	}
+	uploadProgress(id, callId, progress) {
+		const state = this.sessions.get(id);
+		if (!state) return;
+		for (const item of state.activities) if (item.id === callId && item.tool === "e2b_upload_workspace" && item.status === "running") {
+			Object.assign(item, { upload: progress });
+			this.changed(id, state);
+			return;
+		}
 	}
 	clear(id) {
 		const state = this.sessions.get(id);
@@ -27862,12 +27871,159 @@ var SandboxRuntime = class extends Service {
 		this.panel.dispose();
 	}
 };
+// src/transfer.ts
+const MAX_WORKSPACE_FILE_BYTES = 67108864;
+const CHUNK_BYTES = 8388608;
+function hashBytes(bytes) {
+	return createHash("sha256").update(bytes).digest("hex");
+}
+async function remoteFingerprint(sandbox, path, signal) {
+	if (!await sandbox.files.exists(path, { signal })) return void 0;
+	const entry = await sandbox.files.getInfo(path, { signal });
+	if (entry.type !== import_dist.FileType.FILE || entry.symlinkTarget !== void 0) return {
+		kind: "other",
+		size: entry.size
+	};
+	if (entry.size > 67108864) return {
+		kind: "other",
+		size: entry.size
+	};
+	const reader = (await sandbox.files.read(path, {
+		format: "stream",
+		signal,
+		streamIdleTimeoutMs: 15e3
+	})).getReader();
+	const hash = createHash("sha256");
+	let size = 0;
+	let complete = false;
+	try {
+		while (true) {
+			signal.throwIfAborted();
+			const part = await reader.read();
+			if (part.done) {
+				complete = true;
+				break;
+			}
+			size += part.value.byteLength;
+			if (size > 67108864) return {
+				kind: "other",
+				size: (await sandbox.files.getInfo(path, { signal })).size
+			};
+			hash.update(part.value);
+		}
+	} finally {
+		if (!complete) try {
+			await reader.cancel();
+		} catch {}
+		reader.releaseLock();
+	}
+	const after = await sandbox.files.getInfo(path, { signal });
+	if (after.type !== import_dist.FileType.FILE || after.symlinkTarget !== void 0 || after.size !== size || entry.size !== size) throw new ToolArgsError([`remote file changed while scanning: ${path}; scan again`]);
+	return {
+		kind: "file",
+		size,
+		hash: hash.digest("hex")
+	};
+}
+function tooLarge(error) {
+	return error instanceof Error && ("statusCode" in error && error.statusCode === 413 || /^(?:413\b)|EntityTooLarge|Payload Too Large/iu.test(error.message));
+}
+async function cleanup(sandbox, paths) {
+	const signal = AbortSignal.timeout(1e4);
+	return (await Promise.allSettled([...paths].map(async (path) => {
+		if (await sandbox.files.exists(path, { signal })) await sandbox.files.remove(path, { signal });
+	}))).every((result) => result.status === "fulfilled");
+}
+async function transferFile(sandbox, target, bytes, options) {
+	const { signal, expected, checkSource, progress } = options;
+	const parent = posix.dirname(target);
+	const name = ".dsh-upload-" + randomUUID();
+	const staged = posix.join(parent, name);
+	const temporary = /* @__PURE__ */ new Set();
+	const state = {
+		phase: "transfer",
+		confirmed: 0,
+		total: bytes.byteLength,
+		chunk: 1
+	};
+	function phase(value) {
+		state.phase = value;
+		progress({ ...state });
+	}
+	async function write(path, data) {
+		checkSource();
+		signal.throwIfAborted();
+		temporary.add(path);
+		await sandbox.files.write(path, new Uint8Array(data).buffer, { signal });
+		state.confirmed += data.byteLength;
+		progress({ ...state });
+	}
+	let reason = "Transfer interrupted or service unavailable";
+	try {
+		phase("transfer");
+		let split = (options.provider === "aliyun" || /[.]sandbox[.]aliyuncs[.]com$/iu.test(sandbox.sandboxDomain)) && bytes.byteLength > CHUNK_BYTES;
+		if (!split) try {
+			await write(staged, bytes);
+		} catch (error) {
+			if (!tooLarge(error) || bytes.byteLength <= CHUNK_BYTES) throw error;
+			split = true;
+		}
+		if (split) {
+			const parts = [];
+			for (let offset = 0; offset < bytes.byteLength; offset += CHUNK_BYTES) {
+				state.chunk = parts.length + 1;
+				const part = name + "." + state.chunk;
+				parts.push(part);
+				await write(posix.join(parent, part), bytes.subarray(offset, offset + CHUNK_BYTES));
+			}
+			checkSource();
+			phase("merge");
+			temporary.add(staged);
+			if ((await sandbox.commands.run("cat " + parts.join(" ") + " > " + name, {
+				cwd: parent,
+				signal
+			})).exitCode !== 0) throw new Error("Merge failed");
+		}
+		phase("verify");
+		const verified = await remoteFingerprint(sandbox, staged, signal);
+		if (verified?.hash !== options.hash || verified.size !== bytes.byteLength) {
+			reason = "Staged file size or SHA-256 mismatch";
+			throw new Error(reason);
+		}
+		await options.checkParents();
+		const current = await remoteFingerprint(sandbox, target, signal);
+		if (current?.kind !== expected?.kind || current?.size !== expected?.size || current?.hash !== expected?.hash || current?.kind === "other") {
+			reason = "Destination changed during transfer";
+			throw new Error(reason);
+		}
+		checkSource();
+		signal.throwIfAborted();
+		phase("commit");
+		await sandbox.files.rename(staged, target, { signal });
+		temporary.delete(staged);
+		return {
+			ok: true,
+			cleaned: await cleanup(sandbox, temporary)
+		};
+	} catch (error) {
+		const cleaned = await cleanup(sandbox, temporary);
+		if (signal.aborted) reason = "Upload canceled";
+		else if (tooLarge(error)) reason = "Service rejected the request size";
+		else if (error instanceof ToolArgsError) reason = "Workspace, selection or confirmation changed";
+		else if (state.phase === "commit") reason = "Final move unconfirmed. Check the destination";
+		return {
+			ok: false,
+			...state,
+			reason,
+			cleaned
+		};
+	}
+}
 // src/tools.ts
 const RESULT_OBJECT = { type: "json" };
 const EMPTY_RESULT = { type: "json" };
 const MAX_TEXT_FILE_BYTES = 2097152;
 const WORKSPACE_DIR = "/home/user/workspace";
-const MAX_WORKSPACE_FILE_BYTES = 67108864;
 const MAX_WORKSPACE_FILES = 1e4;
 const MAX_WORKSPACE_BYTES = 268435456;
 const MAX_COMMAND_OUTPUT_CHARS = 1e5;
@@ -28209,6 +28365,20 @@ function registerTools(ctx, runtime) {
 						type: "integer",
 						required: true
 					},
+					uploaded_bytes: {
+						type: "integer",
+						required: true
+					},
+					cleanup_failed_paths: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					failed_path: { type: "string" },
+					failed_phase: { type: "string" },
+					failed_chunk: { type: "integer" },
+					confirmed_bytes: { type: "integer" },
+					total_bytes: { type: "integer" },
 					unchanged: {
 						type: "integer",
 						required: true
@@ -28280,7 +28450,7 @@ async function trackTool(runtime, tool, args, exec, execute) {
 	try {
 		const value = await execute();
 		const result = value;
-		if (value === false || result.exitCode || result.status === "blocked" || result.status === "conflict") finish("failed");
+		if (value === false || result.exitCode || result.status === "blocked" || result.status === "conflict" || result.status === "failed") finish("failed");
 		else finish("done", result.status === "duplicates" ? "duplicates" : "ok");
 		return value;
 	} catch (error) {
@@ -28296,7 +28466,7 @@ async function uploadWorkspace(ctx, runtime, pendingScans, uploadLocks, scanId, 
 	return withUploadLock(uploadLocks, sandbox.sandboxId, async () => {
 		if (ctx.workingDirectory.host(agent.session)) throw new ToolArgsError(["select a local DSH workspace before uploading"]);
 		if (await runtime.selected(agent, exec.signal) !== sandbox) throw new ToolArgsError(["the selected sandbox changed while waiting to upload. Scan again"]);
-		return uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwritePaths, agent, exec);
+		return uploadWorkspaceLocked(ctx, runtime, sandbox, pendingScans, scanId, overwritePaths, agent, exec);
 	});
 }
 async function withUploadLock(locks, sandboxId, action) {
@@ -28314,7 +28484,7 @@ async function withUploadLock(locks, sandboxId, action) {
 		if (locks.get(sandboxId) === current) locks.delete(sandboxId);
 	}
 }
-async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwritePaths, agent, exec) {
+async function uploadWorkspaceLocked(ctx, runtime, sandbox, pendingScans, scanId, overwritePaths, agent, exec) {
 	exec.signal.throwIfAborted();
 	const sessionId = String(agent.session.id);
 	prunePendingScans(pendingScans);
@@ -28331,9 +28501,11 @@ async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwri
 		sandbox_id: sandbox.sandboxId,
 		workspace_dir: WORKSPACE_DIR
 	};
+	const selected = runtime.panel.snapshot(sessionId).sandbox;
 	const cwd = await ctx.workingDirectory.ensure(agent, exec.signal);
 	const checkWorkspace = () => {
 		exec.signal.throwIfAborted();
+		if (selected && runtime.panel.snapshot(sessionId).sandbox?.selectionId !== selected.selectionId) throw new ToolArgsError(["the selected sandbox changed during upload. Scan again"]);
 		if (ctx.workingDirectory.host(agent.session) || ctx.workingDirectory.get(agent.session) !== cwd) throw new ToolArgsError(["the session workspace changed during upload. Scan again"]);
 	};
 	checkWorkspace();
@@ -28343,95 +28515,111 @@ async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwri
 	const files = [];
 	await collectFiles(ctx, root, root, files, { totalBytes: 0 }, exec.signal);
 	checkWorkspace();
+	const local = new Map(files.map((file) => [file.path, file]));
 	if (pending) {
-		const current = new Map(files.map((file) => [file.path, file]));
-		if (!sameManifest(pending.files, current)) throw new ToolArgsError(["the workspace changed since the scan; scan again before uploading"]);
+		if (!sameManifest(pending.files, local)) throw new ToolArgsError(["the workspace changed since the scan; scan again before uploading"]);
 		await verifyWorkspaceParents(sandbox, files, exec.signal);
-		const expectedRemote = pending.existing;
-		if (!sameRemoteManifest(expectedRemote, await inspectRemotePaths(sandbox, files.map((file) => file.path), exec.signal))) throw new ToolArgsError(["the sandbox files changed since the scan; scan again before uploading"]);
-		let uploaded = 0;
-		for (const path of requested) {
-			exec.signal.throwIfAborted();
-			const previous = pending.files.get(path);
-			const local = current.get(path);
-			if (previous === void 0 || local === void 0) throw new ToolArgsError([`file is not part of the confirmed workspace: ${path}`]);
-			const bytes = await ctx.fs.readBytes(local.target, exec.signal, MAX_WORKSPACE_FILE_BYTES);
-			if (hashBytes(bytes) !== previous.hash) throw new ToolArgsError([`local file changed since the scan: ${path}; scan again before upload`]);
-			const currentFingerprint = await remoteFingerprint(sandbox, WORKSPACE_DIR + "/" + path, exec.signal);
-			const expectedFingerprint = expectedRemote.get(path);
-			if (Date.now() >= pending.expiresAt || currentFingerprint === void 0 || expectedFingerprint === void 0 || currentFingerprint.kind !== expectedFingerprint.kind || currentFingerprint.hash !== expectedFingerprint.hash || currentFingerprint.size !== expectedFingerprint.size) throw new ToolArgsError([`remote file changed since the scan: ${path}; scan again before upload`]);
-			checkWorkspace();
-			await sandbox.files.write(WORKSPACE_DIR + "/" + path, new Uint8Array(bytes).buffer, { signal: exec.signal });
-			uploaded += 1;
-		}
-		const skippedPaths = [
-			...pending.unchangedPaths,
-			...pending.conflictingPaths,
-			...pending.blockedPaths
-		].filter((path) => !requested.has(path)).sort();
-		const unchangedPaths = pending.unchangedPaths.filter((path) => !requested.has(path));
+	} else {
+		await ensureWorkspaceDirectory(sandbox, exec.signal);
+		for (const file of files) await ensureWorkspaceParents(sandbox, file.path, exec.signal);
+	}
+	const existing = await inspectRemotePaths(sandbox, [...local.keys()], exec.signal);
+	if (pending && !sameRemoteManifest(pending.existing, existing)) throw new ToolArgsError(["the sandbox files changed since the scan; scan again before uploading"]);
+	const uploaded = [];
+	let uploadedBytes = 0;
+	const cleanupFailed = [];
+	const unchangedPaths = pending?.unchangedPaths.filter((path) => !requested.has(path)) ?? [];
+	const conflictingPaths = pending?.conflictingPaths.filter((path) => !requested.has(path)) ?? [];
+	const blockedPaths = pending?.blockedPaths ?? [];
+	function summary() {
 		return {
-			status: "uploaded",
 			...destination,
-			uploaded,
-			uploaded_paths: [...requested],
+			uploaded: uploaded.length,
+			uploaded_paths: uploaded,
+			uploaded_bytes: uploadedBytes,
+			cleanup_failed_paths: cleanupFailed,
 			unchanged: unchangedPaths.length,
 			unchanged_paths: unchangedPaths,
-			skipped_paths: skippedPaths,
-			conflicts: [],
-			blocked_paths: pending.blockedPaths,
-			message: "Selected duplicate files were replaced. All other duplicate files were skipped."
+			skipped_paths: [
+				...unchangedPaths,
+				...conflictingPaths,
+				...blockedPaths
+			].sort(),
+			conflicts: conflictingPaths,
+			blocked_paths: blockedPaths
 		};
 	}
-	const uploaded = [];
-	const unchangedPaths = [];
-	const conflictingPaths = [];
-	const blockedPaths = [];
-	await ensureWorkspaceDirectory(sandbox, exec.signal);
-	for (const file of files) await ensureWorkspaceParents(sandbox, file.path, exec.signal);
-	const existing = await inspectRemotePaths(sandbox, files.map((file) => file.path), exec.signal);
-	for (const file of files) {
-		exec.signal.throwIfAborted();
-		const targetPath = WORKSPACE_DIR + "/" + file.path;
-		await ensureWorkspaceParents(sandbox, file.path, exec.signal);
-		let remote = existing.get(file.path);
-		if (!remote) {
-			const bytes = await ctx.fs.readBytes(file.target, exec.signal, MAX_WORKSPACE_FILE_BYTES);
-			if (hashBytes(bytes) !== file.hash) throw new ToolArgsError(["local file changed during upload. Scan again"]);
-			remote = await remoteFingerprint(sandbox, targetPath, exec.signal);
-			if (!remote) {
-				checkWorkspace();
-				await sandbox.files.write(targetPath, new Uint8Array(bytes).buffer, { signal: exec.signal });
-				uploaded.push(file.path);
-				existing.set(file.path, {
-					kind: "file",
-					size: bytes.byteLength,
-					hash: file.hash
-				});
+	const checkSource = () => {
+		checkWorkspace();
+		if (pending && Date.now() >= pending.expiresAt) throw new ToolArgsError(["confirmation expired. Scan again"]);
+	};
+	const progress = (state) => runtime.panel.uploadProgress(sessionId, exec.callId, state);
+	for (const path of pending ? requested : local.keys()) {
+		const file = local.get(path);
+		const target = WORKSPACE_DIR + "/" + path;
+		try {
+			checkSource();
+			let remote = existing.get(path);
+			let bytes;
+			if (pending || !remote) {
+				await verifyWorkspaceParents(sandbox, [file], exec.signal);
+				bytes = await ctx.fs.readBytes(file.target, exec.signal, MAX_WORKSPACE_FILE_BYTES);
+				if (hashBytes(bytes) !== file.hash) throw new ToolArgsError(["local file changed during upload. Scan again"]);
+				if (!pending) remote = await remoteFingerprint(sandbox, target, exec.signal);
+			}
+			if (!pending && remote) {
+				existing.set(path, remote);
+				if (remote.kind === "other") blockedPaths.push(path);
+				else if (remote.hash === file.hash) unchangedPaths.push(path);
+				else conflictingPaths.push(path);
 				continue;
 			}
-			existing.set(file.path, remote);
+			const transfer = await transferFile(sandbox, target, bytes, {
+				signal: exec.signal,
+				provider: selected?.provider ?? "custom",
+				hash: file.hash,
+				expected: remote,
+				checkSource,
+				checkParents: () => verifyWorkspaceParents(sandbox, [file], exec.signal),
+				progress
+			});
+			if (!transfer.cleaned) cleanupFailed.push(path);
+			if (!transfer.ok) return {
+				...summary(),
+				status: "failed",
+				failed_path: path,
+				failed_phase: transfer.phase,
+				failed_chunk: transfer.chunk,
+				confirmed_bytes: transfer.confirmed,
+				total_bytes: transfer.total,
+				message: transfer.reason + ". Rescan with {} and review conflicts before retrying."
+			};
+			uploaded.push(path);
+			uploadedBytes += file.size;
+			existing.set(path, {
+				kind: "file",
+				size: file.size,
+				hash: file.hash
+			});
+		} catch (error) {
+			if (!uploaded.length && error instanceof ToolArgsError) throw error;
+			return {
+				...summary(),
+				status: "failed",
+				failed_path: path,
+				failed_phase: "prepare",
+				message: "File preparation failed. Rescan with {} and review conflicts before retrying."
+			};
 		}
-		if (remote.kind === "other") blockedPaths.push(file.path);
-		else if (remote.hash === file.hash) unchangedPaths.push(file.path);
-		else conflictingPaths.push(file.path);
 	}
-	const skipped = [
-		...unchangedPaths,
-		...conflictingPaths,
-		...blockedPaths
-	].sort();
-	const result = {
-		...destination,
-		uploaded: uploaded.length,
-		uploaded_paths: uploaded,
-		unchanged: unchangedPaths.length,
-		unchanged_paths: unchangedPaths,
-		skipped_paths: skipped,
-		conflicts: conflictingPaths,
-		blocked_paths: blockedPaths
+	const result = summary();
+	if (pending) return {
+		...result,
+		status: "uploaded",
+		conflicts: [],
+		message: "Selected duplicate files were replaced. All other duplicate files were skipped."
 	};
-	if (!skipped.length) return {
+	if (!result.skipped_paths.length) return {
 		...result,
 		status: "uploaded"
 	};
@@ -28483,7 +28671,7 @@ async function collectFiles(ctx, root, directory, files, sizeBudget, signal) {
 		if (filePath.startsWith("../") || filePath === ".." || isAbsolute(filePath)) continue;
 		if (files.length >= MAX_WORKSPACE_FILES) throw new ToolArgsError([`workspace contains more than ${MAX_WORKSPACE_FILES} files`]);
 		const size = info.size ?? 0;
-		if (size > MAX_WORKSPACE_FILE_BYTES) throw new ToolArgsError([`file exceeds the workspace upload file limit: ${filePath}`]);
+		if (size > 67108864) throw new ToolArgsError([`${filePath} exceeds the 64 MiB workspace upload file limit. Reduce it or use configured external storage.`]);
 		if (sizeBudget.totalBytes + size > MAX_WORKSPACE_BYTES) throw new ToolArgsError([`workspace exceeds the ${MAX_WORKSPACE_BYTES} byte upload limit`]);
 		const limit = Math.min(MAX_WORKSPACE_FILE_BYTES, MAX_WORKSPACE_BYTES - sizeBudget.totalBytes);
 		const bytes = await ctx.fs.readBytes(target, signal, limit);
@@ -28510,9 +28698,6 @@ function absoluteSandboxPath(path) {
 	if (normalized !== path.replace(/\/+$/u, "") && normalized !== "/") throw new ToolArgsError(["path must be normalized and must not contain traversal segments"]);
 	return normalized;
 }
-function hashBytes(bytes) {
-	return createHash("sha256").update(bytes).digest("hex");
-}
 function prunePendingScans(scans) {
 	const now = Date.now();
 	for (const [id, scan] of scans) if (scan.expiresAt <= now) scans.delete(id);
@@ -28529,54 +28714,6 @@ function sameManifest(previous, current) {
 		if (after === void 0 || before.target.targetKey !== after.target.targetKey || before.hash !== after.hash || before.version !== after.version || before.size !== after.size) return false;
 	}
 	return true;
-}
-async function remoteFingerprint(sandbox, path, signal) {
-	if (!await sandbox.files.exists(path, { signal })) return void 0;
-	const entry = await sandbox.files.getInfo(path, { signal });
-	if (entry.type !== import_dist.FileType.FILE || entry.symlinkTarget !== void 0) return {
-		kind: "other",
-		size: entry.size
-	};
-	if (entry.size > MAX_WORKSPACE_FILE_BYTES) return {
-		kind: "other",
-		size: entry.size
-	};
-	const reader = (await sandbox.files.read(path, {
-		format: "stream",
-		signal,
-		streamIdleTimeoutMs: 15e3
-	})).getReader();
-	const hash = createHash("sha256");
-	let size = 0;
-	let complete = false;
-	try {
-		while (true) {
-			signal.throwIfAborted();
-			const part = await reader.read();
-			if (part.done) {
-				complete = true;
-				break;
-			}
-			size += part.value.byteLength;
-			if (size > MAX_WORKSPACE_FILE_BYTES) return {
-				kind: "other",
-				size: (await sandbox.files.getInfo(path, { signal })).size
-			};
-			hash.update(part.value);
-		}
-	} finally {
-		if (!complete) try {
-			await reader.cancel();
-		} catch {}
-		reader.releaseLock();
-	}
-	const after = await sandbox.files.getInfo(path, { signal });
-	if (after.type !== import_dist.FileType.FILE || after.size !== size || entry.size !== size) throw new ToolArgsError([`remote file changed while scanning: ${path}; scan again`]);
-	return {
-		kind: "file",
-		size,
-		hash: hash.digest("hex")
-	};
 }
 async function ensureWorkspaceDirectory(sandbox, signal) {
 	await ensureRemoteDirectory(sandbox, "/home", signal);

@@ -138,6 +138,9 @@ function E2bSettingsCard(props) {
 }
 // src/client/locales.ts
 const en = {
+	"panel.merge": "Merging chunks",
+	"panel.verify": "Verifying file",
+	"panel.commit": "Updating destination",
 	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
 	title: "E2B Sandbox",
 	provider: "Sandbox service",
@@ -213,6 +216,9 @@ const en = {
 	invalidTimeout: "Enter a positive integer of at least 1000."
 };
 const zh = {
+	"panel.merge": "合并分块",
+	"panel.verify": "校验文件",
+	"panel.commit": "更新目标",
 	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
 	title: "E2B 沙箱",
 	provider: "沙箱服务",
@@ -857,6 +863,14 @@ function panelItems(snapshot, t, locale) {
 	let label = state;
 	if (activity) {
 		label = panelToolLabel(activity.tool, t);
+		if (activity.upload) {
+			const { phase, confirmed, total } = activity.upload;
+			if (phase === "transfer") {
+				const percent = total ? Math.floor(100 * confirmed / total) : 0;
+				const size = total < 1024 ** 2 ? confirmed + " / " + total + " B" : Number((confirmed / 1024 ** 2).toFixed(2)) + " / " + Number((total / 1024 ** 2).toFixed(2)) + " MiB";
+				label += " · " + size + " · " + percent + "%";
+			} else label += " · " + t(`panel.${phase}`);
+		}
 		if (activity.outcome === "duplicates") label = t("panel.duplicates");
 		else if (running.length > 1) label += " · " + running.length + " " + t("panel.operations");
 		else if (!active) label += " · " + statusText;

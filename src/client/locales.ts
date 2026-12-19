@@ -1,6 +1,7 @@
 /** English and Chinese E2B settings copy. */
 
 export type E2bSettingsKey =
+  | 'panel.merge' | 'panel.verify' | 'panel.commit'
   | 'invalidRegion'
   | 'provider' | 'aliyun' | 'custom' | 'invalidOther' | 'customUrlHint' | 'customDomainHint' | 'customTemplateHint' | 'title' | 'apiUrl' | 'apiUrlHint' | 'domain' | 'domainHint' | 'template' | 'templateHint'
   | 'timeoutMs' | 'timeoutHint' | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'clearKey'
@@ -14,6 +15,7 @@ export type E2bSettingsKey =
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
 
 export const en: Record<E2bSettingsKey, string> = {
+  'panel.merge': 'Merging chunks', 'panel.verify': 'Verifying file', 'panel.commit': 'Updating destination',
   invalidRegion: 'Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.',
   title: 'E2B Sandbox', provider: 'Sandbox service', aliyun: 'Alibaba Cloud', custom: 'Custom E2B',
   invalidOther: 'Check the fields in the other service profile before saving.',
@@ -45,6 +47,7 @@ export const en: Record<E2bSettingsKey, string> = {
 }
 
 export const zh: Record<E2bSettingsKey, string> = {
+  'panel.merge': '合并分块', 'panel.verify': '校验文件', 'panel.commit': '更新目标',
   invalidRegion: '请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。',
   title: 'E2B 沙箱', provider: '沙箱服务', aliyun: '阿里云极速版', custom: '自定义 E2B',
   invalidOther: '请检查另一组服务配置中的无效字段后再保存。',
