@@ -137,7 +137,7 @@ it('keeps silent command failures visible in the command tool result', async () 
     output: { render(args: unknown, value: unknown): { text: string }[] }
   }
   const register = vi.fn((_tool: RegisteredTool) => () => {})
-  const result = { exitCode: 1, stdout: '', stderr: '' }
+  const result = { exitCode: 1, stdout: '', stderr: '', truncated: false }
   const ctx = { tools: { register }, effect: vi.fn() }
   registerTools(ctx as never, { run: async () => result } as never)
   const [command] = register.mock.calls.find(([tool]) => tool.name === 'e2b_run_command')!

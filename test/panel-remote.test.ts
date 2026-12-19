@@ -23,7 +23,21 @@ describe('session-authorized E2B panel stream', () => {
     const manage = vi.fn(async (_session, _sandbox, _selection, _action, _signal, allowed) => {
       return allowed() ? 'ok' as const : 'stale' as const
     })
-    const owner = ctx.plugin(scope => { servePanel(scope, { panel, manage }) })
+    const commandFrame = {
+      sessionId: 'one', sandboxId: 'A', selectionId: 'choice', commandId: 'command', status: 'running' as const,
+      startedAt: Date.now(), firstSequence: 0, nextSequence: 1,
+      chunks: [{ sequence: 0, lastSequence: 0, stream: 'stdout' as const, text: 'live output' }], historyTruncated: false,
+    }
+    const watchCommand = vi.fn(async function* (_target, signal, allowed) {
+      if (!signal.aborted && allowed()) {
+        yield commandFrame
+        await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
+      }
+    })
+    const stopCommand = vi.fn(async (_session, _sandbox, _selection, _command, signal, allowed) => {
+      return signal.aborted || !allowed() ? 'stale' as const : 'ok' as const
+    })
+    const owner = ctx.plugin(scope => { servePanel(scope, { panel, manage, watchCommand, stopCommand }) })
     await owner
     await vi.waitFor(() => expect(ctx.typert.local.get('e2bSandboxPanel/watch')).toBeDefined())
     const remote = ctx.get('e2bSandboxPanel') as PanelRemote
@@ -38,6 +52,11 @@ describe('session-authorized E2B panel stream', () => {
       .rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(ctx.typertGateway.invoke({ ...mutation, args: { ...args, action: 'invalid' }, peer: { principal: { kind: 'owner' }, signal } }))
       .rejects.toThrow()
+    const commandArgs = { sessionId: 'one', sandboxId: 'A', selectionId: 'choice', commandId: 'command' }
+    await expect(ctx.typertGateway.stream({ ...request, method: 'watchCommand', args: commandArgs,
+      peer: { principal: { kind: 'guest' }, signal } })).rejects.toMatchObject({ code: 'remote-access/denied' })
+    await expect(ctx.typertGateway.invoke({ ...request, method: 'stopCommand', args: commandArgs,
+      peer: { principal: { kind: 'guest' }, signal } })).rejects.toMatchObject({ code: 'remote-access/denied' })
     expect(manage).not.toHaveBeenCalled()
     // Bridge the real Client Remote and Host Gateway in memory, without a WebSocket.
     const client = new Context()
@@ -66,6 +85,15 @@ describe('session-authorized E2B panel stream', () => {
     const unmount = await client.remote.$mount({ package: 'dsh-e2b-sandbox', descriptors: panelDescriptors })
     await expect(client.remote.e2bSandboxPanel.manage('one', 'A', 'choice', 'pause', signal)).resolves.toEqual({ ok: true, value: 'ok' })
     expect(manage).toHaveBeenCalledWith('one', 'A', 'choice', 'pause', expect.any(AbortSignal), expect.any(Function))
+    await expect(client.remote.e2bSandboxPanel.stopCommand('one', 'A', 'choice', 'command', signal))
+      .resolves.toEqual({ ok: true, value: 'ok' })
+    const commandFrames = client.remote.e2bSandboxPanel.watchCommand('one', 'A', 'choice', 'command', signal)[Symbol.asyncIterator]()
+    expect((await commandFrames.next()).value).toEqual(commandFrame)
+    const access = vi.spyOn(ctx.remoteAccess, 'allows')
+    const revokedFrame = commandFrames.next()
+    access.mockReturnValue(false)
+    await expect(revokedFrame).resolves.toMatchObject({ done: true })
+    access.mockRestore()
     const stream = client.remote.e2bSandboxPanel.watch('one', signal)
     const frames = stream[Symbol.asyncIterator]()
     expect((await frames.next()).value).toEqual(panel.snapshot('one'))

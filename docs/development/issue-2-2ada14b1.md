@@ -1,26 +1,27 @@
 # Issue #2 开发文档
 
 - 任务码  `2ada14b1`
-- 基线  `origin/main` `de2420c10a4af428c26e3912d75345841a59ca27`
+- 派发基线  `de2420c10a4af428c26e3912d75345841a59ca27`
+- 当前同步主线  `origin/main` `81b4d5662a254758494ddf4658f8e91de4ebccd5`，已合入分支
 - 分支  `codex/issue-2-2ada14b1`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-2-2ada14b1`
 - 执行会话  `执行会话 #2 · 命令实时输出与停止 · 2ada14b1`
-- 文档状态  设计完成
+- 文档状态  实现中
 
 ## 需求目标
 
 在 DSH 会话面板显示当前 Agent 命令的实时 stdout/stderr，允许单独停止命令并在详情关闭、重开或连接中断后恢复查看最近输出。命令输出和控制均按 DSH Session、当前沙箱选择代际及命令 ID 授权。保留 `e2b_run_command` 的前台 JSON 结果 `{ exitCode, stdout, stderr, truncated }`。
 
-基线来自最新 `origin/main`，HEAD 和调度派发 SHA 均为 `de2420c10a4af428c26e3912d75345841a59ca27`。已确认 Issue #2 当前没有其他执行会话评论，#15 中 #2 为待认领、main1/main2/main3 为空闲。
+启动审计基线及调度派发 SHA 为 `de2420c10a4af428c26e3912d75345841a59ca27`。按调度更新已 fetch 并纳入 `origin/main` 的 `81b4d5662a254758494ddf4658f8e91de4ebccd5`，同步提交 `add38d3d13d17af6d5ed2db22afb87cf959639e2` 已推送。启动时确认 Issue #2 没有其他活动执行会话，#15 中 #2 为待认领且三台 Box 空闲。
 
 ## 需求矩阵
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 分片 stdout/stderr、中文、未换行半行及结束前错误输出可见 | `e2b_run_command` → E2B 命令句柄回调 → Remote command stream → 会话面板详情 | 运行中首个分片可见；stdout/stderr 顺序、UTF-8 字符和半行保持；最终显示真实退出码、错误尾部及准确截断状态 | 只有工具结束后才显示，中文替换字符，丢失尾部错误、退出码或截断状态不准确 | Command stream、输出缓冲单测、Remote/UI 专项测试和 Box `npm test` | 未验证 |
-| 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行 | A 的取消使 B 或沙箱失效；关闭详情 kill 命令 | 命令句柄并发/停止测试、面板关闭与重订阅 Remote 测试 | 未验证 |
-| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；序号间隙及保留窗口前的丢失范围可识别；撤权立即结束订阅且不再下发；过期选择的命令不能更新缓存、回传输出或通过 Stop 操作 | 重开空白或把缺片段误报完整；撤权后仍能看或停；切换选择后旧调用污染新选择状态 | 输出游标/缺口、session access revoke、selection generation 和 stale control 测试 | 未验证 |
-| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 `CommandHandle` 输出回调、插件输出保留窗口和前台结果聚合 | SDK 句柄内部 stdout/stderr 累积限制、插件每命令缓存限制和最终工具结果限制均有明确常量与专项高输出断言；高输出时仍能保留末尾错误 | 只限制 Remote 快照或工具返回，而 SDK 私有累积或插件历史缓存仍随输出增长 | 针对锁定 SDK 2.51 的缓冲边界测试、可计算保留字节/字符上限及 Box 构建/测试结果 | 未验证 |
+| 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行；真实服务检查命令子进程 | A 的取消使 B、其子进程或沙箱失效；关闭详情 kill 命令 | 命令句柄并发/停止测试、Remote 重订阅测试和可用 Box 上的真实进程状态检查 | 未验证 |
+| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别前置或内部缺片，字符级裁剪有独立标记；撤权后结束订阅且不再下发；过期选择的命令不能更新缓存、回传输出或通过 Stop 操作 | 重开空白或遗漏缺片提示；撤权后仍能看或停；切换选择后旧调用污染新选择状态 | 输出回调序号区间、session access revoke、selection generation 和 stale control 测试 | 未验证 |
+| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 `CommandHandle` 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲各有明确上限和高输出断言；stdout 单独输出仍保留旧容量，失败保留 stderr 尾部；注明未知的最大入站分片与瞬时 RSS | 只限制 Remote 快照或工具返回，而 SDK 私有累积、插件历史或订阅对象仍随输出/订阅数量增长 | 针对锁定 SDK 2.51 私有字段的缓冲边界测试、订阅上限断言、可计算常驻字符上限及 Box 构建/测试结果 | 未验证 |
 
 ## 当前实现审计
 
@@ -60,7 +61,7 @@
 - `src/tools/commands.ts` 与 `src/tools/commands/*`：前台工具接入运行期间输出，保存其 JSON 结果契约和有界聚合。
 - `src/runtime.ts` 及最小新增命令管理/缓冲模块：启动并发的 SDK 句柄、独立取消和 stop；以 Session、sandbox selectionId、callId 绑定命令，拒绝过期调用的输出读写。
 - `src/panel-types.ts` 和新增命令 wire/Remote：会话授权的命令快照、序号、缺失范围、停止命令入口。
-- `src/client/panel-source.ts` 及命令详情 UI：展开订阅、重开恢复、输出间隙/保留窗口提示、单命令停止和停止反馈。
+- 复用 `src/client/panel-source.ts` 的面板观察入口，由 `src/client/panel-details.tsx` 增加命令详情订阅、重开恢复、输出间隙/保留窗口提示、单命令停止和停止反馈。
 - 相关 `test/*.test.ts` 专项覆盖。最终由 Box 更新 `dist/index.js`、`dist/client.js`、声明。
 
 ### 共享入口接线
@@ -78,17 +79,17 @@
 
 ## 模块和接口设计
 
-- **命令执行**由 `src/tools/commands/*` 把 SDK 输出回调交给 Runtime command manager，并等待该命令句柄完成。stdout/stderr 使用独立 UTF-8 解码后的文本流，分片不要求行边界。命令 id 采用原有 DSH callId，工具最终仍返回相同字段。非零退出码走 SDK `CommandExitError`，最终错误对象保留真实 exitCode 和有界输出。
-- **命令登记与输出缓存**按 `(sessionId, selectionId, callId)` 关联 SDK CommandHandle、AbortController、状态、每流计数器、最近分片环形缓存和工具结果聚合器。每命令控制 SDK 私有 stdout/stderr 累积、插件 watcher 缓存和最终响应上限。高输出到达时滚动淘汰旧分片并保留明确的最早/最新序号。错误尾部在固定预算内优先保留。
-- **Stop 与生命周期**的 Remote stop 只调用目标 CommandHandle 的 `kill()`，通过目标 commandId 查到关联 sandbox handle，不调用 Sandbox.kill。Agent 原工具 signal 和用户 Stop 均只作用于该 commandId。详情取消订阅只关闭 watcher，不触发 AbortController、kill 或 SDK disconnect。命令自然结束、取消、选择失效和 Host dispose 会释放登记资源。
-- **Wire/Remote**以 sessionId 为授权资源。Watch 返回命令详情快照与新的序号范围，后续快照带 stdout/stderr 分片或有界文本窗口。客户端按序号合并；跳号时记录缺口，快照 `firstSequence` 大于客户端下一个期望值时显示已淘汰片段。Host 每帧重验 session 授权，Stop 在调用前和等待期间校验授权与选择/命令绑定。
-- **客户端订阅**按展开的命令 id 延迟启动，关闭详情只 abort 当前 Remote watcher。重新展开后读取 Host 最近保留窗口，按序号与已有数据合并并提示无法补回的片段。收到撤权后立即清空命令输出和活动订阅，不安排重试。
+- **命令执行**由 `src/tools/commands.ts` 把 SDK `start()` 的 stdout/stderr 回调交给 `src/runtime/commands.ts::CommandManager` 并等待同一个句柄完成。stdout/stderr 使用 SDK UTF-8 streaming decoder 的文本分片，保留未换行内容。命令 id 使用 DSH callId，工具最终仍返回相同字段。非零退出码由 `CommandExitError` 转为真实 exitCode 与有界输出结果。
+- **命令登记与输出缓存**按 `(sessionId, selectionId, callId)` 关联 SDK `start()` Promise、CommandHandle、停止状态、单调分片序号、有界最近输出窗口和工具结果聚合器。命令工具先按当前选择代际登记输出项，再等待凭据/部署校验，详情可在准备期间连接，Stop 可阻止命令启动。`CommandOutputStore` 对每项总计保留最多 24,000 个 UTF-16 代码单元，其中 stdout 16,000、stderr 8,000，另限制 256 个分片；单会话最多保留 16 项，全局最多保留 128 项，完成项四分钟后过期。每项最多允许 4 个命令输出订阅。相同流的连续小分片按 4,096 字符合并，订阅最多每 40ms 推送一次完整有界窗口。连续片段以首尾回调序号表示，淘汰后通过首个序号、序号区间和 `historyTruncated` 提示前置或内部缺片。超过分片数时优先淘汰 stdout 分片，以尽量保留 stderr 错误尾部。
+- **Stop 与生命周期**的 Remote stop 只调用目标 CommandHandle 的 `kill()`，通过目标 commandId 查到关联 sandbox handle，不调用 Sandbox.kill。Agent 原工具 signal 和用户 Stop 均只作用于该 commandId。句柄尚未返回时保留 `start()` Promise 并在其就绪后 kill，不通过 abort `start()` 请求避免丢失后续终止所需的句柄；kill 前重新核验授权和选择，重复 Stop 共用同一个 kill Promise。Remote 超时前未拿到句柄时保留经授权的 Stop 意图，句柄就绪后再核验权限和选择并终止。SDK 返回“进程不存在”时不把命令标为已取消，返回“已结束”状态并等待实际完成结果以保留退出码。详情取消订阅只关闭 watcher，不触发命令停止或 SDK disconnect。命令自然结束、取消、选择失效和 Host dispose 会释放登记资源。
+- **Wire/Remote**以 sessionId 为授权资源。普通面板流只携带轻量命令摘要，输出内容仅从命令详情 Remote stream 下发。Watch 在每帧重验 session 授权与 selectionId，授权检查每 250ms 轮询以使空闲流也能在撤权后结束。Stop 使用 `(sessionId, sandboxId, selectionId, callId)` 精确路由到一个句柄，并在操作前后复核授权和选择。
+- **客户端订阅**按展开的命令 id 延迟启动，关闭详情只 abort 当前 Remote watcher。重新展开后读取 Host 最近保留窗口，`firstSequence` 和 `historyTruncated` 提示已淘汰范围。Remote 正常结束或撤权时清除当前输出组件内容，选择代际改变时通过组件身份重置旧 frame。
 - **UI**沿用会话面板当前命令和短预览，在运行中的命令行提供“查看完整输出”和“停止命令”。详情明确显示运行/成功/非零失败/停止中/停止结果/连接中断，stdout 与 stderr 有流标签，显示退出码、截断或缺片段说明。停止按钮仅禁用目标命令。
-- **有界内存**锁定 `e2b@2.51.0`。通过 `Commands.start` callback 的每次调用后将 SDK handle 私有 `_stdout` / `_stderr` 修剪至已知上限，避免 `CommandHandle` 自身持有完整历史；插件自己的结果聚合与重连环形缓存各自独立限制。该 SDK 内部字段依赖需由精确版本检查和专项测试保护，随 SDK 版本变化时测试须能提示失配。单个到达分片的临时峰值之外，常驻字符预算必须有确定上界。
+- **有界内存**锁定 `e2b@2.51.0`。SDK 私有 `_stdout`/`_stderr` 与工具结果聚合器合计限制为 100,000 字符；单 stream 最多保留 100,000 字符，混合输出时给 stderr 尾部最多 25,000 字符并压缩 stdout 前缀。面板常驻缓存最多 3,072,000 字符（128 项 × 24,000）、32,768 个输出分片；最多 512 个命令订阅器，每个订阅最多持有一个 24,000 字符快照。CommandManager 最多持有 128 个活动句柄，单会话最多 16 个。按每项 SDK 缓冲 100,000、工具结果 100,000、面板缓存 24,000 及每项最多 4 个订阅快照 96,000 字符计算，常驻字符串上界为 40,960,000 UTF-16 代码单元，约 78.1 MiB，另加分片对象。此逻辑缓存上界不代表进程 RSS 峰值，E2B 单个入站事件的最大尺寸与 JavaScript 拼接/序列化的瞬时副本没有锁定上限，真实瞬时峰值仍需 Box 实测。SDK 私有字段依赖由固定版本测试保护。
 
 ## 保留行为
 
-- `e2b_run_command` 入参、cwd 校验、工具名称、timeout 和成功/非零退出处理方式继续兼容现有调用方。
+- `e2b_run_command` 入参、cwd 校验、工具名称、timeout 和成功/非零退出处理方式继续兼容现有调用方。只含单一 stream 时继续保留最多 100,000 字符；混合输出超限时最多留 25,000 字符 stderr 尾部并从 stdout 头部扣除等量预算。
 - 前台输出对象继续包含 `exitCode`、`stdout`、`stderr`、`truncated` 四字段；截断布尔值必须反映任何 stream 或最终响应有字符被丢弃。
 - 工具仍要求调用 Agent 和当前 session 已选中的 Sandbox。命令预览沿用现有脱敏/白名单函数，不在 Panel activity 或普通日志中增加原始 shell 命令。
 - Remote 仍按 session 授权，管理权限、sandbox 选择校验和现有 pause/destroy 交互不变。订阅生命周期与运行命令生命周期分离。
@@ -129,16 +130,17 @@ E2B 沙箱                                                    ①
 
 | 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
 | --- | --- | --- | --- | --- |
-| 快速检查 | 命令回调、UTF-8、半行、stdout/stderr 顺序、退出码与截断聚合 | 新增命令输出单测，`npx vitest run test/commands-output.test.ts test/panel-commands.test.ts`（按最终文件调整） | 分片在完成前可观察，结果四字段与既有 schema 一致，超过上限有明确标记并保留错误尾部 | 本机 |
-| 快速检查 | 两命令并行及单独 kill、详情关闭后继续输出、选择代际改变 | Runtime/Remote mock 测试 | stop A 不调用 B/Sandbox kill；过期代际无读写；重订阅快照的 gap 可判定 | 本机 |
-| 快速检查 | SDK 与插件内存保留上限 | 针对固定 E2B 2.51 CommandHandle 的多批次输出测试 | SDK `_stdout/_stderr`、Host ring 和前台结果均不超过记录的常量，截断和尾部断言正确 | 本机 |
-| 专项测试 | 真实 E2B 命令增量输出、退出和单独停止 | 对应 `npm test` 专项与 `test/aliyun-smoke.mjs` 可用服务路径 | 运行中首段可见，真实 exitCode 可靠，A/B stop 隔离 | Box/配置服务 |
+| 快速检查 | 命令回调、UTF-8、半行、stdout/stderr 顺序、退出码与截断聚合 | `npx vitest run test/commands-output.test.ts test/runtime-commands.test.ts` | 分片在完成前可观察，结果四字段与既有 schema 一致，超过上限有明确标记并保留错误尾部 | 本机或 Box |
+| 快速检查 | 两命令并行及单独 kill、准备/句柄就绪前停止、重复 Stop、授权撤销和选择代际改变 | `test/runtime-commands.test.ts`、`test/panel-remote.test.ts` | stop A 不调用 B/Sandbox kill；kill 前复核授权；旧代际无读写；重订阅取到有界窗口和缺失标记 | 本机或 Box |
+| 快速检查 | 旧 Host 快照和撤权后的命令输出订阅 | `test/client-panel.test.ts`、`test/panel-remote.test.ts` | 缺少 `commands` 的旧快照安全补空；非法值拒绝；撤权后流结束且 UI 清除旧 frame | 本机或 Box |
+| 快速检查 | SDK 与插件内存保留上限 | 针对固定 E2B 2.51 CommandHandle 的多批次输出测试 | SDK `_stdout/_stderr`、Host ring、Remote watcher 数和前台结果均不超过记录的常驻上限，截断和尾部断言正确 | 本机或 Box |
+| 专项测试 | 真实 E2B 命令增量输出、退出和单独停止 | 对应 `npm test` 专项与 `test/aliyun-smoke.mjs` 可用服务路径 | 运行中首段可见，真实 exitCode 可靠，A/B stop 隔离，检查 shell 子进程是否随目标 stop 退出 | Box/配置服务 |
 | 全量验证 | `npm ci`、`npm test`、`npm run build`，检查生成的入口与声明 | 按精确 SHA 在已分配 Box 执行 | 全量通过，build 含 typecheck，取回 dist 后 diff 与源码、测试一致 | Box |
 | Desktop 验收 | 真实 Agent 会话看首段、展开/关闭/重开、stop、重连和 UI 状态 | 由调度安排的唯一验收会话执行 | 按需求矩阵真实入口逐项给出通过证据 | 本机验收会话，当前明确不由本执行会话启动 |
 
 ## 云沙箱验证计划
 
-- 推送源码/测试候选分支并回读分支 SHA 后，向调度申请 Box；需在实际运行重型命令前按 `#15` 台账分配并 `sandbox.py start/check` 回读。审计时 #15 显示 main1、main2、main3 空闲，尚未分配。
+- 推送源码/测试候选分支并回读分支 SHA 后，向调度申请 Box；需在实际运行重型命令前按 `#15` 台账分配并 `sandbox.py start/check` 回读。最近一次台账读取显示 main1 由 Issue #9 分配，main2 由 Issue #4 使用中，main3 空闲。执行会话等待调度明确分配后使用。
 - 用途为安装冻结依赖、运行命令流/Remote 专项、`npm test`、`npm run build`（含 typecheck），预计约 10–15 分钟。先在 issue 评论给调度 Issue、任务码、会话标题、用途、时长、远端分支和完整候选 SHA。
 - Box 从 GitHub fetch 分支并 checkout 指定 SHA，确认 HEAD 和 tree SHA 后执行 `npm ci`、`npm test`、`npm run build`，记录 SDK 2.51 缓冲上界专项结果。
 - 若 build 改变受跟踪 `dist/`，取回生成产物，在本 worktree 与源码/测试同一提交推送；让 Box fetch 最终 SHA 重跑相关测试、全量 test 和 build，核对 dist 无漂移。
@@ -147,8 +149,9 @@ E2B 沙箱                                                    ①
 ## 风险和未验证项
 
 - E2B SDK 2.51.0 在公开 CommandHandle API 下会累计 stdout/stderr。对私有 `_stdout` / `_stderr` 修剪依赖锁定 SDK 实现。测试应明确断言 SDK 版本和私有字段存在，升级或形态改变时让测试失败，避免静默丢失内存限制。
-- SDK callback 在句柄内部先追加文本再调用插件，因此单个协议分片可能短暂超出缓存限额。常驻缓冲上界可量化为 SDK 修剪上限、插件聚合上限与 ring 上限之和，再加当前单分片解码值。
-- 大输出工具最终结果仍需要返回有界字符串。固定输出预算需保留 stdout 可用头部与 stderr 末尾，并准确设置 `truncated`。此分配策略应由现有返回契约和错误诊断目标共同覆盖测试。
+- SDK callback 在句柄内部先追加文本再调用插件，因此单个协议分片可能短暂超出缓存限额。常驻缓冲上界可计算，入站单分片长度、JavaScript 拼接/Remote 序列化副本及真实进程 RSS 峰值仍未量化。
+- 大输出工具最终结果仍需要返回有界字符串。stderr 出现后会按 stderr 尾部长度缩减 stdout 前缀预算，并准确设置 `truncated`。
+- `CommandHandle.kill()` 针对命令 PID。上游报告 shell 子进程可能在 kill 成功后存活，Box 能使用真实配置时需核验进程树，否则该项保持未验证。https://github.com/e2b-dev/E2B/issues/1034
 - 真实服务是否允许同一 Sandbox 多个命令句柄以及 kill 目标隔离需 Box 验证；本地 mock 只证明插件路由没有串扰。
 - 真实 Remote 撤权与窗口重连、UI 接入未经真实 Host/DSH Desktop 验收。
 
@@ -156,7 +159,8 @@ E2B 沙箱                                                    ①
 
 | 时间 | 阶段 | 变化 | 证据 | 下一步 |
 | --- | --- | --- | --- | --- |
-| 2026-12-20 | 需求梳理 | 核对 Issue #2/#1/#15、仓库规则、工作树和基线；完成源码、测试、dist 与 SDK 2.51 调用路径审计 | Issue #2 进度评论 `https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7871821626`；审计发现 `Commands.run → start → CommandHandle.wait` 与私有输出缓存 | 提交本开发文档并评论不可变 blob，再实现 |
+| 2026-12-20 | 需求梳理与设计 | 核对 Issue #2/#1/#15、仓库规则、工作树和基线；完成源码、测试、dist 与 SDK 2.51 调用路径审计，提交并推送开发文档 | 需求梳理评论 `https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7871821626`；不可变文档评论 `https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7871873808`；主线同步评论 `https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7871894901` | 完成实现、自测并申请 Box |
+| 2026-12-20 | 实现中 | 新增命令管理器、SDK/结果/面板三层有界缓冲、命令输出订阅限额、session-scoped detail/stop Remote 和面板输出 UI；补充错误尾部、准备期间停止、SDK 句柄就绪前停止、重复停止、kill 已结束进程、序号缺口、旧 Host 快照及 Remote 撤权覆盖 | Node 24 对 200,000 次交替 stdout/stderr callback（25.6 MB 输入）的模块模拟通过，SDK/结果各不超过 100,000 字符，Host 窗口 24,000 字符/188 个分片，GC 后 heap 为 9,014,584 B，GC 样本最大 9,024,528 B；该结果不代表实际 E2B RSS 峰值。Node 语法检查和 `git diff --check` 通过；本机无依赖，Vitest/typecheck/build 和 `dist/` 尚未运行，真实 E2B 进程树与 Box 验证待执行 | 整理差异并推送候选 SHA，再申请 Box 执行完整验证 |
 
 ## 交接结论
 

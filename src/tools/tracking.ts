@@ -26,8 +26,10 @@ export async function trackTool(
   }
   exec.signal.throwIfAborted()
   const commandPreview = sandboxId && tool === 'e2b_run_command' ? safeCommandPreview(args) : undefined
+  const callId = exec.callId ?? randomUUID()
+  const selectionId = runtime.panel.snapshot(sessionId).sandbox?.selectionId
   const finish = runtime.panel.start(sessionId, {
-    id: exec.callId ?? randomUUID(), tool, ...(sandboxId ? { sandboxId } : {}),
+    id: callId, tool, ...(sandboxId ? { sandboxId } : {}),
     ...(commandPreview ? { commandPreview } : {}),
   })
   const abort = () => finish('canceled')
@@ -35,7 +37,11 @@ export async function trackTool(
   try {
     const value = await execute()
     const result = value as { exitCode?: number, status?: string }
-    if (value === false || result.exitCode || result.status === 'blocked' || result.status === 'conflict') {
+    const command = tool === 'e2b_run_command' && selectionId
+      ? runtime.commandOutput.summary(sessionId, selectionId, callId)
+      : undefined
+    if (command?.status === 'canceled') finish('canceled')
+    else if (value === false || result.exitCode || result.status === 'blocked' || result.status === 'conflict') {
       finish('failed')
     } else {
       finish('done', result.status === 'duplicates' ? 'duplicates' : 'ok')

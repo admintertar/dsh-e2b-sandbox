@@ -2,18 +2,25 @@ import { describe, expect, it, vi } from 'vitest'
 import type { PanelSnapshot, PanelActivity } from '../src/panel.js'
 import { zh, en, type E2bSettingsKey } from '../src/client/locales.ts'
 import { panelItems, panelToolLabel, registerPanel } from '../src/client/session-panel.ts'
+import { parseSnapshot } from '../src/panel-wire.ts'
 import type { SessionPanelActivity } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({ IconTerminalOutlineRegular: () => null }))
 
 const t = (key: E2bSettingsKey) => zh[key]
 const snapshot: PanelSnapshot = {
-  version: 1, sessionId: 's1', activities: [],
+  version: 1, sessionId: 's1', activities: [], commands: [],
   sandbox: { sandboxId: 'sbx-A', provider: 'aliyun', state: 'running', region: 'cn-shenzhen', templateId: 'base', endAt: '2026-12-19T00:00:00Z' },
 }
 const run: PanelActivity = { id: 'cmd', tool: 'e2b_run_command', startedAt: 123, status: 'running', sandboxId: 'sbx-A' }
 
 describe('E2B session activity', () => {
+  it('defaults command summaries when reading a snapshot from an older Host', () => {
+    const legacy = { version: 1, sessionId: 's1', sandbox: null, activities: [] }
+    expect(parseSnapshot(legacy)).toEqual({ ...legacy, commands: [] })
+    expect(() => parseSnapshot({ ...legacy, commands: {} })).toThrow('Invalid E2B panel snapshot')
+  })
+
   it('hides empty sessions and shows selected sandbox details without an active timer', () => {
     expect(panelItems(undefined, t)).toEqual([])
     expect(panelItems({ ...snapshot, sandbox: null }, t)).toEqual([])
