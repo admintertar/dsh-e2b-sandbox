@@ -435,4 +435,3 @@ if __name__ == "__main__":
         main()
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         sys.exit("Desktop 验收队列错误：" + str(error))
-

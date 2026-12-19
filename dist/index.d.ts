@@ -91,6 +91,97 @@ declare class PanelState {
   private changed;
   private release;
 }
+interface BackgroundContext {
+  sessionId: string;
+  connection: string;
+  sandboxId: string;
+  selectionId: string;
+  selectionOwner: string;
+  sandboxEndAt?: number;
+  sandbox: Sandbox;
+  commands: CommandStore;
+  isCurrent: () => boolean;
+}
+interface BackgroundTaskView {
+  id: string;
+  callId: string;
+  commandPreview?: string;
+  status: 'starting' | 'running' | 'waiting' | 'stopping' | 'stopped' | 'done' | 'failed' | 'unknown' | 'timed-out';
+  startedAt: number;
+  endedAt?: number;
+  exitCode?: number;
+  stdinOpen: boolean;
+  identityVerified: boolean;
+  historyGap: boolean;
+  timeoutAt?: number;
+  sandboxEndAt?: number;
+  truncated: boolean;
+  chunks: CommandView['chunks'];
+  stderrTail?: string;
+}
+interface StartBackgroundOptions {
+  stdinOpen?: boolean;
+  timeoutMs?: number;
+}
+/** Persists identity metadata only. Command output remains in CommandStore. */
+declare class BackgroundTaskStore {
+  private readonly onChange;
+  private readonly records;
+  private readonly references;
+  private readonly contexts;
+  private readonly loaded;
+  private readonly listeners;
+  private readonly writes;
+  private readonly loading;
+  private readonly outputCache;
+  private readonly directories;
+  private readonly pendingStarts;
+  private closed;
+  constructor(onChange?: (sessionId: string) => void);
+  subscribe(sessionId: string, listener: () => void): () => void;
+  list(context: BackgroundContext, signal: AbortSignal): Promise<BackgroundTaskView[]>;
+  start(context: BackgroundContext, callId: string, command: string, cwd: string | undefined, preview: string | undefined, options: StartBackgroundOptions, signal: AbortSignal): Promise<BackgroundTaskView>;
+  input(id: string, value: unknown, context: BackgroundContext, signal: AbortSignal): Promise<PanelResult>;
+  stop(id: string, context: BackgroundContext, signal: AbortSignal): Promise<PanelResult>;
+  watch(context: BackgroundContext, signal: AbortSignal): AsyncGenerator<BackgroundTaskView[]>;
+  closeContext(context: BackgroundContext, signal: AbortSignal): Promise<void>;
+  close(signal: AbortSignal): Promise<void>;
+  private loadAndReconcile;
+  private reconcile;
+  private ensureDirectory;
+  private waitForPendingStart;
+  private controlReference;
+  private identityMatches;
+  private matches;
+  private processMarker;
+  private watchReference;
+  private scheduleTimeout;
+  private view;
+  private views;
+  private cacheOutput;
+  private prune;
+  private markUnknown;
+  private detach;
+  private validRecord;
+  private persistRecord;
+  private owner;
+  private signature;
+  private contextKey;
+  private encryptionKey;
+  private encryptRecord;
+  private decryptRecord;
+  private findMatchingProcess;
+  /** The provider can expose the process a few milliseconds after the SDK
+   * handshake resolves. Retry the identity pair briefly before rejecting the
+   * launch, while keeping the caller's cancellation and lease bounds. */
+  private verifyStartedProcess;
+  private readProcessIdentity;
+  private ownerPath;
+  private recordPath;
+  private isCurrent;
+  private assertCurrent;
+  private notify;
+}
 interface Renewal {
   kind: 'renew';
   minutes: number;
@@ -104,6 +195,9 @@ interface PanelRemote {
   stop(sessionId: string, sandboxId: string, selectionId: string, id: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
+  tasks(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): AsyncIterable<BackgroundTaskView[]>;
+  input(sessionId: string, sandboxId: string, selectionId: string, id: string, value: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
+  stopTask(sessionId: string, sandboxId: string, selectionId: string, id: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceMap {
@@ -139,6 +233,7 @@ interface SandboxView {
 declare class SandboxRuntime extends Service {
   private readonly config;
   readonly panel: PanelState;
+  readonly backgroundTasks: BackgroundTaskStore;
   private readonly sessions;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
@@ -148,6 +243,8 @@ declare class SandboxRuntime extends Service {
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private forget;
+  private releaseSelection;
+  private backgroundContext;
   private revalidate;
   /** Use the lease deadline for the first check and back off on failures or stale deadlines. */
   private publish;
@@ -188,6 +285,13 @@ declare class SandboxRuntime extends Service {
     commands: CommandStore;
     sandbox: Sandbox;
   } | undefined>;
+  backgroundSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<BackgroundContext | undefined>;
+  selectionForBackground(agent: Agent, signal: AbortSignal): Promise<BackgroundContext>;
+  startBackground(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId: string, preview: string | undefined, options: StartBackgroundOptions): Promise<BackgroundTaskView>;
+  listBackground(agent: Agent, signal: AbortSignal): Promise<BackgroundTaskView[]>;
+  runBackgroundTool(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId: string, preview: string | undefined, options: StartBackgroundOptions): Promise<BackgroundTaskView>;
+  sendBackgroundInput(id: string, input: unknown, sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<PanelResult>;
+  stopBackground(id: string, sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<PanelResult>;
   /** Bind file work to the exact SDK handle, connection and running selection. */
   fileSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<{
     sandbox: Sandbox;
@@ -200,7 +304,7 @@ declare class SandboxRuntime extends Service {
     truncated: boolean;
   }>;
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
-  dispose(): void;
+  dispose(): Promise<void>;
 }
 /** Cordis plugin name shown in loader diagnostics. */
 declare const name = "dsh-e2b-sandbox";

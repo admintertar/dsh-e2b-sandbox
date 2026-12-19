@@ -447,6 +447,24 @@ const en = {
 	"panel.write": "Write file",
 	"panel.upload": "Upload workspace",
 	"panel.other": "E2B operation",
+	"panel.moreBackground": "More · Background tasks",
+	"panel.backgroundTasks": "Background tasks",
+	"panel.backgroundEmpty": "No registered background tasks.",
+	"panel.backgroundDisconnected": "Task stream disconnected.",
+	"panel.backgroundReconnect": "Reconnect",
+	"panel.backgroundWaiting": "Waiting for input",
+	"panel.backgroundUnknown": "Unable to verify process identity",
+	"panel.backgroundTimedOut": "Timed out",
+	"panel.backgroundExit": "Exit code",
+	"panel.backgroundHistoryGap": "Earlier output has a gap after reconnect.",
+	"panel.backgroundInput": "Standard input",
+	"panel.backgroundSend": "Send",
+	"panel.backgroundInputSent": "Input sent",
+	"panel.backgroundInputFailed": "Input was rejected or the task ended.",
+	"panel.backgroundNoInput": "Standard input was not opened for this task.",
+	"panel.backgroundStop": "Stop task",
+	"panel.backgroundStopped": "Task stopped",
+	"panel.backgroundStopFailed": "Task could not be stopped safely.",
 	save: "Save",
 	saving: "Saving…",
 	saveFailed: "The settings were not accepted. Review them and retry.",
@@ -588,6 +606,24 @@ const zh = {
 	"panel.write": "写入文件",
 	"panel.upload": "上传工作区",
 	"panel.other": "E2B 操作",
+	"panel.moreBackground": "更多 · 后台任务",
+	"panel.backgroundTasks": "后台任务",
+	"panel.backgroundEmpty": "暂无受管后台任务。",
+	"panel.backgroundDisconnected": "任务流已断开。",
+	"panel.backgroundReconnect": "重新连接",
+	"panel.backgroundWaiting": "等待输入",
+	"panel.backgroundUnknown": "无法确认进程身份",
+	"panel.backgroundTimedOut": "任务超时",
+	"panel.backgroundExit": "退出码",
+	"panel.backgroundHistoryGap": "重连后较早输出存在缺口。",
+	"panel.backgroundInput": "标准输入",
+	"panel.backgroundSend": "发送",
+	"panel.backgroundInputSent": "输入已发送",
+	"panel.backgroundInputFailed": "输入被拒绝或任务已结束。",
+	"panel.backgroundNoInput": "此任务启动时未开启标准输入。",
+	"panel.backgroundStop": "停止任务",
+	"panel.backgroundStopped": "任务已停止",
+	"panel.backgroundStopFailed": "无法安全停止任务。",
 	save: "保存",
 	saving: "保存中…",
 	saveFailed: "设置未被接受，请检查后重试。",
@@ -926,6 +962,17 @@ function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "shorten" || value === "limit" || value === "denied" || value === "unsupported" || value === "network" || value === "unverified") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
+function taskResult(value) {
+	if (!Array.isArray(value)) throw new TypeError("Invalid background task snapshot");
+	return value.map((task) => {
+		if (!task || typeof task.id !== "string" || typeof task.callId !== "string" || !Number.isFinite(task.startedAt) || typeof task.status !== "string" || typeof task.stdinOpen !== "boolean" || typeof task.identityVerified !== "boolean" || typeof task.historyGap !== "boolean" || !Array.isArray(task.chunks)) throw new TypeError("Invalid background task record");
+		return task;
+	});
+}
+function inputValue(value) {
+	if (typeof value !== "string" || !value.length || value.length > 16384) throw new TypeError("Invalid background command input");
+	return value;
+}
 function parameter$1(name, typeSymbol, parse = identifier) {
 	return {
 		name,
@@ -998,24 +1045,55 @@ const target$1 = [
 	parameter$1("sandboxId", "string"),
 	parameter$1("selectionId", "string")
 ];
+const outputDescriptor = {
+	...panelDescriptor,
+	id: PLUGIN_ID + "#e2bSandboxPanel/output",
+	method: "output",
+	parameters: target$1,
+	result: {
+		mode: "strict",
+		typeSymbol: "CommandSnapshot",
+		create: () => ({ parse: parseOutput })
+	}
+};
+const stopDescriptor = {
+	...manageDescriptor,
+	id: PLUGIN_ID + "#e2bSandboxPanel/stop",
+	method: "stop",
+	parameters: [...target$1, parameter$1("id", "string")]
+};
+const taskTarget = [...target$1];
 const panelDescriptors = [
 	panelDescriptor,
 	manageDescriptor,
+	outputDescriptor,
+	stopDescriptor,
 	{
 		...panelDescriptor,
-		id: PLUGIN_ID + "#e2bSandboxPanel/output",
-		method: "output",
-		parameters: target$1,
+		id: PLUGIN_ID + "#e2bSandboxPanel/tasks",
+		method: "tasks",
+		mode: "stream",
+		parameters: taskTarget,
 		result: {
 			mode: "strict",
-			typeSymbol: "CommandSnapshot",
-			create: () => ({ parse: parseOutput })
+			typeSymbol: "BackgroundTaskView[]",
+			create: () => ({ parse: taskResult })
 		}
 	},
 	{
 		...manageDescriptor,
-		id: PLUGIN_ID + "#e2bSandboxPanel/stop",
-		method: "stop",
+		id: PLUGIN_ID + "#e2bSandboxPanel/input",
+		method: "input",
+		parameters: [
+			...target$1,
+			parameter$1("id", "string"),
+			parameter$1("value", "string", inputValue)
+		]
+	},
+	{
+		...manageDescriptor,
+		id: PLUGIN_ID + "#e2bSandboxPanel/stopTask",
+		method: "stopTask",
 		parameters: [...target$1, parameter$1("id", "string")]
 	}
 ];
@@ -2611,7 +2689,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown" || state === "expired") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, commands, files, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, commands, background, files, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -2697,7 +2775,171 @@ function SandboxDetails({ panelSessionId, usePanel, manage, commands, files, t }
 				sandbox,
 				now,
 				run: (action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)
-			}, selectionId)
+			}, selectionId),
+			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackgroundTasksPanel, {
+				frame,
+				sandbox,
+				background,
+				t
+			})
+		]
+	});
+}
+function BackgroundTasksPanel({ frame, sandbox, background, t }) {
+	const [open, setOpen] = (0, react.useState)(false);
+	const [tasks, setTasks] = (0, react.useState)([]);
+	const [disconnected, setDisconnected] = (0, react.useState)(false);
+	const [attempt, setAttempt] = (0, react.useState)(0);
+	(0, react.useEffect)(() => {
+		if (!open) return;
+		const controller = new AbortController();
+		setDisconnected(false);
+		(async () => {
+			try {
+				for await (const next of background.tasks(frame.sessionId, sandbox.sandboxId, sandbox.selectionId, controller.signal)) {
+					if (controller.signal.aborted) return;
+					setTasks(next);
+				}
+			} catch {}
+			if (!controller.signal.aborted) setDisconnected(true);
+		})();
+		return () => controller.abort();
+	}, [
+		open,
+		attempt,
+		frame.sessionId,
+		sandbox.sandboxId,
+		sandbox.selectionId,
+		background
+	]);
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		style: {
+			display: "grid",
+			gap: 6
+		},
+		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			variant: "outline",
+			size: "sm",
+			onClick: () => setOpen((value) => !value),
+			children: t("panel.moreBackground")
+		}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			style: {
+				display: "grid",
+				gap: 8,
+				padding: "6px 0"
+			},
+			children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("panel.backgroundTasks") }),
+				disconnected && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					role: "status",
+					children: [
+						t("panel.backgroundDisconnected"),
+						" ",
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							onClick: () => setAttempt((value) => value + 1),
+							children: t("panel.backgroundReconnect")
+						})
+					]
+				}),
+				!disconnected && tasks.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.backgroundEmpty") }),
+				tasks.map((task) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackgroundTaskRow, {
+					task,
+					frame,
+					sandbox,
+					background,
+					t
+				}, task.id))
+			]
+		})]
+	});
+}
+function BackgroundTaskRow({ task, frame, sandbox, background, t }) {
+	const [value, setValue] = (0, react.useState)("");
+	const [message, setMessage] = (0, react.useState)();
+	const active = task.status === "running" || task.status === "waiting" || task.status === "starting";
+	const elapsed = (task.endedAt ?? Date.now()) - task.startedAt;
+	async function send() {
+		setMessage(void 0);
+		try {
+			const result = await background.input(frame.sessionId, sandbox.sandboxId, sandbox.selectionId, task.id, value, AbortSignal.timeout(15e3));
+			setMessage(result.ok && result.value === "ok" ? t("panel.backgroundInputSent") : result.ok && result.value === "unsupported" ? t("panel.backgroundNoInput") : result.ok && result.value === "unverified" ? t("panel.backgroundUnknown") : t("panel.backgroundInputFailed"));
+			if (result.ok && result.value === "ok") setValue("");
+		} catch {
+			setMessage(t("panel.backgroundInputFailed"));
+		}
+	}
+	async function stop() {
+		setMessage(void 0);
+		try {
+			const result = await background.stopTask(frame.sessionId, sandbox.sandboxId, sandbox.selectionId, task.id, AbortSignal.timeout(2e4));
+			setMessage(result.ok && result.value === "ok" ? t("panel.backgroundStopped") : result.ok && result.value === "unverified" ? t("panel.backgroundUnknown") : t("panel.backgroundStopFailed"));
+		} catch {
+			setMessage(t("panel.backgroundStopFailed"));
+		}
+	}
+	const status = task.status === "waiting" ? t("panel.backgroundWaiting") : task.status === "unknown" ? t("panel.backgroundUnknown") : task.status === "timed-out" ? t("panel.backgroundTimedOut") : task.status;
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+		style: {
+			display: "grid",
+			gap: 4,
+			padding: 8,
+			borderRadius: 6,
+			background: "var(--dsw-alias-fill-secondary, rgba(127,127,127,.09))"
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: task.commandPreview ?? task.callId }),
+				" · ",
+				status,
+				" · ",
+				duration(elapsed, t)
+			] }),
+			task.exitCode !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t("panel.backgroundExit"),
+				" ",
+				task.exitCode
+			] }),
+			task.historyGap && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: t("panel.backgroundHistoryGap")
+			}),
+			task.chunks.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+				style: {
+					maxHeight: 120,
+					overflow: "auto",
+					whiteSpace: "pre-wrap",
+					margin: 0
+				},
+				children: task.chunks.slice(-12).map((chunk) => chunk.text).join("")
+			}),
+			active && task.stdinOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					gap: 6
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Input, {
+					"aria-label": t("panel.backgroundInput"),
+					value,
+					onChange: (event) => setValue(event.target.value)
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					disabled: !value,
+					onClick: () => void send(),
+					children: t("panel.backgroundSend")
+				})]
+			}),
+			active && !task.stdinOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.backgroundNoInput") }),
+			active && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				size: "sm",
+				variant: "outline",
+				onClick: () => void stop(),
+				children: t("panel.backgroundStop")
+			}),
+			message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				role: "status",
+				children: message
+			})
 		]
 	});
 }
@@ -2803,9 +3045,15 @@ function registerPanel(ctx, observe) {
 		output: (...args) => ctx.remote.e2bSandboxPanel.output(...args),
 		stop: (...args) => ctx.remote.e2bSandboxPanel.stop(...args)
 	};
+	const background = {
+		tasks: (...args) => ctx.remote.e2bSandboxPanel.tasks(...args),
+		input: (...args) => ctx.remote.e2bSandboxPanel.input(...args),
+		stopTask: (...args) => ctx.remote.e2bSandboxPanel.stopTask(...args)
+	};
 	const files = ctx.remote?.e2bSandboxFiles;
 	const inject = (id) => ({
 		commands,
+		background,
 		files,
 		keyedHooks: { panel: (key) => sources.get(key) },
 		panelSessionId: id,

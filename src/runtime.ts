@@ -8,6 +8,7 @@ import { CommandStore } from './commands.js'
 import { validateConfig, type ResolvedConfig } from './index.js'
 import { PanelState, type PanelSandbox } from './panel.js'
 import { validMinutes, type PanelAction, type PanelResult, type Renewal } from './panel-wire.js'
+import { BackgroundTaskStore, type BackgroundContext, type BackgroundTaskView, type StartBackgroundOptions } from './background-tasks.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 interface SessionSandbox {
@@ -89,6 +90,7 @@ function lifecycleError(error: unknown, duration: boolean): PanelResult {
 /** Keep selection per DSH Session. Authorization is provided by the active Host credential. */
 export class SandboxRuntime extends Service {
   readonly panel = new PanelState()
+  readonly backgroundTasks = new BackgroundTaskStore()
   private readonly sessions = new Map<string, SessionSandbox>()
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions = new WeakSet<Agent['session']>()
@@ -111,10 +113,37 @@ export class SandboxRuntime extends Service {
   }
 
   private forget(id: string): void {
-    this.sessions.get(id)?.commands.close()
-    clearTimeout(this.sessions.get(id)?.timer)
+    const selected = this.sessions.get(id)
+    if (!selected) return
+    clearTimeout(selected.timer)
     this.sessions.delete(id)
     this.panel.clear(id)
+    const background = this.backgroundContext(id, selected)
+    void this.backgroundTasks.closeContext(background, AbortSignal.timeout(15_000)).finally(() => selected.commands.close())
+  }
+
+  private async releaseSelection(sessionId: string, selected: SessionSandbox): Promise<void> {
+    await this.backgroundTasks.closeContext(this.backgroundContext(sessionId, selected), AbortSignal.timeout(15_000)).catch(() => {})
+    selected.commands.close()
+  }
+
+  private backgroundContext(sessionId: string, selected: SessionSandbox): BackgroundContext {
+    const selectionId = selected.info.selectionId ?? ''
+    // Keep the persisted process owner stable across a Host restart or an
+    // explicit reconnect. `selectionId` is a panel-generation token and is
+    // still checked by `isCurrent` and the panel remotes. A clean selection
+    // replacement marks the old records closed before a new generation can
+    // control them.
+    const selectionOwner = createHash('sha256').update(JSON.stringify([
+      sessionId, selected.connection, selected.info.sandboxId,
+    ])).digest('hex')
+    return {
+      sessionId, connection: selected.connection, sandboxId: selected.info.sandboxId,
+      selectionId, selectionOwner, sandboxEndAt: Date.parse(selected.info.endAt),
+      sandbox: selected.sandbox, commands: selected.commands,
+      isCurrent: () => this.sessions.get(sessionId) === selected
+        && selected.info.selectionId === selectionId && selected.info.sandboxId === selected.sandbox.sandboxId,
+    }
   }
 
   private async revalidate(): Promise<void> {
@@ -240,7 +269,8 @@ export class SandboxRuntime extends Service {
       ...(provider === 'aliyun' ? { region: domain.split('.')[0] } : {}),
     }
     clearTimeout(this.sessions.get(id)?.timer)
-    this.sessions.get(id)?.commands.close()
+    const previous = this.sessions.get(id)
+    if (previous) await this.releaseSelection(id, previous)
     this.sessions.set(id, { sandbox, connection, info, commands: new CommandStore() })
     this.refresh(connection, result.sandboxId, metadata, undefined, sandbox)
     return result
@@ -359,7 +389,10 @@ export class SandboxRuntime extends Service {
       if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue
       if (previous && previous.get(id) !== selected.info) continue
       clearTimeout(selected.timer)
-      selected.commands.close()
+      const background = this.backgroundContext(id, selected)
+      void this.backgroundTasks.closeContext(background, AbortSignal.timeout(15_000))
+        .catch(() => {})
+        .finally(() => selected.commands.close())
       this.sessions.delete(id)
       this.panel.clearActivities(id)
       this.panel.select(id, { ...selected.info, state: 'expired', lastState: undefined, pausedAt: undefined, selectionId: undefined })
@@ -538,6 +571,62 @@ export class SandboxRuntime extends Service {
     }
   }
 
+  async backgroundSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<BackgroundContext | undefined> {
+    const selected = this.sessions.get(sessionId)
+    if (selected?.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId) return
+    const target = await this.resolveSelection(sessionId, signal).catch(() => undefined)
+    if (!target || signal.aborted || this.sessions.get(sessionId) !== selected) return
+    return this.backgroundContext(sessionId, selected)
+  }
+
+  async selectionForBackground(agent: Agent, signal: AbortSignal): Promise<BackgroundContext> {
+    const selected = await this.selection(agent, signal)
+    return this.backgroundContext(String(agent.session.id), selected)
+  }
+
+  async startBackground(
+    agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal,
+    callId: string, preview: string | undefined, options: StartBackgroundOptions,
+  ): Promise<BackgroundTaskView> {
+    const selected = await this.selection(agent, signal)
+    const context = this.backgroundContext(String(agent.session.id), this.sessions.get(String(agent.session.id))!)
+    try {
+      return await this.backgroundTasks.start(context, callId, command, cwd, preview, options, signal)
+    } catch (error) {
+      throw selected.redact(error)
+    }
+  }
+
+  async listBackground(agent: Agent, signal: AbortSignal): Promise<BackgroundTaskView[]> {
+    const selected = await this.selection(agent, signal)
+    const context = this.backgroundContext(String(agent.session.id), this.sessions.get(String(agent.session.id))!)
+    try { return await this.backgroundTasks.list(context, signal) }
+    catch (error) { throw selected.redact(error) }
+  }
+
+  async runBackgroundTool(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal,
+    callId: string, preview: string | undefined, options: StartBackgroundOptions): Promise<BackgroundTaskView> {
+    const selected = await this.selection(agent, signal)
+    const context = this.backgroundContext(String(agent.session.id), this.sessions.get(String(agent.session.id))!)
+    try { return await this.backgroundTasks.start(context, callId, command, cwd, preview, options, signal) }
+    catch (error) { throw selected.redact(error) }
+  }
+
+  async sendBackgroundInput(id: string, input: unknown, sessionId: string, sandboxId: string, selectionId: string,
+    signal: AbortSignal): Promise<PanelResult> {
+    const context = await this.backgroundSelection(sessionId, sandboxId, selectionId, signal)
+    if (!context) return 'stale'
+    try { return await this.backgroundTasks.input(id, input, context, signal) }
+    catch { return signal.aborted ? 'stale' : 'failed' }
+  }
+
+  async stopBackground(id: string, sessionId: string, sandboxId: string, selectionId: string,
+    signal: AbortSignal): Promise<PanelResult> {
+    const context = await this.backgroundSelection(sessionId, sandboxId, selectionId, signal)
+    if (!context) return 'stale'
+    return this.backgroundTasks.stop(id, context, signal).catch(() => signal.aborted ? 'stale' : 'failed')
+  }
+
   /** Bind file work to the exact SDK handle, connection and running selection. */
   async fileSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal) {
     const selected = this.sessions.get(sessionId)
@@ -568,12 +657,13 @@ export class SandboxRuntime extends Service {
   }
 
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
-  dispose(): void {
+  async dispose(): Promise<void> {
     this.disposed = true
     for (const selected of this.sessions.values()) {
       clearTimeout(selected.timer)
-      selected.commands.close()
     }
+    await this.backgroundTasks.close(AbortSignal.timeout(30_000)).catch(() => {})
+    for (const selected of this.sessions.values()) selected.commands.close()
     this.sessions.clear()
     this.management.clear()
     this.panel.dispose()

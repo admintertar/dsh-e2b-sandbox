@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
-import { createHash, randomUUID } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { Service } from "@deepseek-ai/cordis";
 import process$1 from "node:process";
 import os from "node:os";
@@ -27718,6 +27718,17 @@ function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "shorten" || value === "limit" || value === "denied" || value === "unsupported" || value === "network" || value === "unverified") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
+function taskResult(value) {
+	if (!Array.isArray(value)) throw new TypeError("Invalid background task snapshot");
+	return value.map((task) => {
+		if (!task || typeof task.id !== "string" || typeof task.callId !== "string" || !Number.isFinite(task.startedAt) || typeof task.status !== "string" || typeof task.stdinOpen !== "boolean" || typeof task.identityVerified !== "boolean" || typeof task.historyGap !== "boolean" || !Array.isArray(task.chunks)) throw new TypeError("Invalid background task record");
+		return task;
+	});
+}
+function inputValue(value) {
+	if (typeof value !== "string" || !value.length || value.length > 16384) throw new TypeError("Invalid background command input");
+	return value;
+}
 function parameter$1(name, typeSymbol, parse = identifier) {
 	return {
 		name,
@@ -27789,27 +27800,774 @@ const target$1 = [
 	parameter$1("sandboxId", "string"),
 	parameter$1("selectionId", "string")
 ];
+const outputDescriptor = {
+	...panelDescriptor,
+	id: PLUGIN_ID + "#e2bSandboxPanel/output",
+	method: "output",
+	parameters: target$1,
+	result: {
+		mode: "strict",
+		typeSymbol: "CommandSnapshot",
+		create: () => ({ parse: parseOutput })
+	}
+};
+const stopDescriptor = {
+	...manageDescriptor,
+	id: PLUGIN_ID + "#e2bSandboxPanel/stop",
+	method: "stop",
+	parameters: [...target$1, parameter$1("id", "string")]
+};
+const taskTarget = [...target$1];
 const panelDescriptors = [
 	panelDescriptor,
 	manageDescriptor,
+	outputDescriptor,
+	stopDescriptor,
 	{
 		...panelDescriptor,
-		id: PLUGIN_ID + "#e2bSandboxPanel/output",
-		method: "output",
-		parameters: target$1,
+		id: PLUGIN_ID + "#e2bSandboxPanel/tasks",
+		method: "tasks",
+		mode: "stream",
+		parameters: taskTarget,
 		result: {
 			mode: "strict",
-			typeSymbol: "CommandSnapshot",
-			create: () => ({ parse: parseOutput })
+			typeSymbol: "BackgroundTaskView[]",
+			create: () => ({ parse: taskResult })
 		}
 	},
 	{
 		...manageDescriptor,
-		id: PLUGIN_ID + "#e2bSandboxPanel/stop",
-		method: "stop",
+		id: PLUGIN_ID + "#e2bSandboxPanel/input",
+		method: "input",
+		parameters: [
+			...target$1,
+			parameter$1("id", "string"),
+			parameter$1("value", "string", inputValue)
+		]
+	},
+	{
+		...manageDescriptor,
+		id: PLUGIN_ID + "#e2bSandboxPanel/stopTask",
+		method: "stopTask",
 		parameters: [...target$1, parameter$1("id", "string")]
 	}
 ];
+// src/background-tasks.ts
+const ROOT = "/home/user/.dsh-e2b/background-tasks";
+const OWNER_KEY = "DSH_E2B_BACKGROUND_TASK";
+const NONCE_KEY = "DSH_E2B_BACKGROUND_NONCE";
+const MAX_TASKS = 64;
+function backgroundCommands(store) {
+	return store;
+}
+var BackgroundTaskStore = class {
+	onChange;
+	records = /* @__PURE__ */ new Map();
+	references = /* @__PURE__ */ new Map();
+	contexts = /* @__PURE__ */ new Map();
+	loaded = /* @__PURE__ */ new Set();
+	listeners = /* @__PURE__ */ new Map();
+	writes = /* @__PURE__ */ new Map();
+	loading = /* @__PURE__ */ new Map();
+	outputCache = /* @__PURE__ */ new Map();
+	directories = /* @__PURE__ */ new Set();
+	pendingStarts = /* @__PURE__ */ new Map();
+	closed = false;
+	constructor(onChange = () => {}) {
+		this.onChange = onChange;
+	}
+	subscribe(sessionId, listener) {
+		if (this.closed) return () => {};
+		let listeners = this.listeners.get(sessionId);
+		if (!listeners) this.listeners.set(sessionId, listeners = /* @__PURE__ */ new Set());
+		listeners.add(listener);
+		return () => {
+			listeners?.delete(listener);
+			if (listeners?.size === 0) this.listeners.delete(sessionId);
+		};
+	}
+	async list(context, signal) {
+		this.assertCurrent(context, signal);
+		await this.loadAndReconcile(context, signal);
+		return this.views(context);
+	}
+	async start(context, callId, command, cwd, preview, options, signal) {
+		this.assertCurrent(context, signal);
+		if (typeof command !== "string" || !command.trim() || command.length > 32768) throw new TypeError("command must contain 1 to 32768 characters");
+		if (cwd !== void 0 && (!cwd.startsWith("/") || cwd.includes("\0"))) throw new TypeError("cwd must be an absolute sandbox path");
+		if (options.timeoutMs !== void 0 && (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1e3 || options.timeoutMs > 6048e5)) throw new TypeError("timeoutMs must be an integer from 1000 to 604800000");
+		await this.loadAndReconcile(context, signal);
+		const id = randomUUID();
+		const owner = this.owner(context);
+		if (Array.from(this.records.values()).filter((record) => record.owner === owner && record.selectionClosed !== true && record.endedAt === void 0 && (this.references.has(record.id) || record.status === "starting" || record.status === "running" || record.status === "waiting" || record.status === "stopping" || record.status === "unknown")).length >= MAX_TASKS) throw new Error(`Too many active background tasks (limit ${MAX_TASKS})`);
+		const record = {
+			version: 1,
+			id,
+			callId: callId || randomUUID(),
+			pid: 0,
+			owner,
+			nonce: randomUUID(),
+			selectionOwner: context.selectionOwner,
+			commandHash: commandHash(command),
+			commandPreview: preview,
+			cwd,
+			stdinOpen: options.stdinOpen === true,
+			startedAt: Date.now(),
+			status: "starting",
+			signature: "",
+			...options.timeoutMs ? { timeoutAt: Date.now() + options.timeoutMs } : {},
+			...context.sandboxEndAt ? { sandboxEndAt: context.sandboxEndAt } : {}
+		};
+		record.signature = this.signature(context, record);
+		this.records.set(id, record);
+		let resolveStart;
+		const pending = {
+			context,
+			ownerKey: owner,
+			settled: new Promise((resolve) => {
+				resolveStart = resolve;
+			}),
+			resolve: () => resolveStart()
+		};
+		this.pendingStarts.set(id, pending);
+		let started;
+		try {
+			await this.ensureDirectory(context, owner, signal);
+			await this.persistRecord(context.sandbox, record, signal);
+			this.notify(context.sessionId);
+			started = await backgroundCommands(context.commands).startBackground(context.sandbox, record.callId, command, cwd, signal, preview, {
+				stdinOpen: record.stdinOpen,
+				envs: this.processMarker(record)
+			});
+			pending.taskId = started.taskId;
+			this.assertCurrent(context, signal);
+			record.pid = started.pid;
+			const identity = await this.verifyStartedProcess(context, record, signal);
+			if (!identity) throw new Error("Started process identity could not be verified");
+			record.processStartTicks = identity;
+			record.status = record.stdinOpen ? "waiting" : "running";
+			const reference = {
+				record,
+				context,
+				commandTaskId: started.taskId,
+				command,
+				attached: true,
+				ownerKey: owner
+			};
+			this.references.set(id, reference);
+			await this.persistRecord(context.sandbox, record, signal);
+			this.watchReference(reference, started.wait);
+			this.scheduleTimeout(reference);
+			this.notify(context.sessionId);
+			return this.view(record, reference);
+		} catch (error) {
+			if (started) {
+				if (await backgroundCommands(context.commands).stop(started.taskId, context.sandbox, AbortSignal.timeout(15e3)).catch(() => "failed") !== "ok") {
+					record.status = "unknown";
+					record.historyGap = true;
+					const reference = {
+						record,
+						context,
+						commandTaskId: started.taskId,
+						command,
+						attached: true,
+						ownerKey: owner
+					};
+					this.references.set(id, reference);
+					this.watchReference(reference, started.wait);
+					await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5e3)).catch(() => {});
+					this.notify(context.sessionId);
+					throw error;
+				}
+			}
+			this.records.delete(id);
+			await context.sandbox.files.remove(this.recordPath(owner, id), { signal: AbortSignal.timeout(5e3) }).catch(() => {});
+			this.notify(context.sessionId);
+			throw error;
+		} finally {
+			this.pendingStarts.delete(id);
+			pending.resolve();
+		}
+	}
+	async input(id, value, context, signal) {
+		if (typeof value !== "string" || value.length === 0 || value.length > 16384) throw new TypeError("input must be a non-empty string up to 16384 characters");
+		this.assertCurrent(context, signal);
+		await this.loadAndReconcile(context, signal);
+		const record = this.records.get(id);
+		if (!record) return "stale";
+		if (!record.stdinOpen) return "unsupported";
+		const reference = await this.controlReference(id, context, signal);
+		if (!reference) return record.status === "unknown" ? "unverified" : "stale";
+		try {
+			const sent = await backgroundCommands(reference.context.commands).sendStdin(reference.commandTaskId, reference.context.sandbox, value, signal);
+			if (sent) reference.record.status = "running";
+			return sent ? "ok" : "stale";
+		} catch {
+			return signal.aborted ? "stale" : "failed";
+		}
+	}
+	async stop(id, context, signal) {
+		this.assertCurrent(context, signal);
+		await this.loadAndReconcile(context, signal);
+		const record = this.records.get(id);
+		if (!record) return "stale";
+		const reference = await this.controlReference(id, context, signal);
+		if (!reference) return record.status === "unknown" ? "unverified" : "stale";
+		if (reference.stopping) return "busy";
+		reference.record.status = "stopping";
+		reference.stopping = backgroundCommands(reference.context.commands).stop(reference.commandTaskId, reference.context.sandbox, signal);
+		await this.persistRecord(reference.context.sandbox, reference.record, signal).catch(() => {});
+		this.notify(context.sessionId);
+		try {
+			const result = await reference.stopping;
+			if (result === "ok") {
+				reference.stopConfirmed = true;
+				reference.record.status = "stopped";
+			} else if (reference.record.endedAt === void 0) reference.record.status = reference.record.stdinOpen ? "waiting" : "running";
+			await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5e3)).catch(() => {});
+			return result;
+		} catch (error) {
+			if (reference.record.endedAt === void 0) reference.record.status = reference.record.stdinOpen ? "waiting" : "running";
+			await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5e3)).catch(() => {});
+			throw error;
+		} finally {
+			reference.stopping = void 0;
+			this.notify(context.sessionId);
+		}
+	}
+	async *watch(context, signal) {
+		this.assertCurrent(context, signal);
+		const loadedKey = this.contextKey(context);
+		if (Array.from(this.records.values()).some((record) => record.owner === this.owner(context) && record.status === "unknown" && !this.references.has(record.id))) this.loaded.delete(loadedKey);
+		await this.loadAndReconcile(context, signal);
+		let dirty = true;
+		let wake;
+		const listener = () => {
+			dirty = true;
+			wake?.();
+		};
+		const unsubscribe = this.subscribe(context.sessionId, listener);
+		const unsubscribeCommands = context.commands.subscribe?.call(context.commands, listener) ?? (() => {});
+		signal.addEventListener("abort", listener, { once: true });
+		try {
+			while (!signal.aborted && !this.closed && this.isCurrent(context)) {
+				if (!dirty) await new Promise((resolve) => {
+					wake = resolve;
+				});
+				wake = void 0;
+				if (signal.aborted || this.closed || !this.isCurrent(context)) return;
+				await this.loadAndReconcile(context, signal);
+				dirty = false;
+				yield this.views(context);
+			}
+		} finally {
+			signal.removeEventListener("abort", listener);
+			unsubscribe();
+			unsubscribeCommands();
+		}
+	}
+	async closeContext(context, signal) {
+		const owner = this.owner(context);
+		this.contexts.set(owner, context);
+		const pending = Array.from(this.pendingStarts.values()).filter((item) => item.ownerKey === owner);
+		await Promise.all(pending.map((item) => this.waitForPendingStart(item, signal)));
+		const references = Array.from(this.references.values()).filter((item) => item.ownerKey === owner);
+		await Promise.all(references.map(async (reference) => {
+			if (reference.timer) clearTimeout(reference.timer);
+			try {
+				if (reference.attached) {
+					if (await this.identityMatches(reference, signal).catch(() => false)) {
+						if (await backgroundCommands(reference.context.commands).stop(reference.commandTaskId, reference.context.sandbox, signal) === "ok") {
+							reference.stopConfirmed = true;
+							reference.record.status = "stopped";
+							reference.record.endedAt ??= Date.now();
+							const command = reference.context.commands.snapshot().find((task) => task.id === reference.commandTaskId);
+							if (command?.exitCode !== void 0) reference.record.exitCode = command.exitCode;
+						} else {
+							reference.record.status = "unknown";
+							reference.record.historyGap = true;
+						}
+						reference.record.selectionClosed = true;
+					} else {
+						reference.record.status = "unknown";
+						reference.record.historyGap = true;
+						reference.record.selectionClosed = true;
+					}
+					await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5e3)).catch(() => {});
+				}
+				this.cacheOutput(reference);
+			} catch {
+				reference.record.status = "unknown";
+				reference.record.historyGap = true;
+				reference.record.selectionClosed = true;
+				await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5e3)).catch(() => {});
+			} finally {
+				this.references.delete(reference.record.id);
+			}
+		}));
+		for (const record of this.records.values()) {
+			if (record.owner !== owner || record.selectionOwner !== context.selectionOwner || this.references.has(record.id)) continue;
+			if (record.endedAt === void 0 && [
+				"starting",
+				"running",
+				"waiting",
+				"stopping",
+				"timed-out",
+				"unknown"
+			].includes(record.status)) {
+				record.status = "unknown";
+				record.historyGap = true;
+				record.selectionClosed = true;
+				await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5e3)).catch(() => {});
+			}
+		}
+		this.contexts.delete(owner);
+		this.loaded.delete(this.contextKey(context));
+		this.directories.delete(this.ownerPath(owner));
+		this.notify(context.sessionId);
+	}
+	async close(signal) {
+		if (this.closed) return;
+		const contexts = new Map(this.contexts);
+		for (const reference of this.references.values()) contexts.set(reference.ownerKey, reference.context);
+		for (const context of contexts.values()) await this.closeContext(context, signal).catch(() => {});
+		this.closed = true;
+		for (const reference of this.references.values()) if (reference.timer) clearTimeout(reference.timer);
+		this.references.clear();
+		this.contexts.clear();
+		this.loaded.clear();
+		this.loading.clear();
+		this.outputCache.clear();
+		this.pendingStarts.clear();
+		this.directories.clear();
+		this.listeners.clear();
+	}
+	async loadAndReconcile(context, signal) {
+		const owner = this.owner(context);
+		this.contexts.set(owner, context);
+		const loadedKey = this.contextKey(context);
+		if (this.loaded.has(loadedKey)) return;
+		const pending = this.loading.get(loadedKey);
+		if (pending) return pending;
+		const load = this.reconcile(context, signal, owner, loadedKey);
+		this.loading.set(loadedKey, load);
+		try {
+			await load;
+			this.loaded.add(loadedKey);
+		} finally {
+			if (this.loading.get(loadedKey) === load) this.loading.delete(loadedKey);
+		}
+	}
+	async reconcile(context, signal, owner, loadedKey) {
+		await this.ensureDirectory(context, owner, signal);
+		const entries = await context.sandbox.files.list(this.ownerPath(owner), { signal });
+		const loaded = [];
+		for (const entry of entries.filter((item) => item.type === "file")) {
+			const record = await context.sandbox.files.read(entry.path, { signal }).then((value) => this.decryptRecord(context, value)).catch(() => void 0);
+			if (this.validRecord(record) && record.owner === owner) loaded.push(record);
+		}
+		loaded.sort((a, b) => a.startedAt - b.startedAt);
+		for (const record of loaded.slice(-64)) this.records.set(record.id, record);
+		for (const record of loaded.slice(0, -64)) {
+			this.records.delete(record.id);
+			await context.sandbox.files.remove(this.recordPath(owner, record.id), { signal: AbortSignal.timeout(5e3) }).catch(() => {});
+		}
+		const processes = await context.sandbox.commands.list({
+			signal,
+			requestTimeoutMs: 1e4
+		});
+		for (const record of this.records.values()) {
+			if (record.owner !== owner || this.references.has(record.id)) continue;
+			if (record.selectionClosed === true) continue;
+			if (record.selectionOwner !== context.selectionOwner) {
+				record.status = "unknown";
+				record.historyGap = true;
+				record.selectionClosed = true;
+				await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5e3)).catch(() => {});
+				continue;
+			}
+			if (record.selectionOwner === void 0) {
+				if (record.endedAt === void 0 && [
+					"starting",
+					"running",
+					"waiting",
+					"stopping",
+					"timed-out",
+					"unknown"
+				].includes(record.status)) {
+					record.status = "unknown";
+					record.historyGap = true;
+					record.selectionClosed = true;
+					await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5e3)).catch(() => {});
+				}
+				continue;
+			}
+			const process = processes.find((item) => this.matches(context, record, item, false));
+			if (!process || ![
+				"starting",
+				"running",
+				"waiting",
+				"stopping",
+				"timed-out",
+				"unknown"
+			].includes(record.status)) {
+				if ([
+					"starting",
+					"running",
+					"waiting",
+					"stopping",
+					"timed-out"
+				].includes(record.status)) {
+					record.status = "unknown";
+					record.historyGap = true;
+					await this.persistRecord(context.sandbox, record, signal).catch(() => {});
+				}
+				continue;
+			}
+			try {
+				record.pid = process.pid;
+				const identity = await this.readProcessIdentity(context.sandbox, record.pid, signal);
+				if (!identity || !record.processStartTicks || identity !== record.processStartTicks || !this.matches(context, record, process, true) || !await this.findMatchingProcess(context.sandbox, record, signal)) {
+					await this.markUnknown(context, record);
+					continue;
+				}
+				const adopted = await backgroundCommands(context.commands).adoptBackground(context.sandbox, record.pid, {
+					taskId: record.id,
+					callId: record.callId,
+					preview: record.commandPreview,
+					stdinOpen: record.stdinOpen,
+					startedAt: record.startedAt
+				}, signal);
+				const secondIdentity = await this.readProcessIdentity(context.sandbox, record.pid, signal);
+				if (!secondIdentity || secondIdentity !== identity || !await this.findMatchingProcess(context.sandbox, record, signal)) {
+					await this.markUnknown(context, record);
+					this.detach(adopted.taskRef);
+					continue;
+				}
+				record.processStartTicks = identity;
+				record.selectionOwner = context.selectionOwner;
+				const reference = {
+					record,
+					context,
+					commandTaskId: adopted.taskId,
+					command: "",
+					attached: true,
+					ownerKey: owner
+				};
+				record.status = record.stdinOpen ? "waiting" : "running";
+				record.historyGap = true;
+				this.references.set(record.id, reference);
+				this.watchReference(reference, adopted.wait);
+				this.scheduleTimeout(reference);
+				await this.persistRecord(context.sandbox, record, signal).catch(() => {});
+			} catch {
+				await this.markUnknown(context, record);
+			}
+		}
+		await this.prune(context, owner);
+		this.notify(context.sessionId);
+	}
+	async ensureDirectory(context, owner, signal) {
+		const path = this.ownerPath(owner);
+		if (this.directories.has(path)) return;
+		const base = "/home/user/.dsh-e2b";
+		if (!await context.sandbox.files.exists(base, { signal })) await context.sandbox.files.makeDir(base, { signal });
+		if (!await context.sandbox.files.exists(ROOT, { signal })) await context.sandbox.files.makeDir(ROOT, { signal });
+		if (!await context.sandbox.files.exists(path, { signal })) await context.sandbox.files.makeDir(path, { signal });
+		this.directories.add(path);
+	}
+	async waitForPendingStart(item, signal) {
+		if (signal.aborted) return;
+		let timer;
+		let abort;
+		const deadline = new Promise((resolve) => {
+			timer = setTimeout(resolve, 5e3);
+			abort = () => resolve();
+			signal.addEventListener("abort", abort, { once: true });
+		});
+		try {
+			await Promise.race([item.settled, deadline]);
+		} finally {
+			if (timer) clearTimeout(timer);
+			if (abort) signal.removeEventListener("abort", abort);
+		}
+	}
+	async controlReference(id, context, signal) {
+		this.assertCurrent(context, signal);
+		await this.loadAndReconcile(context, signal);
+		const record = this.records.get(id);
+		const reference = this.references.get(id);
+		if (!record || !reference || reference.record.owner !== this.owner(context) || this.contextKey(reference.context) !== this.contextKey(context)) return;
+		reference.context = context;
+		if (!reference.attached || !await this.identityMatches(reference, signal).catch(() => false)) {
+			record.status = "unknown";
+			record.historyGap = true;
+			reference.attached = false;
+			await this.persistRecord(context.sandbox, record, signal).catch(() => {});
+			this.notify(context.sessionId);
+			return;
+		}
+		return reference;
+	}
+	async identityMatches(reference, signal) {
+		if (!(await reference.context.sandbox.commands.list({
+			signal,
+			requestTimeoutMs: 1e4
+		})).find((process) => this.matches(reference.context, reference.record, process, true))) return false;
+		const identity = await this.readProcessIdentity(reference.context.sandbox, reference.record.pid, signal);
+		return !!reference.record.processStartTicks && !!identity && identity === reference.record.processStartTicks;
+	}
+	matches(_context, record, process, requirePid = true) {
+		return (!requirePid || process.pid === record.pid) && process.cmd === "/bin/bash" && process.args.length === 3 && process.args[0] === "-l" && process.args[1] === "-c" && commandHash(process.args[2] ?? "") === record.commandHash && process.envs[OWNER_KEY] === record.owner && process.envs[NONCE_KEY] === record.nonce && process.envs.DSH_E2B_BACKGROUND_SIGNATURE === record.signature && process.envs.DSH_E2B_BACKGROUND_TASK_ID === record.id && process.envs.DSH_E2B_BACKGROUND_STARTED_AT === String(record.startedAt) && process.envs.DSH_E2B_BACKGROUND_STDIN === (record.stdinOpen ? "1" : "0") && (record.cwd === void 0 || process.cwd === record.cwd);
+	}
+	processMarker(record) {
+		return {
+			[OWNER_KEY]: record.owner,
+			[NONCE_KEY]: record.nonce,
+			DSH_E2B_BACKGROUND_SIGNATURE: record.signature,
+			DSH_E2B_BACKGROUND_TASK_ID: record.id,
+			DSH_E2B_BACKGROUND_STARTED_AT: String(record.startedAt),
+			DSH_E2B_BACKGROUND_STDIN: record.stdinOpen ? "1" : "0"
+		};
+	}
+	watchReference(reference, wait) {
+		wait.then((result) => {
+			const value = result;
+			reference.record.exitCode = value.exitCode;
+			reference.record.status = reference.timedOut ? "timed-out" : reference.stopConfirmed ? "stopped" : value.exitCode === 0 ? "done" : "failed";
+			reference.record.endedAt = Date.now();
+		}, () => {
+			reference.record.status = "unknown";
+			reference.record.historyGap = true;
+		}).finally(async () => {
+			reference.attached = false;
+			if (reference.timer) clearTimeout(reference.timer);
+			this.cacheOutput(reference);
+			if (this.closed || this.references.get(reference.record.id) !== reference) return;
+			this.references.delete(reference.record.id);
+			if (reference.record.status === "unknown") this.loaded.delete(this.contextKey(reference.context));
+			await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5e3)).catch(() => {});
+			await this.prune(reference.context, reference.record.owner);
+			if (reference.record.status === "unknown") this.loaded.delete(this.contextKey(reference.context));
+			this.notify(reference.context.sessionId);
+		});
+	}
+	scheduleTimeout(reference) {
+		const deadline = reference.record.timeoutAt;
+		if (deadline === void 0) return;
+		reference.timer = setTimeout(() => {
+			reference.timedOut = true;
+			reference.record.status = "timed-out";
+			this.notify(reference.context.sessionId);
+			this.identityMatches(reference, AbortSignal.timeout(1e4)).then((verified) => {
+				if (!verified) {
+					reference.record.status = "unknown";
+					reference.record.historyGap = true;
+					return;
+				}
+				return backgroundCommands(reference.context.commands).stop(reference.commandTaskId, reference.context.sandbox, AbortSignal.timeout(15e3)).then((result) => {
+					if (result !== "ok") {
+						reference.record.status = "unknown";
+						reference.record.historyGap = true;
+					}
+				});
+			}).catch(() => {
+				reference.record.status = "unknown";
+				reference.record.historyGap = true;
+			}).finally(() => this.notify(reference.context.sessionId));
+		}, Math.max(0, Math.min(deadline - Date.now(), 2147483647))).unref();
+	}
+	view(record, reference) {
+		const command = reference?.attached ? reference.context.commands.snapshot().find((task) => task.id === reference.commandTaskId) : this.outputCache.get(record.id);
+		return {
+			id: record.id,
+			callId: record.callId,
+			commandPreview: record.commandPreview,
+			status: record.status,
+			startedAt: record.startedAt,
+			...record.endedAt === void 0 ? {} : { endedAt: record.endedAt },
+			...record.exitCode === void 0 ? {} : { exitCode: record.exitCode },
+			stdinOpen: record.stdinOpen,
+			identityVerified: reference?.attached === true,
+			historyGap: record.historyGap === true,
+			...record.timeoutAt === void 0 ? {} : { timeoutAt: record.timeoutAt },
+			...record.sandboxEndAt === void 0 ? {} : { sandboxEndAt: record.sandboxEndAt },
+			truncated: command?.truncated ?? record.historyGap === true,
+			chunks: command?.chunks ?? [],
+			...command?.stderrTail ? { stderrTail: command.stderrTail } : {}
+		};
+	}
+	views(context) {
+		const owner = this.owner(context);
+		return Array.from(this.records.values()).filter((record) => record.owner === owner).map((record) => this.view(record, this.references.get(record.id))).sort((a, b) => a.startedAt - b.startedAt);
+	}
+	cacheOutput(reference) {
+		const command = reference.context.commands.snapshot().find((task) => task.id === reference.commandTaskId);
+		if (!command) return;
+		this.outputCache.set(reference.record.id, {
+			chunks: command.chunks.slice(-256),
+			truncated: command.truncated,
+			...command.stderrTail ? { stderrTail: command.stderrTail } : {}
+		});
+	}
+	async prune(context, owner) {
+		const records = Array.from(this.records.values()).filter((record) => record.owner === owner).sort((a, b) => a.startedAt - b.startedAt);
+		const excess = records.filter((record) => !this.references.has(record.id)).slice(0, Math.max(0, records.length - MAX_TASKS));
+		for (const record of excess) {
+			this.records.delete(record.id);
+			this.outputCache.delete(record.id);
+			await context.sandbox.files.remove(this.recordPath(owner, record.id), { signal: AbortSignal.timeout(5e3) }).catch(() => {});
+		}
+	}
+	async markUnknown(context, record) {
+		record.status = "unknown";
+		record.historyGap = true;
+		await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5e3)).catch(() => {});
+	}
+	detach(taskRef) {
+		if (taskRef && typeof taskRef === "object" && "disconnect" in taskRef && typeof taskRef.disconnect === "function") try {
+			taskRef.disconnect();
+		} catch {}
+	}
+	validRecord(value) {
+		if (!value || typeof value !== "object") return false;
+		const record = value;
+		return record.version === 1 && typeof record.id === "string" && typeof record.callId === "string" && Number.isSafeInteger(record.pid) && typeof record.owner === "string" && typeof record.nonce === "string" && typeof record.commandHash === "string" && /^[a-f0-9]{64}$/u.test(record.commandHash) && typeof record.nonce === "string" && typeof record.signature === "string" && typeof record.stdinOpen === "boolean" && Number.isFinite(record.startedAt) && typeof record.status === "string";
+	}
+	async persistRecord(sandbox, record, signal) {
+		const context = this.references.get(record.id)?.context ?? this.contexts.get(record.owner);
+		if (!context) throw new Error("Background task context was released before its identity could be saved");
+		const path = this.recordPath(record.owner, record.id);
+		const previous = this.writes.get(path) ?? Promise.resolve();
+		let release;
+		const current = new Promise((resolve) => {
+			release = resolve;
+		});
+		this.writes.set(path, current);
+		await previous.catch(() => {});
+		try {
+			signal.throwIfAborted();
+			await sandbox.files.write(path, this.encryptRecord(context, record), { signal });
+		} finally {
+			release();
+			if (this.writes.get(path) === current) this.writes.delete(path);
+		}
+	}
+	owner(context) {
+		return createHash("sha256").update(JSON.stringify([
+			context.sessionId,
+			context.connection,
+			context.sandboxId
+		])).digest("hex");
+	}
+	signature(context, record) {
+		return createHmac("sha256", context.connection).update(JSON.stringify([
+			record.owner,
+			record.id,
+			record.nonce,
+			record.commandHash,
+			record.cwd ?? null,
+			record.stdinOpen,
+			record.startedAt
+		])).digest("hex");
+	}
+	contextKey(context) {
+		return JSON.stringify([
+			context.sessionId,
+			context.connection,
+			context.sandboxId,
+			context.selectionId
+		]);
+	}
+	encryptionKey(context) {
+		return createHash("sha256").update("dsh-e2b-background-manifest\0").update(context.connection).digest();
+	}
+	encryptRecord(context, record) {
+		const iv = randomBytes(12);
+		const cipher = createCipheriv("aes-256-gcm", this.encryptionKey(context), iv);
+		cipher.setAAD(Buffer.from(record.owner));
+		const data = Buffer.concat([cipher.update(JSON.stringify(record)), cipher.final()]);
+		return JSON.stringify({
+			version: 1,
+			iv: iv.toString("base64"),
+			tag: cipher.getAuthTag().toString("base64"),
+			data: data.toString("base64")
+		});
+	}
+	decryptRecord(context, value) {
+		const envelope = JSON.parse(value);
+		if (envelope.version !== 1 || !envelope.iv || !envelope.tag || !envelope.data) return;
+		const owner = this.owner(context);
+		const decipher = createDecipheriv("aes-256-gcm", this.encryptionKey(context), Buffer.from(envelope.iv, "base64"));
+		decipher.setAAD(Buffer.from(owner));
+		decipher.setAuthTag(Buffer.from(envelope.tag, "base64"));
+		const plain = Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]).toString();
+		const record = JSON.parse(plain);
+		return record.owner === owner && record.signature === this.signature(context, record) ? record : void 0;
+	}
+	async findMatchingProcess(sandbox, record, signal) {
+		return (await sandbox.commands.list({
+			signal,
+			requestTimeoutMs: 1e4
+		})).some((process) => process.pid === record.pid && process.cmd === "/bin/bash" && process.args.length === 3 && process.args[0] === "-l" && process.args[1] === "-c" && commandHash(process.args[2] ?? "") === record.commandHash && process.envs[OWNER_KEY] === record.owner && process.envs[NONCE_KEY] === record.nonce && process.envs.DSH_E2B_BACKGROUND_SIGNATURE === record.signature && process.envs.DSH_E2B_BACKGROUND_TASK_ID === record.id && process.envs.DSH_E2B_BACKGROUND_STARTED_AT === String(record.startedAt) && process.envs.DSH_E2B_BACKGROUND_STDIN === (record.stdinOpen ? "1" : "0") && (record.cwd === void 0 || process.cwd === record.cwd));
+	}
+	async verifyStartedProcess(context, record, signal) {
+		const deadline = Date.now() + 5e3;
+		let delay = 50;
+		while (!signal.aborted && Date.now() <= deadline) {
+			const identity = await this.readProcessIdentity(context.sandbox, record.pid, signal);
+			if (identity && await this.findMatchingProcess(context.sandbox, record, signal)) return identity;
+			await new Promise((resolve) => {
+				let settled = false;
+				const finish = () => {
+					if (settled) return;
+					settled = true;
+					clearTimeout(timer);
+					signal.removeEventListener("abort", finish);
+					resolve();
+				};
+				const timer = setTimeout(finish, Math.min(delay, Math.max(0, deadline - Date.now())));
+				signal.addEventListener("abort", finish, { once: true });
+				timer.unref();
+			});
+			delay = Math.min(delay * 2, 500);
+		}
+	}
+	async readProcessIdentity(sandbox, pid, signal) {
+		if (!Number.isSafeInteger(pid) || pid < 1) return;
+		const command = "cat /proc/" + pid + "/stat";
+		const result = await sandbox.commands.run(command, {
+			signal,
+			requestTimeoutMs: 5e3,
+			timeoutMs: 5e3
+		}).catch(() => void 0);
+		if (!result || result.exitCode !== 0) return;
+		const close = result.stdout.lastIndexOf(")");
+		if (close < 0) return;
+		const startTicks = result.stdout.slice(close + 1).trim().split(/\s+/u)[19];
+		return /^\d+$/u.test(startTicks ?? "") ? startTicks : void 0;
+	}
+	ownerPath(owner) {
+		return ROOT + "/" + owner;
+	}
+	recordPath(owner, id) {
+		return this.ownerPath(owner) + "/" + id + ".json";
+	}
+	isCurrent(context) {
+		return !this.closed && context.isCurrent();
+	}
+	assertCurrent(context, signal) {
+		signal.throwIfAborted();
+		if (this.closed || !context.isCurrent()) throw new Error("Background task manager is unavailable for this sandbox selection");
+	}
+	notify(sessionId) {
+		for (const listener of this.listeners.get(sessionId) ?? []) listener();
+		this.onChange(sessionId);
+	}
+};
+function commandHash(command) {
+	return createHash("sha256").update(command).digest("hex");
+}
 // src/runtime.ts
 var SafeSdkError = class extends Error {
 	statusCode;
@@ -27861,6 +28619,7 @@ function lifecycleError(error, duration) {
 var SandboxRuntime = class extends Service {
 	config;
 	panel = new PanelState();
+	backgroundTasks = new BackgroundTaskStore();
 	sessions = /* @__PURE__ */ new Map();
 	disposedSessions = /* @__PURE__ */ new WeakSet();
 	management = /* @__PURE__ */ new Set();
@@ -27882,10 +28641,36 @@ var SandboxRuntime = class extends Service {
 		});
 	}
 	forget(id) {
-		this.sessions.get(id)?.commands.close();
-		clearTimeout(this.sessions.get(id)?.timer);
+		const selected = this.sessions.get(id);
+		if (!selected) return;
+		clearTimeout(selected.timer);
 		this.sessions.delete(id);
 		this.panel.clear(id);
+		const background = this.backgroundContext(id, selected);
+		this.backgroundTasks.closeContext(background, AbortSignal.timeout(15e3)).finally(() => selected.commands.close());
+	}
+	async releaseSelection(sessionId, selected) {
+		await this.backgroundTasks.closeContext(this.backgroundContext(sessionId, selected), AbortSignal.timeout(15e3)).catch(() => {});
+		selected.commands.close();
+	}
+	backgroundContext(sessionId, selected) {
+		const selectionId = selected.info.selectionId ?? "";
+		const selectionOwner = createHash("sha256").update(JSON.stringify([
+			sessionId,
+			selected.connection,
+			selected.info.sandboxId
+		])).digest("hex");
+		return {
+			sessionId,
+			connection: selected.connection,
+			sandboxId: selected.info.sandboxId,
+			selectionId,
+			selectionOwner,
+			sandboxEndAt: Date.parse(selected.info.endAt),
+			sandbox: selected.sandbox,
+			commands: selected.commands,
+			isCurrent: () => this.sessions.get(sessionId) === selected && selected.info.selectionId === selectionId && selected.info.sandboxId === selected.sandbox.sandboxId
+		};
 	}
 	async revalidate() {
 		if (!this.sessions.size) return;
@@ -28013,7 +28798,8 @@ var SandboxRuntime = class extends Service {
 			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
 		clearTimeout(this.sessions.get(id)?.timer);
-		this.sessions.get(id)?.commands.close();
+		const previous = this.sessions.get(id);
+		if (previous) await this.releaseSelection(id, previous);
 		this.sessions.set(id, {
 			sandbox,
 			connection,
@@ -28136,7 +28922,8 @@ var SandboxRuntime = class extends Service {
 			if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue;
 			if (previous && previous.get(id) !== selected.info) continue;
 			clearTimeout(selected.timer);
-			selected.commands.close();
+			const background = this.backgroundContext(id, selected);
+			this.backgroundTasks.closeContext(background, AbortSignal.timeout(15e3)).catch(() => {}).finally(() => selected.commands.close());
 			this.sessions.delete(id);
 			this.panel.clearActivities(id);
 			this.panel.select(id, {
@@ -28289,6 +29076,57 @@ var SandboxRuntime = class extends Service {
 			sandbox: target.sandbox
 		};
 	}
+	async backgroundSelection(sessionId, sandboxId, selectionId, signal) {
+		const selected = this.sessions.get(sessionId);
+		if (selected?.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId) return;
+		if (!await this.resolveSelection(sessionId, signal).catch(() => void 0) || signal.aborted || this.sessions.get(sessionId) !== selected) return;
+		return this.backgroundContext(sessionId, selected);
+	}
+	async selectionForBackground(agent, signal) {
+		const selected = await this.selection(agent, signal);
+		return this.backgroundContext(String(agent.session.id), selected);
+	}
+	async startBackground(agent, command, cwd, signal, callId, preview, options) {
+		const selected = await this.selection(agent, signal);
+		const context = this.backgroundContext(String(agent.session.id), this.sessions.get(String(agent.session.id)));
+		try {
+			return await this.backgroundTasks.start(context, callId, command, cwd, preview, options, signal);
+		} catch (error) {
+			throw selected.redact(error);
+		}
+	}
+	async listBackground(agent, signal) {
+		const selected = await this.selection(agent, signal);
+		const context = this.backgroundContext(String(agent.session.id), this.sessions.get(String(agent.session.id)));
+		try {
+			return await this.backgroundTasks.list(context, signal);
+		} catch (error) {
+			throw selected.redact(error);
+		}
+	}
+	async runBackgroundTool(agent, command, cwd, signal, callId, preview, options) {
+		const selected = await this.selection(agent, signal);
+		const context = this.backgroundContext(String(agent.session.id), this.sessions.get(String(agent.session.id)));
+		try {
+			return await this.backgroundTasks.start(context, callId, command, cwd, preview, options, signal);
+		} catch (error) {
+			throw selected.redact(error);
+		}
+	}
+	async sendBackgroundInput(id, input, sessionId, sandboxId, selectionId, signal) {
+		const context = await this.backgroundSelection(sessionId, sandboxId, selectionId, signal);
+		if (!context) return "stale";
+		try {
+			return await this.backgroundTasks.input(id, input, context, signal);
+		} catch {
+			return signal.aborted ? "stale" : "failed";
+		}
+	}
+	async stopBackground(id, sessionId, sandboxId, selectionId, signal) {
+		const context = await this.backgroundSelection(sessionId, sandboxId, selectionId, signal);
+		if (!context) return "stale";
+		return this.backgroundTasks.stop(id, context, signal).catch(() => signal.aborted ? "stale" : "failed");
+	}
 	async fileSelection(sessionId, sandboxId, selectionId, signal) {
 		const selected = this.sessions.get(sessionId);
 		if (!selected || selected.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId || selected.info.state !== "running") return;
@@ -28311,12 +29149,11 @@ var SandboxRuntime = class extends Service {
 			throw redact(error);
 		}
 	}
-	dispose() {
+	async dispose() {
 		this.disposed = true;
-		for (const selected of this.sessions.values()) {
-			clearTimeout(selected.timer);
-			selected.commands.close();
-		}
+		for (const selected of this.sessions.values()) clearTimeout(selected.timer);
+		await this.backgroundTasks.close(AbortSignal.timeout(3e4)).catch(() => {});
+		for (const selected of this.sessions.values()) selected.commands.close();
 		this.sessions.clear();
 		this.management.clear();
 		this.panel.dispose();
@@ -28677,6 +29514,164 @@ function registerTools(ctx, runtime) {
 				...result,
 				truncated: result.truncated ?? false
 			};
+		}
+	}));
+	register(defineTool({
+		name: "e2b_start_background_command",
+		description: "Start an ordinary background command in the selected sandbox and return its task reference immediately. Use e2b_list_background_tasks to query it and e2b_send_background_input only when stdin was opened at launch. Background commands have no plugin lifetime deadline by default. The sandbox lease still limits process lifetime.",
+		parameters: {
+			command: {
+				type: "string",
+				required: true,
+				description: "Shell command to run in the sandbox."
+			},
+			cwd: {
+				type: "string",
+				description: "Optional absolute working directory inside the sandbox."
+			},
+			stdin: {
+				type: "boolean",
+				description: "Open standard input before start so later input can be sent. Defaults to false."
+			},
+			timeout_ms: {
+				type: "integer",
+				description: "Optional task deadline in milliseconds. On expiry the manager verifies and stops only this process."
+			}
+		},
+		output: {
+			schema: RESULT_OBJECT,
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		host: "independent",
+		timeoutMs: 3e4,
+		async execute(args, exec) {
+			if (args.cwd !== void 0 && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(["cwd must be an absolute path inside the sandbox"]);
+			if (args.stdin !== void 0 && typeof args.stdin !== "boolean") throw new ToolArgsError(["stdin must be a boolean"]);
+			if (args.timeout_ms !== void 0 && (!Number.isSafeInteger(args.timeout_ms) || args.timeout_ms < 1e3 || args.timeout_ms > 6048e5)) throw new ToolArgsError(["timeout_ms must be an integer from 1000 to 604800000"]);
+			const task = await runtime.runBackgroundTool(requireAgent(exec), args.command, args.cwd, exec.signal, exec.callId ?? randomUUID(), safeCommandPreview(args), {
+				stdinOpen: args.stdin === true,
+				timeoutMs: args.timeout_ms
+			});
+			return {
+				task_id: task.id,
+				status: task.status,
+				started_at: task.startedAt,
+				stdin_open: task.stdinOpen,
+				...task.timeoutAt === void 0 ? {} : { timeout_at: task.timeoutAt },
+				...task.sandboxEndAt === void 0 ? {} : { sandbox_end_at: task.sandboxEndAt }
+			};
+		}
+	}));
+	register(defineTool({
+		name: "e2b_list_background_tasks",
+		description: "List background commands registered by this plugin in the selected session and sandbox, including task status, elapsed time, exit code, bounded recent output, and any output gap after reconnection.",
+		parameters: {},
+		output: {
+			schema: {
+				type: "array",
+				items: RESULT_OBJECT
+			},
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		host: "independent",
+		timeoutMs: 2e4,
+		async execute(_args, exec) {
+			return (await runtime.listBackground(requireAgent(exec), exec.signal)).map((task) => ({
+				task_id: task.id,
+				call_id: task.callId,
+				...task.commandPreview === void 0 ? {} : { command: task.commandPreview },
+				status: task.status,
+				elapsed_ms: Math.max(0, (task.endedAt ?? Date.now()) - task.startedAt),
+				started_at: task.startedAt,
+				...task.endedAt === void 0 ? {} : { ended_at: task.endedAt },
+				...task.exitCode === void 0 ? {} : { exit_code: task.exitCode },
+				stdin_open: task.stdinOpen,
+				identity_verified: task.identityVerified,
+				history_gap: task.historyGap,
+				...task.timeoutAt === void 0 ? {} : { timeout_at: task.timeoutAt },
+				...task.sandboxEndAt === void 0 ? {} : { sandbox_end_at: task.sandboxEndAt },
+				truncated: task.truncated,
+				stdout_stderr: task.chunks.map((chunk) => ({
+					stream: chunk.stream,
+					text: chunk.text,
+					at: chunk.at
+				})),
+				...task.stderrTail === void 0 ? {} : { stderr_tail: task.stderrTail }
+			}));
+		}
+	}));
+	register(defineTool({
+		name: "e2b_send_background_input",
+		description: "Send text to a running ordinary background command. It succeeds only if the command was started with stdin open and the Host can still verify its registered task identity. PTY input is separate.",
+		parameters: {
+			task_id: {
+				type: "string",
+				required: true,
+				description: "Opaque task_id returned by e2b_start_background_command."
+			},
+			input: {
+				type: "string",
+				required: true,
+				description: "Text to send to the open stdin stream."
+			}
+		},
+		output: {
+			schema: { type: "string" },
+			render: (_args, value) => [{
+				type: "text",
+				text: value
+			}]
+		},
+		host: "independent",
+		timeoutMs: 15e3,
+		async execute(args, exec) {
+			if (typeof args.task_id !== "string" || !args.task_id.trim()) throw new ToolArgsError(["task_id must be a non-empty string"]);
+			if (typeof args.input !== "string" || !args.input.length || args.input.length > 16384) throw new ToolArgsError(["input must be a non-empty string up to 16384 characters"]);
+			const context = await runtime.selectionForBackground(requireAgent(exec), exec.signal);
+			const result = await runtime.sendBackgroundInput(args.task_id, args.input, context.sessionId, context.sandboxId, context.selectionId, exec.signal);
+			if (result !== "ok") {
+				if (result === "unsupported") throw new Error("Standard input was not opened for this task");
+				if (result === "unverified") throw new Error("Task identity could not be verified, so input was rejected");
+				if (result === "stale") throw new Error("Task was not found or has ended");
+				throw new Error("Input failed while the task was running");
+			}
+			return "Input sent";
+		}
+	}));
+	register(defineTool({
+		name: "e2b_stop_background_task",
+		description: "Stop one verified ordinary background task and wait for its remote end event. Other tasks in the sandbox keep running.",
+		parameters: { task_id: {
+			type: "string",
+			required: true,
+			description: "Opaque task_id returned by e2b_start_background_command."
+		} },
+		output: {
+			schema: { type: "string" },
+			render: (_args, value) => [{
+				type: "text",
+				text: value
+			}]
+		},
+		host: "independent",
+		timeoutMs: 2e4,
+		async execute(args, exec) {
+			if (typeof args.task_id !== "string" || !args.task_id.trim()) throw new ToolArgsError(["task_id must be a non-empty string"]);
+			const context = await runtime.selectionForBackground(requireAgent(exec), exec.signal);
+			const result = await runtime.stopBackground(args.task_id, context.sessionId, context.sandboxId, context.selectionId, exec.signal);
+			if (result !== "ok") {
+				if (result === "unverified") throw new Error("Task identity could not be verified, so it was not stopped");
+				if (result === "stale") throw new Error("Task was not found or has ended");
+				if (result === "busy") throw new Error("Task is already stopping");
+				throw new Error("Task stop failed and can be retried");
+			}
+			return "Task stopped";
 		}
 	}));
 	register(defineTool({
@@ -29335,6 +30330,9 @@ let PanelController = (() => {
 	let _manage_decorators;
 	let _output_decorators;
 	let _stop_decorators;
+	let _tasks_decorators;
+	let _input_decorators;
+	let _stopTask_decorators;
 	return class PanelController extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
@@ -29348,6 +30346,12 @@ let PanelController = (() => {
 				resources: { session: (sessionId) => sessionId }
 			})];
 			_stop_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_tasks_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (sessionId) => sessionId }
+			})];
+			_input_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_stopTask_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			__esDecorate$1(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
@@ -29389,6 +30393,39 @@ let PanelController = (() => {
 				access: {
 					has: (obj) => "stop" in obj,
 					get: (obj) => obj.stop
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate$1(this, null, _tasks_decorators, {
+				kind: "method",
+				name: "tasks",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "tasks" in obj,
+					get: (obj) => obj.tasks
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate$1(this, null, _input_decorators, {
+				kind: "method",
+				name: "input",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "input" in obj,
+					get: (obj) => obj.input
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate$1(this, null, _stopTask_decorators, {
+				kind: "method",
+				name: "stopTask",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "stopTask" in obj,
+					get: (obj) => obj.stopTask
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
@@ -29458,6 +30495,43 @@ let PanelController = (() => {
 				id: sessionId
 			})) return "stale";
 			return target.commands.stop(id, target.sandbox, lifetime);
+		}
+		async *tasks(sessionId, sandboxId, selectionId, signal) {
+			const lifetime = AbortSignal.any([signal, this.lifetime.signal]);
+			const target = await this.runtime.backgroundSelection(sessionId, sandboxId, selectionId, lifetime);
+			if (!target) return;
+			const allowed = () => this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+			for await (const tasks of this.runtime.backgroundTasks.watch(target, lifetime)) {
+				if (lifetime.aborted || !allowed() || !target.isCurrent()) return;
+				yield tasks;
+			}
+		}
+		async input(sessionId, sandboxId, selectionId, id, value, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return "stale";
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(15e3)
+			]);
+			return this.runtime.sendBackgroundInput(id, value, sessionId, sandboxId, selectionId, lifetime);
+		}
+		async stopTask(sessionId, sandboxId, selectionId, id, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return "stale";
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(15e3)
+			]);
+			return this.runtime.stopBackground(id, sessionId, sandboxId, selectionId, lifetime);
 		}
 	};
 })();
