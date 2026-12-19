@@ -15,7 +15,14 @@ Box 自测及 PR 检查通过后创建面向 main 的 draft PR。调度审查依
 ## 核对结果
 
 - 四个技能的 `quick_validate.py` 均通过。
-- `test_verification.py` 的验收台账回归测试通过 17 项，覆盖单一 Desktop 占用、FIFO 排序、主线前进后的队列刷新和拒绝过期验收项。
+- `test_verification.py` 的验收台账回归测试通过 21 项，覆盖单一 Desktop 占用、FIFO 排序、主线前进后的过期队列拒绝、串行合并门禁、验收中主线前进和安全收尾。
 - 四个技能目录全部 Python 脚本的语法解析及 `--help` 检查通过，技能相对链接均存在。
 - `git diff --check` 通过。
-- 未修改或拆分验收台账脚本。本报告仅记录技能工作流核对。
+- 本轮将验收台账校验拆出到 `scripts/verification_state.py`，由 `dispatch.py` 和 `verification.py` 共用，确保直接运行脚本和链接 worktree 都使用同一校验逻辑。
+
+## 串行验收流程修正
+
+- `dispatch.py` 在共享写锁内读取验收台账。已有排队、进行中或阻塞的 Desktop 验收时，下一项不能进入 `merging`。
+- `verification.py enqueue` 只接受等于最新 `origin/main` 的完整 SHA，不能用旧提交刷新 `main_at_enqueue`。
+- 验收开始、加载插件和登记通过时重新核对最新主线。主线在验收期间前进时保留现场，交调度按已有证据安全收尾。
+- 下一项在前一项释放 Desktop 后由原执行会话同步最新主线、处理冲突、推送并在 Box 重验最终 SHA，再由调度合并和进入下一轮验收。

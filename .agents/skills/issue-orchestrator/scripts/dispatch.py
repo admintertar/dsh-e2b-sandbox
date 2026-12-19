@@ -11,6 +11,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from verification_state import load as load_verification
+
 
 EXECUTING = {"reserved", "running"}
 INTEGRATING = {"merging", "verifying"}
@@ -67,6 +69,16 @@ def save_state(path, state):
         os.replace(temp.name, path)
     finally:
         Path(temp.name).unlink(missing_ok=True)
+
+
+def check_acceptance_before_merge(state, args):
+    if args.phase != "merging":
+        return
+    for item in state["items"]:
+        if item["status"] in {"active", "blocked"}:
+            raise ValueError("本机验收尚未释放 Desktop，请先完成本轮验收再合并")
+        if item["status"] == "queued":
+            raise ValueError("已有合并项等待本机验收，请先完成该项再合并下一项")
 
 
 def update(state, args):
@@ -129,6 +141,9 @@ def main():
         else:
             with writer_lock(path):
                 state = read_state(path)
+                if args.command == "record":
+                    check_acceptance_before_merge(
+                        load_verification(path.with_name("issue-verification.json")), args)
                 result = update(state, args)
                 save_state(path, state)
         print(json.dumps(result, ensure_ascii=False))
