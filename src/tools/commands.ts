@@ -3,7 +3,7 @@ import { posix } from 'node:path'
 import type { SandboxRuntime } from '../runtime.js'
 import type { ToolRegistrar } from './types.js'
 import { requireAgent } from './shared.js'
-import { MAX_COMMAND_RESULT_CHARS } from '../commands/result-buffer.js'
+
 export function registerCommandTools(register: ToolRegistrar, runtime: SandboxRuntime): void {
   register(defineTool({
     name: 'e2b_run_command',

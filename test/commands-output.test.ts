@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { CommandOutputStore, MAX_COMMAND_CHUNKS, MAX_COMMAND_HISTORY_CHARS, MAX_COMMAND_WATCHERS_PER_ENTRY } from '../src/commands/output-store.js'
 import { CommandResultBuffer, MAX_COMMAND_RESULT_CHARS } from '../src/commands/result-buffer.js'
 import { hasCommandOutputGap, type CommandTarget } from '../src/commands/types.js'
@@ -119,6 +120,21 @@ it('keeps final tool output under one limit and preserves the stderr tail', () =
   expect(value.stdout.length + value.stderr.length).toBeLessThanOrEqual(MAX_COMMAND_RESULT_CHARS)
   expect(value.stderr.endsWith('ERROR: final diagnostic')).toBe(true)
   expect(privateHandle._stdout.length + privateHandle._stderr.length).toBeLessThanOrEqual(MAX_COMMAND_RESULT_CHARS)
+})
+
+it('pins the private SDK output-buffer contract to E2B 2.51.0', () => {
+  const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8')) as {
+    packages: Record<string, { version?: string }>
+  }
+  expect(lock.packages['node_modules/e2b']?.version).toBe('2.51.0')
+
+  const result = new CommandResultBuffer()
+  const handle = { _stdout: 's'.repeat(90_000), _stderr: 'e'.repeat(35_000) + 'ERROR: final diagnostic' }
+  result.truncateSdkOutput(handle)
+  expect(handle._stdout.length + handle._stderr.length).toBeLessThanOrEqual(MAX_COMMAND_RESULT_CHARS)
+  expect(handle._stderr.endsWith('ERROR: final diagnostic')).toBe(true)
+  expect(result.result(1).truncated).toBe(true)
+  expect(() => result.truncateSdkOutput({})).toThrow(/Unsupported E2B 2.51/)
 })
 
 it('preserves the existing stdout capacity when a command produces no stderr', () => {
