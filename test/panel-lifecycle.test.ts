@@ -7,14 +7,25 @@ import { expect, it, vi } from 'vitest'
 import { SandboxRuntime } from '../src/index.js'
 import { registerTools } from '../src/tools.js'
 
-type CommandHandle = Awaited<ReturnType<Sandbox['commands']['start']>>
+interface TestCommandHandle {
+  _stdout: string
+  _stderr: string
+  kill(): Promise<boolean>
+  wait(): Promise<{ exitCode: number; stdout: string; stderr: string }>
+}
 
-function completedCommandHandle(): CommandHandle {
+function completedCommandHandle(): TestCommandHandle {
   return {
     _stdout: '', _stderr: '',
     kill: async () => false,
     wait: async () => ({ exitCode: 0, stdout: '', stderr: '' }),
-  } as unknown as CommandHandle
+  }
+}
+
+function commandStarter(sandbox: Sandbox) {
+  return sandbox.commands as unknown as {
+    start(command: string, options: unknown): Promise<TestCommandHandle>
+  }
 }
 
 /** Exercise the real SDK and tool wrappers against two independent local sandboxes. */
@@ -110,7 +121,7 @@ it('retains A through a failed B connection and tracks lifecycle changes in sess
     service.denyConnect = false
     await first.call('connect_sandbox', { sandbox_id: 'B' })
     const sandbox = await first.selected()
-    const start = vi.spyOn(sandbox.commands, 'start').mockResolvedValue(completedCommandHandle())
+    const start = vi.spyOn(commandStarter(sandbox), 'start').mockResolvedValue(completedCommandHandle())
     await first.call('run_command', { command: 'echo test' })
     expect(sandbox.sandboxId).toBe('B')
     expect(start).toHaveBeenCalledOnce()
@@ -241,7 +252,7 @@ it('omits a missing start time and publishes previews only for safe commands whi
     await first.call('create_sandbox')
     expect(first.snapshot().sandbox?.startedAt).toBeFalsy()
     const sandbox = await first.selected()
-    vi.spyOn(sandbox.commands, 'start').mockResolvedValue(completedCommandHandle())
+    vi.spyOn(commandStarter(sandbox), 'start').mockResolvedValue(completedCommandHandle())
     for (const command of ['npm run build', 'npm run build --token=secret', 'cat /private/file', 'ls\necho secret']) {
       const pending = first.call('run_command', { command })
       const [activity] = first.snapshot().activities

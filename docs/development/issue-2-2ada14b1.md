@@ -172,6 +172,7 @@ E2B 沙箱                                                    ①
 | 2026-12-20 | Box 候选专项 | main1 对候选 SHA `3fe364308d176ac26ac8cc5c04b51704923afb12` 完成 `npm ci`；专项 37 项中 35 项通过，2 项 mock 断言失败，另有 `panel-remote.test.ts` 变量重复声明导致套件解析失败；专项失败后 shell 按 `set -e` 停止，因此全量测试、typecheck 和 build 未运行 | 两个断言分别未模拟 stdout 回调导致自然退出结果缓冲为空、以及空 stderr 时错误地期望 75,000 字符上限（实际单流上限为 100,000）；已按实际契约修复测试变量冲突和断言。主机工作树有改动前候选失败日志；`npm ci` 成功 | 推送修复后的精确 SHA，请调度更新 main1 登记后继续专项与全量验证 |
 | 2026-12-20 | Box 候选复测 | main1 对修复候选 `3beb7ae200f2e6200480fb61b809bb20b26fd147` 的专项运行 42 项中 41 项通过，1 项失败 | 剩余失败来自 stale-selection 测试把 mock `wait` 写成 Promise 而不是 `CommandHandle.wait()` 方法；同步修正 mock，并提前附加预期拒绝断言以消除未处理拒绝警告。全量测试、typecheck、build 尚未运行 | 推送修复后的精确 SHA，请调度更新 main1 登记后再次复测 |
 | 2026-12-20 | Box 全量测试首轮 | main1 对 `4155972b38493722bed8ae4cb288afe223cb99a8` 的专项 42 项通过；完整 `npm test` 为 74/76 项通过，2 项失败，其余 9 个测试文件通过 | `test/panel-lifecycle.test.ts` 两个旧 fixture 仍 spy `Sandbox.commands.run`，而实现使用 `commands.start()`；mock 未拦截调用导致 E2B SDK 访问测试端点并收到网络错误。已将 fixture 更新为 mock `CommandHandle`，使生命周期测试覆盖新调用入口。typecheck/build 尚未运行 | 推送修复后的精确 SHA，请调度更新 main1 登记后继续全量验证 |
+| 2026-12-20 | Box typecheck 首轮 | main1 对候选 `0a4c1f43f6cf0d2749f88d25fda45a3588654a1f` 的专项 54/54 项、完整 `npm test` 76/76 项通过；`npm run typecheck` 发现 5 个类型错误，build 尚未运行 | SDK `Commands.start` 私有声明导致直接类型查询失败，回调参数失去推导；SDK kill Promise 可选属性未收窄；工具 `callId` 输入类型过窄；测试引用 SDK 私有方法类型。已改为局部结构接口并显式收窄这些边界 | 推送类型修复候选，更新 #15 的精确 SHA 后重跑测试、typecheck 与 build |
 
 ## 交接结论
 

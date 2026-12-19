@@ -5,7 +5,24 @@ import { CommandResultBuffer } from '../commands/result-buffer.js'
 import type { CommandSnapshot, CommandTarget } from '../commands/types.js'
 import { PLUGIN_ID } from '../plugin-id.js'
 
-type CommandHandle = Awaited<ReturnType<Sandbox['commands']['start']>>
+interface CommandHandle {
+  _stdout: string
+  _stderr: string
+  kill(): Promise<boolean>
+  wait(): Promise<{ exitCode: number; stdout: string; stderr: string }>
+}
+
+interface CommandStartOptions {
+  cwd: string | undefined
+  timeoutMs: number
+  onStdout(text: string): void
+  onStderr(text: string): void
+}
+
+/** E2B 2.51 types its only streaming callback entry point as private. */
+interface StreamingCommands {
+  start(command: string, options: CommandStartOptions): Promise<CommandHandle>
+}
 
 interface RunningCommand {
   readonly target: CommandTarget
@@ -58,17 +75,17 @@ export class CommandManager {
         return result.result(130)
       }
       if (!isSelected()) throw new Error(PLUGIN_ID + ': command selection changed')
-      entry.startPromise = selectedSandbox.commands.start(command, {
+      entry.startPromise = (selectedSandbox.commands as unknown as StreamingCommands).start(command, {
         cwd, timeoutMs: 115_000,
         onStdout: text => {
-          if (handle) result.truncateSdkOutput(handle as unknown as { _stdout?: string; _stderr?: string })
+          if (handle) result.truncateSdkOutput(handle)
           if (!isSelected()) return
           if (!entry.stopping && this.output.snapshot(target)?.status === 'stopping') this.output.status(target, 'running')
           result.appendStdout(text)
           this.output.append(target, 'stdout', text)
         },
         onStderr: text => {
-          if (handle) result.truncateSdkOutput(handle as unknown as { _stdout?: string; _stderr?: string })
+          if (handle) result.truncateSdkOutput(handle)
           if (!isSelected()) return
           if (!entry.stopping && this.output.snapshot(target)?.status === 'stopping') this.output.status(target, 'running')
           result.appendStderr(text)
@@ -77,7 +94,7 @@ export class CommandManager {
       })
       handle = await entry.startPromise
       entry.handle = handle
-      result.truncateSdkOutput(handle as unknown as { _stdout?: string; _stderr?: string })
+      result.truncateSdkOutput(handle)
       if (entry.stopping && entry.stopReason !== 'user') await this.kill(entry)
       if (entry.stopping && entry.stopReason === 'user' && !entry.killPromise) {
         if (entry.stopAllowed?.() && entry.stopSelectionValid?.()) await this.kill(entry)
@@ -261,8 +278,9 @@ export class CommandManager {
 
   private kill(entry: RunningCommand): Promise<boolean> {
     if (!entry.handle) return Promise.reject(new Error('Command handle is not ready'))
-    entry.killPromise ??= entry.handle.kill()
-    return entry.killPromise
+    const pending = entry.killPromise ?? entry.handle.kill()
+    entry.killPromise = pending
+    return pending
   }
 
   private resetFailedStop(entry: RunningCommand): void {

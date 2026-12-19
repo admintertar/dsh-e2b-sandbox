@@ -290,7 +290,7 @@ export class SandboxRuntime extends Service {
   }
 
   /** Run one independently stoppable process and publish bounded output while it runs. */
-  async run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, commandId = randomUUID()) {
+  async run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, commandId: string = randomUUID()) {
     const sessionId = String(agent.session.id)
     const selected = this.selections.get(sessionId)
     if (!selected) {
