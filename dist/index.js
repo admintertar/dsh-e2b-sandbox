@@ -28463,6 +28463,11 @@ const MAX_TEXT_FILE_BYTES = 2097152;
 const WORKSPACE_DIR = "/home/user/workspace";
 const MAX_WORKSPACE_FILES = 1e4;
 const MAX_WORKSPACE_BYTES = 268435456;
+function sameCommandRequest(args) {
+	const command = args?.command;
+	const cwd = args?.cwd;
+	return typeof command === "string" && (cwd === void 0 || typeof cwd === "string");
+}
 function registerTools(ctx, runtime) {
 	const pendingScans = /* @__PURE__ */ new Map();
 	const uploadLocks = /* @__PURE__ */ new Map();
@@ -28649,6 +28654,7 @@ function registerTools(ctx, runtime) {
 			}]
 		},
 		host: "independent",
+		isConcurrencySafe: sameCommandRequest,
 		timeoutMs: 12e4,
 		async execute(args, exec) {
 			if (args.cwd !== void 0 && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(["cwd must be an absolute path inside the sandbox"]);
