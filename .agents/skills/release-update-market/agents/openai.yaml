@@ -1,0 +1,3 @@
+interface:
+  display_name: "release-update-market"
+  short_description: "发布 E2B Sandbox 插件并同步插件市场的 tarball 下载地址"
