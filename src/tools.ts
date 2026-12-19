@@ -197,7 +197,12 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
       if (typeof args.input !== 'string' || !args.input.length || args.input.length > 16_384) throw new ToolArgsError(['input must be a non-empty string up to 16384 characters'])
       const context = await runtime.selectionForBackground(requireAgent(exec), exec.signal)
       const result = await runtime.sendBackgroundInput(args.task_id, args.input, context.sessionId, context.sandboxId, context.selectionId, exec.signal)
-      if (result !== 'ok') throw new Error(result === 'stale' ? 'Task identity is unavailable or task has ended' : 'Input failed')
+      if (result !== 'ok') {
+        if (result === 'unsupported') throw new Error('Standard input was not opened for this task')
+        if (result === 'unverified') throw new Error('Task identity could not be verified, so input was rejected')
+        if (result === 'stale') throw new Error('Task was not found or has ended')
+        throw new Error('Input failed while the task was running')
+      }
       return 'Input sent'
     },
   }))
@@ -213,7 +218,12 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
       if (typeof args.task_id !== 'string' || !args.task_id.trim()) throw new ToolArgsError(['task_id must be a non-empty string'])
       const context = await runtime.selectionForBackground(requireAgent(exec), exec.signal)
       const result = await runtime.stopBackground(args.task_id, context.sessionId, context.sandboxId, context.selectionId, exec.signal)
-      if (result !== 'ok') throw new Error(result === 'stale' ? 'Task identity is unavailable or task has ended' : 'Task stop failed')
+      if (result !== 'ok') {
+        if (result === 'unverified') throw new Error('Task identity could not be verified, so it was not stopped')
+        if (result === 'stale') throw new Error('Task was not found or has ended')
+        if (result === 'busy') throw new Error('Task is already stopping')
+        throw new Error('Task stop failed and can be retried')
+      }
       return 'Task stopped'
     },
   }))

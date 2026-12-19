@@ -129,8 +129,13 @@ export class SandboxRuntime extends Service {
 
   private backgroundContext(sessionId: string, selected: SessionSandbox): BackgroundContext {
     const selectionId = selected.info.selectionId ?? ''
+    // Keep the persisted process owner stable across a Host restart or an
+    // explicit reconnect. `selectionId` is a panel-generation token and is
+    // still checked by `isCurrent` and the panel remotes. A clean selection
+    // replacement marks the old records closed before a new generation can
+    // control them.
     const selectionOwner = createHash('sha256').update(JSON.stringify([
-      sessionId, selected.connection, selected.info.sandboxId, selectionId,
+      sessionId, selected.connection, selected.info.sandboxId,
     ])).digest('hex')
     return {
       sessionId, connection: selected.connection, sandboxId: selected.info.sandboxId,

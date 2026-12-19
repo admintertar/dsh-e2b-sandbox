@@ -159,7 +159,9 @@ function BackgroundTaskRow({ task, frame, sandbox, background, t }: {
     setMessage(undefined)
     try {
       const result = await background.input(frame.sessionId, sandbox.sandboxId, sandbox.selectionId!, task.id, value, AbortSignal.timeout(15_000))
-      setMessage(result.ok && result.value === 'ok' ? t('panel.backgroundInputSent') : t('panel.backgroundInputFailed'))
+      setMessage(result.ok && result.value === 'ok' ? t('panel.backgroundInputSent')
+        : result.ok && result.value === 'unsupported' ? t('panel.backgroundNoInput')
+          : result.ok && result.value === 'unverified' ? t('panel.backgroundUnknown') : t('panel.backgroundInputFailed'))
       if (result.ok && result.value === 'ok') setValue('')
     } catch { setMessage(t('panel.backgroundInputFailed')) }
   }
@@ -167,7 +169,8 @@ function BackgroundTaskRow({ task, frame, sandbox, background, t }: {
     setMessage(undefined)
     try {
       const result = await background.stopTask(frame.sessionId, sandbox.sandboxId, sandbox.selectionId!, task.id, AbortSignal.timeout(20_000))
-      setMessage(result.ok && result.value === 'ok' ? t('panel.backgroundStopped') : t('panel.backgroundStopFailed'))
+      setMessage(result.ok && result.value === 'ok' ? t('panel.backgroundStopped')
+        : result.ok && result.value === 'unverified' ? t('panel.backgroundUnknown') : t('panel.backgroundStopFailed'))
     } catch { setMessage(t('panel.backgroundStopFailed')) }
   }
   const status = task.status === 'waiting' ? t('panel.backgroundWaiting')

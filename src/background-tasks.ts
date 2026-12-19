@@ -51,6 +51,8 @@ interface BackgroundRecord {
   callId: string
   pid: number
   owner: string
+  /** Identifies the selection that launched the task. A clean selection release marks it closed. */
+  selectionOwner?: string
   nonce: string
   commandHash: string
   commandPreview?: string
@@ -62,6 +64,7 @@ interface BackgroundRecord {
   timeoutAt?: number
   sandboxEndAt?: number
   status: BackgroundTaskView['status']
+  selectionClosed?: boolean
   endedAt?: number
   exitCode?: number
   historyGap?: boolean
@@ -75,6 +78,7 @@ interface BackgroundReference {
   attached: boolean
   timer?: NodeJS.Timeout
   stopping?: Promise<PanelResult>
+  stopConfirmed?: boolean
   ownerKey: string
   timedOut?: boolean
 }
@@ -157,8 +161,15 @@ export class BackgroundTaskStore {
     await this.loadAndReconcile(context, signal)
     const id = randomUUID()
     const owner = this.owner(context)
+    const activeCount = Array.from(this.records.values()).filter(record => record.owner === owner
+      && record.selectionClosed !== true
+      && record.endedAt === undefined && (this.references.has(record.id) || record.status === 'starting'
+        || record.status === 'running' || record.status === 'waiting' || record.status === 'stopping'
+        || record.status === 'unknown')).length
+    if (activeCount >= MAX_TASKS) throw new Error(`Too many active background tasks (limit ${MAX_TASKS})`)
     const record: BackgroundRecord = {
       version: 1, id, callId: callId || randomUUID(), pid: 0, owner, nonce: randomUUID(),
+      selectionOwner: context.selectionOwner,
       commandHash: commandHash(command), commandPreview: preview, cwd,
       stdinOpen: options.stdinOpen === true, startedAt: Date.now(), status: 'starting',
       signature: '',
@@ -184,8 +195,8 @@ export class BackgroundTaskStore {
       pending.taskId = started.taskId
       this.assertCurrent(context, signal)
       record.pid = started.pid
-      const identity = await this.readProcessIdentity(context.sandbox, record.pid, signal)
-      if (!identity || !await this.findMatchingProcess(context.sandbox, record, signal)) {
+      const identity = await this.verifyStartedProcess(context, record, signal)
+      if (!identity) {
         throw new Error('Started process identity could not be verified')
       }
       record.processStartTicks = identity
@@ -205,13 +216,18 @@ export class BackgroundTaskStore {
         if (result !== 'ok') {
           record.status = 'unknown'
           record.historyGap = true
+          const reference: BackgroundReference = {
+            record, context, commandTaskId: started.taskId, command, attached: true, ownerKey: owner,
+          }
+          this.references.set(id, reference)
+          this.watchReference(reference, started.wait)
           await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5_000)).catch(() => {})
           this.notify(context.sessionId)
           throw error
         }
       }
       this.records.delete(id)
-      await context.sandbox.files.remove(this.recordPath(owner, id), { signal }).catch(() => {})
+      await context.sandbox.files.remove(this.recordPath(owner, id), { signal: AbortSignal.timeout(5_000) }).catch(() => {})
       this.notify(context.sessionId)
       throw error
     } finally {
@@ -224,9 +240,13 @@ export class BackgroundTaskStore {
     if (typeof value !== 'string' || value.length === 0 || value.length > 16_384) {
       throw new TypeError('input must be a non-empty string up to 16384 characters')
     }
+    this.assertCurrent(context, signal)
+    await this.loadAndReconcile(context, signal)
+    const record = this.records.get(id)
+    if (!record) return 'stale'
+    if (!record.stdinOpen) return 'unsupported'
     const reference = await this.controlReference(id, context, signal)
-    if (!reference) return 'stale'
-    if (!reference.record.stdinOpen) throw new Error('Standard input was not opened for this command')
+    if (!reference) return record.status === 'unknown' ? 'unverified' : 'stale'
     try {
       const sent = await backgroundCommands(reference.context.commands).sendStdin(
         reference.commandTaskId, reference.context.sandbox, value, signal,
@@ -239,8 +259,12 @@ export class BackgroundTaskStore {
   }
 
   async stop(id: string, context: BackgroundContext, signal: AbortSignal): Promise<PanelResult> {
+    this.assertCurrent(context, signal)
+    await this.loadAndReconcile(context, signal)
+    const record = this.records.get(id)
+    if (!record) return 'stale'
     const reference = await this.controlReference(id, context, signal)
-    if (!reference) return 'stale'
+    if (!reference) return record.status === 'unknown' ? 'unverified' : 'stale'
     if (reference.stopping) return 'busy'
     reference.record.status = 'stopping'
     reference.stopping = backgroundCommands(reference.context.commands).stop(reference.commandTaskId, reference.context.sandbox, signal)
@@ -248,9 +272,18 @@ export class BackgroundTaskStore {
     this.notify(context.sessionId)
     try {
       const result = await reference.stopping
-      if (result === 'ok') reference.record.status = 'stopped'
-      await this.persistRecord(reference.context.sandbox, reference.record, signal).catch(() => {})
+      if (result === 'ok') {
+        reference.stopConfirmed = true
+        reference.record.status = 'stopped'
+      } else if (reference.record.endedAt === undefined) {
+        reference.record.status = reference.record.stdinOpen ? 'waiting' : 'running'
+      }
+      await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5_000)).catch(() => {})
       return result
+    } catch (error) {
+      if (reference.record.endedAt === undefined) reference.record.status = reference.record.stdinOpen ? 'waiting' : 'running'
+      await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5_000)).catch(() => {})
+      throw error
     } finally {
       reference.stopping = undefined
       this.notify(context.sessionId)
@@ -259,23 +292,30 @@ export class BackgroundTaskStore {
 
   async *watch(context: BackgroundContext, signal: AbortSignal): AsyncGenerator<BackgroundTaskView[]> {
     this.assertCurrent(context, signal)
+    const loadedKey = this.contextKey(context)
+    if (Array.from(this.records.values()).some(record => record.owner === this.owner(context)
+      && record.status === 'unknown' && !this.references.has(record.id))) this.loaded.delete(loadedKey)
     await this.loadAndReconcile(context, signal)
     let dirty = true
     let wake: (() => void) | undefined
     const listener = () => { dirty = true; wake?.() }
     const unsubscribe = this.subscribe(context.sessionId, listener)
+    const subscribeCommands = (context.commands as CommandStore & { subscribe?: (listener: () => void) => () => void }).subscribe
+    const unsubscribeCommands = subscribeCommands?.call(context.commands, listener) ?? (() => {})
     signal.addEventListener('abort', listener, { once: true })
     try {
       while (!signal.aborted && !this.closed && this.isCurrent(context)) {
         if (!dirty) await new Promise<void>(resolve => { wake = resolve })
         wake = undefined
         if (signal.aborted || this.closed || !this.isCurrent(context)) return
+        await this.loadAndReconcile(context, signal)
         dirty = false
         yield this.views(context)
       }
     } finally {
       signal.removeEventListener('abort', listener)
       unsubscribe()
+      unsubscribeCommands()
     }
   }
 
@@ -283,29 +323,55 @@ export class BackgroundTaskStore {
     const owner = this.owner(context)
     this.contexts.set(owner, context)
     const pending = Array.from(this.pendingStarts.values()).filter(item => item.ownerKey === owner)
-    await Promise.all(pending.map(item => item.settled))
+    await Promise.all(pending.map(item => this.waitForPendingStart(item, signal)))
     const references = Array.from(this.references.values()).filter(item => item.ownerKey === owner)
     await Promise.all(references.map(async reference => {
       if (reference.timer) clearTimeout(reference.timer)
-      if (reference.attached) {
-        const verified = await this.identityMatches(reference, signal).catch(() => false)
-        if (verified) {
-          const result = await backgroundCommands(reference.context.commands).stop(reference.commandTaskId, reference.context.sandbox, signal)
-          if (result !== 'ok') {
+      try {
+        if (reference.attached) {
+          const verified = await this.identityMatches(reference, signal).catch(() => false)
+          if (verified) {
+            const result = await backgroundCommands(reference.context.commands).stop(reference.commandTaskId, reference.context.sandbox, signal)
+            if (result === 'ok') {
+              reference.stopConfirmed = true
+              reference.record.status = 'stopped'
+              reference.record.endedAt ??= Date.now()
+              const command = reference.context.commands.snapshot().find(task => task.id === reference.commandTaskId)
+              if (command?.exitCode !== undefined) reference.record.exitCode = command.exitCode
+            } else {
+              reference.record.status = 'unknown'
+              reference.record.historyGap = true
+            }
+            reference.record.selectionClosed = true
+          } else {
             reference.record.status = 'unknown'
             reference.record.historyGap = true
+            reference.record.selectionClosed = true
           }
-        } else {
-          reference.record.status = 'unknown'
-          reference.record.historyGap = true
+          await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5_000)).catch(() => {})
         }
+        this.cacheOutput(reference)
+      } catch {
+        reference.record.status = 'unknown'
+        reference.record.historyGap = true
+        reference.record.selectionClosed = true
         await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5_000)).catch(() => {})
+      } finally {
+        this.references.delete(reference.record.id)
       }
-      this.cacheOutput(reference)
-      this.references.delete(reference.record.id)
     }))
+    for (const record of this.records.values()) {
+      if (record.owner !== owner || record.selectionOwner !== context.selectionOwner || this.references.has(record.id)) continue
+      if (record.endedAt === undefined && ['starting', 'running', 'waiting', 'stopping', 'timed-out', 'unknown'].includes(record.status)) {
+        record.status = 'unknown'
+        record.historyGap = true
+        record.selectionClosed = true
+        await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5_000)).catch(() => {})
+      }
+    }
     this.contexts.delete(owner)
     this.loaded.delete(this.contextKey(context))
+    this.directories.delete(this.ownerPath(owner))
     this.notify(context.sessionId)
   }
 
@@ -322,6 +388,7 @@ export class BackgroundTaskStore {
     this.loading.clear()
     this.outputCache.clear()
     this.pendingStarts.clear()
+    this.directories.clear()
     this.listeners.clear()
   }
 
@@ -345,17 +412,41 @@ export class BackgroundTaskStore {
   private async reconcile(context: BackgroundContext, signal: AbortSignal, owner: string, loadedKey: string): Promise<void> {
     await this.ensureDirectory(context, owner, signal)
     const entries = await context.sandbox.files.list(this.ownerPath(owner), { signal })
-    for (const entry of entries.filter(item => item.type === 'file').sort((a, b) => a.path.localeCompare(b.path)).slice(-MAX_TASKS)) {
+    const loaded: BackgroundRecord[] = []
+    for (const entry of entries.filter(item => item.type === 'file')) {
       const record = await context.sandbox.files.read(entry.path, { signal })
         .then(value => this.decryptRecord(context, value)).catch(() => undefined)
-      if (this.validRecord(record) && record.owner === owner) this.records.set(record.id, record)
+      if (this.validRecord(record) && record.owner === owner) loaded.push(record)
+    }
+    loaded.sort((a, b) => a.startedAt - b.startedAt)
+    for (const record of loaded.slice(-MAX_TASKS)) this.records.set(record.id, record)
+    for (const record of loaded.slice(0, -MAX_TASKS)) {
+      this.records.delete(record.id)
+      await context.sandbox.files.remove(this.recordPath(owner, record.id), { signal: AbortSignal.timeout(5_000) }).catch(() => {})
     }
     const processes = await context.sandbox.commands.list({ signal, requestTimeoutMs: 10_000 })
     for (const record of this.records.values()) {
       if (record.owner !== owner || this.references.has(record.id)) continue
+      if (record.selectionClosed === true) continue
+      if (record.selectionOwner !== context.selectionOwner) {
+        record.status = 'unknown'
+        record.historyGap = true
+        record.selectionClosed = true
+        await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5_000)).catch(() => {})
+        continue
+      }
+      if (record.selectionOwner === undefined) {
+        if (record.endedAt === undefined && ['starting', 'running', 'waiting', 'stopping', 'timed-out', 'unknown'].includes(record.status)) {
+          record.status = 'unknown'
+          record.historyGap = true
+          record.selectionClosed = true
+          await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5_000)).catch(() => {})
+        }
+        continue
+      }
       const process = processes.find(item => this.matches(context, record, item, false))
-      if (!process || !['starting', 'running', 'stopping', 'unknown'].includes(record.status)) {
-        if (['starting', 'running', 'stopping'].includes(record.status)) {
+      if (!process || !['starting', 'running', 'waiting', 'stopping', 'timed-out', 'unknown'].includes(record.status)) {
+        if (['starting', 'running', 'waiting', 'stopping', 'timed-out'].includes(record.status)) {
           record.status = 'unknown'
           record.historyGap = true
           await this.persistRecord(context.sandbox, record, signal).catch(() => {})
@@ -365,11 +456,10 @@ export class BackgroundTaskStore {
       try {
         record.pid = process.pid
         const identity = await this.readProcessIdentity(context.sandbox, record.pid, signal)
-        if (!identity || (record.processStartTicks !== undefined && identity !== record.processStartTicks)
+        if (!identity || !record.processStartTicks || identity !== record.processStartTicks
           || !this.matches(context, record, process, true)
           || !await this.findMatchingProcess(context.sandbox, record, signal)) {
-          record.status = 'unknown'
-          record.historyGap = true
+          await this.markUnknown(context, record)
           continue
         }
         const adopted = await backgroundCommands(context.commands).adoptBackground(context.sandbox, record.pid, {
@@ -378,12 +468,12 @@ export class BackgroundTaskStore {
         }, signal)
         const secondIdentity = await this.readProcessIdentity(context.sandbox, record.pid, signal)
         if (!secondIdentity || secondIdentity !== identity || !await this.findMatchingProcess(context.sandbox, record, signal)) {
-          record.status = 'unknown'
-          record.historyGap = true
-          void adopted.wait.catch(() => {})
+          await this.markUnknown(context, record)
+          this.detach(adopted.taskRef)
           continue
         }
         record.processStartTicks = identity
+        record.selectionOwner = context.selectionOwner
         const reference: BackgroundReference = { record, context, commandTaskId: adopted.taskId, command: '', attached: true, ownerKey: owner }
         record.status = record.stdinOpen ? 'waiting' : 'running'
         record.historyGap = true
@@ -392,8 +482,7 @@ export class BackgroundTaskStore {
         this.scheduleTimeout(reference)
         await this.persistRecord(context.sandbox, record, signal).catch(() => {})
       } catch {
-        record.status = 'unknown'
-        record.historyGap = true
+        await this.markUnknown(context, record)
       }
     }
     await this.prune(context, owner)
@@ -410,13 +499,29 @@ export class BackgroundTaskStore {
     this.directories.add(path)
   }
 
+  private async waitForPendingStart(item: PendingStart, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return
+    let timer: NodeJS.Timeout | undefined
+    let abort: (() => void) | undefined
+    const deadline = new Promise<void>(resolve => {
+      timer = setTimeout(resolve, 5_000)
+      abort = () => resolve()
+      signal.addEventListener('abort', abort, { once: true })
+    })
+    try { await Promise.race([item.settled, deadline]) }
+    finally {
+      if (timer) clearTimeout(timer)
+      if (abort) signal.removeEventListener('abort', abort)
+    }
+  }
+
   private async controlReference(id: string, context: BackgroundContext, signal: AbortSignal): Promise<BackgroundReference | undefined> {
     this.assertCurrent(context, signal)
     await this.loadAndReconcile(context, signal)
     const record = this.records.get(id)
     const reference = this.references.get(id)
     if (!record || !reference || reference.record.owner !== this.owner(context)
-      || (reference.context.commands !== context.commands && this.contextKey(reference.context) !== this.contextKey(context))) return
+      || this.contextKey(reference.context) !== this.contextKey(context)) return
     reference.context = context
     if (!reference.attached || !await this.identityMatches(reference, signal).catch(() => false)) {
       record.status = 'unknown'
@@ -434,7 +539,7 @@ export class BackgroundTaskStore {
     const first = processes.find(process => this.matches(reference.context, reference.record, process, true))
     if (!first) return false
     const identity = await this.readProcessIdentity(reference.context.sandbox, reference.record.pid, signal)
-    return !!identity && (!reference.record.processStartTicks || identity === reference.record.processStartTicks)
+    return !!reference.record.processStartTicks && !!identity && identity === reference.record.processStartTicks
   }
 
   private matches(_context: BackgroundContext, record: BackgroundRecord, process: ProcessInfo, requirePid = true): boolean {
@@ -446,7 +551,7 @@ export class BackgroundTaskStore {
       && process.envs.DSH_E2B_BACKGROUND_TASK_ID === record.id
       && process.envs.DSH_E2B_BACKGROUND_STARTED_AT === String(record.startedAt)
       && process.envs.DSH_E2B_BACKGROUND_STDIN === (record.stdinOpen ? '1' : '0')
-      && (record.cwd === undefined ? process.cwd === undefined : process.cwd === record.cwd)
+      && (record.cwd === undefined || process.cwd === record.cwd)
   }
 
   private processMarker(record: BackgroundRecord): Record<string, string> {
@@ -464,19 +569,21 @@ export class BackgroundTaskStore {
     void wait.then(result => {
       const value = result as { exitCode: number }
       reference.record.exitCode = value.exitCode
-      reference.record.status = reference.timedOut ? 'timed-out' : reference.record.status === 'stopping' ? 'stopped' : value.exitCode === 0 ? 'done' : 'failed'
+      reference.record.status = reference.timedOut ? 'timed-out' : reference.stopConfirmed ? 'stopped' : value.exitCode === 0 ? 'done' : 'failed'
       reference.record.endedAt = Date.now()
     }, () => {
       reference.record.status = 'unknown'
       reference.record.historyGap = true
-      reference.record.endedAt = Date.now()
     }).finally(async () => {
       reference.attached = false
       if (reference.timer) clearTimeout(reference.timer)
       this.cacheOutput(reference)
+      if (this.closed || this.references.get(reference.record.id) !== reference) return
       this.references.delete(reference.record.id)
+      if (reference.record.status === 'unknown') this.loaded.delete(this.contextKey(reference.context))
       await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5000)).catch(() => {})
       await this.prune(reference.context, reference.record.owner)
+      if (reference.record.status === 'unknown') this.loaded.delete(this.contextKey(reference.context))
       this.notify(reference.context.sessionId)
     })
   }
@@ -543,6 +650,19 @@ export class BackgroundTaskStore {
       this.records.delete(record.id)
       this.outputCache.delete(record.id)
       await context.sandbox.files.remove(this.recordPath(owner, record.id), { signal: AbortSignal.timeout(5_000) }).catch(() => {})
+    }
+  }
+
+  private async markUnknown(context: BackgroundContext, record: BackgroundRecord): Promise<void> {
+    record.status = 'unknown'
+    record.historyGap = true
+    await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5_000)).catch(() => {})
+  }
+
+  private detach(taskRef: unknown): void {
+    if (taskRef && typeof taskRef === 'object' && 'disconnect' in taskRef
+      && typeof (taskRef as { disconnect?: unknown }).disconnect === 'function') {
+      try { (taskRef as { disconnect: () => void }).disconnect() } catch { /* best effort */ }
     }
   }
 
@@ -624,7 +744,36 @@ export class BackgroundTaskStore {
       && process.envs.DSH_E2B_BACKGROUND_TASK_ID === record.id
       && process.envs.DSH_E2B_BACKGROUND_STARTED_AT === String(record.startedAt)
       && process.envs.DSH_E2B_BACKGROUND_STDIN === (record.stdinOpen ? '1' : '0')
-      && (record.cwd === undefined ? process.cwd === undefined : process.cwd === record.cwd))
+      && (record.cwd === undefined || process.cwd === record.cwd))
+  }
+
+  /** The provider can expose the process a few milliseconds after the SDK
+   * handshake resolves. Retry the identity pair briefly before rejecting the
+   * launch, while keeping the caller's cancellation and lease bounds. */
+  private async verifyStartedProcess(
+    context: BackgroundContext, record: BackgroundRecord, signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const deadline = Date.now() + 5_000
+    let delay = 50
+    while (!signal.aborted && Date.now() <= deadline) {
+      const identity = await this.readProcessIdentity(context.sandbox, record.pid, signal)
+      if (identity && await this.findMatchingProcess(context.sandbox, record, signal)) return identity
+      await new Promise<void>(resolve => {
+        let settled = false
+        const finish = () => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          signal.removeEventListener('abort', finish)
+          resolve()
+        }
+        const timer = setTimeout(finish, Math.min(delay, Math.max(0, deadline - Date.now())))
+        signal.addEventListener('abort', finish, { once: true })
+        timer.unref()
+      })
+      delay = Math.min(delay * 2, 500)
+    }
+    return
   }
 
   private async readProcessIdentity(sandbox: Sandbox, pid: number, signal: AbortSignal): Promise<string | undefined> {
@@ -651,13 +800,6 @@ export class BackgroundTaskStore {
     for (const listener of this.listeners.get(sessionId) ?? []) listener()
     this.onChange(sessionId)
   }
-}
-
-function safePreview(command: string): string | undefined {
-  if (command.length > 80 || /[\r\n]/u.test(command)) return undefined
-  const normalized = command.trim().replace(/[ \t]+/gu, ' ')
-  if (/^(?:npm|pnpm|yarn|bun) (?:run )?(?:build|test|start|dev|lint|typecheck|install|ci)$/u.test(normalized)) return normalized
-  if (/^(?:git (?:status|diff|log)|(?:python3?|node|npm) --version|pwd|ls|pytest|make|cargo (?:build|test))$/u.test(normalized)) return normalized
 }
 
 function commandHash(command: string): string {
