@@ -5,7 +5,7 @@
 - 分支  `codex/issue-9-77798dbd`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-9-77798dbd`
 - 执行会话  `执行会话 #9 · 大文件上传 · 77798dbd`
-- 文档状态  首轮 Box 验证通过，复核后修补两处替换竞态并通过 30 项本地专项，待修订候选和最终 SHA 的 Box 复验
+- 文档状态  修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 的专项、全量测试、typecheck 和 build 均通过，匹配 dist 已取回，待最终 SHA 复验
 
 ## 需求目标
 
@@ -17,11 +17,11 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 支持不同文件大小并逐字节一致 | `e2b_upload_workspace` 新文件上传 | 小文件、32 MiB-1 byte、32 MiB、40 MiB、64 MiB 到目标文件的 bytes 完全相同，每次发送不超过 8 MiB | 内容不一致、越过任一限制或单块触发请求体上限 | 本地 30 项和首轮 Box 28 项专项，含五个边界逐字节比较；阿里云地域未实测 | 修订代码与测试本地通过，Box待复验，地域未验证 |
-| 2 | 超出插件单文件限制时拒绝 | 工作区扫描入口 | 64 MiB + 1 byte 在任何远端文件写入前返回清晰错误 | 开始远端写入或替换目标 | 本地和首轮 Box 专项确认拒绝且无远端写入；目标地域未实测 | 修订代码与测试本地通过，Box待复验，地域未验证 |
-| 3 | 新增和确认覆盖共用传输策略 | 初次上传与 `overwrite_scan_id` 确认入口 | 两种路径均调用同一暂存、分块、组装、哈希校验和替换流程 | 覆盖路径直接整块写或绕过检查 | 本地和首轮 Box 专项验证覆盖成功、分块阈值、组装校验和新文件边界 | 修订代码与测试本地通过，Box待复验，真实模板未验证 |
-| 4 | 中断、失败及取消不破坏原目标 | 每文件分块/组装/验证/替换生命周期 | 替换前失败保留原文件，临时对象清理，结果含确认字节和部分文件结果 | 临时文件残留未报告、原目标变更或已完成文件被误报 | 本地和首轮 Box 专项通过块失败、组装失败、哈希不符、取消及清理失败用例 | 修订代码与测试本地通过，Box待复验，真实模板未验证 |
-| 5 | 重试重新校验冲突 | 新调用及覆盖确认入口 | 失败后旧确认不可重放；新扫描比较本地清单和远端目标指纹，目标变化时拒绝写入 | 使用旧确认覆盖变化的目标 | 本地和首轮 Box 专项确认旧 token 拒绝，新扫描发现远端变化 | 修订代码与测试本地通过，Box待复验，真实模板未验证 |
+| 1 | 支持不同文件大小并逐字节一致 | `e2b_upload_workspace` 新文件上传 | 小文件、32 MiB-1 byte、32 MiB、40 MiB、64 MiB 到目标文件的 bytes 完全相同，每次发送不超过 8 MiB | 内容不一致、越过任一限制或单块触发请求体上限 | 修订候选本地及 Box 专项 30 项通过，含五个边界逐字节比较；阿里云地域未实测 | 自动化测试通过，地域未验证 |
+| 2 | 超出插件单文件限制时拒绝 | 工作区扫描入口 | 64 MiB + 1 byte 在任何远端文件写入前返回清晰错误 | 开始远端写入或替换目标 | 修订候选本地及 Box 专项确认拒绝且无远端写入；目标地域未实测 | 自动化测试通过，地域未验证 |
+| 3 | 新增和确认覆盖共用传输策略 | 初次上传与 `overwrite_scan_id` 确认入口 | 两种路径均调用同一暂存、分块、组装、哈希校验和替换流程 | 覆盖路径直接整块写或绕过检查 | 修订候选本地及 Box 专项验证覆盖成功、分块阈值、组装校验和新文件边界 | 自动化测试通过，真实模板未验证 |
+| 4 | 中断、失败及取消不破坏原目标 | 每文件分块/组装/验证/替换生命周期 | 替换前失败保留原文件，临时对象清理，结果含确认字节和部分文件结果 | 临时文件残留未报告、原目标变更或已完成文件被误报 | 修订候选本地及 Box 专项通过块失败、组装失败、哈希不符、取消、清理和竞态用例 | 自动化测试通过，真实模板未验证 |
+| 5 | 重试重新校验冲突 | 新调用及覆盖确认入口 | 失败后旧确认不可重放；新扫描比较本地清单和远端目标指纹，目标变化时拒绝写入 | 使用旧确认覆盖变化的目标 | 修订候选本地及 Box 专项确认旧 token 拒绝，新扫描发现远端变化 | 自动化测试通过，真实模板未验证 |
 | 6 | 保留工作区限制与安全保护 | `collectFiles` 和现有确认流程 | 总量 256 MiB、10,000 文件、敏感名称过滤、链接/越界防护和显式覆盖确认仍有效 | 任何限制或确认可绕过 | 完整套件回归通过，敏感路径、链接、确认和目录冲突覆盖已有测试；总量/文件数边界未直接测试 | 相关回归通过，总量/文件数边界未直接测试 |
 | 7 | 说明双重容量限制 | 英文/中文 README 和需求文档 | 说明每次请求的安全分块大小与每文件 64 MiB、工作区 256 MiB 限制分别作用 | 把分块限制误表述为单文件上限，或遗漏既有上限 | 双语 README 和需求文档已记录 8 MiB 请求块、32 MiB 请求体限制、64/256 MiB 插件限制 | 文档已更新，PR review 待完成 |
 
@@ -53,7 +53,7 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 
 - `transfer-file.ts` 以每请求最多 8 MiB 的数据写入唯一临时块，在同目录使用 `cat` 组装临时文件、流式读取校验长度及 SHA-256，再用 `mv -fT` 替换正式目标。重新核对目标指纹后再次检查 session workspace 和取消状态；`-T` 将目标按文件路径处理，避免并发目录创建把组装文件移入目录。新文件和确认覆盖都调用相同单文件传输器。
 - 结果增加 `confirmed_bytes` 和 `failed_files`，逐文件记录状态、阶段、失败原因及临时清理失败路径。分块/组装/验证失败和取消保留已确认字节与此前成功文件。覆盖确认失败后已消费，需重扫并核对冲突。
-- 本地专项 `./node_modules/.bin/vitest run test/tools.upload.test.ts` 通过 28 项，覆盖小文件、32 MiB-1 byte、32 MiB、40 MiB、64 MiB、64 MiB+1、逐字节一致、确认覆盖、分块/组装/校验/取消/清理故障、先前完成文件的部分结果以及失败后重新扫描重试。
+- 本地专项 `./node_modules/.bin/vitest run test/tools.upload.test.ts` 通过 30 项，覆盖小文件、32 MiB-1 byte、32 MiB、40 MiB、64 MiB、64 MiB+1、逐字节一致、确认覆盖、分块/组装/校验/取消/清理故障、先前完成文件的部分结果、失败后重新扫描重试、最终指纹期间切换 workspace 及目标目录竞态。
 - 本地静态检查 `./node_modules/.bin/tsc --noEmit -p tsconfig.json` 与 `git diff --check` 通过。为快速验证复用相邻主 worktree 现有依赖，没有在本任务安装依赖。
 - 独立复核发现最终远端指纹读取期间可能切换 workspace，以及目标在最终检查后变为目录时 `mv` 可能误移文件。修补后本地上传专项通过 30 项，typecheck 与 `git diff --check` 通过。
 
@@ -64,7 +64,14 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 - `./node_modules/.bin/vitest run test/tools.upload.test.ts` 通过 28 项，`npm test` 通过 8 个测试文件和 66 项，`npm run build` 的 `tsc --noEmit -p tsconfig.json` 与 tsdown build 均通过。
 - 构建更新仅涉及 `dist/index.js`。Box 文件大小为 1,147,676 字节，SHA-256 为 `305cb59e2e6b0a78218dd47e80faa57e509f0fac2e7d05a1ddc67ac0745a2b5a`。已从 Box 取回，压缩包和解压后文件均通过摘要核对。
 - 本机 Box CLI 登录后只列出 main3，未用于访问此任务的机器。`dist/index.js` 通过分配 Primary 连接的 main1 shell API，以 gzip/base64 分块取回并校验压缩包及解压文件摘要。
-- 修订候选包含上述两项保护，需推送后由 Box 重新测试与构建，生成与修订源码一致的 `dist/index.js`。最终 SHA 提交后仍需 Box 从远端 fetch 并重跑专项、全量测试、构建，核验产物不漂移。
+- 首轮候选 `b57a345a99d1187edd446bb46187ef0075ac2f65` 之后的并发边界修订已经推送。
+
+### Box 修订候选验证与产物
+
+- main1 从远端 fetch 修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 并 detached checkout，tree 为 `57ed9fbccb58045fbd7792bec4d954cee111c153`。#15 行输入 SHA 已同步。
+- `npm ci` 成功。上传专项通过 30 项，`npm test` 通过 8 个测试文件和 68 项，`npm run build` 中的 typecheck 与 tsdown 均通过。
+- build 更新仅涉及追踪文件 `dist/index.js`，大小 1,147,763 字节，SHA-256 为 `6a0429e0bc16b52ffacf0123ffa5caab5fba812b9f137d6f58d58ec4ca4d0302`。gzip 传回及解压后的文件摘要均与 Box 端一致。
+- `dist/index.js` 已纳入本地 worktree。推送包含 dist 和验证记录的新最终 SHA 后，main1 仍需从 GitHub fetch 并重跑专项、全量测试和 build/typecheck，确认产物不漂移。
 
 ### 未验证
 
@@ -143,25 +150,25 @@ Agent 工具：e2b_upload_workspace
 | 快速检查 | 新增与覆盖的同一传输器、目标原子替换 | 写入调用序列及内存文件系统 mock | 两入口共享流程且 workspace 切换或目标目录竞态时停止替换 | 本机轻量测试 |
 | 快速检查 | 分块失败、组装/校验失败、取消、清理失败和部分结果 | SDK/命令 fault injection | 已提交目标可识别，未替换目标字节不变，临时清理状态与确认字节正确 | 本机轻量测试 |
 | 快速检查 | 失败后远端冲突改变，再扫描重试 | 扫描确认集成测试 | 旧 token 不可重放，新调用发现目标变化并拒绝覆盖 | 本机轻量测试 |
-| Box 专项 | 修订候选上上传流程相关检查 | `./node_modules/.bin/vitest run test/tools.upload.test.ts` | 30 项通过 | 首轮候选 SHA `b57a345a99d1187edd446bb46187ef0075ac2f65` 的 28 项已通过，修订候选待运行 |
-| Box 全量 | 锁文件依赖、完整测试、类型和构建 | `npm ci`、`npm test`、`npm run build` | 修订候选全量/typecheck/build 通过 | 首轮候选 SHA 的 66 项和 build 已通过，修订候选待运行 |
-| Box 产物 | build 更新的追踪文件与构建输入一致 | 比较 Box 产物 SHA 并取回 `dist/index.js` | 取回内容与 Box SHA 相同 | 首轮产物已取回，修订候选构建后重取 |
+| Box 专项 | 修订候选上上传流程相关检查 | `./node_modules/.bin/vitest run test/tools.upload.test.ts` | 30 项通过 | main1 上修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 已通过 |
+| Box 全量 | 锁文件依赖、完整测试、类型和构建 | `npm ci`、`npm test`、`npm run build` | 8 个文件 68 项通过，typecheck/build 通过 | main1 上修订候选已通过，最终 SHA 待复验 |
+| Box 产物 | build 更新的追踪文件与构建输入一致 | 比较 Box 产物 SHA 并取回 `dist/index.js` | 取回内容与 Box SHA 相同，大小 1,147,763 字节 | 修订候选产物已取回，最终 SHA 待复验 |
 | Box 复验 | dist 和文档提交后的最终 SHA 复验 | 从 GitHub fetch 指定最终 SHA，重复全量命令并比较产物 | 测试/build 通过，生成物不漂移 | main1 待执行 |
 | Desktop 验收 | 本机 DSH 真实消息与 UI | 调度安排的唯一验收会话 | 不属于本次 draft PR 交付，待合并及主线检查后 | 未启动 |
 
 ## 云沙箱验证计划
 
 - 用途为依赖安装、专项及全量测试、类型检查、build 和追踪产物核对，目标约 10–20 分钟。已由调度将 main1 分配到 #15，并通过 `sandbox.py start/check` 回读。
-- 任务目录 `/workspace/e2b/9-77798dbd`。Box 从 GitHub fetch `codex/issue-9-77798dbd` 并 checkout 候选完整 SHA `b57a345a99d1187edd446bb46187ef0075ac2f65`。
+- 任务目录 `/workspace/e2b/9-77798dbd`。Box 从 GitHub fetch `codex/issue-9-77798dbd` 并先后 checkout 候选 `b57a345a99d1187edd446bb46187ef0075ac2f65` 和修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3`。
 - 候选 SHA `b57a345a99d1187edd446bb46187ef0075ac2f65` 上的 `npm ci`、28 项上传专项、`npm test` 的 66 项和 `npm run build` 均通过。build 更新了 `dist/index.js`，已核对摘要并取回。
-- 新增 workspace 复核与目标目录竞态保护后，本地专项 30 项通过，typecheck 和 `git diff --check` 通过。先推送修订源码、测试和本文档，再由 Box fetch 修订 SHA 重跑验证并生成匹配的 dist。
-- dist 与最终验证记录提交推送后，Box 将 fetch 最终 SHA 并重跑上传专项、全量测试和构建，核对产物不漂移。源码只从远端 Git 拉取，本地未上传源码归档。
+- 新增 workspace 复核与目标目录竞态保护后，本地专项 30 项通过，typecheck 和 `git diff --check` 通过。修订候选的 30 项专项、68 项全量测试和 build/typecheck 均通过，更新的 `dist/index.js` 已取回。
+- dist 与开发记录提交推送后，Box 将 fetch 新最终 SHA 并重跑上传专项、全量测试和构建，核对产物不漂移。源码只从远端 Git 拉取，本地未上传源码归档。
 - 验证结束后停止进程、清理本轮临时传输文件、按 #15 release 并回读空闲。draft PR 前记录 Box 别名、最终验证 SHA、命令结果和产物核对结论。
 
 ## 风险和未验证项
 
 - 阿里云限制描述为 HTTP 单请求请求体约 32 MiB。SDK `files.write` 还有 multipart 封装，因此每次 8 MiB 是为请求体余量选择的实现阈值，不等同于后端保证的最大单文件。实际地域行为须另有授权和可用账号后实测。
-- 沙箱内 `commands.run`、`cat`、`mv` 的可用性及同目录替换语义经内存 mock 验证，Box 模板和实际阿里云环境待验证。命令只接收由 Host 生成并 shell 引用的路径。
+- 沙箱内 `commands.run`、`cat`、`mv -fT` 的可用性及同目录替换语义经内存 mock 验证，Box 模板和实际阿里云环境待验证。命令只接收由 Host 生成并 shell 引用的路径。
 - 客户端在成功替换后、响应确认前断线会产生结果不确定性。恢复逻辑应重新读取正式目标指纹，区分已替换、原目标仍在及发生外部修改，并避免自动重放旧覆盖确认。
 - 本机静态测试无法证明阿里云网关的 HTTP 实际封装和上限。Desktop 真实会话/界面在本轮按授权不启动。
 
@@ -174,13 +181,14 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | 实现与本地专项 | 新增共用暂存传输器及逐文件部分结果，更新双语上传说明；新增大小、逐字节、覆盖失败/取消/清理和重试测试 | 上传专项测试 `28 passed`；typecheck 和 `git diff --check` 通过 | Box 首轮验证与产物核对 |
 | 2026-12-20 | Box 首轮验证 | main1 在候选 SHA `b57a345a99d1187edd446bb46187ef0075ac2f65` 执行依赖安装、专项、全量测试和 build/typecheck | `npm ci` 成功；上传专项 `28 passed`；`npm test` 为 `66 passed`；`npm run build` 通过。build 更新 `dist/index.js`，取回 SHA-256 `305cb59e2e6b0a78218dd47e80faa57e509f0fac2e7d05a1ddc67ac0745a2b5a` | 提交并推送 dist 和验证记录，Box 对最终 SHA 复验 |
 | 2026-12-20 | 并发边界复核 | 增加替换前 workspace/取消复核、`mv -fT` 目标目录保护和两项回归测试 | 本地专项 `30 passed`；typecheck 和 `git diff --check` 通过 | 提交并推送修订源码、测试及记录，Box 对修订候选和最终 SHA 复验 |
+| 2026-12-20 | Box 修订候选验证 | main1 在 `dc996a8b22a2c2610dd251f661a56fd4608111c3` 执行依赖安装、专项、全量测试和 build/typecheck | 上传专项 `30 passed`；`npm test` 为 `68 passed`；`npm run build` 通过。新 `dist/index.js` SHA-256 `6a0429e0bc16b52ffacf0123ffa5caab5fba812b9f137d6f58d58ec4ca4d0302` | 提交匹配 dist 和验证记录，Box 对最终 SHA 复验 |
 
 ## 交接结论
 
-- 最终提交 SHA  `待修订源码、匹配 dist 与开发记录提交后由 Box 复验`
+- 最终提交 SHA  `待匹配 dist 与开发记录提交后由 Box 复验`
 - 远端分支  `codex/issue-9-77798dbd`
 - Draft PR  `待填写`
-- Box 机器和验证 SHA  `main1 首轮 b57a345a99d1187edd446bb46187ef0075ac2f65 已通过，最终 SHA 待复验`
-- 测试和构建结果  `候选 SHA 上传专项 28/28、全量 66/66、typecheck/build 通过，dist/index.js 已取回`
+- Box 机器和验证 SHA  `main1 修订候选 dc996a8b22a2c2610dd251f661a56fd4608111c3 已通过，最终 SHA 待复验`
+- 测试和构建结果  `修订候选专项 30/30、全量 68/68、typecheck/build 通过，dist/index.js 已取回`
 - 需求矩阵结论  `实现相关自动化目标本地和 Box 通过，实际 Aliyun 模板/地域、256 MiB 与 10,000 文件边界直接测试未覆盖`
 - 未验证项和下一步  `阿里云目标地域及本机 Desktop 实际验收待调度流程`
