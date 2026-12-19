@@ -44,3 +44,5 @@ python3 "$watch" pause --owner "$owner" --automation "$automation" --explicit
 ```
 
 `--explicit` 仅用于用户明确暂停本轮的指令。恢复时核对原范围与归属，复用同一 automation 和绑定。
+
+Heartbeat 触发的会话消息只传递看板冲突和状态证据，调用跨会话消息工具时省略 `thinking` 和 `model`，不得改变调度会话或执行会话已有的思考强度。
