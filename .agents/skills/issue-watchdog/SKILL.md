@@ -9,11 +9,11 @@ description: 仅供 Issue 调度会话使用。为当前调度会话设置和停
 
 ## 启用与恢复
 
-1. 在本机仓库运行 `python3 "$dispatch" status`。`$dispatch` 指向 [dispatch.py](../issue-orchestrator/scripts/dispatch.py)，`$watch` 指向 [watchdog.py](scripts/watchdog.py)。两者共用 Git common-dir 中的记录和写锁。`$owner` 取当前调度会话的 `CODEX_THREAD_ID`，若缺失先从 Codex 核实当前线程。核对已有 `watchdog` 的 owner、automation、issues、active，避免接管其他调度会话。
+1. 在本机仓库运行 `python3 "$dispatch" status`。`$dispatch` 指向 [dispatch.py](../issue-orchestrator/scripts/dispatch.py)，`$watch` 指向 [watchdog.py](scripts/watchdog.py)，`$decision_email` 指向 [issue-decision-email/scripts/decision.py](../issue-decision-email/scripts/decision.py)。三者共用 Git common-dir 中的记录和写锁。`$owner` 取当前调度会话的 `CODEX_THREAD_ID`，若缺失先从 Codex 核实当前线程。核对已有 `watchdog` 的 owner、automation、issues、active，避免接管其他调度会话。
 2. 首次派单先保留任务码，创建执行会话前就接好心跳。启动、续做时先按已有 automation ID 用 Codex `automation_update` 的 `view` 查询。缺 ID 或创建响应丢失时，从本机 Codex automations 目录按名称、类型和目标线程核对。仅在确认没有匹配项时创建。已有匹配项按完整字段更新，保留用户配置。用户主动暂停的心跳等明确恢复指令。
 3. 用 `automation_update` 创建或恢复当前调度会话的唯一 `heartbeat`，目标为 `destination=thread`，名称用“E2B 调度巡查 · 总览 #15”，默认每 15 分钟，用户指定间隔优先。提示词将下方“本批编号”替换为真实范围。通过 `view` 确认生效、间隔和归属，再用返回的真实 ID 作为 `$automation` 绑定。每次恢复和补位都复用该绑定。若创建失败，前台继续巡查，在当前会话告知用户心跳缺口。桌面应用、主机或网络恢复后尽快补查一次。
 
-> 使用 $issue-watchdog 巡查本批编号的任务。先核对本批授权、调度记录与心跳归属。检查原执行会话、需求进度、#15 和在途操作，仅在确认意外中断且具备授权时恢复原会话。按 $issue-orchestrator 继续已授权的交接、集成与补位。出现需决定的阻塞或重试耗尽时汇总通知。整批交付、取消、明确暂停或仅余人工决定时暂停本心跳。
+> 使用 $issue-watchdog 巡查本批编号的任务。先核对本批授权、调度记录与心跳归属。检查原执行会话、需求进度、#15 和在途操作，仅在确认意外中断且具备授权时恢复原会话。按 $issue-orchestrator 继续已授权的交接、集成与补位。运行 `python3 "$decision_email" list --active` 检查待决邮件清单，并只读取这些记录绑定的 Gmail 线程，核对新回复并更新台账。处理需决定的阻塞或重试耗尽时汇总通知。整批交付、取消、明确暂停或仅余人工决定时暂停本心跳。
 
 ```sh
 # 示例批次为 #2 和 #3，按实际范围替换
@@ -23,6 +23,7 @@ python3 "$watch" bind --owner "$owner" --automation "$automation" --issues 2 3
 ## 每次巡查
 
 - 前台用 `wait_threads` 等待任一执行会话的结果，每次最多 60 秒，保留返回游标。即使持续收到其他线程的事件，每个巡查周期仍检查全批。心跳唤醒、中断恢复或等待返回异常时立即复查。先核对本地绑定为活动状态、当前线程和本批范围匹配。过期触发或暂停后到达的消息直接结束。
+- 每次有效心跳及中断恢复都运行 `python3 "$decision_email" list --active`，按登记线程查询新回复并写回本地台账。收件核验依赖调度会话的心跳和 Gmail 工具，不是独立后台监听器。若主机、桌面或网络曾休眠，恢复后立即补查。
 - 逐项核对 `dispatch.py status` 最新任务、`read_thread` 最新轮次、#15 的负责人和沙箱占用、需求评论与标签，必要时查工作树、提交或已有进程输出。`reserved` 缺真实线程 ID 时按任务码和 clientThreadId 找回原会话。`ready/merging/verifying` 转回调度流程，先核实合并或验证是否已生效。没有活动执行会话时也核对待补位、待回填和未完成集成。
 - 仅对已核实真实线程的未结束任务运行下方命令。`$run` 与 `$thread` 取自同一条派单。巡查记录独立于开发进度时间。不可用巡查时间代替实际工作时间。
 
