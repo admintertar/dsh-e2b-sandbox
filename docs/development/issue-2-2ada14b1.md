@@ -66,8 +66,8 @@
 
 ### 纳入本任务
 
-- `src/tools/commands.ts` 与 `src/tools/commands/*`：前台工具接入运行期间输出，保存其 JSON 结果契约和有界聚合。
-- `src/runtime.ts` 及最小新增命令管理/缓冲模块：启动并发的 SDK 句柄、独立取消和 stop；以 Session、sandbox selectionId、callId 绑定命令，拒绝过期调用的输出读写。
+- `src/tools/commands.ts`、`src/commands/result-buffer.ts`：前台工具接入运行期间输出，保存其 JSON 结果契约和有界聚合。
+- `src/runtime.ts`、`src/runtime/commands.ts`、`src/commands/output-store.ts` 与 `src/commands/types.ts`：启动并发 SDK 句柄、独立取消和 stop；以 Session、sandbox selectionId、callId 绑定命令，拒绝过期调用的输出读写。
 - `src/panel-types.ts` 和新增命令 wire/Remote：会话授权的命令快照、序号、缺失范围、停止命令入口。
 - 复用 `src/client/panel-source.ts` 的面板观察入口，由 `src/client/panel-details.tsx` 增加命令详情订阅、重开恢复、输出间隙/保留窗口提示、单命令停止和停止反馈。
 - 相关 `test/*.test.ts` 专项覆盖。最终由 Box 更新 `dist/index.js`、`dist/client.js`、声明。
@@ -93,7 +93,7 @@
 - **Wire/Remote**以 sessionId 为授权资源。普通面板流只携带轻量命令摘要，输出内容仅从命令详情 Remote stream 下发。Watch 在每帧重验 session 授权与 selectionId，授权检查每 250ms 轮询以使空闲流也能在撤权后结束。Stop 使用 `(sessionId, sandboxId, selectionId, callId)` 精确路由到一个句柄，并在操作前后复核授权和选择。
 - **客户端订阅**按展开的命令 id 延迟启动，关闭详情只 abort 当前 Remote watcher。重新展开后读取 Host 最近保留窗口，`firstSequence` 和 `historyTruncated` 提示已淘汰范围。Remote 正常结束或撤权时清除当前输出组件内容，选择代际改变时通过组件身份重置旧 frame。
 - **UI**沿用会话面板当前命令和短预览，在运行中的命令行提供“查看完整输出”和“停止命令”。详情明确显示运行/成功/非零失败/停止中/停止结果/连接中断，stdout 与 stderr 有流标签，显示退出码、截断或缺片段说明。停止按钮仅禁用目标命令。
-- **有界内存**锁定 `e2b@2.51.0`。SDK 私有 `_stdout`/`_stderr` 与工具结果聚合器合计限制为 100,000 字符；单 stream 最多保留 100,000 字符，混合输出时给 stderr 尾部最多 25,000 字符并压缩 stdout 前缀。面板常驻缓存最多 3,072,000 字符（128 项 × 24,000）、32,768 个输出分片；最多 512 个命令订阅器，每个订阅最多持有一个 24,000 字符快照。CommandManager 最多持有 128 个活动句柄，单会话最多 16 个。按每项 SDK 缓冲 100,000、工具结果 100,000、面板缓存 24,000 及每项最多 4 个订阅快照 96,000 字符计算，常驻字符串上界为 40,960,000 UTF-16 代码单元，约 78.1 MiB，另加分片对象。此逻辑缓存上界不代表进程 RSS 峰值，E2B 单个入站事件的最大尺寸与 JavaScript 拼接/序列化的瞬时副本没有锁定上限，真实瞬时峰值仍需 Box 实测。SDK 私有字段依赖由固定版本测试保护。
+- **有界内存**锁定 `e2b@2.51.0`。SDK 私有 `_stdout`/`_stderr` 字符串合计最多 100,000 字符，工具结果聚合器另行最多 100,000 字符；这两层的每条命令总预算分别计算。单 stream 最多保留 100,000 字符，混合输出时给 stderr 尾部最多 25,000 字符并压缩 stdout 前缀。面板常驻缓存最多 3,072,000 字符（128 项 × 24,000）、32,768 个输出分片；最多 512 个命令订阅器，每个订阅最多持有一个 24,000 字符快照。CommandManager 最多持有 128 个活动句柄，单会话最多 16 个。按每项 SDK 缓冲 100,000、工具结果另 100,000、面板缓存 24,000 及每项最多 4 个订阅快照 96,000 字符计算，常驻字符串上界为 40,960,000 UTF-16 代码单元，约 78.1 MiB，另加分片对象。此逻辑缓存上界不代表进程 RSS 峰值，E2B 单个入站事件的最大尺寸与 JavaScript 拼接/序列化的瞬时副本没有锁定上限，真实瞬时峰值仍需 Box 实测。SDK 私有字段依赖由固定版本测试保护。
 
 ## 保留行为
 
@@ -169,6 +169,7 @@ E2B 沙箱                                                    ①
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | 需求梳理与设计 | 核对 Issue #2/#1/#15、仓库规则、工作树和基线；完成源码、测试、dist 与 SDK 2.51 调用路径审计，提交并推送开发文档 | 需求梳理评论 `https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7871821626`；不可变文档评论 `https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7871873808`；主线同步评论 `https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7871894901` | 完成实现、自测并申请 Box |
 | 2026-12-20 | 实现与集成 | 新增命令管理器、SDK/结果/面板三层有界缓冲、命令输出订阅限额、session-scoped detail/stop Remote 和面板输出 UI；补充错误尾部、准备期间停止、SDK 句柄就绪前停止、重复停止、kill 已结束进程、序号缺口、旧 Host 快照及 Remote 撤权覆盖；在实现提交后合入最新主线 `2e30be67740d33f797bcce035196c69ed88f82e5` | 提交 `21efa1acbbf1c29b440a52dee3d72a6c9d5144e3`；集成提交 `a25974ff09e5ad4ff3223564806536a8da4ecbd1`；Node 24 语法检查和 `git diff --check` 通过；Node 24 对 200,000 次交替 stdout/stderr callback（25.6 MB 输入）的模块模拟通过，SDK/结果各不超过 100,000 字符，Host 窗口 24,000 字符/188 个分片，GC 后 heap 为 9,014,584 B，GC 样本最大 9,024,528 B；该模拟使用模块和句柄 stub，不代表真实 E2B SDK 实例或进程 RSS 峰值。本机无依赖，Vitest/typecheck/build 和 `dist/` 尚未运行，真实 E2B 进程树与 Box 验证待执行 | 更新文档并推送候选 SHA，申请 Box 执行专项、完整测试、类型检查和 build |
+| 2026-12-20 | Box 候选专项 | main1 对候选 SHA `3fe364308d176ac26ac8cc5c04b51704923afb12` 完成 `npm ci`；专项 37 项中 35 项通过，2 项 mock 断言失败，另有 `panel-remote.test.ts` 变量重复声明导致套件解析失败；专项失败后 shell 按 `set -e` 停止，因此全量测试、typecheck 和 build 未运行 | 两个断言分别未模拟 stdout 回调导致自然退出结果缓冲为空、以及空 stderr 时错误地期望 75,000 字符上限（实际单流上限为 100,000）；已按实际契约修复测试变量冲突和断言。主机工作树有改动前候选失败日志；`npm ci` 成功 | 推送修复后的精确 SHA，请调度更新 main1 登记后继续专项与全量验证 |
 
 ## 交接结论
 

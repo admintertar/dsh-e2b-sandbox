@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { Sandbox } from 'e2b'
 import { CommandOutputStore } from '../src/commands/output-store.js'
+import { MAX_COMMAND_RESULT_CHARS } from '../src/commands/result-buffer.js'
 import type { CommandTarget } from '../src/commands/types.js'
 import { CommandManager } from '../src/runtime/commands.js'
 
@@ -96,7 +97,9 @@ it('keeps the natural exit result when kill reports that the process already fin
   const manager = new CommandManager(output)
   const wait = Promise.withResolvers<{ exitCode: number; stdout: string; stderr: string }>()
   let handle!: { kill(): Promise<boolean>; wait(): Promise<{ exitCode: number; stdout: string; stderr: string }>; _stdout: string; _stderr: string }
-  const sandbox = { commands: { async start() {
+  let onStdout!: (text: string) => void
+  const sandbox = { commands: { async start(_command: string, options: { onStdout(text: string): void }) {
+    onStdout = options.onStdout
     handle = { async kill() { return false }, wait: () => wait.promise, _stdout: '', _stderr: '' }
     return handle
   } } } as unknown as Sandbox
@@ -104,6 +107,8 @@ it('keeps the natural exit result when kill reports that the process already fin
   const command = manager.run(sandbox, target, 'A', undefined, new AbortController().signal, () => true,
     error => error instanceof Error ? error : new Error(String(error)))
   await vi.waitFor(() => expect(handle).toBeDefined())
+  handle._stdout = 'done'
+  onStdout('done')
   wait.resolve({ exitCode: 0, stdout: 'done', stderr: '' })
   await expect(manager.stop(target, new AbortController().signal, () => true, () => true)).resolves.toBe('finished')
   await expect(command).resolves.toMatchObject({ exitCode: 0, stdout: 'done' })
@@ -183,7 +188,7 @@ it('rejects stale callbacks after a selection change without exposing their text
   current = false
   onStdout('private stale chunk')
   expect(output.snapshot(target)?.chunks).toEqual([])
-  expect(handle._stdout.length).toBeLessThanOrEqual(75_000)
+  expect(handle._stdout.length).toBeLessThanOrEqual(MAX_COMMAND_RESULT_CHARS)
   resolveWait({ exitCode: 0, stdout: '', stderr: '' })
   await expect(pending).rejects.toThrow(/selection changed/)
 })
