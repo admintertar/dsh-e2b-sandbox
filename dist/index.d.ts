@@ -1,6 +1,7 @@
 import { CredentialProvider } from "@deepseek-ai/dsh-credentials";
 import { Context, Service, Volatile } from "@deepseek-ai/cordis";
 import { ToolsService } from "@deepseek-ai/dsh-tools";
+import { RemoteResult } from "@deepseek-ai/dsh-typert-protocol";
 import z from "@deepseek-ai/schemastery";
 import { FileSystem } from "@deepseek-ai/dsh-fs";
 import { WorkingDirectoryService } from "@deepseek-ai/dsh-working-directory";
@@ -9,8 +10,13 @@ import { CommandExitError, Sandbox } from "e2b";
 /** The complete wire shape for one authorized session. */
 interface PanelSandbox {
   readonly sandboxId: string;
+  /** Opaque per-session selection generation, independent of tool and timer updates. */
+  readonly selectionId?: string;
   readonly templateId: string;
   readonly state: string;
+  readonly lastState?: 'running' | 'paused';
+  readonly startedAt?: string;
+  readonly pausedAt?: string;
   readonly endAt: string;
   readonly provider: string;
   readonly region?: string;
@@ -19,6 +25,7 @@ interface PanelActivity {
   readonly id: string;
   readonly tool: string;
   readonly sandboxId?: string;
+  readonly commandPreview?: string;
   readonly status: 'running' | 'done' | 'failed' | 'canceled';
   readonly startedAt: number;
   readonly endedAt?: number;
@@ -38,13 +45,24 @@ declare class PanelState {
   subscribe(id: string, listener: () => void): () => void;
   select(id: string, sandbox: PanelSandbox | null): void;
   /** Keep all concurrent calls, and only the most recent short-lived result. */
-  start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId'>): (status: Exclude<PanelActivity["status"], "running">, outcome?: PanelActivity["outcome"]) => void;
+  start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId' | 'commandPreview'>): (status: Exclude<PanelActivity["status"], "running">, outcome?: PanelActivity["outcome"]) => void;
   clear(id: string): void;
   dispose(): void;
   private clearResult;
   private session;
   private changed;
   private release;
+}
+type PanelAction = 'pause' | 'destroy';
+type PanelResult = 'ok' | 'stale' | 'failed' | 'busy';
+interface PanelRemote {
+  watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
+  manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
+}
+declare module '@deepseek-ai/dsh-typert-protocol' {
+  interface TypertRemoteNamespaceMap {
+    e2bSandboxPanel: PanelRemote;
+  }
 }
 /** The only sandbox metadata projected into Agent results. */
 interface SandboxView {
@@ -60,13 +78,15 @@ declare class SandboxRuntime extends Service {
   private readonly sessions;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
+  /** Serialize panel lifecycle actions per remote sandbox. */
+  private readonly management;
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private forget;
   private revalidate;
-  /** Check the service once at expiry. Stale replies cannot replace a newer selection. */
+  /** Use the lease deadline for the first check and back off on failures or stale deadlines. */
   private publish;
-  /** Refresh only sessions selecting this deployment and sandbox. */
+  /** A late lookup cannot overwrite a newer selection or lifecycle change. */
   private refresh;
   private assertActive;
   /** Resolve credentials on every call so changing or clearing a key also invalidates cached handles. */
@@ -80,15 +100,19 @@ declare class SandboxRuntime extends Service {
   connect(agent: Agent, sandboxId: string, signal: AbortSignal): Promise<SandboxView>;
   /** A selection cannot migrate between endpoints, even if both services use the same sandbox ID. */
   private selection;
+  private resolveSelection;
   selected(agent: Agent, signal: AbortSignal): Promise<Sandbox>;
   getInfo(sandboxId: string, signal: AbortSignal, expectedConnection?: string): Promise<SandboxView>;
   /** A lost lifecycle response gives no assurance about the remote resource. */
   private lifecycleFailure;
   pause(agent: Agent, signal: AbortSignal): Promise<boolean>;
+  private changeState;
   /** Connecting a paused sandbox refreshes its data-plane credentials. */
   resume(agent: Agent, signal: AbortSignal): Promise<SandboxView>;
   /** Forget every local selection referring to a deleted resource. */
   destroy(agent: Agent, signal: AbortSignal): Promise<boolean>;
+  /** Perform a panel lifecycle action only against the exact session selection shown to the user. */
+  manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal, allowed: () => boolean): Promise<PanelResult>;
   /** The SDK throws on non-zero process exits. Preserve exit status and both output streams. */
   run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal): Promise<import("e2b").CommandResult | CommandExitError>;
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
@@ -106,7 +130,7 @@ interface Config {
   customDomain: Volatile<string>;
   customTemplate: Volatile<string>;
   customTimeoutMs: Volatile<number>;
-  customApiKeyRef: Volatile<string>;
+  customApiKeyRef: Volatile<string | undefined>;
   /** Selected API base URL. */
   apiUrl: Volatile<string>;
   /** Sandbox service domain used to resolve sandbox hosts. */
@@ -115,8 +139,8 @@ interface Config {
   template: Volatile<string>;
   /** Default sandbox timeout in milliseconds. */
   timeoutMs: Volatile<number>;
-  /** Name of the DSH credential reference holding the API key. */
-  apiKeyRef: Volatile<string>;
+  /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
+  apiKeyRef: Volatile<string | undefined>;
 }
 /** Plain JSON input accepted by the Loader before volatile references are made. */
 interface ConfigInput {
@@ -147,6 +171,8 @@ interface ResolvedConfig {
   readonly timeoutMs: number;
   /** Credential reference containing the API key. */
   readonly apiKeyRef: string;
+  /** Omitted when this profile already has a saved reference. */
+  readonly legacyApiKeyRef?: string;
 }
 /**
  * Install the Host runtime and Agent tools.

@@ -4,7 +4,7 @@
 
 ## Features
 
-- Configure the API URL, sandbox domain, template, timeout, and DSH API-key credential reference. The Alibaba Cloud defaults are `https://api.cn-hangzhou.sandbox.aliyuncs.com`, `cn-hangzhou.sandbox.aliyuncs.com`, and `code-interpreter-v1`. The URL and domain identify the region.
+- Configure the API URL, sandbox domain, template, timeout, and API key in DSH settings. The Alibaba Cloud defaults are `https://api.cn-hangzhou.sandbox.aliyuncs.com`, `cn-hangzhou.sandbox.aliyuncs.com`, and `code-interpreter-v1`. The URL and domain identify the region.
 - Let the Agent create, list, connect, inspect, pause, resume, and destroy sandboxes as needed.
 - Run shell commands and read or write text files in the sandbox selected for the current session.
 - Upload new files from the current DSH session workspace. Existing paths are returned as duplicates so the Agent can skip them or confirm selected replacements in a separate call.
@@ -31,7 +31,7 @@ If activation fails with `Cannot find module .../dist/index.js`, reinstall from 
 
 **Migrating existing settings**. Quit DSH and back up any `cordis.patch.yml` files in that profile and the root of `$DSH_HOME`. For this plugin’s `id: e2b-sandbox` entries, change the ID and any existing `name` field to `dsh-e2b-sandbox`. Keep the existing `config` and credential references.
 
-Open **Settings → E2B Sandbox** and choose **Alibaba Cloud** or **Custom E2B**. Save an API key from the Alibaba Cloud Agent Sandbox console or the selected provider. Each preset uses a separate DSH credential reference. The page shows only credential status after saving. After endpoint or key changes, select a sandbox again using the create or connect tool.
+Open **Settings → E2B Sandbox** and choose **Alibaba Cloud** or **Custom E2B**. Save an API key from the Alibaba Cloud Agent Sandbox console or the selected provider. The plugin manages a separate DSH credential for each preset and reuses existing references on upgrade. The page shows only credential status after saving. After endpoint or key changes, select a sandbox again using the create or connect tool.
 
 The API key is resolved by the Host credential provider for control-plane requests. It is not sent to the Agent, uploaded workspace, sandbox environment or ordinary tool output.
 
@@ -78,4 +78,4 @@ Starting a new scan in the same session invalidates the previous confirmation. F
 
 See the [requirements document](docs/requirements/e2b-sandbox-plugin-requirements.md) for the design and acceptance scope.
 
-Open the session panel in the upper right of the conversation to see the selected sandbox and current operation under **E2B Sandbox**. The Session Island shows ongoing operations when the panel is collapsed. See the [session panel design and acceptance scenarios (Chinese)](docs/requirements/e2b-sandbox-plugin-requirements.md#会话面板集成).
+Open the session panel in the upper right of the conversation. The **E2B Sandbox** row shows sandbox uptime. Expand it to see the remaining time and current operation, pause the sandbox, or confirm destruction. At expiry the plugin checks the service and retries if it cannot confirm the state. The Session Island only shows ongoing operations. [Session panel design and acceptance scenarios (Chinese)](docs/requirements/e2b-sandbox-plugin-requirements.md#会话面板集成)

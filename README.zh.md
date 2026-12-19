@@ -4,7 +4,7 @@
 
 ## 功能
 
-- 在 DSH 设置中配置 API URL、Sandbox 域名、模板、超时和 API Key 凭据引用。阿里云默认 API URL 为 `https://api.cn-hangzhou.sandbox.aliyuncs.com`，域名为 `cn-hangzhou.sandbox.aliyuncs.com`，模板为 `code-interpreter-v1`。地域由 URL 与域名决定。
+- 在 DSH 设置中配置 API URL、Sandbox 域名、模板、超时和 API Key。阿里云默认 API URL 为 `https://api.cn-hangzhou.sandbox.aliyuncs.com`，域名为 `cn-hangzhou.sandbox.aliyuncs.com`，模板为 `code-interpreter-v1`。地域由 URL 与域名决定。
 - 通过 Agent 工具创建、列出、连接、查询、暂停、恢复和销毁 Sandbox。Agent 按任务决定创建或复用。
 - 在所选 Sandbox 中执行 shell 命令、读取和写入文本文件。
 - 将当前 DSH 会话工作区新增文件上传到 Sandbox。已有路径会先返回重复路径清单，Agent 决定跳过或在单独调用中确认覆盖。
@@ -31,7 +31,7 @@ Web 版请检查 `$DSH_HOME/profiles/web/package.json` 中的 `dsh.profile.bundl
 
 **迁移旧设置**。退出 DSH，备份该 profile 和 `$DSH_HOME` 根目录下已有的 `cordis.patch.yml`。找到本插件的 `id: e2b-sandbox` 条目，将 ID 改为 `dsh-e2b-sandbox`。如果条目包含 `name`，也将其改为 `dsh-e2b-sandbox`。保留原有的 `config` 和凭据引用。
 
-打开 **设置 → E2B 沙箱**，选择「阿里云极速版」或「自定义 E2B」。将阿里云 Agent Sandbox 控制台或自定义服务签发的 API Key 填入对应预设并保存。两个预设使用独立的 DSH 凭据引用，保存后页面仅显示配置状态。修改端点或密钥后，用创建或连接工具重新选择沙箱。
+打开 **设置 → E2B 沙箱**，选择「阿里云极速版」或「自定义 E2B」。将阿里云 Agent Sandbox 控制台或自定义服务签发的 API Key 填入对应预设并保存。插件自动管理两个预设各自的 DSH 凭据，升级时沿用原引用。保存后页面仅显示配置状态。修改端点或密钥后，用创建或连接工具重新选择沙箱。
 
 API Key 由 Host 的凭据服务读取并只用于控制面请求，不会传给 Agent、工作区上传内容或沙箱环境，也不会出现在普通工具输出中。
 
@@ -78,4 +78,4 @@ API Key 由 Host 的凭据服务读取并只用于控制面请求，不会传给
 
 更多背景和验收范围见[需求文档](docs/requirements/e2b-sandbox-plugin-requirements.md)。
 
-在对话框右上角展开会话面板，“E2B 沙箱”分组会显示当前沙箱和 Agent 正在执行的操作。收起面板时，运行中的操作会显示在会话岛。设计与验收场景见[会话面板集成](docs/requirements/e2b-sandbox-plugin-requirements.md#会话面板集成)。
+在对话框右上角打开会话面板。“E2B 沙箱”条目右侧显示沙箱已运行时长。点击条目可查看剩余时间和当前操作，也可暂停沙箱或确认销毁。到期后插件会向服务端复查，暂时无法确认状态时会自动重试。收起面板时，会话岛只提示正在执行的工具。[会话面板集成](docs/requirements/e2b-sandbox-plugin-requirements.md#会话面板集成)

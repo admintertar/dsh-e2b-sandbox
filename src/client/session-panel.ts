@@ -6,6 +6,7 @@ import { IconTerminalOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitive
 import type { PanelActivity, PanelSnapshot } from '../panel.js'
 import type { E2bSettingsKey } from './locales.ts'
 import { createElement } from 'react'
+import { duration as formatDuration, SandboxDetails, SandboxStatus, type PanelFace } from './panel-details.tsx'
 import { PLUGIN_ID } from '../plugin-id.js'
 
 /** Translation function used by the pure panel projection. */
@@ -46,10 +47,11 @@ function shortId(id: string) {
 export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslate, locale?: string): readonly SessionPanelActivityItem[] {
   if (!snapshot) return []
   const { sandbox, activities } = snapshot
-  const running = activities.filter(item => item.status === 'running')
-  const active = running.find(item => item.sandboxId === sandbox?.sandboxId) ?? running[0]
-  const activity = active ?? activities.find(item => !sandbox || !item.sandboxId || item.sandboxId === sandbox.sandboxId
+  const visible = activities.filter(item => !sandbox || !item.sandboxId || item.sandboxId === sandbox.sandboxId
     || item.tool === 'e2b_connect_sandbox' || item.tool === 'e2b_get_sandbox_info')
+  const running = visible.filter(item => item.status === 'running')
+  const active = running.find(item => item.sandboxId === sandbox?.sandboxId) ?? running[0]
+  const activity = active ?? visible[0]
   if (!activity && !sandbox) return []
 
   const state = t(sandbox?.state === 'running' ? 'panel.running' : sandbox?.state === 'paused' ? 'panel.paused' : 'panel.unknown')
@@ -82,12 +84,16 @@ export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslat
   if (sandbox && activity?.sandboxId && activity.sandboxId !== sandbox.sandboxId) {
     label += ' (' + shortId(activity.sandboxId) + ')'
   }
+  const startedAt = Date.parse(sandbox?.startedAt ?? '')
+  const stoppedAt = sandbox?.state === 'paused' ? Date.parse(sandbox.pausedAt ?? '') : NaN
+  const elapsed = (sandbox?.state === 'running' ? Date.now() : stoppedAt) - startedAt
   const duration = activity?.endedAt === undefined ? undefined : Math.max(0, activity.endedAt - activity.startedAt)
   return [{
     id: 'current',
     status: activity?.status ?? 'inactive',
     text: target ? shortId(target) + ' · ' + label : label,
-    time: activity?.endedAt ?? activity?.startedAt ?? null,
+    time: sandbox ? formatDuration(elapsed, t) : null,
+    action: sandbox ? { kind: 'expand' } : undefined,
     details: {
       title: sandbox?.sandboxId ?? target ?? label,
       statusText,
@@ -107,6 +113,18 @@ export function registerPanel(
   observe: (sessionId: string) => ObservableSnapshot<PanelSnapshot | undefined>,
 ): void {
   const t = ctx.locale.bind('settings.e2bSandbox')
+  const sources = new Map<string, ObservableSnapshot<PanelSnapshot | undefined>>()
+  const inject = (id: string): PanelFace => ({
+    keyedHooks: { panel: key => sources.get(key) },
+    panelSessionId: id,
+    manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+  })
+  ctx.slots.inject('conversation.session.panel.activity.item.status', () => ctx.slots.register({
+    name: 'conversation.session.panel.activity.item.status', key: 'e2b-sandbox', inject,
+  }, SandboxStatus))
+  ctx.slots.inject('conversation.session.panel.activity.item.content', () => ctx.slots.register({
+    name: 'conversation.session.panel.activity.item.content', key: 'e2b-sandbox', locale: 'settings.e2bSandbox', inject,
+  }, SandboxDetails))
   ctx.inject(['sessionPanelActivities'], scope => {
     scope.effect(() => scope.sessionPanelActivities.register({
       id: 'e2b-sandbox',
@@ -131,9 +149,26 @@ export function registerPanel(
         return {
           getSnapshot: read,
           subscribe: listener => {
-            const offSource = source.subscribe(listener)
+            sources.set(String(sessionId), source)
+            let timer: ReturnType<typeof setInterval> | undefined
+            function syncTimer() {
+              const frame = source.getSnapshot()
+              const ticking = frame?.sandbox?.state === 'running' && !!frame.sandbox.startedAt
+              if (ticking && !timer) timer = setInterval(() => {
+                cachedLocale = -1
+                listener()
+              }, 1000)
+              if (!ticking) {
+                clearInterval(timer)
+                timer = undefined
+              }
+            }
+            const offSource = source.subscribe(() => { syncTimer(); listener() })
+            syncTimer()
             const offLocale = ctx.locale.subscribe(listener)
             return () => {
+              clearInterval(timer)
+              sources.delete(String(sessionId))
               offSource()
               offLocale()
             }

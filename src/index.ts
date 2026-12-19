@@ -12,6 +12,7 @@ import { SandboxRuntime } from './runtime.js'
 import { registerTools } from './tools.js'
 import { servePanel } from './panel-remote.js'
 import { PLUGIN_ID } from './plugin-id.js'
+import { credentialRefs } from './credential-refs.js'
 
 /** Cordis plugin name shown in loader diagnostics. */
 export const name = PLUGIN_ID
@@ -27,7 +28,7 @@ export interface Config {
   customDomain: Volatile<string>
   customTemplate: Volatile<string>
   customTimeoutMs: Volatile<number>
-  customApiKeyRef: Volatile<string>
+  customApiKeyRef: Volatile<string | undefined>
   /** Selected API base URL. */
   apiUrl: Volatile<string>
   /** Sandbox service domain used to resolve sandbox hosts. */
@@ -36,8 +37,8 @@ export interface Config {
   template: Volatile<string>
   /** Default sandbox timeout in milliseconds. */
   timeoutMs: Volatile<number>
-  /** Name of the DSH credential reference holding the API key. */
-  apiKeyRef: Volatile<string>
+  /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
+  apiKeyRef: Volatile<string | undefined>
 }
 
 /** Plain JSON input accepted by the Loader before volatile references are made. */
@@ -62,12 +63,12 @@ export const Config: z<ConfigInput, Config> = z.object({
   customDomain: z.string().default('e2b.app').volatile(),
   customTemplate: z.string().default('base').volatile(),
   customTimeoutMs: z.number().step(1).min(1000).default(300_000).volatile(),
-  customApiKeyRef: z.string().role('credential-ref').default('DSH_E2B_CUSTOM_API_KEY').volatile(),
+  customApiKeyRef: z.string().role('credential-ref').volatile(),
   apiUrl: z.string().default('https://api.cn-hangzhou.sandbox.aliyuncs.com').volatile(),
   domain: z.string().default('cn-hangzhou.sandbox.aliyuncs.com').volatile(),
   template: z.string().default('code-interpreter-v1').volatile(),
   timeoutMs: z.number().step(1).min(1000).default(300_000).volatile(),
-  apiKeyRef: z.string().role('credential-ref').default('DSH_E2B_API_KEY').volatile(),
+  apiKeyRef: z.string().role('credential-ref').volatile(),
 })
 
 /** Fully resolved non-secret configuration used by Host operations. */
@@ -83,6 +84,8 @@ export interface ResolvedConfig {
   readonly timeoutMs: number
   /** Credential reference containing the API key. */
   readonly apiKeyRef: string
+  /** Omitted when this profile already has a saved reference. */
+  readonly legacyApiKeyRef?: string
 }
 
 /**
@@ -93,7 +96,7 @@ export function apply(ctx: Context, config: Config): void {
   const runtime = new SandboxRuntime(ctx, () => readConfig(config))
   ctx.effect(() => async () => { await runtime.dispose() }, `${PLUGIN_ID}: runtime`)
   registerTools(ctx, runtime)
-  servePanel(ctx, runtime.panel)
+  servePanel(ctx, runtime)
   ctx.inject(['settings'], child => {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
   })
@@ -101,14 +104,15 @@ export function apply(ctx: Context, config: Config): void {
 
 /** Read a detached snapshot from all volatile DSH settings references. */
 export function readConfig(config: Config): ResolvedConfig {
-  if (config.apiKeyRef.get() === config.customApiKeyRef.get()) {
+  const refs = { apiKeyRef: config.apiKeyRef.get(), customApiKeyRef: config.customApiKeyRef.get() }
+  if (refs.apiKeyRef !== undefined && refs.apiKeyRef === refs.customApiKeyRef) {
     throw new Error(`${PLUGIN_ID}: use distinct credential references for each provider`)
   }
   if (config.provider.get() === 'custom') {
     return {
       provider: 'custom', apiUrl: config.customApiUrl.get(), domain: config.customDomain.get(),
       template: config.customTemplate.get(), timeoutMs: config.customTimeoutMs.get(),
-      apiKeyRef: config.customApiKeyRef.get(),
+      ...credentialRefs('custom', refs),
     }
   }
   const domain = config.domain.get().toLowerCase()
@@ -120,7 +124,7 @@ export function readConfig(config: Config): ResolvedConfig {
     provider: 'aliyun', apiUrl, domain,
     template: config.template.get(),
     timeoutMs: config.timeoutMs.get(),
-    apiKeyRef: config.apiKeyRef.get(),
+    ...credentialRefs('aliyun', refs),
   }
 }
 

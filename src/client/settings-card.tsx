@@ -14,7 +14,6 @@ export function E2bSettingsCard(props: Props) {
   const editDomain = useCallback((value: string) => { props.edit('domain', value) }, [props.edit])
   const editTemplate = useCallback((value: string) => { props.edit('template', value) }, [props.edit])
   const editTimeout = useCallback((value: string) => { props.edit('timeoutMs', value) }, [props.edit])
-  const editKeyRef = useCallback((value: string) => { props.edit('apiKeyRef', value) }, [props.edit])
   const editKey = useCallback((value: string) => { props.edit('apiKey', value) }, [props.edit])
   const custom = state.provider === 'custom'
   const disabled = !state.writable || state.saving
@@ -37,8 +36,6 @@ export function E2bSettingsCard(props: Props) {
           overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.template} onEdit={editTemplate} onReset={() => props.reset('template')} />
         <SettingsValueField id="e2b-timeout" label={props.t('timeoutMs')} hint={props.t('timeoutHint')} numeric invalidLabel={props.t('invalidTimeout')}
           overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.timeoutMs} onEdit={editTimeout} onReset={() => props.reset('timeoutMs')} />
-        <SettingsValueField id="e2b-api-key-ref" label={props.t('apiKeyRef')} hint={props.t('apiKeyRefHint')} invalidLabel={props.t('invalidApiKeyRef')}
-          overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.apiKeyRef} onEdit={editKeyRef} onReset={() => props.reset('apiKeyRef')} />
         <SettingsSecretField id="e2b-api-key" label={props.t('apiKey')} hint={props.t('apiKeyHint')} text={state.apiKey} disabled={disabled || !state.credentialWritable}
           configured={state.credentialConfigured} stateLabel={props.t(state.credentialConfigured ? 'apiKeySet' : 'apiKeyUnset')} onEdit={editKey} />
         {state.credentialConfigured

@@ -20,9 +20,6 @@ function E2bSettingsCard(props) {
 	const editTimeout = (0, react.useCallback)((value) => {
 		props.edit("timeoutMs", value);
 	}, [props.edit]);
-	const editKeyRef = (0, react.useCallback)((value) => {
-		props.edit("apiKeyRef", value);
-	}, [props.edit]);
 	const editKey = (0, react.useCallback)((value) => {
 		props.edit("apiKey", value);
 	}, [props.edit]);
@@ -117,18 +114,6 @@ function E2bSettingsCard(props) {
 						onEdit: editTimeout,
 						onReset: () => props.reset("timeoutMs")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
-						id: "e2b-api-key-ref",
-						label: props.t("apiKeyRef"),
-						hint: props.t("apiKeyRefHint"),
-						invalidLabel: props.t("invalidApiKeyRef"),
-						overriddenLabel: props.t("overridden"),
-						resetLabel: props.t("reset"),
-						disabled,
-						...state.apiKeyRef,
-						onEdit: editKeyRef,
-						onReset: () => props.reset("apiKeyRef")
-					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsSecretField, {
 						id: "e2b-api-key",
 						label: props.t("apiKey"),
@@ -170,9 +155,6 @@ const en = {
 	templateHint: "New sandboxes use this template. Aliyun default: code-interpreter-v1.",
 	timeoutMs: "Timeout (ms)",
 	timeoutHint: "Default sandbox lifetime. Use a positive integer of at least 1000.",
-	apiKeyRef: "API key credential reference",
-	apiKeyRefHint: "DSH credential reference name used to resolve the API key.",
-	invalidApiKeyRef: "Use a distinct credential reference for each profile, such as DSH_E2B_API_KEY.",
 	apiKey: "API key",
 	apiKeyHint: "Stored by DSH credentials. This value is never returned to the browser after saving.",
 	apiKeySet: "Configured",
@@ -181,8 +163,27 @@ const en = {
 	overridden: "Overridden",
 	reset: "Reset to default",
 	"panel.paused": "Paused",
-	"panel.unknown": "Status unconfirmed",
+	"panel.unknown": "Unable to verify",
 	"panel.operations": "operations",
+	"panel.status": "Status",
+	"panel.remaining": "Time left",
+	"panel.current": "Current operation",
+	"panel.lastState": "Last verified",
+	"panel.retrying": "Checking again automatically…",
+	"panel.day": "d",
+	"panel.hour": "h",
+	"panel.minute": "m",
+	"panel.second": "s",
+	"panel.pauseButton": "Pause",
+	"panel.destroyButton": "Destroy",
+	"panel.confirmDestroy": "Confirm destroy",
+	"panel.cancel": "Cancel",
+	"panel.destroyWarning": "Permanently destroy this sandbox?",
+	"panel.manageFailed": "The operation failed. Try again later.",
+	"panel.busy": "Another operation is in progress.",
+	"panel.stale": "Sandbox selection has changed.",
+	"panel.pausing": "Pausing…",
+	"panel.destroying": "Destroying…",
 	"panel.target": "Target",
 	"panel.region": "Region",
 	"panel.endAt": "Expires",
@@ -229,9 +230,6 @@ const zh = {
 	templateHint: "创建新沙箱时使用此模板，阿里云默认值为 code-interpreter-v1。",
 	timeoutMs: "超时时间（毫秒）",
 	timeoutHint: "新建沙箱的默认生命周期，须为不小于 1000 的正整数。",
-	apiKeyRef: "API Key 凭据引用",
-	apiKeyRefHint: "用于从 DSH 凭据服务读取 API Key 的引用名称。",
-	invalidApiKeyRef: "请为两组服务分别指定不同的凭据引用，如 DSH_E2B_API_KEY。",
 	apiKey: "API Key",
 	apiKeyHint: "通过 DSH 凭据服务保存。保存后不会向浏览器返回密钥值。",
 	apiKeySet: "已配置",
@@ -240,8 +238,27 @@ const zh = {
 	overridden: "已覆盖",
 	reset: "恢复默认",
 	"panel.paused": "已暂停",
-	"panel.unknown": "状态待确认",
+	"panel.unknown": "无法确认状态",
 	"panel.operations": "项操作",
+	"panel.status": "状态",
+	"panel.remaining": "剩余时间",
+	"panel.current": "当前操作",
+	"panel.lastState": "上次确认",
+	"panel.retrying": "正在自动重试…",
+	"panel.day": "天",
+	"panel.hour": "小时",
+	"panel.minute": "分",
+	"panel.second": "秒",
+	"panel.pauseButton": "暂停",
+	"panel.destroyButton": "销毁",
+	"panel.confirmDestroy": "确认销毁",
+	"panel.cancel": "取消",
+	"panel.destroyWarning": "确定永久销毁以下沙箱吗？",
+	"panel.manageFailed": "操作失败，请稍后重试。",
+	"panel.busy": "已有操作正在进行。",
+	"panel.stale": "当前沙箱已变更。",
+	"panel.pausing": "正在暂停…",
+	"panel.destroying": "正在销毁…",
 	"panel.target": "操作目标",
 	"panel.region": "地域",
 	"panel.endAt": "到期时间",
@@ -273,6 +290,32 @@ const zh = {
 // src/plugin-id.ts
 /** Cordis entry ID and DSH settings namespace, matching cordis.patch.yml. */
 const PLUGIN_ID = "dsh-e2b-sandbox";
+// src/credential-refs.ts
+const refFields = {
+	aliyun: "apiKeyRef",
+	custom: "customApiKeyRef"
+};
+const defaults = {
+	aliyun: "ali_e2b_api_key",
+	custom: "custom_e2b_api_key"
+};
+const legacy = {
+	aliyun: "DSH_E2B_API_KEY",
+	custom: "DSH_E2B_CUSTOM_API_KEY"
+};
+/** Only look up a legacy default for a profile without an explicit reference.
+* A previous manual override may already claim the other profile's default. */
+function credentialRefs(provider, settings) {
+	const explicit = settings[refFields[provider]];
+	if (explicit !== void 0) return { apiKeyRef: explicit };
+	const other = settings[refFields[provider === "aliyun" ? "custom" : "aliyun"]];
+	if (other === defaults[provider]) return { apiKeyRef: legacy[provider] };
+	if (other === legacy[provider]) return { apiKeyRef: defaults[provider] };
+	return {
+		apiKeyRef: defaults[provider],
+		legacyApiKeyRef: legacy[provider]
+	};
+}
 // src/client/settings-controller.ts
 const providers = ["aliyun", "custom"];
 const fields = {
@@ -281,7 +324,6 @@ const fields = {
 		domain: "domain",
 		template: "template",
 		timeoutMs: "timeoutMs",
-		apiKeyRef: "apiKeyRef",
 		apiKey: "apiKey"
 	},
 	custom: {
@@ -289,7 +331,6 @@ const fields = {
 		domain: "customDomain",
 		template: "customTemplate",
 		timeoutMs: "customTimeoutMs",
-		apiKeyRef: "customApiKeyRef",
 		apiKey: "customApiKey"
 	}
 };
@@ -321,7 +362,6 @@ function profileSpecs(provider) {
 		textField(names.apiUrl, validUrl),
 		textField(names.domain, (domain) => domain.length <= 253 && domain.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label))),
 		textField(names.template, () => true),
-		textField(names.apiKeyRef, validRef),
 		{
 			...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsNumberField)(names.timeoutMs),
 			parse: (text) => {
@@ -342,6 +382,7 @@ var E2bSettingsController = class {
 	store;
 	unsubscribe;
 	secretRefs = /* @__PURE__ */ new Map();
+	pinRevision;
 	credentials = {};
 	generation = 0;
 	clearing = false;
@@ -350,11 +391,19 @@ var E2bSettingsController = class {
 	constructor(ctx, scope) {
 		this.ctx = ctx;
 		this.scope = scope;
-		this.form = new _deepseek_ai_dsh_client_ui_primitives_client.SettingsFormModel(scope, [(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)("provider"), ...providers.flatMap(profileSpecs)], providers.map((provider) => ({
+		const formScope = {
+			getSnapshot: () => scope.getSnapshot(),
+			subscribe: (listener) => scope.subscribe(listener),
+			mutate: (ops, revision) => {
+				const pin = this.pinRevision;
+				return scope.mutate(ops, pin && revision === pin.before ? pin.after : revision);
+			}
+		};
+		this.form = new _deepseek_ai_dsh_client_ui_primitives_client.SettingsFormModel(formScope, [(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)("provider"), ...providers.flatMap(profileSpecs)], providers.map((provider) => ({
 			field: fields[provider].apiKey,
 			write: async (secret) => {
 				const ref = this.secretRefs.get(provider);
-				if (!ref || ref !== this.savedRef(provider) || this.disposed) return false;
+				if (!ref || !await this.pinReference(provider, ref)) return false;
 				const response = await ctx.remote.credentials.set(ref, secret);
 				if (response.ok) await this.refresh();
 				return response.ok;
@@ -365,7 +414,7 @@ var E2bSettingsController = class {
 			this.refresh();
 		});
 		ctx.effect(() => ctx.remote.$on("credentials/reference-updated", (ref) => {
-			if (providers.some((provider) => this.ref(provider) === ref)) this.refresh();
+			if (this.candidates().includes(ref)) this.refresh();
 		}), `${PLUGIN_ID}: credential updates`);
 		this.refresh();
 	}
@@ -379,20 +428,18 @@ var E2bSettingsController = class {
 				this.failed = false;
 				if (field === "apiKey") this.secretRefs.set(provider, this.ref(provider));
 				actions.edit(fields[provider][field], text);
-				if (field === "apiKeyRef") this.referenceChanged(provider);
 			},
-			reset: (field) => {
-				const provider = this.provider();
-				actions.resetField(fields[provider][field]);
-				if (field === "apiKeyRef") this.referenceChanged(provider);
-			},
+			reset: (field) => actions.resetField(fields[this.provider()][field]),
 			save: () => {
 				if (this.project().invalid || this.clearing) return;
 				this.failed = false;
-				this.form.save();
+				this.form.save().then(() => {
+					if (!this.form.shell().failed) this.pinRevision = void 0;
+				});
 			},
 			discard: () => {
 				actions.discard();
+				this.pinRevision = void 0;
 				this.secretRefs.clear();
 				this.failed = false;
 				this.refresh();
@@ -410,22 +457,44 @@ var E2bSettingsController = class {
 	provider() {
 		return this.form.field("provider").text === "custom" ? "custom" : "aliyun";
 	}
+	candidates() {
+		const settings = this.scope.getSnapshot().value ?? {};
+		return providers.flatMap((provider) => Object.values(credentialRefs(provider, settings))).filter(validRef);
+	}
 	ref(provider) {
-		return this.form.field(fields[provider].apiKeyRef).text.trim();
+		const { apiKeyRef, legacyApiKeyRef } = credentialRefs(provider, this.scope.getSnapshot().value ?? {});
+		if (legacyApiKeyRef && !this.credentials[apiKeyRef]?.configured && this.credentials[legacyApiKeyRef]?.configured) return legacyApiKeyRef;
+		return apiKeyRef;
 	}
-	savedRef(provider) {
-		return this.scope.getSnapshot().value?.[fields[provider].apiKeyRef];
-	}
-	referenceChanged(provider) {
-		this.form.actions().edit(fields[provider].apiKey, "");
-		this.secretRefs.delete(provider);
-		this.refresh();
+	/** Persist the chosen name before writing or clearing. An old credential must never
+	* reappear after clearing the new one, even after a Host restart. */
+	async pinReference(provider, ref) {
+		const { value, writable, revision } = this.scope.getSnapshot();
+		if (!value || !writable || this.disposed || ref !== this.ref(provider)) return false;
+		if (ref === this.ref(provider === "aliyun" ? "custom" : "aliyun")) return false;
+		const field = refFields[provider];
+		if (value[field] !== void 0) return value[field] === ref;
+		const saved = await this.scope.mutate([{
+			op: "set",
+			path: [field],
+			value: ref
+		}], revision);
+		const next = this.scope.getSnapshot();
+		if (!saved || this.disposed || next.value?.[field] !== ref) return false;
+		if (this.clearing && revision !== void 0 && next.revision === revision + 1) {
+			const before = this.pinRevision?.after === revision ? this.pinRevision.before : revision;
+			this.pinRevision = {
+				before,
+				after: next.revision
+			};
+		}
+		return true;
 	}
 	/** Ignore out-of-order replies and only expose metadata matching the displayed reference. */
 	async refresh() {
 		if (this.disposed) return;
 		const generation = ++this.generation;
-		const refs = providers.map((provider) => this.ref(provider)).filter(validRef);
+		const refs = this.candidates();
 		let credentials = {};
 		try {
 			if (refs.length) {
@@ -444,8 +513,18 @@ var E2bSettingsController = class {
 		this.failed = false;
 		this.store.set(this.project());
 		try {
-			if (!(await this.ctx.remote.credentials.unset(this.ref(state.provider))).ok) this.failed = true;
-			else this.referenceChanged(state.provider);
+			const ref = this.ref(state.provider);
+			if (!await this.pinReference(state.provider, ref)) {
+				this.failed = true;
+				return;
+			}
+			if (!(await this.ctx.remote.credentials.unset(ref)).ok) {
+				this.failed = true;
+				return;
+			}
+			this.form.actions().edit(fields[state.provider].apiKey, "");
+			this.secretRefs.delete(state.provider);
+			await this.refresh();
 		} catch {
 			this.failed = true;
 		} finally {
@@ -460,7 +539,6 @@ var E2bSettingsController = class {
 		const ref = this.ref(provider);
 		const credential = this.credentials[ref];
 		const duplicateRef = ref === this.ref(provider === "custom" ? "aliyun" : "custom");
-		const apiKeyRef = this.form.field(names.apiKeyRef);
 		const other = fields[provider === "custom" ? "aliyun" : "custom"];
 		const aliyunDomain = this.form.field("domain").text.trim().toLowerCase();
 		const aliyunUrl = this.form.field("apiUrl").text.trim().toLowerCase().replace(/\/$/u, "");
@@ -489,55 +567,239 @@ var E2bSettingsController = class {
 			},
 			template: this.form.field(names.template),
 			timeoutMs: this.form.field(names.timeoutMs),
-			apiKeyRef: {
-				...apiKeyRef,
-				invalid: apiKeyRef.invalid || duplicateRef
-			},
 			apiKey: this.form.field(names.apiKey).text,
 			credentialConfigured: credential?.configured ?? false,
 			credentialWritable: !duplicateRef && (credential?.writable ?? false),
-			canClear: shell.writable && !duplicateRef && !!credential?.writable && !!credential.configured && ref === this.savedRef(provider)
+			canClear: shell.writable && !duplicateRef && !!credential?.writable && !!credential.configured
 		};
 	}
 };
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-/** Validate the resource used by the Gateway's session access check. */
-function sessionId(value) {
-	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing session ID");
+function identifier(value) {
+	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
+}
+function action(value) {
+	if (value !== "pause" && value !== "destroy") throw new TypeError("Invalid E2B panel action");
+	return value;
+}
+function panelResult(value) {
+	if (value === "ok" || value === "stale" || value === "failed" || value === "busy") return value;
+	throw new TypeError("Invalid E2B panel result");
+}
+function parameter(name, typeSymbol, parse = identifier) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse })
+		}
+	};
 }
 /** Reject incomplete frames before they reach the panel observer. */
 function parseSnapshot(value) {
 	const frame = value;
 	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	sessionId(frame.sessionId);
+	identifier(frame.sessionId);
 	return frame;
 }
-const panelDescriptor = {
+const panelDescriptors = [{
 	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
 	service: panelService,
 	namespace: panelService,
 	method: "watch",
 	mode: "stream",
 	invocation: { kind: "direct" },
-	parameters: [{
-		name: "sessionId",
-		wire: "sessionId",
-		source: "json",
-		codec: {
-			mode: "strict",
-			typeSymbol: "SessionId",
-			create: () => ({ parse: sessionId })
-		}
-	}],
+	parameters: [parameter("sessionId", "SessionId")],
 	cancellation: { parameter: "signal" },
 	result: {
 		mode: "strict",
 		typeSymbol: "PanelSnapshot",
 		create: () => ({ parse: parseSnapshot })
 	}
-};
+}, {
+	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
+	service: panelService,
+	namespace: panelService,
+	method: "manage",
+	invocation: { kind: "direct" },
+	parameters: [
+		parameter("sessionId", "SessionId"),
+		parameter("sandboxId", "string"),
+		parameter("selectionId", "string"),
+		parameter("action", "PanelAction", action)
+	],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "PanelResult",
+		create: () => ({ parse: panelResult }),
+		decode: panelResult
+	}
+}];
+// src/client/panel-details.tsx
+function duration(ms, t) {
+	if (!Number.isFinite(ms)) return "—";
+	const seconds = Math.max(0, Math.floor(ms / 1e3));
+	const minutes = Math.floor(seconds / 60);
+	const hours = Math.floor(minutes / 60);
+	if (hours >= 24) return Math.floor(hours / 24) + t("panel.day") + hours % 24 + t("panel.hour");
+	if (hours) return hours + t("panel.hour") + minutes % 60 + t("panel.minute");
+	if (minutes) return minutes + t("panel.minute") + seconds % 60 + t("panel.second");
+	return seconds + t("panel.second");
+}
+function SandboxStatus({ panelSessionId, usePanel, status }) {
+	const state = usePanel(panelSessionId, (frame) => frame?.sandbox?.state) ?? status;
+	if (state === "running") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, {
+		state: "ongoing",
+		size: 14
+	});
+	if (state === "paused") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconPauseOutlineRegular, { size: 14 });
+	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
+}
+function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
+	const frame = usePanel(panelSessionId);
+	const sandbox = frame?.sandbox;
+	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
+	const [, tick] = (0, react.useState)(0);
+	(0, react.useEffect)(() => {
+		if (!ticking) return;
+		const timer = setInterval(() => tick((value) => value + 1), 1e3);
+		return () => clearInterval(timer);
+	}, [ticking]);
+	if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null;
+	const now = Date.now();
+	const selectionId = sandbox.selectionId;
+	const current = frame.activities.filter((item) => item.status === "running" && item.sandboxId === sandbox.sandboxId);
+	const expiry = Date.parse(sandbox.endAt);
+	const rows = [
+		["ID", sandbox.sandboxId],
+		[t("provider"), t(sandbox.provider === "aliyun" ? "aliyun" : "custom")],
+		[t("panel.region"), sandbox.region],
+		[t("template"), sandbox.templateId],
+		[t("panel.status"), t(sandbox.state === "running" ? "panel.running" : sandbox.state === "paused" ? "panel.paused" : "panel.unknown")],
+		[t("panel.remaining"), sandbox.state === "running" ? duration(expiry - now, t) : "—"]
+	];
+	if (sandbox.state === "unknown") {
+		if (sandbox.lastState) rows.push([t("panel.lastState"), t(sandbox.lastState === "running" ? "panel.running" : "panel.paused")]);
+		if (Number.isFinite(expiry)) rows.push([t("panel.endAt"), new Date(expiry).toLocaleString()]);
+	}
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			display: "grid",
+			gap: 8,
+			padding: "4px 6px 8px 30px",
+			overflowWrap: "anywhere",
+			font: "var(--dsw-font-xs-13)",
+			color: "var(--dsw-alias-label-primary)"
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dl", {
+				style: {
+					display: "grid",
+					gridTemplateColumns: "auto minmax(0,1fr)",
+					gap: "4px 10px",
+					margin: 0
+				},
+				children: rows.map(([label, value]) => value && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: { display: "contents" },
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", {
+						style: { color: "var(--dsw-alias-label-secondary)" },
+						children: label
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+						style: { margin: 0 },
+						children: value
+					})]
+				}, label))
+			}),
+			sandbox.state === "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.retrying") }),
+			current.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [t("panel.current"), current.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				item.tool === "e2b_run_command" && item.commandPreview ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: ["$ ", item.commandPreview] }) : panelToolLabel(item.tool, t),
+				" · ",
+				duration(now - item.startedAt, t)
+			] }, item.id))] }),
+			selectionId && sandbox.state !== "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Controls, {
+				t,
+				canPause: sandbox.state === "running",
+				id: sandbox.sandboxId,
+				run: (action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)
+			}, selectionId)
+		]
+	});
+}
+function Controls({ run, canPause, t, id }) {
+	const lock = (0, react.useRef)(false);
+	const [confirm, setConfirm] = (0, react.useState)(false);
+	const [pending, setPending] = (0, react.useState)();
+	const [message, setMessage] = (0, react.useState)();
+	async function submit(action) {
+		if (lock.current) return;
+		lock.current = true;
+		setPending(action);
+		setMessage(void 0);
+		try {
+			const result = await run(action, AbortSignal.timeout(35e3));
+			if (!result.ok || result.value === "failed") setMessage("panel.manageFailed");
+			else if (result.value === "busy") setMessage("panel.busy");
+			else if (result.value === "stale") setMessage("panel.stale");
+		} catch {
+			setMessage("panel.manageFailed");
+		} finally {
+			lock.current = false;
+			setPending(void 0);
+			setConfirm(false);
+		}
+	}
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+		confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			role: "alert",
+			children: [
+				t("panel.destroyWarning"),
+				" ",
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: id })
+			]
+		}),
+		/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			style: {
+				display: "flex",
+				gap: 6,
+				flexWrap: "wrap"
+			},
+			children: [
+				canPause && !confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled: !!pending,
+					onClick: () => void submit("pause"),
+					children: t(pending === "pause" ? "panel.pausing" : "panel.pauseButton")
+				}),
+				confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					disabled: !!pending,
+					onClick: () => setConfirm(false),
+					children: t("panel.cancel")
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled: !!pending,
+					style: { color: "var(--dsw-alias-state-error-primary)" },
+					onClick: () => confirm ? void submit("destroy") : setConfirm(true),
+					children: t(pending === "destroy" ? "panel.destroying" : confirm ? "panel.confirmDestroy" : "panel.destroyButton")
+				})
+			]
+		}),
+		message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+			role: "status",
+			children: t(message)
+		})
+	] });
+}
 // src/client/session-panel.ts
 const TOOL_LABELS = {
 	e2b_create_sandbox: "panel.create",
@@ -569,9 +831,10 @@ function shortId(id) {
 function panelItems(snapshot, t, locale) {
 	if (!snapshot) return [];
 	const { sandbox, activities } = snapshot;
-	const running = activities.filter((item) => item.status === "running");
+	const visible = activities.filter((item) => !sandbox || !item.sandboxId || item.sandboxId === sandbox.sandboxId || item.tool === "e2b_connect_sandbox" || item.tool === "e2b_get_sandbox_info");
+	const running = visible.filter((item) => item.status === "running");
 	const active = running.find((item) => item.sandboxId === sandbox?.sandboxId) ?? running[0];
-	const activity = active ?? activities.find((item) => !sandbox || !item.sandboxId || item.sandboxId === sandbox.sandboxId || item.tool === "e2b_connect_sandbox" || item.tool === "e2b_get_sandbox_info");
+	const activity = active ?? visible[0];
 	if (!activity && !sandbox) return [];
 	const state = t(sandbox?.state === "running" ? "panel.running" : sandbox?.state === "paused" ? "panel.paused" : "panel.unknown");
 	const statusText = activity ? t(STATUS_LABELS[activity.status]) : state;
@@ -601,17 +864,21 @@ function panelItems(snapshot, t, locale) {
 	}
 	const target = sandbox?.sandboxId ?? activity?.sandboxId;
 	if (sandbox && activity?.sandboxId && activity.sandboxId !== sandbox.sandboxId) label += " (" + shortId(activity.sandboxId) + ")";
-	const duration = activity?.endedAt === void 0 ? void 0 : Math.max(0, activity.endedAt - activity.startedAt);
+	const startedAt = Date.parse(sandbox?.startedAt ?? "");
+	const stoppedAt = sandbox?.state === "paused" ? Date.parse(sandbox.pausedAt ?? "") : NaN;
+	const elapsed = (sandbox?.state === "running" ? Date.now() : stoppedAt) - startedAt;
+	const duration$1 = activity?.endedAt === void 0 ? void 0 : Math.max(0, activity.endedAt - activity.startedAt);
 	return [{
 		id: "current",
 		status: activity?.status ?? "inactive",
 		text: target ? shortId(target) + " · " + label : label,
-		time: activity?.endedAt ?? activity?.startedAt ?? null,
+		time: sandbox ? duration(elapsed, t) : null,
+		action: sandbox ? { kind: "expand" } : void 0,
 		details: {
 			title: sandbox?.sandboxId ?? target ?? label,
 			statusText,
 			description,
-			usage: duration === void 0 ? void 0 : { durationMs: duration }
+			usage: duration$1 === void 0 ? void 0 : { durationMs: duration$1 }
 		}
 	}];
 }
@@ -621,6 +888,23 @@ function PanelActivityIcon() {
 /** Register the E2B activity group and its Session Island icon. */
 function registerPanel(ctx, observe) {
 	const t = ctx.locale.bind("settings.e2bSandbox");
+	const sources = /* @__PURE__ */ new Map();
+	const inject = (id) => ({
+		keyedHooks: { panel: (key) => sources.get(key) },
+		panelSessionId: id,
+		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args)
+	});
+	ctx.slots.inject("conversation.session.panel.activity.item.status", () => ctx.slots.register({
+		name: "conversation.session.panel.activity.item.status",
+		key: "e2b-sandbox",
+		inject
+	}, SandboxStatus));
+	ctx.slots.inject("conversation.session.panel.activity.item.content", () => ctx.slots.register({
+		name: "conversation.session.panel.activity.item.content",
+		key: "e2b-sandbox",
+		locale: "settings.e2bSandbox",
+		inject
+	}, SandboxDetails));
 	ctx.inject(["sessionPanelActivities"], (scope) => {
 		scope.effect(() => scope.sessionPanelActivities.register({
 			id: "e2b-sandbox",
@@ -645,9 +929,29 @@ function registerPanel(ctx, observe) {
 				return {
 					getSnapshot: read,
 					subscribe: (listener) => {
-						const offSource = source.subscribe(listener);
+						sources.set(String(sessionId), source);
+						let timer;
+						function syncTimer() {
+							const frame = source.getSnapshot();
+							const ticking = frame?.sandbox?.state === "running" && !!frame.sandbox.startedAt;
+							if (ticking && !timer) timer = setInterval(() => {
+								cachedLocale = -1;
+								listener();
+							}, 1e3);
+							if (!ticking) {
+								clearInterval(timer);
+								timer = void 0;
+							}
+						}
+						const offSource = source.subscribe(() => {
+							syncTimer();
+							listener();
+						});
+						syncTimer();
 						const offLocale = ctx.locale.subscribe(listener);
 						return () => {
+							clearInterval(timer);
+							sources.delete(String(sessionId));
 							offSource();
 							offLocale();
 						};
@@ -735,7 +1039,7 @@ function apply(ctx) {
 	ctx.inject(["sessionPanelActivities"], async (scope) => {
 		await scope.remote.$mount({
 			package: PLUGIN_ID,
-			descriptors: [panelDescriptor]
+			descriptors: panelDescriptors
 		});
 		scope.inject(["remote.e2bSandboxPanel"], (client) => {
 			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id));

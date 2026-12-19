@@ -43,7 +43,7 @@ var __copyProps$1 = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __hasOwnProp$1.call(mod, "module.exports") ? mod["module.exports"] : __copyProps$1(__defProp$1({}, "__esModule", { value: true }), mod);
 var __require = /* #__PURE__ */ (() => createRequire(import.meta.url))();
-// node_modules/@deepseek-ai/cosmokit/lib/index.js
+// ../e2b-sandbox/node_modules/@deepseek-ai/cosmokit/lib/index.js
 function isNullable(value) {
 	return value === null || value === void 0;
 }
@@ -267,7 +267,7 @@ var Time;
 	}
 	Time.template = template;
 })(Time || (Time = {}));
-// node_modules/@deepseek-ai/schemastery/lib/index.mjs
+// ../e2b-sandbox/node_modules/@deepseek-ai/schemastery/lib/index.mjs
 const kSchema = Symbol.for("schemastery");
 const kValidationError = Symbol.for("ValidationError");
 globalThis.__schemastery_index__ ??= 0;
@@ -899,7 +899,7 @@ defineMethod("transform", [
 	"callback",
 	"preserve"
 ], ({ inner }, isInner) => inner.toString(isInner));
-// node_modules/openapi-fetch/dist/index.cjs
+// ../e2b-sandbox/node_modules/openapi-fetch/dist/index.cjs
 var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	const PATH_PARAM_RE = /\{[^{}]+\}/g;
@@ -1336,7 +1336,7 @@ var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.serializePrimitiveParam = serializePrimitiveParam;
 	exports.wrapAsPathBasedClient = wrapAsPathBasedClient;
 }));
-// node_modules/platform/platform.js
+// ../e2b-sandbox/node_modules/platform/platform.js
 var require_platform = /* @__PURE__ */ __commonJSMin(((exports, module, this$22) => {
 	/*!
 	* Platform.js v1.3.6
@@ -2006,7 +2006,7 @@ var require_platform = /* @__PURE__ */ __commonJSMin(((exports, module, this$22)
 		else root.platform = platform;
 	}).call(this$22);
 }));
-// node_modules/compare-versions/lib/umd/index.js
+// ../e2b-sandbox/node_modules/compare-versions/lib/umd/index.js
 var require_umd = /* @__PURE__ */ __commonJSMin(((exports, module, this$21) => {
 	(function(global, factory) {
 		typeof exports === "object" && typeof module !== "undefined" ? factory(exports) : typeof define === "function" && define.amd ? define(["exports"], factory) : (global = typeof globalThis !== "undefined" ? globalThis : global || self, factory(global.compareVersions = {}));
@@ -2111,7 +2111,7 @@ var require_umd = /* @__PURE__ */ __commonJSMin(((exports, module, this$21) => {
 		exports.validateStrict = validateStrict;
 	}));
 }));
-// node_modules/@connectrpc/connect/dist/cjs/code.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/code.js
 var require_code = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Code = void 0;
@@ -2135,11 +2135,11 @@ var require_code = /* @__PURE__ */ __commonJSMin(((exports) => {
 		Code[Code["Unauthenticated"] = 16] = "Unauthenticated";
 	})(Code || (exports.Code = Code = {}));
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/types.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/types.js
 var require_types$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/is-message.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/is-message.js
 var require_is_message = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.isMessage = isMessage;
@@ -2149,7 +2149,7 @@ var require_is_message = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return schema.typeName === arg.$typeName;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/descriptors.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/descriptors.js
 var require_descriptors = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.ScalarType = void 0;
@@ -2172,7 +2172,7 @@ var require_descriptors = /* @__PURE__ */ __commonJSMin(((exports) => {
 		ScalarType[ScalarType["SINT64"] = 18] = "SINT64";
 	})(ScalarType || (exports.ScalarType = ScalarType = {}));
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wire/varint.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wire/varint.js
 var require_varint = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.varint64read = varint64read;
@@ -2365,7 +2365,7 @@ var require_varint = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return result >>> 0;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/proto-int64.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/proto-int64.js
 var require_proto_int64 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.protoInt64 = void 0;
@@ -2455,7 +2455,7 @@ var require_proto_int64 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (!/^[0-9]+$/.test(value)) throw new Error("invalid uint64: " + value);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/reflect/scalar.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/reflect/scalar.js
 var require_scalar$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.scalarEquals = scalarEquals;
@@ -2506,7 +2506,7 @@ var require_scalar$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/reflect/unsafe.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/reflect/unsafe.js
 var require_unsafe = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.unsafeLocal = void 0;
@@ -2588,7 +2588,7 @@ var require_unsafe = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/reflect/guard.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/reflect/guard.js
 var require_guard = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.isObject = isObject;
@@ -2630,7 +2630,7 @@ var require_guard = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return isObject(arg) && unsafe_js_1.unsafeLocal in arg && "desc" in arg && isObject(arg.desc) && arg.desc.kind === "message" && (messageDesc === void 0 || arg.desc.typeName == messageDesc.typeName);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/wrappers.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/wrappers.js
 var require_wrappers = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.isWrapper = isWrapper;
@@ -2670,7 +2670,7 @@ var require_wrappers = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return wrapperTypeNames.has(name);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/create.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/create.js
 var require_create = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.create = create;
@@ -2846,7 +2846,7 @@ var require_create = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return field.fieldKind == "scalar" ? (0, scalar_js_1.scalarZeroValue)(field.scalar, field.longAsString) : field.enum.values[0].number;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/reflect/error.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/reflect/error.js
 var require_error$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.FieldError = void 0;
@@ -2868,7 +2868,7 @@ var require_error$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return arg instanceof Error && errorNames.includes(arg.name) && "field" in arg && typeof arg.field == "function";
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wire/text-encoding.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wire/text-encoding.js
 var require_text_encoding = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.configureTextEncoding = configureTextEncoding;
@@ -2925,7 +2925,7 @@ var require_text_encoding = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wire/binary-encoding.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wire/binary-encoding.js
 var require_binary_encoding = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.BinaryReader = exports.BinaryWriter = exports.INT32_MIN = exports.INT32_MAX = exports.UINT32_MAX = exports.FLOAT32_MIN = exports.FLOAT32_MAX = exports.WireType = void 0;
@@ -3329,7 +3329,7 @@ var require_binary_encoding = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (!Number.isFinite(Math.fround(arg)) && Number.isFinite(arg)) throw new Error("invalid float32: " + arg);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/reflect/reflect-check.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/reflect/reflect-check.js
 var require_reflect_check = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.checkField = checkField;
@@ -3489,7 +3489,7 @@ var require_reflect_check = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/reflect/message.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/reflect/message.js
 var require_message$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.localMessageMapper = localMessageMapper;
@@ -3594,7 +3594,7 @@ var require_message$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return value;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/reflect/reflect.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/reflect/reflect.js
 var require_reflect = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.reflect = reflect;
@@ -3885,7 +3885,7 @@ var require_reflect = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return value;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/clone.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/clone.js
 var require_clone = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.clone = clone;
@@ -3921,7 +3921,7 @@ var require_clone = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return value;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wire/base64-encoding.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wire/base64-encoding.js
 var require_base64_encoding = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.base64Decode = base64Decode;
@@ -4045,7 +4045,7 @@ var require_base64_encoding = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return decodeTable;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/reflect/names.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/reflect/names.js
 var require_names = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.qualifiedName = qualifiedName;
@@ -4113,7 +4113,7 @@ var require_names = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return reservedObjectProperties.has(name) ? name + "$" : name;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/restore-json-names.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/restore-json-names.js
 var require_restore_json_names = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.restoreJsonNames = restoreJsonNames;
@@ -4124,7 +4124,7 @@ var require_restore_json_names = /* @__PURE__ */ __commonJSMin(((exports) => {
 		message.nestedType.forEach(restoreJsonNames);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wire/text-format.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wire/text-format.js
 var require_text_format = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.parseTextFormatEnumValue = parseTextFormatEnumValue;
@@ -4263,7 +4263,7 @@ var require_text_format = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return new Uint8Array(b);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/reflect/nested-types.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/reflect/nested-types.js
 var require_nested_types = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.nestedTypes = nestedTypes;
@@ -4325,7 +4325,7 @@ var require_nested_types = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/registry.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/registry.js
 var require_registry = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.maximumEdition = exports.minimumEdition = void 0;
@@ -5035,7 +5035,7 @@ var require_registry = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (!condition) throw new Error(msg);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/boot.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/boot.js
 var require_boot = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.boot = boot;
@@ -5118,7 +5118,7 @@ var require_boot = /* @__PURE__ */ __commonJSMin(((exports) => {
 		});
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/message.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/message.js
 var require_message$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.messageDesc = messageDesc;
@@ -5126,7 +5126,7 @@ var require_message$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return paths.reduce((acc, cur) => acc.nestedMessages[cur], file.messages[path]);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/enum.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/enum.js
 var require_enum = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.enumDesc = enumDesc;
@@ -5151,7 +5151,7 @@ var require_enum = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return enumObject;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/descriptor_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/descriptor_pb.js
 var require_descriptor_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.FeatureSet_ProtoLimitsFeatureSchema = exports.FeatureSet_VisibilityFeature_DefaultSymbolVisibilitySchema = exports.FeatureSet_VisibilityFeature_DefaultSymbolVisibility = exports.FeatureSet_VisibilityFeatureSchema = exports.FeatureSetSchema = exports.UninterpretedOption_NamePartSchema = exports.UninterpretedOptionSchema = exports.MethodOptions_IdempotencyLevelSchema = exports.MethodOptions_IdempotencyLevel = exports.MethodOptionsSchema = exports.ServiceOptionsSchema = exports.EnumValueOptionsSchema = exports.EnumOptionsSchema = exports.OneofOptionsSchema = exports.FieldOptions_OptionTargetTypeSchema = exports.FieldOptions_OptionTargetType = exports.FieldOptions_OptionRetentionSchema = exports.FieldOptions_OptionRetention = exports.FieldOptions_JSTypeSchema = exports.FieldOptions_JSType = exports.FieldOptions_CTypeSchema = exports.FieldOptions_CType = exports.FieldOptions_FeatureSupportSchema = exports.FieldOptions_EditionDefaultSchema = exports.FieldOptionsSchema = exports.MessageOptionsSchema = exports.FileOptions_OptimizeModeSchema = exports.FileOptions_OptimizeMode = exports.FileOptionsSchema = exports.MethodDescriptorProtoSchema = exports.ServiceDescriptorProtoSchema = exports.EnumValueDescriptorProtoSchema = exports.EnumDescriptorProto_EnumReservedRangeSchema = exports.EnumDescriptorProtoSchema = exports.OneofDescriptorProtoSchema = exports.FieldDescriptorProto_LabelSchema = exports.FieldDescriptorProto_Label = exports.FieldDescriptorProto_TypeSchema = exports.FieldDescriptorProto_Type = exports.FieldDescriptorProtoSchema = exports.ExtensionRangeOptions_VerificationStateSchema = exports.ExtensionRangeOptions_VerificationState = exports.ExtensionRangeOptions_DeclarationSchema = exports.ExtensionRangeOptionsSchema = exports.DescriptorProto_ReservedRangeSchema = exports.DescriptorProto_ExtensionRangeSchema = exports.DescriptorProtoSchema = exports.FileDescriptorProtoSchema = exports.FileDescriptorSetSchema = exports.file_google_protobuf_descriptor = void 0;
@@ -7431,7 +7431,7 @@ var require_descriptor_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	})(SymbolVisibility || (exports.SymbolVisibility = SymbolVisibility = {}));
 	exports.SymbolVisibilitySchema = (0, enum_js_1.enumDesc)(exports.file_google_protobuf_descriptor, 1);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/from-binary.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/from-binary.js
 var require_from_binary = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.makeReadContext = makeReadContext;
@@ -7739,7 +7739,7 @@ var require_from_binary = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/file.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/file.js
 var require_file = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.fileDesc = fileDesc;
@@ -7756,7 +7756,7 @@ var require_file = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return (0, registry_js_1.createEmbeddedFileRegistry)(root, (protoFileName) => imports === null || imports === void 0 ? void 0 : imports.find((f) => f.proto.name === protoFileName)).getFile(root.name);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/timestamp_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/timestamp_pb.js
 var require_timestamp_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.TimestampSchema = exports.file_google_protobuf_timestamp = void 0;
@@ -7765,7 +7765,7 @@ var require_timestamp_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.file_google_protobuf_timestamp = (0, file_js_1.fileDesc)("Ch9nb29nbGUvcHJvdG9idWYvdGltZXN0YW1wLnByb3RvEg9nb29nbGUucHJvdG9idWYiKwoJVGltZXN0YW1wEg8KB3NlY29uZHMYASABKAMSDQoFbmFub3MYAiABKAVChQEKE2NvbS5nb29nbGUucHJvdG9idWZCDlRpbWVzdGFtcFByb3RvUAFaMmdvb2dsZS5nb2xhbmcub3JnL3Byb3RvYnVmL3R5cGVzL2tub3duL3RpbWVzdGFtcHBi+AEBogIDR1BCqgIeR29vZ2xlLlByb3RvYnVmLldlbGxLbm93blR5cGVzYgZwcm90bzM");
 	exports.TimestampSchema = (0, message_js_1.messageDesc)(exports.file_google_protobuf_timestamp, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/timestamp.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/timestamp.js
 var require_timestamp = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.timestampNow = timestampNow;
@@ -7796,7 +7796,7 @@ var require_timestamp = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return Number(timestamp.seconds) * 1e3 + Math.round(timestamp.nanos / 1e6);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/duration_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/duration_pb.js
 var require_duration_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.DurationSchema = exports.file_google_protobuf_duration = void 0;
@@ -7805,7 +7805,7 @@ var require_duration_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.file_google_protobuf_duration = (0, file_js_1.fileDesc)("Ch5nb29nbGUvcHJvdG9idWYvZHVyYXRpb24ucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIqCghEdXJhdGlvbhIPCgdzZWNvbmRzGAEgASgDEg0KBW5hbm9zGAIgASgFQoMBChNjb20uZ29vZ2xlLnByb3RvYnVmQg1EdXJhdGlvblByb3RvUAFaMWdvb2dsZS5nb2xhbmcub3JnL3Byb3RvYnVmL3R5cGVzL2tub3duL2R1cmF0aW9ucGL4AQGiAgNHUEKqAh5Hb29nbGUuUHJvdG9idWYuV2VsbEtub3duVHlwZXNiBnByb3RvMw");
 	exports.DurationSchema = (0, message_js_1.messageDesc)(exports.file_google_protobuf_duration, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/duration.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/duration.js
 var require_duration = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.durationFromMs = durationFromMs;
@@ -7827,7 +7827,7 @@ var require_duration = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return Number(duration.seconds) * 1e3 + Math.round(duration.nanos / 1e6);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/any_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/any_pb.js
 var require_any_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.AnySchema = exports.file_google_protobuf_any = void 0;
@@ -7836,7 +7836,7 @@ var require_any_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.file_google_protobuf_any = (0, file_js_1.fileDesc)("Chlnb29nbGUvcHJvdG9idWYvYW55LnByb3RvEg9nb29nbGUucHJvdG9idWYiJgoDQW55EhAKCHR5cGVfdXJsGAEgASgJEg0KBXZhbHVlGAIgASgMQnYKE2NvbS5nb29nbGUucHJvdG9idWZCCEFueVByb3RvUAFaLGdvb2dsZS5nb2xhbmcub3JnL3Byb3RvYnVmL3R5cGVzL2tub3duL2FueXBiogIDR1BCqgIeR29vZ2xlLlByb3RvYnVmLldlbGxLbm93blR5cGVzYgZwcm90bzM");
 	exports.AnySchema = (0, message_js_1.messageDesc)(exports.file_google_protobuf_any, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/to-binary.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/to-binary.js
 var require_to_binary = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.toBinary = toBinary;
@@ -8130,7 +8130,7 @@ var require_to_binary = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/any.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/any.js
 var require_any = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.anyPack = anyPack;
@@ -8175,7 +8175,7 @@ var require_any = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return name;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/source_context_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/source_context_pb.js
 var require_source_context_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.SourceContextSchema = exports.file_google_protobuf_source_context = void 0;
@@ -8184,7 +8184,7 @@ var require_source_context_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.file_google_protobuf_source_context = (0, file_js_1.fileDesc)("CiRnb29nbGUvcHJvdG9idWYvc291cmNlX2NvbnRleHQucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIiCg1Tb3VyY2VDb250ZXh0EhEKCWZpbGVfbmFtZRgBIAEoCUKKAQoTY29tLmdvb2dsZS5wcm90b2J1ZkISU291cmNlQ29udGV4dFByb3RvUAFaNmdvb2dsZS5nb2xhbmcub3JnL3Byb3RvYnVmL3R5cGVzL2tub3duL3NvdXJjZWNvbnRleHRwYqICA0dQQqoCHkdvb2dsZS5Qcm90b2J1Zi5XZWxsS25vd25UeXBlc2IGcHJvdG8z");
 	exports.SourceContextSchema = (0, message_js_1.messageDesc)(exports.file_google_protobuf_source_context, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/type_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/type_pb.js
 var require_type_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.SyntaxSchema = exports.Syntax = exports.OptionSchema = exports.EnumValueSchema = exports.EnumSchema = exports.Field_CardinalitySchema = exports.Field_Cardinality = exports.Field_KindSchema = exports.Field_Kind = exports.FieldSchema = exports.TypeSchema = exports.file_google_protobuf_type = void 0;
@@ -8238,7 +8238,7 @@ var require_type_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	})(Syntax || (exports.Syntax = Syntax = {}));
 	exports.SyntaxSchema = (0, enum_js_1.enumDesc)(exports.file_google_protobuf_type, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/api_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/api_pb.js
 var require_api_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.MixinSchema = exports.MethodSchema = exports.ApiSchema = exports.file_google_protobuf_api = void 0;
@@ -8251,7 +8251,7 @@ var require_api_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.MethodSchema = (0, message_js_1.messageDesc)(exports.file_google_protobuf_api, 1);
 	exports.MixinSchema = (0, message_js_1.messageDesc)(exports.file_google_protobuf_api, 2);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/extension.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/extension.js
 var require_extension = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.extDesc = extDesc;
@@ -8261,7 +8261,7 @@ var require_extension = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return paths.reduce((acc, cur) => acc.nestedMessages[cur], file.messages[path]).nestedExtensions[e];
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/cpp_features_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/cpp_features_pb.js
 var require_cpp_features_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.cpp = exports.CppFeatures_RepeatedTypeSchema = exports.CppFeatures_RepeatedType = exports.CppFeatures_StringTypeSchema = exports.CppFeatures_StringType = exports.CppFeaturesSchema = exports.file_google_protobuf_cpp_features = void 0;
@@ -8289,7 +8289,7 @@ var require_cpp_features_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.CppFeatures_RepeatedTypeSchema = (0, enum_js_1.enumDesc)(exports.file_google_protobuf_cpp_features, 0, 1);
 	exports.cpp = (0, extension_js_1.extDesc)(exports.file_google_protobuf_cpp_features, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/empty_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/empty_pb.js
 var require_empty_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.EmptySchema = exports.file_google_protobuf_empty = void 0;
@@ -8298,7 +8298,7 @@ var require_empty_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.file_google_protobuf_empty = (0, file_js_1.fileDesc)("Chtnb29nbGUvcHJvdG9idWYvZW1wdHkucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIHCgVFbXB0eUJ9ChNjb20uZ29vZ2xlLnByb3RvYnVmQgpFbXB0eVByb3RvUAFaLmdvb2dsZS5nb2xhbmcub3JnL3Byb3RvYnVmL3R5cGVzL2tub3duL2VtcHR5cGL4AQGiAgNHUEKqAh5Hb29nbGUuUHJvdG9idWYuV2VsbEtub3duVHlwZXNiBnByb3RvMw");
 	exports.EmptySchema = (0, message_js_1.messageDesc)(exports.file_google_protobuf_empty, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/field_mask_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/field_mask_pb.js
 var require_field_mask_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.FieldMaskSchema = exports.file_google_protobuf_field_mask = void 0;
@@ -8307,7 +8307,7 @@ var require_field_mask_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.file_google_protobuf_field_mask = (0, file_js_1.fileDesc)("CiBnb29nbGUvcHJvdG9idWYvZmllbGRfbWFzay5wcm90bxIPZ29vZ2xlLnByb3RvYnVmIhoKCUZpZWxkTWFzaxINCgVwYXRocxgBIAMoCUKFAQoTY29tLmdvb2dsZS5wcm90b2J1ZkIORmllbGRNYXNrUHJvdG9QAVoyZ29vZ2xlLmdvbGFuZy5vcmcvcHJvdG9idWYvdHlwZXMva25vd24vZmllbGRtYXNrcGL4AQGiAgNHUEKqAh5Hb29nbGUuUHJvdG9idWYuV2VsbEtub3duVHlwZXNiBnByb3RvMw");
 	exports.FieldMaskSchema = (0, message_js_1.messageDesc)(exports.file_google_protobuf_field_mask, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/go_features_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/go_features_pb.js
 var require_go_features_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.go = exports.GoFeatures_StripEnumPrefixSchema = exports.GoFeatures_StripEnumPrefix = exports.GoFeatures_APILevelSchema = exports.GoFeatures_APILevel = exports.GoFeatures_OptimizeModeFeature_OptimizeModeSchema = exports.GoFeatures_OptimizeModeFeature_OptimizeMode = exports.GoFeatures_OptimizeModeFeatureSchema = exports.GoFeaturesSchema = exports.file_google_protobuf_go_features = void 0;
@@ -8344,7 +8344,7 @@ var require_go_features_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.GoFeatures_StripEnumPrefixSchema = (0, enum_js_1.enumDesc)(exports.file_google_protobuf_go_features, 0, 1);
 	exports.go = (0, extension_js_1.extDesc)(exports.file_google_protobuf_go_features, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/java_features_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/java_features_pb.js
 var require_java_features_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.java = exports.JavaFeatures_Utf8ValidationSchema = exports.JavaFeatures_Utf8Validation = exports.JavaFeatures_NestInFileClassFeature_NestInFileClassSchema = exports.JavaFeatures_NestInFileClassFeature_NestInFileClass = exports.JavaFeatures_NestInFileClassFeatureSchema = exports.JavaFeaturesSchema = exports.file_google_protobuf_java_features = void 0;
@@ -8373,7 +8373,7 @@ var require_java_features_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.JavaFeatures_Utf8ValidationSchema = (0, enum_js_1.enumDesc)(exports.file_google_protobuf_java_features, 0, 0);
 	exports.java = (0, extension_js_1.extDesc)(exports.file_google_protobuf_java_features, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/struct_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/struct_pb.js
 var require_struct_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.NullValueSchema = exports.NullValue = exports.ListValueSchema = exports.ValueSchema = exports.StructSchema = exports.file_google_protobuf_struct = void 0;
@@ -8390,7 +8390,7 @@ var require_struct_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	})(NullValue || (exports.NullValue = NullValue = {}));
 	exports.NullValueSchema = (0, enum_js_1.enumDesc)(exports.file_google_protobuf_struct, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/wrappers_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/wrappers_pb.js
 var require_wrappers_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.BytesValueSchema = exports.StringValueSchema = exports.BoolValueSchema = exports.UInt32ValueSchema = exports.Int32ValueSchema = exports.UInt64ValueSchema = exports.Int64ValueSchema = exports.FloatValueSchema = exports.DoubleValueSchema = exports.file_google_protobuf_wrappers = void 0;
@@ -8407,7 +8407,7 @@ var require_wrappers_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.StringValueSchema = (0, message_js_1.messageDesc)(exports.file_google_protobuf_wrappers, 7);
 	exports.BytesValueSchema = (0, message_js_1.messageDesc)(exports.file_google_protobuf_wrappers, 8);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/compiler/plugin_pb.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/google/protobuf/compiler/plugin_pb.js
 var require_plugin_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.CodeGeneratorResponse_FeatureSchema = exports.CodeGeneratorResponse_Feature = exports.CodeGeneratorResponse_FileSchema = exports.CodeGeneratorResponseSchema = exports.CodeGeneratorRequestSchema = exports.VersionSchema = exports.file_google_protobuf_compiler_plugin = void 0;
@@ -8428,7 +8428,7 @@ var require_plugin_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	})(CodeGeneratorResponse_Feature || (exports.CodeGeneratorResponse_Feature = CodeGeneratorResponse_Feature = {}));
 	exports.CodeGeneratorResponse_FeatureSchema = (0, enum_js_1.enumDesc)(exports.file_google_protobuf_compiler_plugin, 2, 0);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/index.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/index.js
 var require_wkt = /* @__PURE__ */ __commonJSMin(((exports, module, this$20) => {
 	var __createBinding = this$20 && this$20.__createBinding || (Object.create ? (function(o, m, k, k2) {
 		if (k2 === void 0) k2 = k;
@@ -8468,7 +8468,7 @@ var require_wkt = /* @__PURE__ */ __commonJSMin(((exports, module, this$20) => {
 	__exportStar(require_wrappers_pb(), exports);
 	__exportStar(require_plugin_pb(), exports);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/extensions.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/extensions.js
 var require_extensions = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.getExtension = getExtension;
@@ -8573,7 +8573,7 @@ var require_extensions = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (extension.extendee.typeName != message.$typeName) throw new Error(`extension ${extension.typeName} can only be applied to message ${extension.extendee.typeName}`);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/equals.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/equals.js
 var require_equals = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.equals = equals;
@@ -8689,7 +8689,7 @@ var require_equals = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return true;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/fields.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/fields.js
 var require_fields = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.isFieldSet = isFieldSet;
@@ -8702,7 +8702,7 @@ var require_fields = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (field.parent.typeName == message.$typeName) (0, unsafe_js_1.unsafeClear)(message, field);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wkt/json.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wkt/json.js
 var require_json = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.durationSecondsMax = exports.durationSecondsMin = exports.timestampMsMax = exports.timestampMsMin = void 0;
@@ -8711,7 +8711,7 @@ var require_json = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.durationSecondsMin = -315576e6;
 	exports.durationSecondsMax = 315576e6;
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wire/size-delimited.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wire/size-delimited.js
 var require_size_delimited = /* @__PURE__ */ __commonJSMin(((exports, module, this$19) => {
 	var __asyncValues = this$19 && this$19.__asyncValues || function(o) {
 		if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
@@ -8887,7 +8887,7 @@ var require_size_delimited = /* @__PURE__ */ __commonJSMin(((exports, module, th
 		throw new Error("invalid varint");
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/wire/index.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/wire/index.js
 var require_wire = /* @__PURE__ */ __commonJSMin(((exports, module, this$18) => {
 	var __createBinding = this$18 && this$18.__createBinding || (Object.create ? (function(o, m, k, k2) {
 		if (k2 === void 0) k2 = k;
@@ -8926,7 +8926,7 @@ var require_wire = /* @__PURE__ */ __commonJSMin(((exports, module, this$18) => 
 	__exportStar(require_text_format(), exports);
 	__exportStar(require_size_delimited(), exports);
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/to-json.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/to-json.js
 var require_to_json = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.toJson = toJson;
@@ -9317,7 +9317,7 @@ var require_to_json = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return new Date(ms).toISOString().replace(".000Z", z);
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/from-json.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/from-json.js
 var require_from_json = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.fromJsonString = fromJsonString;
@@ -9996,7 +9996,7 @@ var require_from_json = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/merge.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/merge.js
 var require_merge = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.merge = merge;
@@ -10034,7 +10034,7 @@ var require_merge = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/unknown-enum.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/unknown-enum.js
 var require_unknown_enum = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.isUnknownEnum = isUnknownEnum;
@@ -10042,7 +10042,7 @@ var require_unknown_enum = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return desc.value[value] === void 0;
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/index.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/index.js
 var require_cjs$2 = /* @__PURE__ */ __commonJSMin(((exports, module, this$17) => {
 	var __createBinding = this$17 && this$17.__createBinding || (Object.create ? (function(o, m, k, k2) {
 		if (k2 === void 0) k2 = k;
@@ -10164,7 +10164,7 @@ var require_cjs$2 = /* @__PURE__ */ __commonJSMin(((exports, module, this$17) =>
 	__exportStar(require_proto_int64(), exports);
 	__exportStar(require_unknown_enum(), exports);
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/code-string.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/code-string.js
 var require_code_string = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.codeToString = codeToString;
@@ -10187,7 +10187,7 @@ var require_code_string = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return stringToCode.get(value);
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/connect-error.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/connect-error.js
 var require_connect_error = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.ConnectError = void 0;
@@ -10239,7 +10239,7 @@ var require_connect_error = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return message.length ? `[${(0, code_string_js_1.codeToString)(code)}] ${message}` : `[${(0, code_string_js_1.codeToString)(code)}]`;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/http-headers.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/http-headers.js
 var require_http_headers = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.encodeBinaryHeader = encodeBinaryHeader;
@@ -10273,7 +10273,7 @@ var require_http_headers = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return h;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/any-client.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/any-client.js
 var require_any_client = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.makeAnyClient = makeAnyClient;
@@ -10286,7 +10286,7 @@ var require_any_client = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return client;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/compression.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/compression.js
 var require_compression = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.compressedFlag = void 0;
@@ -10324,7 +10324,7 @@ var require_compression = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/limit-io.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/limit-io.js
 var require_limit_io = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateReadWriteMaxBytes = validateReadWriteMaxBytes;
@@ -10358,7 +10358,7 @@ var require_limit_io = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/envelope.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/envelope.js
 var require_envelope = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createEnvelopeDecoder = createEnvelopeDecoder;
@@ -10501,7 +10501,7 @@ var require_envelope = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return bytes;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/async-iterable.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/async-iterable.js
 var require_async_iterable = /* @__PURE__ */ __commonJSMin(((exports, module, this$16) => {
 	var __asyncValues = this$16 && this$16.__asyncValues || function(o) {
 		if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
@@ -11219,7 +11219,7 @@ var require_async_iterable = /* @__PURE__ */ __commonJSMin(((exports, module, th
 		});
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/callback-client.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/callback-client.js
 var require_callback_client = /* @__PURE__ */ __commonJSMin(((exports, module, this$15) => {
 	var __asyncValues = this$15 && this$15.__asyncValues || function(o) {
 		if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
@@ -11319,7 +11319,7 @@ var require_callback_client = /* @__PURE__ */ __commonJSMin(((exports, module, t
 		return Object.assign(Object.assign({}, options), { signal: abort.signal });
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/promise-client.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/promise-client.js
 var require_promise_client = /* @__PURE__ */ __commonJSMin(((exports, module, this$14) => {
 	var __asyncValues = this$14 && this$14.__asyncValues || function(o) {
 		if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
@@ -11486,7 +11486,7 @@ var require_promise_client = /* @__PURE__ */ __commonJSMin(((exports, module, th
 		})();
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/signals.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/signals.js
 var require_signals = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createLinkedAbortController = createLinkedAbortController;
@@ -11543,7 +11543,7 @@ var require_signals = /* @__PURE__ */ __commonJSMin(((exports) => {
 		});
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/context-values.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/context-values.js
 var require_context_values = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createContextValues = createContextValues;
@@ -11570,7 +11570,7 @@ var require_context_values = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/implementation.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/implementation.js
 var require_implementation = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createHandlerContext = createHandlerContext;
@@ -11628,7 +11628,7 @@ var require_implementation = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return s;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/trailer.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/trailer.js
 var require_trailer = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.trailerFlag = void 0;
@@ -11664,7 +11664,7 @@ var require_trailer = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/headers.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/headers.js
 var require_headers$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.headerUserAgent = exports.headerMessageType = exports.headerStatusDetailsBin = exports.headerGrpcDetails = exports.headerGrpcMessage = exports.headerGrpcStatus = exports.headerTimeout = exports.headerAcceptEncoding = exports.headerEncoding = exports.headerContentType = void 0;
@@ -11679,7 +11679,7 @@ var require_headers$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.headerMessageType = "Grpc-Message-Type";
 	exports.headerUserAgent = "User-Agent";
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/headers.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/headers.js
 var require_headers$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.headerXGrpcWeb = exports.headerXUserAgent = exports.headerUserAgent = exports.headerStatusDetailsBin = exports.headerGrpcMessage = exports.headerGrpcStatus = exports.headerTimeout = exports.headerAcceptEncoding = exports.headerEncoding = exports.headerContentType = void 0;
@@ -11735,7 +11735,7 @@ var require_headers$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.headerXUserAgent = "X-User-Agent";
 	exports.headerXGrpcWeb = "X-Grpc-Web";
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/content-type.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/content-type.js
 var require_content_type$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.contentTypeJson = exports.contentTypeProto = exports.contentTypeRegExp = void 0;
@@ -11752,7 +11752,7 @@ var require_content_type$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/parse-timeout.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/parse-timeout.js
 var require_parse_timeout$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.parseTimeout = parseTimeout;
@@ -11777,7 +11777,7 @@ var require_parse_timeout$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return { timeoutMs };
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/embed.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/embed.js
 var require_embed = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.embedFileDesc = embedFileDesc;
@@ -11936,7 +11936,7 @@ var require_embed = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (!condition) throw new Error();
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/service.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/service.js
 var require_service = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.serviceDesc = serviceDesc;
@@ -11945,7 +11945,7 @@ var require_service = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return file.services[path];
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/symbols.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/symbols.js
 var require_symbols = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.symbols = exports.wktPublicImportPaths = exports.packageName = void 0;
@@ -12108,7 +12108,7 @@ var require_symbols = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/scalar.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/scalar.js
 var require_scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.scalarTypeScriptType = scalarTypeScriptType;
@@ -12147,11 +12147,11 @@ var require_scalar = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/types.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/types.js
 var require_types = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 }));
-// node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/index.js
+// ../e2b-sandbox/node_modules/@bufbuild/protobuf/dist/cjs/codegenv2/index.js
 var require_codegenv2 = /* @__PURE__ */ __commonJSMin(((exports, module, this$13) => {
 	var __createBinding = this$13 && this$13.__createBinding || (Object.create ? (function(o, m, k, k2) {
 		if (k2 === void 0) k2 = k;
@@ -12190,7 +12190,7 @@ var require_codegenv2 = /* @__PURE__ */ __commonJSMin(((exports, module, this$13
 		}
 	});
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/gen/status_pb.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/gen/status_pb.js
 var require_status_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.StatusSchema = exports.file_status = void 0;
@@ -12199,7 +12199,7 @@ var require_status_pb = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.file_status = (0, codegenv2_1.fileDesc)("CgxzdGF0dXMucHJvdG8SCmdvb2dsZS5ycGMiTgoGU3RhdHVzEgwKBGNvZGUYASABKAUSDwoHbWVzc2FnZRgCIAEoCRIlCgdkZXRhaWxzGAMgAygLMhQuZ29vZ2xlLnByb3RvYnVmLkFueUJeCg5jb20uZ29vZ2xlLnJwY0ILU3RhdHVzUHJvdG9QAVo3Z29vZ2xlLmdvbGFuZy5vcmcvZ2VucHJvdG8vZ29vZ2xlYXBpcy9ycGMvc3RhdHVzO3N0YXR1c6ICA1JQQ2IGcHJvdG8z", [wkt_1.file_google_protobuf_any]);
 	exports.StatusSchema = (0, codegenv2_1.messageDesc)(exports.file_status, 0);
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/headers.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/headers.js
 var require_headers = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.headerUnaryTrailerPrefix = exports.headerUserAgent = exports.headerTrailer = exports.headerHost = exports.headerDate = exports.headerProtocolVersion = exports.headerTimeout = exports.headerStreamAcceptEncoding = exports.headerUnaryAcceptEncoding = exports.headerStreamEncoding = exports.headerUnaryEncoding = exports.headerUnaryContentLength = exports.headerContentType = void 0;
@@ -12217,7 +12217,7 @@ var require_headers = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.headerUserAgent = "User-Agent";
 	exports.headerUnaryTrailerPrefix = "Trailer-";
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/protocol-headers.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/protocol-headers.js
 var require_protocol_headers = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.mergeNonProtocolHeaders = mergeNonProtocolHeaders;
@@ -12250,7 +12250,7 @@ var require_protocol_headers = /* @__PURE__ */ __commonJSMin(((exports) => {
 		});
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/trailer-status.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/trailer-status.js
 var require_trailer_status = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.grpcStatusOk = void 0;
@@ -12310,7 +12310,7 @@ var require_trailer_status = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/content-type-matcher.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/content-type-matcher.js
 var require_content_type_matcher = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.contentTypeMatcher = contentTypeMatcher;
@@ -12330,7 +12330,7 @@ var require_content_type_matcher = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return match;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/create-method-url.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/create-method-url.js
 var require_create_method_url = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createMethodUrl = createMethodUrl;
@@ -12338,7 +12338,7 @@ var require_create_method_url = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return baseUrl.toString().replace(/\/?$/, `/${method.parent.typeName}/${method.name}`);
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/normalize.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/normalize.js
 var require_normalize = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.normalize = normalize;
@@ -12364,7 +12364,7 @@ var require_normalize = /* @__PURE__ */ __commonJSMin(((exports) => {
 		} };
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/interceptor.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/interceptor.js
 var require_interceptor = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.applyInterceptors = applyInterceptors;
@@ -12374,7 +12374,7 @@ var require_interceptor = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return next;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/invoke-implementation.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/invoke-implementation.js
 var require_invoke_implementation = /* @__PURE__ */ __commonJSMin(((exports, module, this$12) => {
 	var __await = this$12 && this$12.__await || function(v) {
 		return this instanceof __await ? (this.v = v, this) : new __await(v);
@@ -12588,7 +12588,7 @@ var require_invoke_implementation = /* @__PURE__ */ __commonJSMin(((exports, mod
 		});
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/serialization.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/serialization.js
 var require_serialization = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.getJsonOptions = getJsonOptions;
@@ -12686,7 +12686,7 @@ var require_serialization = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/universal.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/universal.js
 var require_universal = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.uResponseVersionNotSupported = exports.uResponseMethodNotAllowed = exports.uResponseUnsupportedMediaType = exports.uResponseNotFound = exports.uResponseOk = void 0;
@@ -12701,7 +12701,7 @@ var require_universal = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.uResponseMethodNotAllowed = { status: 405 };
 	exports.uResponseVersionNotSupported = { status: 505 };
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/universal-handler.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/universal-handler.js
 var require_universal_handler = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateUniversalHandlerOptions = validateUniversalHandlerOptions;
@@ -12767,7 +12767,7 @@ var require_universal_handler = /* @__PURE__ */ __commonJSMin(((exports) => {
 		});
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/handler-factory.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/handler-factory.js
 var require_handler_factory$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createHandlerFactory = createHandlerFactory;
@@ -12867,7 +12867,7 @@ var require_handler_factory$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/content-type.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/content-type.js
 var require_content_type$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.contentTypeJson = exports.contentTypeProto = exports.contentTypeRegExp = void 0;
@@ -12881,7 +12881,7 @@ var require_content_type$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return { binary: !match[1] };
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/handler-factory.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/handler-factory.js
 var require_handler_factory$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createHandlerFactory = createHandlerFactory;
@@ -12976,7 +12976,7 @@ var require_handler_factory$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/content-type.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/content-type.js
 var require_content_type = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.contentTypeStreamJson = exports.contentTypeStreamProto = exports.contentTypeUnaryJson = exports.contentTypeUnaryProto = exports.contentTypeStreamRegExp = exports.contentTypeUnaryRegExp = exports.contentTypeRegExp = void 0;
@@ -13013,7 +13013,7 @@ var require_content_type = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/error-json.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/error-json.js
 var require_error_json = /* @__PURE__ */ __commonJSMin(((exports, module, this$11) => {
 	var __rest = this$11 && this$11.__rest || function(s, e) {
 		var t = {};
@@ -13100,7 +13100,7 @@ var require_error_json = /* @__PURE__ */ __commonJSMin(((exports, module, this$1
 		}
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/end-stream.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/end-stream.js
 var require_end_stream = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.endStreamFlag = void 0;
@@ -13173,7 +13173,7 @@ var require_end_stream = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/http-status.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/http-status.js
 var require_http_status$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.codeFromHttpStatus = codeFromHttpStatus;
@@ -13214,7 +13214,7 @@ var require_http_status$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/parse-timeout.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/parse-timeout.js
 var require_parse_timeout = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.parseTimeout = parseTimeout;
@@ -13232,7 +13232,7 @@ var require_parse_timeout = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return { timeoutMs: parseInt(results[0]) };
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/query-params.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/query-params.js
 var require_query_params$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.paramMessage = exports.paramBase64 = exports.paramCompression = exports.paramEncoding = exports.paramConnectVersion = void 0;
@@ -13242,7 +13242,7 @@ var require_query_params$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.paramBase64 = "base64";
 	exports.paramMessage = "message";
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/trailer-mux.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/trailer-mux.js
 var require_trailer_mux = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.trailerDemux = trailerDemux;
@@ -13263,7 +13263,7 @@ var require_trailer_mux = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return h;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/version.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/version.js
 var require_version = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.protocolVersion = void 0;
@@ -13285,7 +13285,7 @@ var require_version = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (v !== `v${exports.protocolVersion}`) throw new connect_error_js_1.ConnectError(`${query_params_js_1.paramConnectVersion} must be "v${exports.protocolVersion}": got "${v}"`, code_js_1.Code.InvalidArgument);
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/handler-factory.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/handler-factory.js
 var require_handler_factory = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createHandlerFactory = createHandlerFactory;
@@ -13497,7 +13497,7 @@ var require_handler_factory = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/router.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/router.js
 var require_router = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createConnectRouter = createConnectRouter;
@@ -13540,7 +13540,7 @@ var require_router = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/cors.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/cors.js
 var require_cors = /* @__PURE__ */ __commonJSMin(((exports, module, this$10) => {
 	var __createBinding = this$10 && this$10.__createBinding || (Object.create ? (function(o, m, k, k2) {
 		if (k2 === void 0) k2 = k;
@@ -13612,7 +13612,7 @@ var require_cors = /* @__PURE__ */ __commonJSMin(((exports, module, this$10) => 
 		]
 	};
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/request-header.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/request-header.js
 var require_request_header$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.requestHeader = requestHeader;
@@ -13641,7 +13641,7 @@ var require_request_header$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return result;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/validate-response.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/validate-response.js
 var require_validate_response$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateResponse = validateResponse;
@@ -13679,7 +13679,7 @@ var require_validate_response$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return Object.assign({ compression }, validateResponse(methodKind, useBinaryFormat, status, headers));
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/get-request.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/get-request.js
 var require_get_request = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.transformConnectPostToGetRequest = transformConnectPostToGetRequest;
@@ -13720,7 +13720,7 @@ var require_get_request = /* @__PURE__ */ __commonJSMin(((exports) => {
 		});
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/run-call.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/run-call.js
 var require_run_call = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.runUnaryCall = runUnaryCall;
@@ -13842,7 +13842,7 @@ var require_run_call = /* @__PURE__ */ __commonJSMin(((exports) => {
 		];
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/transport.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/transport.js
 var require_transport$2 = /* @__PURE__ */ __commonJSMin(((exports, module, this$9) => {
 	var __asyncValues = this$9 && this$9.__asyncValues || function(o) {
 		if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
@@ -14064,7 +14064,7 @@ var require_transport$2 = /* @__PURE__ */ __commonJSMin(((exports, module, this$
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/universal-handler-client.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/universal-handler-client.js
 var require_universal_handler_client = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createUniversalHandlerClient = createUniversalHandlerClient;
@@ -14109,7 +14109,7 @@ var require_universal_handler_client = /* @__PURE__ */ __commonJSMin(((exports) 
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/router-transport.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/router-transport.js
 var require_router_transport = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createRouterTransport = createRouterTransport;
@@ -14133,7 +14133,7 @@ var require_router_transport = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}, (_b = options === null || options === void 0 ? void 0 : options.transport) !== null && _b !== void 0 ? _b : {}));
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/index.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/index.js
 var require_cjs$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createRouterTransport = exports.createMethodImplSpec = exports.createServiceImplSpec = exports.makeAnyClient = exports.createContextValues = exports.createContextKey = exports.cors = exports.createHandlerContext = exports.createConnectRouter = exports.createClient = exports.createCallbackClient = exports.appendHeaders = exports.decodeBinaryHeader = exports.encodeBinaryHeader = exports.Code = exports.ConnectError = void 0;
@@ -14246,7 +14246,7 @@ var require_cjs$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	});
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/universal-fetch.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/universal-fetch.js
 var require_universal_fetch = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createFetchClient = createFetchClient;
@@ -14349,7 +14349,7 @@ var require_universal_fetch = /* @__PURE__ */ __commonJSMin(((exports) => {
 		} };
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol/index.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol/index.js
 var require_protocol = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.uResponseOk = exports.assertByteStreamRequest = exports.createDeadlineSignal = exports.getAbortSignalReason = exports.createLinkedAbortController = exports.transformInvokeImplementation = exports.invokeUnaryImplementation = exports.contentTypeMatcher = exports.untilFirst = exports.readAllBytes = exports.createAsyncIterable = exports.createWritableIterable = exports.makeIterableAbortable = exports.sinkAllBytes = exports.sinkAll = exports.pipeTo = exports.transformParseEnvelope = exports.transformSerializeEnvelope = exports.transformSplitEnvelope = exports.transformJoinEnvelopes = exports.transformDecompressEnvelope = exports.transformCompressEnvelope = exports.transformReadAllBytes = exports.transformPrepend = exports.transformAppend = exports.transformCatchFinally = exports.transformCatch = exports.pipe = exports.compressionNegotiate = exports.compressedFlag = exports.createEnvelopeReadableStream = exports.envelopeCompress = exports.envelopeDecompress = exports.encodeEnvelopes = exports.encodeEnvelope = exports.validateReadWriteMaxBytes = exports.limitSerialization = exports.getJsonOptions = exports.createClientMethodSerializers = exports.createMethodSerializationLookup = exports.runStreamingCall = exports.runUnaryCall = exports.universalServerResponseToFetch = exports.universalServerRequestFromFetch = exports.universalClientResponseFromFetch = exports.universalClientRequestToFetch = exports.createFetchHandler = exports.createFetchClient = exports.createUniversalHandlerClient = exports.createMethodUrl = void 0;
@@ -14718,7 +14718,7 @@ var require_protocol = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	});
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect/index.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect/index.js
 var require_protocol_connect = /* @__PURE__ */ __commonJSMin(((exports, module, this$8) => {
 	var __createBinding = this$8 && this$8.__createBinding || (Object.create ? (function(o, m, k, k2) {
 		if (k2 === void 0) k2 = k;
@@ -14941,7 +14941,7 @@ var require_protocol_connect = /* @__PURE__ */ __commonJSMin(((exports, module, 
 		}
 	});
 }));
-// node_modules/@connectrpc/connect-web/dist/cjs/connect-fetch.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect-web/dist/cjs/connect-fetch.js
 var require_connect_fetch = /* @__PURE__ */ __commonJSMin(((exports, module, this$7) => {
 	var __await = this$7 && this$7.__await || function(v) {
 		return this instanceof __await ? (this.v = v, this) : new __await(v);
@@ -15117,7 +15117,7 @@ var require_connect_fetch = /* @__PURE__ */ __commonJSMin(((exports, module, thi
 		});
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/close-code.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/close-code.js
 var require_close_code = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.closeCodeConnectClientError = exports.closeCodeMessageTooBig = exports.closeCodeInvalidFramePayloadData = exports.closeCodeNormalClosure = void 0;
@@ -15126,7 +15126,7 @@ var require_close_code = /* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.closeCodeMessageTooBig = 1009;
 	exports.closeCodeConnectClientError = 3102;
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/error.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/error.js
 var require_error = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.protocolError = protocolError;
@@ -15136,7 +15136,7 @@ var require_error = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return new connect_error_js_1.ConnectError(`protocol error: ${message}`, code, void 0, void 0, cause);
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/metadata.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/metadata.js
 var require_metadata = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.encodeMetadata = encodeMetadata;
@@ -15179,7 +15179,7 @@ var require_metadata = /* @__PURE__ */ __commonJSMin(((exports) => {
 	const valueRegExp = /^[\t\x20-\x7e]*$/;
 	const reservedKeyRegExp = /* @__PURE__ */ new RegExp("^(accept-charset|accept-encoding|access-control-request-headers|access-control-request-method|connection|content-length|cookie|cookie2|date|dnt|expect|host|keep-alive|origin|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|x-http-method|x-http-method-override|x-method-override|proxy-.*|sec-.*|connect-.*|content-type|content-encoding)$");
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/message.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/message.js
 var require_message = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.serializeMessage = serializeMessage;
@@ -15286,20 +15286,20 @@ var require_message = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/query-params.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/query-params.js
 var require_query_params = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.queryParamTimeoutMs = void 0;
 	exports.queryParamTimeoutMs = "connect-timeout-ms";
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/subprotocol.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/subprotocol.js
 var require_subprotocol = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.subprotocolJson = exports.subprotocolProto = void 0;
 	exports.subprotocolProto = "connectrpc.1+proto";
 	exports.subprotocolJson = "connectrpc.1+json";
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/index.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-connect-websocket/index.js
 var require_protocol_connect_websocket = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.subprotocolProto = exports.subprotocolJson = exports.queryParamTimeoutMs = exports.validateMetadata = exports.serializeMessage = exports.deserializeMessage = exports.protocolError = exports.closeCodeConnectClientError = exports.closeCodeMessageTooBig = exports.closeCodeInvalidFramePayloadData = exports.closeCodeNormalClosure = void 0;
@@ -15376,7 +15376,7 @@ var require_protocol_connect_websocket = /* @__PURE__ */ __commonJSMin(((exports
 		}
 	});
 }));
-// node_modules/@connectrpc/connect-web/dist/cjs/async-queue.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect-web/dist/cjs/async-queue.js
 var require_async_queue = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createAsyncQueue = createAsyncQueue;
@@ -15418,7 +15418,7 @@ var require_async_queue = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect-web/dist/cjs/connect-websocket.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect-web/dist/cjs/connect-websocket.js
 var require_connect_websocket = /* @__PURE__ */ __commonJSMin(((exports, module, this$6) => {
 	var __asyncValues = this$6 && this$6.__asyncValues || function(o) {
 		if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
@@ -15696,7 +15696,7 @@ var require_connect_websocket = /* @__PURE__ */ __commonJSMin(((exports, module,
 		return new connect_1.ConnectError(`connection closed with code ${closeCode} before the end of the stream`, code);
 	}
 }));
-// node_modules/@connectrpc/connect-web/dist/cjs/connect-transport.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect-web/dist/cjs/connect-transport.js
 var require_connect_transport = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createConnectTransport = createConnectTransport;
@@ -15718,7 +15718,7 @@ var require_connect_transport = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return timeoutMs <= 0 ? void 0 : timeoutMs;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/validate-trailer.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/validate-trailer.js
 var require_validate_trailer = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateTrailer = validateTrailer;
@@ -15737,7 +15737,7 @@ var require_validate_trailer = /* @__PURE__ */ __commonJSMin(((exports) => {
 		if (!header.has(headers_js_1.headerGrpcStatus) && !trailer.has(headers_js_1.headerGrpcStatus)) throw new connect_error_js_1.ConnectError("protocol error: missing status", code_js_1.Code.Internal);
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/request-header.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/request-header.js
 var require_request_header$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.requestHeader = requestHeader;
@@ -15762,7 +15762,7 @@ var require_request_header$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return result;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/http-status.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/http-status.js
 var require_http_status = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.codeFromHttpStatus = codeFromHttpStatus;
@@ -15781,7 +15781,7 @@ var require_http_status = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/validate-response.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/validate-response.js
 var require_validate_response$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateResponse = validateResponse;
@@ -15814,7 +15814,7 @@ var require_validate_response$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/transport.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/transport.js
 var require_transport$1 = /* @__PURE__ */ __commonJSMin(((exports, module, this$5) => {
 	var __asyncValues = this$5 && this$5.__asyncValues || function(o) {
 		if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
@@ -16059,7 +16059,7 @@ var require_transport$1 = /* @__PURE__ */ __commonJSMin(((exports, module, this$
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/request-header.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/request-header.js
 var require_request_header = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.requestHeader = requestHeader;
@@ -16081,7 +16081,7 @@ var require_request_header = /* @__PURE__ */ __commonJSMin(((exports) => {
 		return result;
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/validate-response.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/validate-response.js
 var require_validate_response = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.validateResponse = validateResponse;
@@ -16116,7 +16116,7 @@ var require_validate_response = /* @__PURE__ */ __commonJSMin(((exports) => {
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/transport.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/transport.js
 var require_transport = /* @__PURE__ */ __commonJSMin(((exports, module, this$4) => {
 	var __asyncValues = this$4 && this$4.__asyncValues || function(o) {
 		if (!Symbol.asyncIterator) throw new TypeError("Symbol.asyncIterator is not defined.");
@@ -16332,7 +16332,7 @@ var require_transport = /* @__PURE__ */ __commonJSMin(((exports, module, this$4)
 		};
 	}
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/index.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc/index.js
 var require_protocol_grpc = /* @__PURE__ */ __commonJSMin(((exports, module, this$3) => {
 	var __createBinding = this$3 && this$3.__createBinding || (Object.create ? (function(o, m, k, k2) {
 		if (k2 === void 0) k2 = k;
@@ -16460,7 +16460,7 @@ var require_protocol_grpc = /* @__PURE__ */ __commonJSMin(((exports, module, thi
 	});
 	__exportStar(require_headers$2(), exports);
 }));
-// node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/index.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect/dist/cjs/protocol-grpc-web/index.js
 var require_protocol_grpc_web = /* @__PURE__ */ __commonJSMin(((exports, module, this$2) => {
 	var __createBinding = this$2 && this$2.__createBinding || (Object.create ? (function(o, m, k, k2) {
 		if (k2 === void 0) k2 = k;
@@ -16598,7 +16598,7 @@ var require_protocol_grpc_web = /* @__PURE__ */ __commonJSMin(((exports, module,
 	});
 	__exportStar(require_headers$1(), exports);
 }));
-// node_modules/@connectrpc/connect-web/dist/cjs/grpc-web-transport.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect-web/dist/cjs/grpc-web-transport.js
 var require_grpc_web_transport = /* @__PURE__ */ __commonJSMin(((exports, module, this$1) => {
 	var __await = this$1 && this$1.__await || function(v) {
 		return this instanceof __await ? (this.v = v, this) : new __await(v);
@@ -16803,7 +16803,7 @@ var require_grpc_web_transport = /* @__PURE__ */ __commonJSMin(((exports, module
 		}
 	}
 }));
-// node_modules/@connectrpc/connect-web/dist/cjs/index.js
+// ../e2b-sandbox/node_modules/@connectrpc/connect-web/dist/cjs/index.js
 var require_cjs = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.createGrpcWebTransport = exports.createConnectTransport = void 0;
@@ -16822,7 +16822,7 @@ var require_cjs = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	});
 }));
-// node_modules/chalk/source/vendor/ansi-styles/index.js
+// ../e2b-sandbox/node_modules/chalk/source/vendor/ansi-styles/index.js
 function assembleStyles() {
 	const codes = /* @__PURE__ */ new Map();
 	for (const [groupName, group] of Object.entries(styles$1)) {
@@ -16988,7 +16988,7 @@ var init_ansi_styles = __esmMin((() => {
 	colorNames = [...foregroundColorNames, ...backgroundColorNames];
 	ansiStyles = assembleStyles();
 }));
-// node_modules/chalk/source/vendor/supports-color/index.js
+// ../e2b-sandbox/node_modules/chalk/source/vendor/supports-color/index.js
 function hasFlag(flag, argv = globalThis.Deno ? globalThis.Deno.args : process$1.argv) {
 	const prefix = flag.startsWith("-") ? "" : flag.length === 1 ? "-" : "--";
 	const position = argv.indexOf(prefix + flag);
@@ -17077,7 +17077,7 @@ var init_supports_color = __esmMin((() => {
 		stderr: createSupportsColor({ isTTY: tty.isatty(2) })
 	};
 }));
-// node_modules/chalk/source/utilities.js
+// ../e2b-sandbox/node_modules/chalk/source/utilities.js
 function stringReplaceAll(string, substring, replacer) {
 	let index = string.indexOf(substring);
 	if (index === -1) return string;
@@ -17105,7 +17105,7 @@ function stringEncaseCRLFWithFirstIndex(string, prefix, postfix, index) {
 	return returnValue;
 }
 var init_utilities = __esmMin((() => {}));
-// node_modules/chalk/source/index.js
+// ../e2b-sandbox/node_modules/chalk/source/index.js
 var source_exports = /* @__PURE__ */ __exportAll({
 	Chalk: () => Chalk,
 	backgroundColorNames: () => backgroundColorNames,
@@ -17252,7 +17252,7 @@ var init_source = __esmMin((() => {
 	chalk = createChalk();
 	chalkStderr = createChalk({ level: stderrColor ? stderrColor.level : 0 });
 }));
-// node_modules/dockerfile-ast/lib/argument.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/argument.js
 var require_argument = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Argument = void 0;
@@ -17281,7 +17281,7 @@ var require_argument = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Argument = Argument;
 }));
-// node_modules/dockerfile-ast/lib/jsonArgument.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/jsonArgument.js
 var require_jsonArgument = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.JSONArgument = void 0;
@@ -17302,7 +17302,7 @@ var require_jsonArgument = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.JSONArgument = JSONArgument;
 }));
-// node_modules/vscode-languageserver-types/lib/esm/main.js
+// ../e2b-sandbox/node_modules/vscode-languageserver-types/lib/esm/main.js
 var main_exports$1 = /* @__PURE__ */ __exportAll({
 	AnnotatedTextEdit: () => AnnotatedTextEdit,
 	ApplyKind: () => ApplyKind,
@@ -18846,7 +18846,7 @@ var init_main$1 = __esmMin((() => {
 		Is.typedArray = typedArray;
 	})(Is || (Is = {}));
 }));
-// node_modules/dockerfile-ast/lib/line.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/line.js
 var require_line = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Line = void 0;
@@ -18870,7 +18870,7 @@ var require_line = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Line = Line;
 }));
-// node_modules/dockerfile-ast/lib/util.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/util.js
 var require_util = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Util = void 0;
@@ -18928,7 +18928,7 @@ var require_util = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// node_modules/dockerfile-ast/lib/comment.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/comment.js
 var require_comment = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Comment = void 0;
@@ -18969,7 +18969,7 @@ var require_comment = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Comment = Comment;
 }));
-// node_modules/vscode-languageserver-textdocument/lib/esm/main.js
+// ../e2b-sandbox/node_modules/vscode-languageserver-textdocument/lib/esm/main.js
 var main_exports = /* @__PURE__ */ __exportAll({ TextDocument: () => TextDocument });
 function mergeSort(data, compare) {
 	if (data.length <= 1) return data;
@@ -19203,7 +19203,7 @@ var init_main = __esmMin((() => {
 		TextDocument.applyEdits = applyEdits;
 	})(TextDocument || (TextDocument = {}));
 }));
-// node_modules/dockerfile-ast/lib/parserDirective.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/parserDirective.js
 var require_parserDirective = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.ParserDirective = void 0;
@@ -19237,7 +19237,7 @@ var require_parserDirective = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.ParserDirective = ParserDirective;
 }));
-// node_modules/dockerfile-ast/lib/heredoc.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/heredoc.js
 var require_heredoc = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Heredoc = void 0;
@@ -19267,7 +19267,7 @@ var require_heredoc = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Heredoc = Heredoc;
 }));
-// node_modules/dockerfile-ast/lib/variable.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/variable.js
 var require_variable = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Variable = void 0;
@@ -19320,7 +19320,7 @@ var require_variable = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Variable = Variable;
 }));
-// node_modules/dockerfile-ast/lib/instruction.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instruction.js
 var require_instruction = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Instruction = void 0;
@@ -19945,7 +19945,7 @@ var require_instruction = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Instruction = Instruction;
 }));
-// node_modules/dockerfile-ast/lib/flagOption.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/flagOption.js
 var require_flagOption = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.FlagOption = void 0;
@@ -19979,7 +19979,7 @@ var require_flagOption = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.FlagOption = FlagOption;
 }));
-// node_modules/dockerfile-ast/lib/flag.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/flag.js
 var require_flag = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Flag = void 0;
@@ -20053,7 +20053,7 @@ var require_flag = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Flag = Flag;
 }));
-// node_modules/dockerfile-ast/lib/modifiableInstruction.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/modifiableInstruction.js
 var require_modifiableInstruction = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.ModifiableInstruction = void 0;
@@ -20119,7 +20119,7 @@ var require_modifiableInstruction = /* @__PURE__ */ __commonJSMin(((exports) => 
 	};
 	exports.ModifiableInstruction = ModifiableInstruction;
 }));
-// node_modules/dockerfile-ast/lib/jsonInstruction.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/jsonInstruction.js
 var require_jsonInstruction = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.JSONInstruction = void 0;
@@ -20246,7 +20246,7 @@ var require_jsonInstruction = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.JSONInstruction = JSONInstruction;
 }));
-// node_modules/dockerfile-ast/lib/instructions/add.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/add.js
 var require_add = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Add = void 0;
@@ -20261,7 +20261,7 @@ var require_add = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Add = Add;
 }));
-// node_modules/dockerfile-ast/lib/property.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/property.js
 var require_property = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Property = void 0;
@@ -20496,7 +20496,7 @@ var require_property = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// node_modules/dockerfile-ast/lib/propertyInstruction.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/propertyInstruction.js
 var require_propertyInstruction = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.PropertyInstruction = void 0;
@@ -20720,7 +20720,7 @@ var require_propertyInstruction = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.PropertyInstruction = PropertyInstruction;
 }));
-// node_modules/dockerfile-ast/lib/instructions/arg.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/arg.js
 var require_arg = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Arg = void 0;
@@ -20740,7 +20740,7 @@ var require_arg = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Arg = Arg;
 }));
-// node_modules/dockerfile-ast/lib/instructions/cmd.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/cmd.js
 var require_cmd = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Cmd = void 0;
@@ -20752,7 +20752,7 @@ var require_cmd = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Cmd = Cmd;
 }));
-// node_modules/dockerfile-ast/lib/instructions/copy.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/copy.js
 var require_copy = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Copy = void 0;
@@ -20774,7 +20774,7 @@ var require_copy = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Copy = Copy;
 }));
-// node_modules/dockerfile-ast/lib/instructions/env.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/env.js
 var require_env = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Env = void 0;
@@ -20789,7 +20789,7 @@ var require_env = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Env = Env;
 }));
-// node_modules/dockerfile-ast/lib/instructions/entrypoint.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/entrypoint.js
 var require_entrypoint = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Entrypoint = void 0;
@@ -20801,7 +20801,7 @@ var require_entrypoint = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Entrypoint = Entrypoint;
 }));
-// node_modules/dockerfile-ast/lib/instructions/from.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/from.js
 var require_from = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.From = void 0;
@@ -20974,7 +20974,7 @@ var require_from = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.From = From;
 }));
-// node_modules/dockerfile-ast/lib/instructions/healthcheck.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/healthcheck.js
 var require_healthcheck = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Healthcheck = void 0;
@@ -20994,7 +20994,7 @@ var require_healthcheck = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Healthcheck = Healthcheck;
 }));
-// node_modules/dockerfile-ast/lib/instructions/label.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/label.js
 var require_label = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Label = void 0;
@@ -21025,7 +21025,7 @@ var require_label = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Label = Label;
 }));
-// node_modules/dockerfile-ast/lib/instructions/onbuild.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/onbuild.js
 var require_onbuild = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Onbuild = void 0;
@@ -21056,7 +21056,7 @@ var require_onbuild = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Onbuild = Onbuild;
 }));
-// node_modules/dockerfile-ast/lib/instructions/run.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/run.js
 var require_run = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Run = void 0;
@@ -21074,7 +21074,7 @@ var require_run = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Run = Run;
 }));
-// node_modules/dockerfile-ast/lib/instructions/shell.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/shell.js
 var require_shell = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Shell = void 0;
@@ -21086,7 +21086,7 @@ var require_shell = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Shell = Shell;
 }));
-// node_modules/dockerfile-ast/lib/instructions/stopsignal.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/stopsignal.js
 var require_stopsignal = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Stopsignal = void 0;
@@ -21098,7 +21098,7 @@ var require_stopsignal = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Stopsignal = Stopsignal;
 }));
-// node_modules/dockerfile-ast/lib/instructions/workdir.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/workdir.js
 var require_workdir = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Workdir = void 0;
@@ -21127,7 +21127,7 @@ var require_workdir = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Workdir = Workdir;
 }));
-// node_modules/dockerfile-ast/lib/instructions/user.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/user.js
 var require_user = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.User = void 0;
@@ -21139,7 +21139,7 @@ var require_user = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.User = User;
 }));
-// node_modules/dockerfile-ast/lib/instructions/volume.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/instructions/volume.js
 var require_volume = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Volume = void 0;
@@ -21151,7 +21151,7 @@ var require_volume = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Volume = Volume;
 }));
-// node_modules/dockerfile-ast/lib/imageTemplate.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/imageTemplate.js
 var require_imageTemplate = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.ImageTemplate = void 0;
@@ -21280,7 +21280,7 @@ var require_imageTemplate = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.ImageTemplate = ImageTemplate;
 }));
-// node_modules/dockerfile-ast/lib/dockerfile.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/dockerfile.js
 var require_dockerfile = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Dockerfile = void 0;
@@ -21432,7 +21432,7 @@ var require_dockerfile = /* @__PURE__ */ __commonJSMin(((exports) => {
 	};
 	exports.Dockerfile = Dockerfile;
 }));
-// node_modules/dockerfile-ast/lib/parser.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/parser.js
 var require_parser = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.Parser = void 0;
@@ -21747,7 +21747,7 @@ var require_parser = /* @__PURE__ */ __commonJSMin(((exports) => {
 		}
 	};
 }));
-// node_modules/dockerfile-ast/lib/main.js
+// ../e2b-sandbox/node_modules/dockerfile-ast/lib/main.js
 var require_main = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	exports.DockerfileParser = exports.DefaultVariables = exports.Directive = exports.Keyword = exports.Workdir = exports.Volume = exports.User = exports.Stopsignal = exports.Shell = exports.Run = exports.PropertyInstruction = exports.Onbuild = exports.ModifiableInstruction = exports.Label = exports.JSONInstruction = exports.Heredoc = exports.Healthcheck = exports.From = exports.Env = exports.Entrypoint = exports.Copy = exports.Cmd = exports.Arg = exports.Add = exports.Variable = exports.Property = exports.ParserDirective = exports.Line = exports.Instruction = exports.Flag = exports.Comment = exports.JSONArgument = exports.Argument = void 0;
@@ -27417,6 +27417,11 @@ var PanelState = class {
 	}
 	select(id, sandbox) {
 		const state = this.session(id);
+		const old = state.sandbox;
+		if (old?.selectionId && sandbox?.selectionId && old.selectionId !== sandbox.selectionId) {
+			this.clearResult(state);
+			for (const item of state.activities) if (item.sandboxId === old.sandboxId) state.activities.delete(item);
+		}
 		state.sandbox = sandbox;
 		this.changed(id, state);
 	}
@@ -27433,8 +27438,9 @@ var PanelState = class {
 		return (status, outcome) => {
 			if (!state.activities.delete(item)) return;
 			this.clearResult(state);
+			const { commandPreview, ...operation } = item;
 			const result = {
-				...item,
+				...operation,
 				status,
 				endedAt: Date.now(),
 				...outcome ? { outcome } : {}
@@ -27503,14 +27509,21 @@ function view(info) {
 		sandboxId: info.sandboxId,
 		templateId: info.templateId,
 		state: info.state,
-		endAt: info.endAt.toISOString()
+		endAt: timestamp(info.endAt) ?? ""
 	};
+}
+function timestamp(date) {
+	return date instanceof Date && Number.isFinite(date.getTime()) ? date.toISOString() : void 0;
+}
+function isMissingSandbox(error) {
+	return error instanceof import_dist.SandboxNotFoundError || error instanceof import_dist.SandboxError && (error.statusCode === 404 || error.statusCode === 410);
 }
 var SandboxRuntime = class extends Service {
 	config;
 	panel = new PanelState();
 	sessions = /* @__PURE__ */ new Map();
 	disposedSessions = /* @__PURE__ */ new WeakSet();
+	management = /* @__PURE__ */ new Set();
 	disposed = false;
 	constructor(ctx, config) {
 		super(ctx, "e2bSandbox");
@@ -27518,7 +27531,6 @@ var SandboxRuntime = class extends Service {
 		ctx.on("session/disposed", (session) => {
 			const id = String(session.id);
 			this.forget(id);
-			this.panel.clear(id);
 			this.disposedSessions.add(session);
 		});
 		ctx.on("credentials/reference-updated", () => {
@@ -27530,7 +27542,8 @@ var SandboxRuntime = class extends Service {
 	}
 	forget(id) {
 		clearTimeout(this.sessions.get(id)?.timer);
-		if (this.sessions.delete(id)) this.panel.select(id, null);
+		this.sessions.delete(id);
+		this.panel.clear(id);
 	}
 	async revalidate() {
 		if (!this.sessions.size) return;
@@ -27543,27 +27556,42 @@ var SandboxRuntime = class extends Service {
 	}
 	publish(id, selected, info) {
 		clearTimeout(selected.timer);
+		const remaining = Date.parse(info.endAt) - Date.now();
+		const expired = info.state === "running" && remaining <= 0;
+		if (info.state === "unknown") {
+			const previous = selected.info;
+			const lastState = previous.state === "unknown" ? previous.lastState : previous.state;
+			info = {
+				...info,
+				state: "unknown",
+				lastState: lastState === "paused" ? "paused" : "running"
+			};
+		} else if (!expired) selected.retryDelay = void 0;
 		selected.info = info;
 		this.panel.select(id, info);
-		if (info.state !== "running") return;
-		const delay = Date.parse(info.endAt) - Date.now();
-		if (delay <= 0) {
-			selected.info = {
-				...info,
-				state: "unknown"
-			};
-			this.panel.select(id, selected.info);
-			return;
-		}
+		if (info.state === "paused") return;
+		const delay = expired || info.state === "unknown" ? selected.retryDelay ?? 0 : Math.min(remaining, 2147483647);
+		if (!Number.isFinite(delay)) return;
 		selected.timer = setTimeout(() => {
 			if (this.sessions.get(id) !== selected || selected.info !== info) return;
-			if (Date.parse(info.endAt) > Date.now()) return this.publish(id, selected, info);
-			this.publish(id, selected, {
-				...info,
-				state: "unknown"
+			if (info.state === "running" && !expired) {
+				if (Date.parse(info.endAt) > Date.now()) return this.publish(id, selected, info);
+				selected.info = {
+					...info,
+					state: "unknown",
+					lastState: "running"
+				};
+				this.panel.select(id, selected.info);
+			}
+			const checking = selected.info;
+			selected.retryDelay = Math.min(3e4, (selected.retryDelay ?? 500) * 2);
+			this.getInfo(info.sandboxId, AbortSignal.timeout(1e4), selected.connection).catch(() => {
+				if (this.sessions.get(id) === selected && selected.info === checking) this.publish(id, selected, {
+					...checking,
+					state: "unknown"
+				});
 			});
-			this.getInfo(info.sandboxId, AbortSignal.timeout(1e4), selected.connection).catch(() => {});
-		}, Math.min(delay, 2147483647)).unref();
+		}, delay).unref();
 	}
 	refresh(connection, sandboxId, update, previous) {
 		for (const [id, selected] of this.sessions) {
@@ -27572,7 +27600,9 @@ var SandboxRuntime = class extends Service {
 			if (!update) this.forget(id);
 			else this.publish(id, selected, {
 				...selected.info,
-				...update
+				...update,
+				lastState: void 0,
+				pausedAt: update.state === "running" ? void 0 : update.pausedAt ?? selected.info.pausedAt
 			});
 		}
 	}
@@ -27583,8 +27613,14 @@ var SandboxRuntime = class extends Service {
 	async deployment(signal) {
 		this.assertActive(signal);
 		const settings = validateConfig(this.config());
-		const { apiKeyRef, apiUrl, domain } = settings;
-		const key = await this.ctx.credentials.resolve(credentialRef(apiKeyRef));
+		const { apiUrl, domain, legacyApiKeyRef } = settings;
+		let apiKeyRef = settings.apiKeyRef;
+		let key = await this.ctx.credentials.resolve(credentialRef(apiKeyRef));
+		if (!key?.value && legacyApiKeyRef) {
+			this.assertActive(signal);
+			apiKeyRef = legacyApiKeyRef;
+			key = await this.ctx.credentials.resolve(credentialRef(apiKeyRef));
+		}
 		this.assertActive(signal);
 		if (!key?.value) throw new Error(`${PLUGIN_ID}: configure the API key in DSH settings`);
 		return {
@@ -27609,11 +27645,17 @@ var SandboxRuntime = class extends Service {
 	async select(agent, sandbox, connection, signal, previous) {
 		this.assertActive(signal);
 		const beforeResume = previous && new Map(Array.from(this.sessions, ([id, selected]) => [id, selected.info]));
-		const result = view(await sandbox.getInfo({ signal }));
+		const raw = await sandbox.getInfo({ signal });
+		const result = view(raw);
+		const metadata = {
+			...result,
+			startedAt: timestamp(raw.startedAt)
+		};
 		this.assertActive(signal);
 		const id = String(agent.session.id);
 		if (this.disposedSessions.has(agent.session)) throw new Error(`${PLUGIN_ID}: session was disposed while connecting to the sandbox`);
 		if (result.sandboxId !== sandbox.sandboxId) throw new Error(`${PLUGIN_ID}: unexpected sandbox ID`);
+		if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": sandbox is unavailable");
 		const active = await this.deployment(signal);
 		if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
 		if (beforeResume) {
@@ -27622,13 +27664,14 @@ var SandboxRuntime = class extends Service {
 				...current,
 				sandbox
 			});
-			this.refresh(connection, result.sandboxId, result, beforeResume);
+			this.refresh(connection, result.sandboxId, metadata, beforeResume);
 			return result;
 		}
 		const { provider = "custom", domain } = active.settings;
 		const info = {
-			...result,
+			...metadata,
 			provider,
+			selectionId: randomUUID(),
 			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
 		clearTimeout(this.sessions.get(id)?.timer);
@@ -27637,7 +27680,7 @@ var SandboxRuntime = class extends Service {
 			connection,
 			info
 		});
-		this.refresh(connection, result.sandboxId, result);
+		this.refresh(connection, result.sandboxId, metadata);
 		return result;
 	}
 	async create(agent, template, signal) {
@@ -27686,7 +27729,9 @@ var SandboxRuntime = class extends Service {
 		}
 	}
 	async selection(agent, signal) {
-		const id = String(agent.session.id);
+		return this.resolveSelection(String(agent.session.id), signal);
+	}
+	async resolveSelection(id, signal) {
 		const selected = this.sessions.get(id);
 		if (!selected) throw new Error(`${PLUGIN_ID}: no sandbox is selected; create or connect one first`);
 		const active = await this.deployment(signal).catch((error) => {
@@ -27714,29 +27759,49 @@ var SandboxRuntime = class extends Service {
 			throw new Error(PLUGIN_ID + ": deployment changed during expiry check");
 		}
 		try {
-			const result = view(await client.Sandbox.getInfo(sandboxId, { signal }));
+			const raw = await client.Sandbox.getInfo(sandboxId, { signal });
+			const result = view(raw);
 			this.assertActive(signal);
 			if (result.sandboxId !== sandboxId) throw new Error(PLUGIN_ID + ": unexpected sandbox ID");
-			this.refresh(connection, sandboxId, result, previous);
+			if (result.state === "expired" || result.state === "deleted") {
+				this.refresh(connection, sandboxId, null, previous);
+				return result;
+			}
+			if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": unrecognized sandbox state");
+			this.refresh(connection, sandboxId, {
+				...result,
+				startedAt: timestamp(raw.startedAt)
+			}, previous);
 			return result;
 		} catch (error) {
-			if (error instanceof import_dist.SandboxNotFoundError) this.refresh(connection, sandboxId, null, previous);
+			if (isMissingSandbox(error)) this.refresh(connection, sandboxId, null, previous);
 			throw redact(error);
 		}
 	}
 	lifecycleFailure(error, signal, connection, id) {
-		if (error instanceof import_dist.SandboxNotFoundError) this.refresh(connection, id, null);
+		if (isMissingSandbox(error)) this.refresh(connection, id, null);
 		else if (signal.aborted || error instanceof TypeError || error instanceof Error && error.name === "TimeoutError") this.refresh(connection, id, { state: "unknown" });
 	}
 	async pause(agent, signal) {
-		const { sandbox, connection, redact } = await this.selection(agent, signal);
+		const selected = await this.selection(agent, signal);
+		return this.changeState(selected, "pause", signal);
+	}
+	async changeState({ sandbox, connection, redact }, action, signal) {
 		try {
-			const paused = await sandbox.pause({
-				keepMemory: true,
-				signal
-			});
-			if (paused) this.refresh(connection, sandbox.sandboxId, { state: "paused" });
-			return paused;
+			if (action === "pause") {
+				const paused = await sandbox.pause({
+					keepMemory: true,
+					signal
+				});
+				this.refresh(connection, sandbox.sandboxId, {
+					state: "paused",
+					pausedAt: paused ? (/* @__PURE__ */ new Date()).toISOString() : void 0
+				});
+				return paused;
+			}
+			const destroyed = await sandbox.kill({ signal });
+			this.refresh(connection, sandbox.sandboxId, null);
+			return destroyed;
 		} catch (error) {
 			this.lifecycleFailure(error, signal, connection, sandbox.sandboxId);
 			throw redact(error);
@@ -27753,16 +27818,28 @@ var SandboxRuntime = class extends Service {
 		}
 	}
 	async destroy(agent, signal) {
-		const { sandbox, connection, redact } = await this.selection(agent, signal);
-		let destroyed;
+		const selected = await this.selection(agent, signal);
+		return this.changeState(selected, "destroy", signal);
+	}
+	async manage(sessionId, sandboxId, selectionId, action, signal, allowed) {
+		if (!allowed()) return "stale";
+		const selected = this.sessions.get(sessionId);
+		if (!selected || selected.info.sandboxId !== sandboxId || selected.info.selectionId !== selectionId) return "stale";
+		const lock = selected.connection + ":" + sandboxId;
+		if (this.management.has(lock)) return "busy";
+		this.management.add(lock);
 		try {
-			destroyed = await sandbox.kill({ signal });
-		} catch (error) {
-			this.lifecycleFailure(error, signal, connection, sandbox.sandboxId);
-			throw redact(error);
+			const target = await this.resolveSelection(sessionId, signal);
+			if (this.sessions.get(sessionId) !== selected || !allowed()) return "stale";
+			if (selected.info.state === "unknown" || action === "pause" && selected.info.state !== "running") return "stale";
+			signal.throwIfAborted();
+			const changed = await this.changeState(target, action, signal);
+			return action === "destroy" && !changed ? "stale" : "ok";
+		} catch {
+			return this.sessions.get(sessionId) === selected ? "failed" : "stale";
+		} finally {
+			this.management.delete(lock);
 		}
-		this.refresh(connection, sandbox.sandboxId, null);
-		return destroyed;
 	}
 	async run(agent, command, cwd, signal) {
 		const { sandbox, redact } = await this.selection(agent, signal);
@@ -27781,6 +27858,7 @@ var SandboxRuntime = class extends Service {
 		this.disposed = true;
 		for (const selected of this.sessions.values()) clearTimeout(selected.timer);
 		this.sessions.clear();
+		this.management.clear();
 		this.panel.dispose();
 	}
 };
@@ -28173,6 +28251,13 @@ function registerTools(ctx, runtime) {
 		pendingScans.clear();
 	}, `${PLUGIN_ID}: agent tools`);
 }
+function safeCommandPreview(args) {
+	const value = args?.command;
+	if (typeof value !== "string" || value.length > 80 || /[\r\n]/u.test(value)) return;
+	const command = value.trim().replace(/[ \t]+/gu, " ");
+	if (/^(?:npm|pnpm|yarn|bun) (?:run )?(?:build|test|start|dev|lint|typecheck|install|ci)$/u.test(command)) return command;
+	if (/^(?:git (?:status|diff|log)|(?:python3?|node|npm) --version|pwd|ls|pytest|make|cargo (?:build|test))$/u.test(command)) return command;
+}
 async function trackTool(runtime, tool, args, exec, execute) {
 	const session = exec.agent?.session;
 	if (!session) return execute();
@@ -28183,10 +28268,12 @@ async function trackTool(runtime, tool, args, exec, execute) {
 		if (typeof target === "string" && /^[a-z0-9_-]{1,256}$/iu.test(target)) sandboxId = target;
 	} else if (tool !== "e2b_create_sandbox" && tool !== "e2b_list_sandboxes") sandboxId = runtime.panel.snapshot(sessionId).sandbox?.sandboxId;
 	exec.signal.throwIfAborted();
+	const commandPreview = sandboxId && tool === "e2b_run_command" ? safeCommandPreview(args) : void 0;
 	const finish = runtime.panel.start(sessionId, {
 		id: exec.callId ?? randomUUID(),
 		tool,
-		...sandboxId ? { sandboxId } : {}
+		...sandboxId ? { sandboxId } : {},
+		...commandPreview ? { commandPreview } : {}
 	});
 	const abort = () => finish("canceled");
 	exec.signal.addEventListener("abort", abort, { once: true });
@@ -28557,40 +28644,70 @@ function sandboxView(value) {
 }
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-function sessionId(value) {
-	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing session ID");
+function identifier(value) {
+	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
+}
+function action(value) {
+	if (value !== "pause" && value !== "destroy") throw new TypeError("Invalid E2B panel action");
+	return value;
+}
+function panelResult(value) {
+	if (value === "ok" || value === "stale" || value === "failed" || value === "busy") return value;
+	throw new TypeError("Invalid E2B panel result");
+}
+function parameter(name, typeSymbol, parse = identifier) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse })
+		}
+	};
 }
 function parseSnapshot(value) {
 	const frame = value;
 	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	sessionId(frame.sessionId);
+	identifier(frame.sessionId);
 	return frame;
 }
-const panelDescriptor = {
+const panelDescriptors = [{
 	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
 	service: panelService,
 	namespace: panelService,
 	method: "watch",
 	mode: "stream",
 	invocation: { kind: "direct" },
-	parameters: [{
-		name: "sessionId",
-		wire: "sessionId",
-		source: "json",
-		codec: {
-			mode: "strict",
-			typeSymbol: "SessionId",
-			create: () => ({ parse: sessionId })
-		}
-	}],
+	parameters: [parameter("sessionId", "SessionId")],
 	cancellation: { parameter: "signal" },
 	result: {
 		mode: "strict",
 		typeSymbol: "PanelSnapshot",
 		create: () => ({ parse: parseSnapshot })
 	}
-};
+}, {
+	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
+	service: panelService,
+	namespace: panelService,
+	method: "manage",
+	invocation: { kind: "direct" },
+	parameters: [
+		parameter("sessionId", "SessionId"),
+		parameter("sandboxId", "string"),
+		parameter("selectionId", "string"),
+		parameter("action", "PanelAction", action)
+	],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "PanelResult",
+		create: () => ({ parse: panelResult }),
+		decode: panelResult
+	}
+}];
 // src/panel-remote.ts
 var __runInitializers = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
@@ -28661,6 +28778,7 @@ let PanelController = (() => {
 	let _classSuper = TypertRemoteService;
 	let _instanceExtraInitializers = [];
 	let _watch_decorators;
+	let _manage_decorators;
 	return class PanelController extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
@@ -28668,6 +28786,7 @@ let PanelController = (() => {
 				mode: "stream",
 				resources: { session: (sessionId) => sessionId }
 			})];
+			_manage_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			__esDecorate(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
@@ -28679,6 +28798,17 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _manage_decorators, {
+				kind: "method",
+				name: "manage",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "manage" in obj,
+					get: (obj) => obj.manage
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
 			if (_metadata) Object.defineProperty(this, Symbol.metadata, {
 				enumerable: true,
 				configurable: true,
@@ -28686,16 +28816,16 @@ let PanelController = (() => {
 				value: _metadata
 			});
 		}
-		panel = __runInitializers(this, _instanceExtraInitializers);
+		runtime = __runInitializers(this, _instanceExtraInitializers);
 		lifetime = new AbortController();
-		constructor(ctx, panel) {
+		constructor(ctx, runtime) {
 			super(ctx, panelService);
-			this.panel = panel;
+			this.runtime = runtime;
 			ctx.effect(() => () => this.lifetime.abort(), "E2B panel streams");
 		}
 		async *watch(sessionId, signal) {
 			const lifetime = AbortSignal.any([signal, this.lifetime.signal]);
-			for await (const frame of panelStream(this.panel, sessionId, lifetime)) {
+			for await (const frame of panelStream(this.runtime.panel, sessionId, lifetime)) {
 				if (!this.ctx.remoteAccess.allows({
 					kind: "session",
 					id: sessionId
@@ -28703,16 +28833,28 @@ let PanelController = (() => {
 				yield frame;
 			}
 		}
+		async manage(sessionId, sandboxId, selectionId, action, signal) {
+			const allowed = () => this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(3e4)
+			]);
+			return this.runtime.manage(sessionId, sandboxId, selectionId, action, lifetime, allowed);
+		}
 	};
 })();
-function servePanel(ctx, panel) {
+function servePanel(ctx, runtime) {
 	ctx.inject(["typert", "remoteAccess"], (scope) => {
-		new PanelController(scope, panel);
+		new PanelController(scope, runtime);
 		scope.typert.register({
 			package: PLUGIN_ID,
 			face: "host",
 			schemas: [],
-			invocations: [panelDescriptor],
+			invocations: panelDescriptors,
 			model: {
 				services: [],
 				events: [],
@@ -28720,6 +28862,30 @@ function servePanel(ctx, panel) {
 			}
 		});
 	});
+}
+// src/credential-refs.ts
+const refFields = {
+	aliyun: "apiKeyRef",
+	custom: "customApiKeyRef"
+};
+const defaults = {
+	aliyun: "ali_e2b_api_key",
+	custom: "custom_e2b_api_key"
+};
+const legacy = {
+	aliyun: "DSH_E2B_API_KEY",
+	custom: "DSH_E2B_CUSTOM_API_KEY"
+};
+function credentialRefs(provider, settings) {
+	const explicit = settings[refFields[provider]];
+	if (explicit !== void 0) return { apiKeyRef: explicit };
+	const other = settings[refFields[provider === "aliyun" ? "custom" : "aliyun"]];
+	if (other === defaults[provider]) return { apiKeyRef: legacy[provider] };
+	if (other === legacy[provider]) return { apiKeyRef: defaults[provider] };
+	return {
+		apiKeyRef: defaults[provider],
+		legacyApiKeyRef: legacy[provider]
+	};
 }
 // src/index.ts
 const name = PLUGIN_ID;
@@ -28736,12 +28902,12 @@ const Config = Schema.object({
 	customDomain: Schema.string().default("e2b.app").volatile(),
 	customTemplate: Schema.string().default("base").volatile(),
 	customTimeoutMs: Schema.number().step(1).min(1e3).default(3e5).volatile(),
-	customApiKeyRef: Schema.string().role("credential-ref").default("DSH_E2B_CUSTOM_API_KEY").volatile(),
+	customApiKeyRef: Schema.string().role("credential-ref").volatile(),
 	apiUrl: Schema.string().default("https://api.cn-hangzhou.sandbox.aliyuncs.com").volatile(),
 	domain: Schema.string().default("cn-hangzhou.sandbox.aliyuncs.com").volatile(),
 	template: Schema.string().default("code-interpreter-v1").volatile(),
 	timeoutMs: Schema.number().step(1).min(1e3).default(3e5).volatile(),
-	apiKeyRef: Schema.string().role("credential-ref").default("DSH_E2B_API_KEY").volatile()
+	apiKeyRef: Schema.string().role("credential-ref").volatile()
 });
 function apply(ctx, config) {
 	const runtime = new SandboxRuntime(ctx, () => readConfig(config));
@@ -28749,20 +28915,24 @@ function apply(ctx, config) {
 		await runtime.dispose();
 	}, `${PLUGIN_ID}: runtime`);
 	registerTools(ctx, runtime);
-	servePanel(ctx, runtime.panel);
+	servePanel(ctx, runtime);
 	ctx.inject(["settings"], (child) => {
 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
 	});
 }
 function readConfig(config) {
-	if (config.apiKeyRef.get() === config.customApiKeyRef.get()) throw new Error(`${PLUGIN_ID}: use distinct credential references for each provider`);
+	const refs = {
+		apiKeyRef: config.apiKeyRef.get(),
+		customApiKeyRef: config.customApiKeyRef.get()
+	};
+	if (refs.apiKeyRef !== void 0 && refs.apiKeyRef === refs.customApiKeyRef) throw new Error(`${PLUGIN_ID}: use distinct credential references for each provider`);
 	if (config.provider.get() === "custom") return {
 		provider: "custom",
 		apiUrl: config.customApiUrl.get(),
 		domain: config.customDomain.get(),
 		template: config.customTemplate.get(),
 		timeoutMs: config.customTimeoutMs.get(),
-		apiKeyRef: config.customApiKeyRef.get()
+		...credentialRefs("custom", refs)
 	};
 	const domain = config.domain.get().toLowerCase();
 	const apiUrl = config.apiUrl.get().toLowerCase().replace(/[/]$/, "");
@@ -28773,7 +28943,7 @@ function readConfig(config) {
 		domain,
 		template: config.template.get(),
 		timeoutMs: config.timeoutMs.get(),
-		apiKeyRef: config.apiKeyRef.get()
+		...credentialRefs("aliyun", refs)
 	};
 }
 function validateConfig(config) {

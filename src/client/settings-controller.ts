@@ -6,28 +6,27 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SettingsFormModel, settingsNumberField, settingsTextField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SettingsFieldSpec, SettingsFieldState, SettingsFormScope, SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { PLUGIN_ID } from '../plugin-id.js'
+import { credentialRefs, refFields, type CredentialSettings } from '../credential-refs.js'
 
 const providers = ['aliyun', 'custom'] as const
 type Provider = typeof providers[number]
 const fields = {
-  aliyun: { apiUrl: 'apiUrl', domain: 'domain', template: 'template', timeoutMs: 'timeoutMs', apiKeyRef: 'apiKeyRef', apiKey: 'apiKey' },
-  custom: { apiUrl: 'customApiUrl', domain: 'customDomain', template: 'customTemplate', timeoutMs: 'customTimeoutMs', apiKeyRef: 'customApiKeyRef', apiKey: 'customApiKey' },
+  aliyun: { apiUrl: 'apiUrl', domain: 'domain', template: 'template', timeoutMs: 'timeoutMs', apiKey: 'apiKey' },
+  custom: { apiUrl: 'customApiUrl', domain: 'customDomain', template: 'customTemplate', timeoutMs: 'customTimeoutMs', apiKey: 'customApiKey' },
 } as const
 type ProfileField = Exclude<keyof typeof fields.aliyun, 'apiKey'>
 
 /** The settings document only holds references to DSH credentials. */
-export interface E2bConfigView {
+export interface E2bConfigView extends CredentialSettings {
   provider?: Provider
   apiUrl?: string
   domain?: string
   template?: string
   timeoutMs?: number
-  apiKeyRef?: string
   customApiUrl?: string
   customDomain?: string
   customTemplate?: string
   customTimeoutMs?: number
-  customApiKeyRef?: string
 }
 
 export interface E2bSettingsState extends SettingsFormShell, Record<ProfileField, SettingsFieldState> {
@@ -71,7 +70,6 @@ function profileSpecs(provider: Provider): SettingsFieldSpec[] {
     textField(names.apiUrl, validUrl),
     textField(names.domain, domain => domain.length <= 253 && domain.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label))),
     textField(names.template, () => true),
-    textField(names.apiKeyRef, validRef),
     { ...settingsNumberField(names.timeoutMs), parse: text => {
       const value = Number(text)
       return Number.isSafeInteger(value) && value >= 1000 ? { kind: 'set', value } : undefined
@@ -85,6 +83,7 @@ export class E2bSettingsController {
   private readonly store: SnapshotStore<E2bSettingsState>
   private readonly unsubscribe: () => void
   private readonly secretRefs = new Map<Provider, string>()
+  private pinRevision?: { before: number, after: number }
   private credentials: Record<string, CredentialInfo> = {}
   private generation = 0
   private clearing = false
@@ -92,13 +91,23 @@ export class E2bSettingsController {
   private disposed = false
 
   constructor(private readonly ctx: Context, private readonly scope: SettingsFormScope<E2bConfigView>) {
-    this.form = new SettingsFormModel(scope, [settingsTextField('provider'), ...providers.flatMap(profileSpecs)],
+    // Clearing a key can persist its implicit name while other edits are staged.
+    // Advance the form's revision fence only across that exact internal write.
+    const formScope: SettingsFormScope<E2bConfigView> = {
+      getSnapshot: () => scope.getSnapshot(),
+      subscribe: listener => scope.subscribe(listener),
+      mutate: (ops, revision) => {
+        const pin = this.pinRevision
+        return scope.mutate(ops, pin && revision === pin.before ? pin.after : revision)
+      },
+    }
+    this.form = new SettingsFormModel(formScope, [settingsTextField('provider'), ...providers.flatMap(profileSpecs)],
       providers.map(provider => ({
         field: fields[provider].apiKey,
         write: async (secret: string) => {
           // A concurrent settings refresh must never redirect a key to another reference.
           const ref = this.secretRefs.get(provider)
-          if (!ref || ref !== this.savedRef(provider) || this.disposed) return false
+          if (!ref || !await this.pinReference(provider, ref)) return false
           const response = await ctx.remote.credentials.set(ref, secret)
           if (response.ok) await this.refresh()
           return response.ok
@@ -107,7 +116,7 @@ export class E2bSettingsController {
     this.store = this.form.bind(() => this.project())
     this.unsubscribe = scope.subscribe(() => { void this.refresh() })
     ctx.effect(() => ctx.remote.$on('credentials/reference-updated', (ref: string) => {
-      if (providers.some(provider => this.ref(provider) === ref)) void this.refresh()
+      if (this.candidates().includes(ref)) void this.refresh()
     }), `${PLUGIN_ID}: credential updates`)
     void this.refresh()
   }
@@ -122,20 +131,18 @@ export class E2bSettingsController {
         this.failed = false
         if (field === 'apiKey') this.secretRefs.set(provider, this.ref(provider))
         actions.edit(fields[provider][field], text)
-        if (field === 'apiKeyRef') this.referenceChanged(provider)
       },
-      reset: field => {
-        const provider = this.provider()
-        actions.resetField(fields[provider][field])
-        if (field === 'apiKeyRef') this.referenceChanged(provider)
-      },
+      reset: field => actions.resetField(fields[this.provider()][field]),
       save: () => {
         if (this.project().invalid || this.clearing) return
         this.failed = false
-        void this.form.save()
+        void this.form.save().then(() => {
+          if (!this.form.shell().failed) this.pinRevision = undefined
+        })
       },
       discard: () => {
         actions.discard()
+        this.pinRevision = undefined
         this.secretRefs.clear()
         this.failed = false
         void this.refresh()
@@ -151,20 +158,43 @@ export class E2bSettingsController {
   }
 
   private provider(): Provider { return this.form.field('provider').text === 'custom' ? 'custom' : 'aliyun' }
-  private ref(provider: Provider): string { return this.form.field(fields[provider].apiKeyRef).text.trim() }
-  private savedRef(provider: Provider) { return this.scope.getSnapshot().value?.[fields[provider].apiKeyRef] }
 
-  private referenceChanged(provider: Provider): void {
-    this.form.actions().edit(fields[provider].apiKey, '')
-    this.secretRefs.delete(provider)
-    void this.refresh()
+  private candidates(): string[] {
+    const settings = this.scope.getSnapshot().value ?? {}
+    return providers.flatMap(provider => Object.values(credentialRefs(provider, settings))).filter(validRef)
+  }
+
+  private ref(provider: Provider): string {
+    const { apiKeyRef, legacyApiKeyRef } = credentialRefs(provider, this.scope.getSnapshot().value ?? {})
+    if (legacyApiKeyRef && !this.credentials[apiKeyRef]?.configured && this.credentials[legacyApiKeyRef]?.configured) {
+      return legacyApiKeyRef
+    }
+    return apiKeyRef
+  }
+
+  /** Persist the chosen name before writing or clearing. An old credential must never
+   * reappear after clearing the new one, even after a Host restart. */
+  private async pinReference(provider: Provider, ref: string): Promise<boolean> {
+    const { value, writable, revision } = this.scope.getSnapshot()
+    if (!value || !writable || this.disposed || ref !== this.ref(provider)) return false
+    if (ref === this.ref(provider === 'aliyun' ? 'custom' : 'aliyun')) return false
+    const field = refFields[provider]
+    if (value[field] !== undefined) return value[field] === ref
+    const saved = await this.scope.mutate([{ op: 'set', path: [field], value: ref }], revision)
+    const next = this.scope.getSnapshot()
+    if (!saved || this.disposed || next.value?.[field] !== ref) return false
+    if (this.clearing && revision !== undefined && next.revision === revision + 1) {
+      const before = this.pinRevision?.after === revision ? this.pinRevision.before : revision
+      this.pinRevision = { before, after: next.revision }
+    }
+    return true
   }
 
   /** Ignore out-of-order replies and only expose metadata matching the displayed reference. */
   private async refresh(): Promise<void> {
     if (this.disposed) return
     const generation = ++this.generation
-    const refs = providers.map(provider => this.ref(provider)).filter(validRef)
+    const refs = this.candidates()
     let credentials: Record<string, CredentialInfo> = {}
     try {
       if (refs.length) {
@@ -184,9 +214,13 @@ export class E2bSettingsController {
     this.failed = false
     this.store.set(this.project())
     try {
-      const result = await this.ctx.remote.credentials.unset(this.ref(state.provider))
-      if (!result.ok) this.failed = true
-      else this.referenceChanged(state.provider)
+      const ref = this.ref(state.provider)
+      if (!await this.pinReference(state.provider, ref)) { this.failed = true; return }
+      const result = await this.ctx.remote.credentials.unset(ref)
+      if (!result.ok) { this.failed = true; return }
+      this.form.actions().edit(fields[state.provider].apiKey, '')
+      this.secretRefs.delete(state.provider)
+      await this.refresh()
     } catch { this.failed = true } finally {
       this.clearing = false
       this.store.set(this.project())
@@ -200,7 +234,6 @@ export class E2bSettingsController {
     const ref = this.ref(provider)
     const credential = this.credentials[ref]
     const duplicateRef = ref === this.ref(provider === 'custom' ? 'aliyun' : 'custom')
-    const apiKeyRef = this.form.field(names.apiKeyRef)
     const other = fields[provider === 'custom' ? 'aliyun' : 'custom']
     const aliyunDomain = this.form.field('domain').text.trim().toLowerCase()
     const aliyunUrl = this.form.field('apiUrl').text.trim().toLowerCase().replace(/\/$/u, '')
@@ -221,11 +254,10 @@ export class E2bSettingsController {
       apiUrl: { ...apiUrl, invalid: apiUrl.invalid || (provider === 'aliyun' && mismatch) },
       domain: { ...domain, invalid: domain.invalid || (provider === 'aliyun' && mismatch) },
       template: this.form.field(names.template), timeoutMs: this.form.field(names.timeoutMs),
-      apiKeyRef: { ...apiKeyRef, invalid: apiKeyRef.invalid || duplicateRef },
       apiKey: this.form.field(names.apiKey).text,
       credentialConfigured: credential?.configured ?? false,
       credentialWritable: !duplicateRef && (credential?.writable ?? false),
-      canClear: shell.writable && !duplicateRef && !!credential?.writable && !!credential.configured && ref === this.savedRef(provider),
+      canClear: shell.writable && !duplicateRef && !!credential?.writable && !!credential.configured,
     }
   }
 }

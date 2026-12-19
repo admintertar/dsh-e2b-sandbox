@@ -218,6 +218,15 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
   }, `${PLUGIN_ID}: agent tools`)
 }
 
+/** Only recognize complete, common command forms. Never transmit arbitrary arguments or paths. */
+function safeCommandPreview(args: unknown): string | undefined {
+  const value = (args as { command?: unknown } | null)?.command
+  if (typeof value !== 'string' || value.length > 80 || /[\r\n]/u.test(value)) return
+  const command = value.trim().replace(/[ \t]+/gu, ' ')
+  if (/^(?:npm|pnpm|yarn|bun) (?:run )?(?:build|test|start|dev|lint|typecheck|install|ci)$/u.test(command)) return command
+  if (/^(?:git (?:status|diff|log)|(?:python3?|node|npm) --version|pwd|ls|pytest|make|cargo (?:build|test))$/u.test(command)) return command
+}
+
 /** Start timing after the DSH dispatch gate, retaining only safe operation metadata. */
 async function trackTool(
   runtime: SandboxRuntime, tool: string, args: unknown, exec: ToolRunContext, execute: () => Promise<unknown>,
@@ -233,8 +242,10 @@ async function trackTool(
     sandboxId = runtime.panel.snapshot(sessionId).sandbox?.sandboxId
   }
   exec.signal.throwIfAborted()
+  const commandPreview = sandboxId && tool === 'e2b_run_command' ? safeCommandPreview(args) : undefined
   const finish = runtime.panel.start(sessionId, {
     id: exec.callId ?? randomUUID(), tool, ...(sandboxId ? { sandboxId } : {}),
+    ...(commandPreview ? { commandPreview } : {}),
   })
   const abort = () => finish('canceled')
   exec.signal.addEventListener('abort', abort, { once: true })

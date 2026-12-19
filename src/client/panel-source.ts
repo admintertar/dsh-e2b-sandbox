@@ -3,7 +3,7 @@ import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { PanelSnapshot } from '../panel.js'
 import { parseSnapshot, type PanelRemote } from '../panel-wire.js'
 
-export function panelSource(remote: PanelRemote, id: string): ObservableSnapshot<PanelSnapshot | undefined> {
+export function panelSource(remote: Pick<PanelRemote, 'watch'>, id: string): ObservableSnapshot<PanelSnapshot | undefined> {
   const listeners = new Set<() => void>()
   let latest: PanelSnapshot | undefined
   let owner: AbortController | undefined

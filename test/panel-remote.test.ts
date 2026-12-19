@@ -8,7 +8,7 @@ import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry'
 import { PanelState } from '../src/panel.ts'
 import { panelStream, servePanel } from '../src/panel-remote.ts'
 import { panelSource } from '../src/client/panel-source.ts'
-import { panelDescriptor, type PanelRemote } from '../src/panel-wire.ts'
+import { panelDescriptor, panelDescriptors, type PanelRemote } from '../src/panel-wire.ts'
 
 describe('session-authorized E2B panel stream', () => {
   it('registers a stream with a session reader and disposes it with the service', async () => {
@@ -20,7 +20,10 @@ describe('session-authorized E2B panel stream', () => {
     await access
     const gateway = ctx.plugin(TypertGatewayService)
     await gateway
-    const owner = ctx.plugin(scope => { servePanel(scope, panel) })
+    const manage = vi.fn(async (_session, _sandbox, _selection, _action, _signal, allowed) => {
+      return allowed() ? 'ok' as const : 'stale' as const
+    })
+    const owner = ctx.plugin(scope => { servePanel(scope, { panel, manage }) })
     await owner
     await vi.waitFor(() => expect(ctx.typert.local.get('e2bSandboxPanel/watch')).toBeDefined())
     const remote = ctx.get('e2bSandboxPanel') as PanelRemote
@@ -29,6 +32,13 @@ describe('session-authorized E2B panel stream', () => {
     const request = { namespace: 'e2bSandboxPanel', method: 'watch', args: { sessionId: 'one' }, signal }
     const denied = ctx.typertGateway.stream({ ...request, peer: { principal: { kind: 'guest' }, signal } })
     await expect(denied).rejects.toMatchObject({ code: 'remote-access/denied' })
+    const args = { sessionId: 'one', sandboxId: 'A', selectionId: 'choice', action: 'destroy' }
+    const mutation = { ...request, method: 'manage', args }
+    await expect(ctx.typertGateway.invoke({ ...mutation, peer: { principal: { kind: 'guest' }, signal } }))
+      .rejects.toMatchObject({ code: 'remote-access/denied' })
+    await expect(ctx.typertGateway.invoke({ ...mutation, args: { ...args, action: 'invalid' }, peer: { principal: { kind: 'owner' }, signal } }))
+      .rejects.toThrow()
+    expect(manage).not.toHaveBeenCalled()
     // Bridge the real Client Remote and Host Gateway in memory, without a WebSocket.
     const client = new Context()
     const clientRegistry = client.plugin(TypertRegistry)
@@ -36,6 +46,13 @@ describe('session-authorized E2B panel stream', () => {
     client.provide('connection', {
       interactions: 'none',
       rpc: {
+        async call(path: string, endpoint: string, payload: { args: Record<string, unknown> }, signal: AbortSignal) {
+          expect(path).toBe('/api')
+          const [namespace, method] = endpoint.split('/')
+          const value = await ctx.typertGateway.invoke({ namespace, method, args: payload.args, signal,
+            peer: { principal: { kind: 'owner' }, signal } })
+          return { ok: true, value }
+        },
         async *open(path: string, endpoint: string, payload: { args: Record<string, unknown> }, signal: AbortSignal) {
           expect(path).toBe('/api')
           const [namespace, method] = endpoint.split('/')
@@ -46,7 +63,9 @@ describe('session-authorized E2B panel stream', () => {
     } as never)
     const clientService = client.plugin(clientGateway)
     await clientService
-    const unmount = await client.remote.$mount({ package: 'dsh-e2b-sandbox', descriptors: [panelDescriptor] })
+    const unmount = await client.remote.$mount({ package: 'dsh-e2b-sandbox', descriptors: panelDescriptors })
+    await expect(client.remote.e2bSandboxPanel.manage('one', 'A', 'choice', 'pause', signal)).resolves.toEqual({ ok: true, value: 'ok' })
+    expect(manage).toHaveBeenCalledWith('one', 'A', 'choice', 'pause', expect.any(AbortSignal), expect.any(Function))
     const stream = client.remote.e2bSandboxPanel.watch('one', signal)
     const frames = stream[Symbol.asyncIterator]()
     expect((await frames.next()).value).toEqual(panel.snapshot('one'))
@@ -56,6 +75,7 @@ describe('session-authorized E2B panel stream', () => {
     await owner.dispose()
     expect((await wait).done).toBe(true)
     expect(ctx.typert.local.get('e2bSandboxPanel/watch')).toBeUndefined()
+    expect(ctx.typert.local.get('e2bSandboxPanel/manage')).toBeUndefined()
     await unmount()
     await clientService.dispose()
     await clientRegistry.dispose()

@@ -3,8 +3,12 @@
 export type E2bSettingsKey =
   | 'invalidRegion'
   | 'provider' | 'aliyun' | 'custom' | 'invalidOther' | 'customUrlHint' | 'customDomainHint' | 'customTemplateHint' | 'title' | 'apiUrl' | 'apiUrlHint' | 'domain' | 'domainHint' | 'template' | 'templateHint'
-  | 'timeoutMs' | 'timeoutHint' | 'apiKeyRef' | 'apiKeyRefHint' | 'invalidApiKeyRef' | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'clearKey'
+  | 'timeoutMs' | 'timeoutHint' | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'clearKey'
   | 'panel.paused' | 'panel.unknown' | 'panel.operations' | 'panel.target' | 'panel.region' | 'panel.endAt'
+  | 'panel.status' | 'panel.remaining' | 'panel.current' | 'panel.lastState' | 'panel.retrying'
+  | 'panel.day' | 'panel.hour' | 'panel.minute' | 'panel.second'
+  | 'panel.pauseButton' | 'panel.destroyButton' | 'panel.confirmDestroy' | 'panel.cancel' | 'panel.destroyWarning'
+  | 'panel.manageFailed' | 'panel.busy' | 'panel.stale' | 'panel.pausing' | 'panel.destroying'
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
@@ -19,10 +23,16 @@ export const en: Record<E2bSettingsKey, string> = {
   domain: 'Sandbox domain', domainHint: 'Aliyun default: cn-hangzhou.sandbox.aliyuncs.com. Enter the domain without a scheme.',
   template: 'Template ID', templateHint: 'New sandboxes use this template. Aliyun default: code-interpreter-v1.',
   timeoutMs: 'Timeout (ms)', timeoutHint: 'Default sandbox lifetime. Use a positive integer of at least 1000.',
-  apiKeyRef: 'API key credential reference', apiKeyRefHint: 'DSH credential reference name used to resolve the API key.', invalidApiKeyRef: 'Use a distinct credential reference for each profile, such as DSH_E2B_API_KEY.',
   apiKey: 'API key', apiKeyHint: 'Stored by DSH credentials. This value is never returned to the browser after saving.',
   apiKeySet: 'Configured', apiKeyUnset: 'Not configured', clearKey: 'Clear API key', overridden: 'Overridden', reset: 'Reset to default',
-  'panel.paused': 'Paused', 'panel.unknown': 'Status unconfirmed', 'panel.operations': 'operations',
+  'panel.paused': 'Paused', 'panel.unknown': 'Unable to verify', 'panel.operations': 'operations',
+  'panel.status': 'Status', 'panel.remaining': 'Time left', 'panel.current': 'Current operation',
+  'panel.lastState': 'Last verified', 'panel.retrying': 'Checking again automatically…',
+  'panel.day': 'd', 'panel.hour': 'h', 'panel.minute': 'm', 'panel.second': 's',
+  'panel.pauseButton': 'Pause', 'panel.destroyButton': 'Destroy', 'panel.confirmDestroy': 'Confirm destroy',
+  'panel.cancel': 'Cancel', 'panel.destroyWarning': 'Permanently destroy this sandbox?',
+  'panel.manageFailed': 'The operation failed. Try again later.', 'panel.busy': 'Another operation is in progress.',
+  'panel.stale': 'Sandbox selection has changed.', 'panel.pausing': 'Pausing…', 'panel.destroying': 'Destroying…',
   'panel.target': 'Target', 'panel.region': 'Region', 'panel.endAt': 'Expires',
   'panel.running': 'Running', 'panel.done': 'Completed', 'panel.failed': 'Failed', 'panel.canceled': 'Canceled',
   'panel.duplicates': 'Duplicate files found', 'panel.create': 'Create sandbox',
@@ -44,10 +54,16 @@ export const zh: Record<E2bSettingsKey, string> = {
   domain: 'Sandbox 域名', domainHint: '阿里云默认值为 cn-hangzhou.sandbox.aliyuncs.com，请勿填写协议头。',
   template: '模板 ID', templateHint: '创建新沙箱时使用此模板，阿里云默认值为 code-interpreter-v1。',
   timeoutMs: '超时时间（毫秒）', timeoutHint: '新建沙箱的默认生命周期，须为不小于 1000 的正整数。',
-  apiKeyRef: 'API Key 凭据引用', apiKeyRefHint: '用于从 DSH 凭据服务读取 API Key 的引用名称。', invalidApiKeyRef: '请为两组服务分别指定不同的凭据引用，如 DSH_E2B_API_KEY。',
   apiKey: 'API Key', apiKeyHint: '通过 DSH 凭据服务保存。保存后不会向浏览器返回密钥值。',
   apiKeySet: '已配置', apiKeyUnset: '未配置', clearKey: '清除 API Key', overridden: '已覆盖', reset: '恢复默认',
-  'panel.paused': '已暂停', 'panel.unknown': '状态待确认', 'panel.operations': '项操作',
+  'panel.paused': '已暂停', 'panel.unknown': '无法确认状态', 'panel.operations': '项操作',
+  'panel.status': '状态', 'panel.remaining': '剩余时间', 'panel.current': '当前操作',
+  'panel.lastState': '上次确认', 'panel.retrying': '正在自动重试…',
+  'panel.day': '天', 'panel.hour': '小时', 'panel.minute': '分', 'panel.second': '秒',
+  'panel.pauseButton': '暂停', 'panel.destroyButton': '销毁', 'panel.confirmDestroy': '确认销毁',
+  'panel.cancel': '取消', 'panel.destroyWarning': '确定永久销毁以下沙箱吗？',
+  'panel.manageFailed': '操作失败，请稍后重试。', 'panel.busy': '已有操作正在进行。',
+  'panel.stale': '当前沙箱已变更。', 'panel.pausing': '正在暂停…', 'panel.destroying': '正在销毁…',
   'panel.target': '操作目标', 'panel.region': '地域', 'panel.endAt': '到期时间',
   'panel.running': '运行中', 'panel.done': '已完成', 'panel.failed': '失败', 'panel.canceled': '已取消',
   'panel.duplicates': '发现重复文件', 'panel.create': '创建沙箱',

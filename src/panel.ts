@@ -1,8 +1,13 @@
 /** The complete wire shape for one authorized session. */
 export interface PanelSandbox {
   readonly sandboxId: string
+  /** Opaque per-session selection generation, independent of tool and timer updates. */
+  readonly selectionId?: string
   readonly templateId: string
   readonly state: string
+  readonly lastState?: 'running' | 'paused'
+  readonly startedAt?: string
+  readonly pausedAt?: string
   readonly endAt: string
   readonly provider: string
   readonly region?: string
@@ -12,6 +17,7 @@ export interface PanelActivity {
   readonly id: string
   readonly tool: string
   readonly sandboxId?: string
+  readonly commandPreview?: string
   readonly status: 'running' | 'done' | 'failed' | 'canceled'
   readonly startedAt: number
   readonly endedAt?: number
@@ -58,12 +64,20 @@ export class PanelState {
 
   select(id: string, sandbox: PanelSandbox | null): void {
     const state = this.session(id)
+    const old = state.sandbox
+    // An old command may finish after a switch, including a reconnect to the same ID.
+    if (old?.selectionId && sandbox?.selectionId && old.selectionId !== sandbox.selectionId) {
+      this.clearResult(state)
+      for (const item of state.activities) {
+        if (item.sandboxId === old.sandboxId) state.activities.delete(item)
+      }
+    }
     state.sandbox = sandbox
     this.changed(id, state)
   }
 
   /** Keep all concurrent calls, and only the most recent short-lived result. */
-  start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId'>) {
+  start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId' | 'commandPreview'>) {
     const state = this.session(id)
     const item: PanelActivity = { ...call, startedAt: Date.now(), status: 'running' }
     this.clearResult(state)
@@ -72,7 +86,8 @@ export class PanelState {
     return (status: Exclude<PanelActivity['status'], 'running'>, outcome?: PanelActivity['outcome']) => {
       if (!state.activities.delete(item)) return
       this.clearResult(state)
-      const result = { ...item, status, endedAt: Date.now(), ...(outcome ? { outcome } : {}) }
+      const { commandPreview, ...operation } = item
+      const result = { ...operation, status, endedAt: Date.now(), ...(outcome ? { outcome } : {}) }
       state.activities.add(result)
       state.timer = setTimeout(() => {
         if (state.activities.delete(result)) this.changed(id, state)

@@ -18,7 +18,7 @@ describe('E2B session activity', () => {
     expect(panelItems(undefined, t)).toEqual([])
     expect(panelItems({ ...snapshot, sandbox: null }, t)).toEqual([])
     const [row] = panelItems(snapshot, t)
-    expect(row).toMatchObject({ text: 'sbx-A · 运行中', status: 'inactive', time: null })
+    expect(row).toMatchObject({ text: 'sbx-A · 运行中', status: 'inactive', time: '—', action: { kind: 'expand' } })
     expect(row.details?.description?.join(' ')).toContain('cn-shenzhen')
     const id = 'sbx-00000000000000000999999'
     const [paused] = panelItems({ ...snapshot, sandbox: { ...snapshot.sandbox!, state: 'paused', sandboxId: id } }, t)
@@ -43,10 +43,26 @@ describe('E2B session activity', () => {
     const read = { ...run, id: 'read', tool: 'e2b_read_file' }
     const rows = panelItems({ ...snapshot, activities: [run, read] }, t)
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ text: 'sbx-A · 执行命令 · 2 项操作', time: 123, status: 'running' })
+    expect(rows[0]).toMatchObject({ text: 'sbx-A · 执行命令 · 2 项操作', time: '—', status: 'running' })
     expect(panelItems({ ...snapshot, activities: [{ ...run, status: 'canceled' }, read] }, t)[0].text).toBe('sbx-A · 读取文件')
     const stale: PanelActivity = { ...run, sandboxId: 'old', status: 'failed' }
     expect(panelItems({ ...snapshot, activities: [stale] }, t)).toEqual(panelItems(snapshot, t))
+  })
+
+  it('shows server runtime independently of command activity and freezes at a confirmed pause', () => {
+    vi.useFakeTimers()
+    try {
+      const sandbox = { ...snapshot.sandbox!, startedAt: '2026-12-18T23:50:00Z' }
+      vi.setSystemTime(new Date('2026-12-18T23:53:12Z'))
+      for (const activities of [[], [run], [{ ...run, status: 'failed' as const }]]) {
+        expect(panelItems({ ...snapshot, sandbox, activities }, t)[0].time).toBe('3分12秒')
+      }
+      const paused = { ...sandbox, state: 'paused', pausedAt: new Date().toISOString() }
+      vi.advanceTimersByTime(2000)
+      expect(panelItems({ ...snapshot, sandbox }, t)[0].time).toBe('3分14秒')
+      expect(panelItems({ ...snapshot, sandbox: paused }, t)[0].time).toBe('3分12秒')
+      expect(panelItems({ ...snapshot, sandbox: { ...paused, state: 'unknown' } }, t)[0].time).toBe('—')
+    } finally { vi.useRealTimers() }
   })
 
   it('keeps the selected ID first when checking or failing to connect to another sandbox', () => {

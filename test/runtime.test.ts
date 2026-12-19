@@ -51,9 +51,11 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     const signal = new AbortController().signal
     await expect(runtime.create(agent, undefined, signal)).resolves.toMatchObject({ sandboxId: 'sb-test' })
     const selected = () => runtime.panel.snapshot('test').sandbox
-    expect(selected()).toEqual({
+    expect(selected()).toMatchObject({
       sandboxId: 'sb-test', templateId: 'base', state: 'running', provider: 'custom', endAt: info.endAt,
+      startedAt: '2026-01-01T00:00:00.000Z',
     })
+    expect(selected()?.selectionId).toEqual(expect.any(String))
     expect(createBody).toMatchObject({ templateID: 'base', timeout: 300 })
     expect(await runtime.pause(agent, signal)).toBe(true)
     expect(selected()?.state).toBe('paused')
@@ -73,7 +75,9 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     const other = { session: { id: 'other' } } as Agent
     expect(runtime.panel.snapshot('other').sandbox).toBeNull()
     await runtime.connect(other, 'sb-test', signal)
-    expect(runtime.panel.snapshot('other').sandbox).toEqual(selected())
+    expect(runtime.panel.snapshot('other').sandbox).toMatchObject({
+      sandboxId: 'sb-test', templateId: 'base', state: 'running', provider: 'custom', endAt: info.endAt,
+    })
     expect(await runtime.destroy(agent, signal)).toBe(true)
     expect(selected()).toBeNull()
     expect(runtime.panel.snapshot('other').sandbox).toBeNull()

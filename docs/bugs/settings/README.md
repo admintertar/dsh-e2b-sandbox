@@ -1,6 +1,6 @@
 # E2B 沙箱设置页问题清单
 
-基线为插件 v0.2.0，以下调整待开发。对应[设置页面需求](../../requirements/e2b-sandbox-plugin-requirements.md#设置页面)。
+基线为插件 v0.2.0，以下问题已修复。对应[设置页面需求](../../requirements/e2b-sandbox-plugin-requirements.md#设置页面)。
 
 ## 01　由插件管理 API Key 凭据引用
 
@@ -11,7 +11,7 @@
 | 连接预设 | 新配置的默认凭据引用 |
 | --- | --- |
 | 阿里云极速版 | `ali_e2b_api_key` |
-| 自定义 E2B | `custom_e2b_api_key`（建议） |
+| 自定义 E2B | `custom_e2b_api_key` |
 
 后续新增服务商预设时分配独立引用。当前“自定义 E2B”只有一组配置，修改 URL 或域名仍属于同一预设。
 
