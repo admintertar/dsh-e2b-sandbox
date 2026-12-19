@@ -14,6 +14,15 @@ const snapshot: PanelSnapshot = {
 const run: PanelActivity = { id: 'cmd', tool: 'e2b_run_command', startedAt: 123, status: 'running', sandboxId: 'sbx-A' }
 
 describe('E2B session activity', () => {
+  it('shows acknowledged bytes and distinguishes upload phases', () => {
+    const upload = { confirmed: 24 * 1024 ** 2, total: 40 * 1024 ** 2, chunk: 3 }
+    for (const phase of ['transfer', 'merge', 'verify', 'commit'] as const) {
+      const activity = { ...run, tool: 'e2b_upload_workspace', upload: { ...upload, phase } }
+      const [row] = panelItems({ ...snapshot, activities: [activity] }, t)
+      expect(row.text).toContain(phase === 'transfer' ? '24 / 40 MiB · 60%' : zh[`panel.${phase}`])
+    }
+  })
+
   it('hides empty sessions and shows selected sandbox details without an active timer', () => {
     expect(panelItems(undefined, t)).toEqual([])
     expect(panelItems({ ...snapshot, sandbox: null }, t)).toEqual([])

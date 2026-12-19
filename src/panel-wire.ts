@@ -1,12 +1,15 @@
 /** Shared Remote descriptor. Both bundles use the same endpoint and cancellation contract. */
 import type { InvocationDescriptor, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { PanelSnapshot } from './panel.js'
+import type { CommandSnapshot } from './command-output.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 export const panelService = 'e2bSandboxPanel'
 export type PanelAction = 'pause' | 'destroy'
 export type PanelResult = 'ok' | 'stale' | 'failed' | 'busy'
 export interface PanelRemote {
+  output(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): AsyncIterable<CommandSnapshot>
+  stop(sessionId: string, sandboxId: string, selectionId: string, id: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
 }
@@ -66,4 +69,31 @@ export const manageDescriptor: InvocationDescriptor = {
   result: { mode: 'strict', typeSymbol: 'PanelResult', create: () => ({ parse: panelResult }), decode: panelResult },
 }
 
-export const panelDescriptors = [panelDescriptor, manageDescriptor]
+function parseOutput(value: unknown): CommandSnapshot {
+  const frame = value as CommandSnapshot
+  identifier(frame?.sessionId)
+  identifier(frame.sandboxId)
+  identifier(frame.selectionId)
+  if (!Array.isArray(frame.commands)) throw new TypeError('Invalid command output')
+  for (const command of frame.commands) {
+    identifier(command.id)
+    identifier(command.callId)
+    if (!Array.isArray(command.chunks) || command.chunks.some(chunk => !Number.isSafeInteger(chunk.sequence)
+      || typeof chunk.text !== 'string' || (chunk.stream !== 'stdout' && chunk.stream !== 'stderr'))) {
+      throw new TypeError('Invalid command chunk')
+    }
+  }
+  return frame
+}
+
+const target = [parameter('sessionId', 'SessionId'), parameter('sandboxId', 'string'), parameter('selectionId', 'string')]
+const outputDescriptor: InvocationDescriptor = {
+  ...panelDescriptor, id: PLUGIN_ID + '#e2bSandboxPanel/output', method: 'output', parameters: target,
+  result: { mode: 'strict', typeSymbol: 'CommandSnapshot', create: () => ({ parse: parseOutput }) },
+}
+const stopDescriptor: InvocationDescriptor = {
+  ...manageDescriptor, id: PLUGIN_ID + '#e2bSandboxPanel/stop', method: 'stop',
+  parameters: [...target, parameter('id', 'string')],
+}
+
+export const panelDescriptors = [panelDescriptor, manageDescriptor, outputDescriptor, stopDescriptor]

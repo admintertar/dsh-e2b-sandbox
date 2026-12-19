@@ -3,13 +3,15 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
-import { CommandExitError, E2B, SandboxError, SandboxNotFoundError, type Sandbox, type SandboxInfo } from 'e2b'
+import { E2B, SandboxError, SandboxNotFoundError, type Sandbox, type SandboxInfo } from 'e2b'
+import { CommandStore } from './commands.js'
 import { validateConfig, type ResolvedConfig } from './index.js'
 import { PanelState, type PanelSandbox } from './panel.js'
 import type { PanelAction, PanelResult } from './panel-wire.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 interface SessionSandbox {
+  commands: CommandStore
   sandbox: Sandbox
   info: PanelSandbox
   timer?: NodeJS.Timeout
@@ -84,6 +86,7 @@ export class SandboxRuntime extends Service {
   }
 
   private forget(id: string): void {
+    this.sessions.get(id)?.commands.close()
     clearTimeout(this.sessions.get(id)?.timer)
     this.sessions.delete(id)
     this.panel.clear(id)
@@ -217,7 +220,8 @@ export class SandboxRuntime extends Service {
       ...(provider === 'aliyun' ? { region: domain.split('.')[0] } : {}),
     }
     clearTimeout(this.sessions.get(id)?.timer)
-    this.sessions.set(id, { sandbox, connection, info })
+    this.sessions.get(id)?.commands.close()
+    this.sessions.set(id, { sandbox, connection, info, commands: new CommandStore() })
     this.refresh(connection, result.sandboxId, metadata)
     return result
   }
@@ -391,13 +395,20 @@ export class SandboxRuntime extends Service {
     }
   }
 
-  /** The SDK throws on non-zero process exits. Preserve exit status and both output streams. */
-  async run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal) {
-    const { sandbox, redact } = await this.selection(agent, signal)
+  async commandSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal) {
+    const selected = this.sessions.get(sessionId)
+    if (selected?.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId) return
+    const target = await this.resolveSelection(sessionId, signal).catch(() => undefined)
+    if (target && !signal.aborted && this.sessions.get(sessionId) === selected) {
+      return { commands: target.commands, sandbox: target.sandbox }
+    }
+  }
+
+  async run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId: string = randomUUID(), preview?: string) {
+    const { sandbox, commands, redact } = await this.selection(agent, signal)
     try {
-      return await sandbox.commands.run(command, { cwd, signal, timeoutMs: 115_000 })
+      return await commands.run(sandbox, callId, command, cwd, signal, preview)
     } catch (error) {
-      if (error instanceof CommandExitError) return error
       throw redact(error)
     }
   }
@@ -405,7 +416,10 @@ export class SandboxRuntime extends Service {
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
   dispose(): void {
     this.disposed = true
-    for (const selected of this.sessions.values()) clearTimeout(selected.timer)
+    for (const selected of this.sessions.values()) {
+      clearTimeout(selected.timer)
+      selected.commands.close()
+    }
     this.sessions.clear()
     this.management.clear()
     this.panel.dispose()

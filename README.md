@@ -68,6 +68,10 @@ Confirmation is valid once for 10 minutes in the same session and sandbox connec
 
 Each upload allows 10,000 files, 64 MiB per file and 256 MiB total. It skips symbolic links, `.git`, `node_modules`, `.ssh`, `.aws`, `.npmrc`, `.netrc`, `.env`, `.env.*` and common private key filenames. Other files, including those covered by `.gitignore`, may be uploaded. Review the workspace for sensitive data first.
 
+Alibaba Cloud limits each request body to 32 MiB including multipart overhead. Uploads use chunks of at most 8 MiB there. Custom services receive a single upload first and switch to chunks for files over 8 MiB on an explicit size rejection. New and confirmed replacement files are staged in the destination directory. Multiple chunks require `cat` in the sandbox and space for the parts and assembled file. The Host verifies size and SHA-256 and rechecks the destination before renaming. [Alibaba Cloud upload limits](https://help.aliyun.com/zh/agent-sandbox/upload-large-files-to-fc-agent-sandbox)
+
+Session activity shows acknowledged bytes per file, then merge, verification and destination update. The result includes `uploaded_bytes` and `uploaded_paths`. On failure, check `failed_path`, `failed_phase`, `failed_chunk` and `confirmed_bytes`. The `cleanup_failed_paths` list identifies files whose temporary cleanup could not be confirmed. Check the destination if the final move was unconfirmed, rescan with `{}` and review conflicts before retrying.
+
 ## Scope and compatibility
 
 The plugin exposes dedicated E2B tools and does not replace DSH's built-in Bash or Filesystem. CPU and memory sizing, network policies, and OSS mounts are outside the first release. Alibaba Cloud's E2B-compatible service may support a subset of the full E2B API.

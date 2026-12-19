@@ -6,6 +6,7 @@ import { RemoteAccessService } from '@deepseek-ai/dsh-api-remote-access'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry'
 import { PanelState } from '../src/panel.ts'
+import { CommandStore } from '../src/commands.ts'
 import { panelStream, servePanel } from '../src/panel-remote.ts'
 import { panelSource } from '../src/client/panel-source.ts'
 import { panelDescriptor, panelDescriptors, type PanelRemote } from '../src/panel-wire.ts'
@@ -23,7 +24,9 @@ describe('session-authorized E2B panel stream', () => {
     const manage = vi.fn(async (_session, _sandbox, _selection, _action, _signal, allowed) => {
       return allowed() ? 'ok' as const : 'stale' as const
     })
-    const owner = ctx.plugin(scope => { servePanel(scope, { panel, manage }) })
+    const commands = new CommandStore()
+    const commandSelection = vi.fn(async () => ({ commands, sandbox: {} }) as never)
+    const owner = ctx.plugin(scope => { servePanel(scope, { panel, manage, commandSelection }) })
     await owner
     await vi.waitFor(() => expect(ctx.typert.local.get('e2bSandboxPanel/watch')).toBeDefined())
     const remote = ctx.get('e2bSandboxPanel') as PanelRemote
@@ -39,6 +42,26 @@ describe('session-authorized E2B panel stream', () => {
     await expect(ctx.typertGateway.invoke({ ...mutation, args: { ...args, action: 'invalid' }, peer: { principal: { kind: 'owner' }, signal } }))
       .rejects.toThrow()
     expect(manage).not.toHaveBeenCalled()
+    const target = { sessionId: 'one', sandboxId: 'A', selectionId: 'choice' }
+    const guest = { principal: { kind: 'guest' }, signal }
+    const output = { ...request, method: 'output', args: target, peer: guest }
+    const stop = { ...output, method: 'stop', args: { ...target, id: 'task' } }
+    await expect(ctx.typertGateway.stream(output)).rejects.toMatchObject({ code: 'remote-access/denied' })
+    await expect(ctx.typertGateway.invoke(stop)).rejects.toMatchObject({ code: 'remote-access/denied' })
+    expect(commandSelection).not.toHaveBeenCalled()
+    let granted = true
+    const policy = ctx.inject(['remoteAccess'], scope => {
+      scope.remoteAccess.registerPolicy('guest' as never, {
+        bindings: () => granted ? [{ resource: { kind: 'session', id: 'one' }, role: { actions: ['e2bSandboxPanel/output'] } }] : [],
+      })
+    })
+    await policy
+    const reader = (await ctx.typertGateway.stream(output))[Symbol.asyncIterator]()
+    expect((await reader.next()).value).toEqual({ ...target, commands: [] })
+    await expect(ctx.typertGateway.invoke(stop)).rejects.toMatchObject({ code: 'remote-access/denied' })
+    granted = false
+    expect((await reader.next()).done).toBe(true)
+    await policy.dispose()
     // Bridge the real Client Remote and Host Gateway in memory, without a WebSocket.
     const client = new Context()
     const clientRegistry = client.plugin(TypertRegistry)
@@ -64,6 +87,12 @@ describe('session-authorized E2B panel stream', () => {
     const clientService = client.plugin(clientGateway)
     await clientService
     const unmount = await client.remote.$mount({ package: 'dsh-e2b-sandbox', descriptors: panelDescriptors })
+    const viewer = client.remote.e2bSandboxPanel.output('one', 'A', 'choice', signal)[Symbol.asyncIterator]()
+    expect((await viewer.next()).value).toEqual({ ...target, commands: [] })
+    await expect(client.remote.e2bSandboxPanel.stop('one', 'A', 'choice', 'task', signal))
+      .resolves.toEqual({ ok: true, value: 'stale' })
+    commands.close()
+    expect((await viewer.next()).done).toBe(true)
     await expect(client.remote.e2bSandboxPanel.manage('one', 'A', 'choice', 'pause', signal)).resolves.toEqual({ ok: true, value: 'ok' })
     expect(manage).toHaveBeenCalledWith('one', 'A', 'choice', 'pause', expect.any(AbortSignal), expect.any(Function))
     const stream = client.remote.e2bSandboxPanel.watch('one', signal)
