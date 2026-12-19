@@ -32,6 +32,12 @@ interface CommandSnapshot {
   selectionId: string;
   commands: CommandView[];
 }
+interface UploadProgress {
+  phase: 'transfer' | 'merge' | 'verify' | 'commit';
+  confirmed: number;
+  total: number;
+  chunk: number;
+}
 /** The complete wire shape for one authorized session. */
 interface PanelSandbox {
   readonly sandboxId: string;
@@ -51,6 +57,7 @@ interface PanelActivity {
   readonly tool: string;
   readonly sandboxId?: string;
   readonly commandPreview?: string;
+  readonly upload?: UploadProgress;
   readonly status: 'running' | 'done' | 'failed' | 'canceled';
   readonly startedAt: number;
   readonly endedAt?: number;
@@ -71,6 +78,7 @@ declare class PanelState {
   select(id: string, sandbox: PanelSandbox | null): void;
   /** Keep all concurrent calls, and only the most recent short-lived result. */
   start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId' | 'commandPreview'>): (status: Exclude<PanelActivity["status"], "running">, outcome?: PanelActivity["outcome"]) => void;
+  uploadProgress(id: string, callId: string, progress: UploadProgress): void;
   clear(id: string): void;
   dispose(): void;
   private clearResult;
