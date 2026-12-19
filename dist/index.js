@@ -29938,6 +29938,35 @@ var FileReturnStore = class {
 			if (!this.fs.contains(root, resolved)) throw stale("工作区目标越界");
 		}
 	}
+	async localBlockReason(root, absolutePath, signal) {
+		const relativePath = relative(root.displayPath, absolutePath);
+		if (relativePath === ".." || relativePath.startsWith(".." + sep) || isAbsolute(relativePath)) return "目标路径越过当前工作区边界";
+		const parts = relativePath.split(sep).filter(Boolean);
+		for (let index = 0; index < parts.length; index++) {
+			signal.throwIfAborted();
+			const current = resolve(root.displayPath, ...parts.slice(0, index + 1));
+			let link;
+			try {
+				link = await this.fs.lstat(current, void 0, signal);
+			} catch {
+				if (signal.aborted) throw signal.reason;
+				return "无法安全检查工作区目标路径";
+			}
+			if (!link) {
+				if (index < parts.length - 1) return "目标父目录不存在，请先创建目录并重新比较";
+				continue;
+			}
+			if (link.type === "symlink") return "工作区目标路径包含符号链接";
+			if (link.type === "other" || index < parts.length - 1 && link.type !== "directory" || index === parts.length - 1 && link.type !== "file") return "工作区目标路径包含非普通文件组件";
+			try {
+				const resolved = await this.fs.resolve(current, { signal });
+				if (!this.fs.contains(root, resolved)) return "目标路径越过当前工作区边界";
+			} catch {
+				if (signal.aborted) throw signal.reason;
+				return "无法安全解析工作区目标路径";
+			}
+		}
+	}
 	async compare(target, basePath, selectedPaths, signal) {
 		target.check();
 		signal.throwIfAborted();
@@ -30024,12 +30053,24 @@ var FileReturnStore = class {
 		const remote = /* @__PURE__ */ new Map();
 		for (const file of files.values()) {
 			const targetPath = resolve(workspace, ...[baseRelative, file.path].filter(Boolean).join("/").split("/"));
+			const blockReason = await this.localBlockReason(root, targetPath, signal);
+			if (blockReason) {
+				entries.set(file.path, {
+					path: file.path,
+					sourcePath: file.sourcePath,
+					size: file.size,
+					status: "blocked",
+					reason: blockReason,
+					sourceHash: file.hash,
+					sourceText: textPreview(file.bytes)
+				});
+				continue;
+			}
 			const destination = await this.fs.resolve(targetPath, { signal });
 			if (!this.fs.contains(root, destination)) {
 				blocked(file.path, file.sourcePath, "目标路径越过当前工作区边界", file.size);
 				continue;
 			}
-			await this.assertLocalParents(root, targetPath, signal, true);
 			const link = await this.fs.lstat(targetPath, void 0, signal);
 			const info = await this.fs.stat(destination, signal);
 			localVersions.set(file.path, info === void 0 ? void 0 : String(info.version));
@@ -30102,25 +30143,6 @@ var FileReturnStore = class {
 			const root = await this.fs.resolve(workspace, { signal: combined });
 			if (workspace !== scan.workspace || String(root.targetKey) !== scan.rootKey) throw stale();
 			for (const file of scan.files.values()) {
-				const current = await remoteFingerprint(target.sandbox, file.sourcePath, combined);
-				await this.assertRemoteParents(target, file.sourcePath, combined, true);
-				if (!sameFingerprint(current, scan.source.get(file.path))) throw stale();
-				const targetPath = resolve(workspace, ...[scan.basePath, file.path].filter(Boolean).join("/").split("/"));
-				await this.assertLocalParents(root, targetPath, combined, true);
-				const destination = await this.fs.resolve(targetPath, { signal: combined });
-				const info = await this.fs.stat(destination, combined);
-				if ((info === void 0 ? void 0 : String(info.version)) !== scan.localVersions.get(file.path)) throw stale();
-				const bytes = info?.type === "file" ? await this.fs.readBytes(destination, combined, MAX_WORKSPACE_FILE_BYTES) : void 0;
-				if (!sameFingerprint(info === void 0 ? void 0 : info.type === "file" ? {
-					kind: "file",
-					size: info.size ?? bytes?.byteLength ?? 0,
-					hash: bytes ? hashBytes(bytes) : void 0
-				} : {
-					kind: "other",
-					size: info.size ?? 0
-				}, scan.remote.get(file.path))) throw stale();
-			}
-			for (const file of scan.files.values()) {
 				if (!selected.has(file.path)) continue;
 				const entry = scan.entries.get(file.path);
 				if (!entry || entry.status === "blocked" || entry.status !== "new" && !overwrite.has(file.path)) {
@@ -30129,9 +30151,13 @@ var FileReturnStore = class {
 				}
 				combined.throwIfAborted();
 				target.check();
-				const targetPath = resolve(workspace, ...[scan.basePath, file.path].filter(Boolean).join("/").split("/"));
+				if (this.ctx.workingDirectory.host(target.session)) throw stale("当前会话已切换到远程工作区，请重新比较");
+				const currentWorkspace = this.ctx.workingDirectory.get(target.session);
+				const currentRoot = await this.fs.resolve(currentWorkspace, { signal: combined });
+				if (currentWorkspace !== scan.workspace || String(currentRoot.targetKey) !== scan.rootKey) throw stale();
+				const targetPath = resolve(currentWorkspace, ...[scan.basePath, file.path].filter(Boolean).join("/").split("/"));
 				const destination = await this.fs.resolve(targetPath, { signal: combined });
-				await this.assertLocalParents(root, targetPath, combined, true);
+				await this.assertLocalParents(currentRoot, targetPath, combined, true);
 				if (!this.fs.contains(root, destination)) {
 					pending.push(file.path);
 					continue;
@@ -30142,6 +30168,15 @@ var FileReturnStore = class {
 				}
 				const info = await this.fs.stat(destination, combined);
 				if ((info === void 0 ? void 0 : String(info.version)) !== scan.localVersions.get(file.path)) throw stale();
+				const currentBytes = info?.type === "file" ? await this.fs.readBytes(destination, combined, MAX_WORKSPACE_FILE_BYTES) : void 0;
+				if (!sameFingerprint(info === void 0 ? void 0 : info.type === "file" ? {
+					kind: "file",
+					size: info.size ?? currentBytes?.byteLength ?? 0,
+					hash: currentBytes ? hashBytes(currentBytes) : void 0
+				} : {
+					kind: "other",
+					size: info.size ?? 0
+				}, scan.remote.get(file.path))) throw stale();
 				let expected;
 				if (!info) expected = { kind: "createIfAbsent" };
 				else if (info.type === "file" && String(info.version) === scan.localVersions.get(file.path)) expected = {
@@ -30152,10 +30187,17 @@ var FileReturnStore = class {
 					pending.push(file.path);
 					continue;
 				}
+				await this.assertRemoteParents(target, file.sourcePath, combined, true);
+				const currentSource = await remoteFingerprint(target.sandbox, file.sourcePath, combined);
+				if (!sameFingerprint(currentSource, scan.source.get(file.path)) || currentSource?.hash !== file.hash) throw stale();
+				combined.throwIfAborted();
+				target.check();
+				if (this.ctx.workingDirectory.host(target.session)) throw stale("当前会话已切换到远程工作区，请重新比较");
+				if (this.ctx.workingDirectory.get(target.session) !== currentWorkspace) throw stale();
 				try {
 					await this.fs.writeBytes(destination, file.bytes, expected, combined, {
 						mode: "workspace-write",
-						workspaceRoot: workspace,
+						workspaceRoot: currentWorkspace,
 						sessionId: String(target.session.id)
 					});
 					completed.push(file.path);

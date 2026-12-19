@@ -101,6 +101,38 @@ export class FileReturnStore {
     }
   }
 
+  private async localBlockReason(root: FsTarget, absolutePath: string, signal: AbortSignal): Promise<string | undefined> {
+    const relativePath = relative(root.displayPath, absolutePath)
+    if (relativePath === '..' || relativePath.startsWith('..' + sep) || isAbsolute(relativePath)) return '目标路径越过当前工作区边界'
+    const parts = relativePath.split(sep).filter(Boolean)
+    for (let index = 0; index < parts.length; index++) {
+      signal.throwIfAborted()
+      const current = resolve(root.displayPath, ...parts.slice(0, index + 1))
+      let link: Awaited<ReturnType<FileSystem['lstat']>>
+      try { link = await this.fs.lstat(current, undefined, signal) }
+      catch {
+        if (signal.aborted) throw signal.reason
+        return '无法安全检查工作区目标路径'
+      }
+      if (!link) {
+        if (index < parts.length - 1) return '目标父目录不存在，请先创建目录并重新比较'
+        continue
+      }
+      if (link.type === 'symlink') return '工作区目标路径包含符号链接'
+      if (link.type === 'other' || (index < parts.length - 1 && link.type !== 'directory') || (index === parts.length - 1 && link.type !== 'file')) {
+        return '工作区目标路径包含非普通文件组件'
+      }
+      try {
+        const resolved = await this.fs.resolve(current, { signal })
+        if (!this.fs.contains(root, resolved)) return '目标路径越过当前工作区边界'
+      } catch {
+        if (signal.aborted) throw signal.reason
+        return '无法安全解析工作区目标路径'
+      }
+    }
+    return undefined
+  }
+
   async compare(target: ReturnTarget, basePath: string, selectedPaths: readonly string[], signal: AbortSignal): Promise<ReturnComparison> {
     target.check(); signal.throwIfAborted()
     if (this.ctx.workingDirectory.host(target.session)) throw stale('当前会话选择了远程工作区，请切回本机工作区后重试')
@@ -156,9 +188,13 @@ export class FileReturnStore {
     const remote = new Map<string, RemoteFingerprint | undefined>()
     for (const file of files.values()) {
       const targetPath = resolve(workspace, ...[baseRelative, file.path].filter(Boolean).join('/').split('/'))
+      const blockReason = await this.localBlockReason(root, targetPath, signal)
+      if (blockReason) {
+        entries.set(file.path, { path: file.path, sourcePath: file.sourcePath, size: file.size, status: 'blocked', reason: blockReason, sourceHash: file.hash, sourceText: textPreview(file.bytes) })
+        continue
+      }
       const destination = await this.fs.resolve(targetPath, { signal })
       if (!this.fs.contains(root, destination)) { blocked(file.path, file.sourcePath, '目标路径越过当前工作区边界', file.size); continue }
-      await this.assertLocalParents(root, targetPath, signal, true)
       const link = await this.fs.lstat(targetPath, undefined, signal)
       const info = await this.fs.stat(destination, signal)
       localVersions.set(file.path, info === undefined ? undefined : String(info.version))
@@ -191,34 +227,35 @@ export class FileReturnStore {
       const workspace = this.ctx.workingDirectory.get(target.session); const root = await this.fs.resolve(workspace, { signal: combined })
       if (workspace !== scan.workspace || String(root.targetKey) !== scan.rootKey) throw stale()
       for (const file of scan.files.values()) {
-        const current = await remoteFingerprint(target.sandbox, file.sourcePath, combined)
-        await this.assertRemoteParents(target, file.sourcePath, combined, true)
-        if (!sameFingerprint(current, scan.source.get(file.path))) throw stale()
-        const targetPath = resolve(workspace, ...[scan.basePath, file.path].filter(Boolean).join('/').split('/'))
-        await this.assertLocalParents(root, targetPath, combined, true)
-        const destination = await this.fs.resolve(targetPath, { signal: combined })
-        const info = await this.fs.stat(destination, combined)
-        if ((info === undefined ? undefined : String(info.version)) !== scan.localVersions.get(file.path)) throw stale()
-        const bytes = info?.type === 'file' ? await this.fs.readBytes(destination, combined, MAX_WORKSPACE_FILE_BYTES) : undefined
-        const fingerprint: RemoteFingerprint | undefined = info === undefined ? undefined : info.type === 'file' ? { kind: 'file', size: info.size ?? bytes?.byteLength ?? 0, hash: bytes ? hashBytes(bytes) : undefined } : { kind: 'other', size: info.size ?? 0 }
-        if (!sameFingerprint(fingerprint, scan.remote.get(file.path))) throw stale()
-      }
-      for (const file of scan.files.values()) {
         if (!selected.has(file.path)) continue
         const entry = scan.entries.get(file.path)
         if (!entry || entry.status === 'blocked' || (entry.status !== 'new' && !overwrite.has(file.path))) { pending.push(file.path); continue }
         combined.throwIfAborted(); target.check()
-        const targetPath = resolve(workspace, ...[scan.basePath, file.path].filter(Boolean).join('/').split('/')); const destination = await this.fs.resolve(targetPath, { signal: combined })
-        await this.assertLocalParents(root, targetPath, combined, true)
+        if (this.ctx.workingDirectory.host(target.session)) throw stale('当前会话已切换到远程工作区，请重新比较')
+        const currentWorkspace = this.ctx.workingDirectory.get(target.session)
+        const currentRoot = await this.fs.resolve(currentWorkspace, { signal: combined })
+        if (currentWorkspace !== scan.workspace || String(currentRoot.targetKey) !== scan.rootKey) throw stale()
+        const targetPath = resolve(currentWorkspace, ...[scan.basePath, file.path].filter(Boolean).join('/').split('/')); const destination = await this.fs.resolve(targetPath, { signal: combined })
+        await this.assertLocalParents(currentRoot, targetPath, combined, true)
         if (!this.fs.contains(root, destination)) { pending.push(file.path); continue }
         const link = await this.fs.lstat(targetPath, undefined, combined); if (link?.type === 'symlink') { pending.push(file.path); continue }
         const info = await this.fs.stat(destination, combined)
         if ((info === undefined ? undefined : String(info.version)) !== scan.localVersions.get(file.path)) throw stale()
+        const currentBytes = info?.type === 'file' ? await this.fs.readBytes(destination, combined, MAX_WORKSPACE_FILE_BYTES) : undefined
+        const currentFingerprint: RemoteFingerprint | undefined = info === undefined ? undefined : info.type === 'file' ? { kind: 'file', size: info.size ?? currentBytes?.byteLength ?? 0, hash: currentBytes ? hashBytes(currentBytes) : undefined } : { kind: 'other', size: info.size ?? 0 }
+        if (!sameFingerprint(currentFingerprint, scan.remote.get(file.path))) throw stale()
         let expected: { kind: 'createIfAbsent' } | { kind: 'replaceIfVersion'; version: FsVersion } | undefined
         if (!info) expected = { kind: 'createIfAbsent' }
         else if (info.type === 'file' && String(info.version) === scan.localVersions.get(file.path)) expected = { kind: 'replaceIfVersion', version: info.version }
         if (!expected) { pending.push(file.path); continue }
-        try { await this.fs.writeBytes(destination, file.bytes, expected, combined, { mode: 'workspace-write', workspaceRoot: workspace, sessionId: String(target.session.id) } as never); completed.push(file.path) }
+        await this.assertRemoteParents(target, file.sourcePath, combined, true)
+        const currentSource = await remoteFingerprint(target.sandbox, file.sourcePath, combined)
+        if (!sameFingerprint(currentSource, scan.source.get(file.path)) || currentSource?.hash !== file.hash) throw stale()
+        combined.throwIfAborted(); target.check()
+        if (this.ctx.workingDirectory.host(target.session)) throw stale('当前会话已切换到远程工作区，请重新比较')
+        const confirmedWorkspace = this.ctx.workingDirectory.get(target.session)
+        if (confirmedWorkspace !== currentWorkspace) throw stale()
+        try { await this.fs.writeBytes(destination, file.bytes, expected, combined, { mode: 'workspace-write', workspaceRoot: currentWorkspace, sessionId: String(target.session.id) } as never); completed.push(file.path) }
         catch { if (combined.aborted) throw new Error('canceled'); failedPath = file.path; pending.push(file.path); break }
       }
       for (const path of selected) if (!completed.includes(path) && !pending.includes(path)) pending.push(path)

@@ -17,6 +17,7 @@ function harness() {
   let workspace = '/workspace'
   let targetAllowed = true
   let writes = 0
+  let afterWrite: (() => void) | undefined
   const fs = {
     async resolve(path: string) { return path === '/workspace' ? root : { displayPath: path, targetKey: path } },
     contains(parent: { displayPath: string }, child: { displayPath: string }) { return child.displayPath === parent.displayPath || child.displayPath.startsWith(parent.displayPath + '/') },
@@ -29,6 +30,7 @@ function harness() {
     async lstat(path: string) {
       if (localLinks.has(path)) return { type: 'symlink' as const, version: 'link' }
       if (path === '/workspace') return { type: 'directory' as const, version: 'root-v1' }
+      if ([...localLinks.keys()].some(link => path.startsWith(link + '/'))) return undefined
       if (local.has(path)) return { type: 'file' as const, version: 'file' }
       return undefined
     },
@@ -40,6 +42,7 @@ function harness() {
       if (expected.kind === 'createIfAbsent' && current) throw new Error('exists')
       if (expected.kind === 'replaceIfVersion' && !current) throw new Error('stale')
       local.set(target.displayPath, new Uint8Array(bytes))
+      afterWrite?.()
       return { operation: current ? 'update' : 'create', version: 'written' }
     },
   }
@@ -85,6 +88,7 @@ function harness() {
   return {
     local, localLinks, remote, remoteLinks, store, selected,
     setWorkspace(path: string) { workspace = path },
+    afterWrite(callback: () => void) { afterWrite = callback },
     revoke() { targetAllowed = false },
     writes: () => writes,
   }
@@ -115,6 +119,50 @@ describe('selected sandbox file return', () => {
     const result = await h.store.apply(h.selected as never, comparison.scanId, ['new.txt'], [], new AbortController().signal)
     expect(result.status).toBe('stale')
     expect(h.writes()).toBe(0)
+  })
+
+  it('stops remaining files when a later source changes during a partial write', async () => {
+    const h = harness()
+    h.remote.set('/home/user/workspace/a.txt', enc.encode('A'))
+    h.remote.set('/home/user/workspace/b.txt', enc.encode('B'))
+    const comparison = await h.store.compare(h.selected as never, '/home/user/workspace', ['a.txt', 'b.txt'], new AbortController().signal)
+    h.afterWrite(() => h.remote.set('/home/user/workspace/b.txt', enc.encode('changed')))
+    const result = await h.store.apply(h.selected as never, comparison.scanId, ['a.txt', 'b.txt'], [], new AbortController().signal)
+    expect(result).toMatchObject({ status: 'stale', completedPaths: ['a.txt'], pendingPaths: ['b.txt'] })
+    expect(new TextDecoder().decode(h.local.get('/workspace/a.txt'))).toBe('A')
+    expect(h.local.has('/workspace/b.txt')).toBe(false)
+  })
+
+  it('stops remaining files when the session workspace changes during a partial write', async () => {
+    const h = harness()
+    h.remote.set('/home/user/workspace/a.txt', enc.encode('A'))
+    h.remote.set('/home/user/workspace/b.txt', enc.encode('B'))
+    const comparison = await h.store.compare(h.selected as never, '/home/user/workspace', ['a.txt', 'b.txt'], new AbortController().signal)
+    h.afterWrite(() => h.setWorkspace('/elsewhere'))
+    const result = await h.store.apply(h.selected as never, comparison.scanId, ['a.txt', 'b.txt'], [], new AbortController().signal)
+    expect(result).toMatchObject({ status: 'stale', completedPaths: ['a.txt'], pendingPaths: ['b.txt'] })
+    expect(h.local.has('/workspace/b.txt')).toBe(false)
+    expect(h.local.has('/elsewhere/b.txt')).toBe(false)
+  })
+
+  it('classifies target and ancestor symlinks as blocked entries during comparison', async () => {
+    const h = harness()
+    h.remote.set('/home/user/workspace/target-link.txt', enc.encode('target'))
+    h.remote.set('/home/user/workspace/parent-link/file.txt', enc.encode('child'))
+    h.localLinks.set('/workspace/target-link.txt', '/outside/target.txt')
+    h.localLinks.set('/workspace/parent-link', '/outside')
+    const comparison = await h.store.compare(h.selected as never, '/home/user/workspace', ['target-link.txt', 'parent-link/file.txt'], new AbortController().signal)
+    expect(comparison.entries.map(entry => [entry.path, entry.status])).toEqual([
+      ['target-link.txt', 'blocked'], ['parent-link/file.txt', 'blocked'],
+    ])
+    expect(comparison.entries.every(entry => entry.reason?.includes('符号链接'))).toBe(true)
+  })
+
+  it('classifies a missing workspace parent as a blocked path', async () => {
+    const h = harness()
+    h.remote.set('/home/user/workspace/not-created/file.txt', enc.encode('child'))
+    const comparison = await h.store.compare(h.selected as never, '/home/user/workspace', ['not-created/file.txt'], new AbortController().signal)
+    expect(comparison.entries).toMatchObject([{ path: 'not-created/file.txt', status: 'blocked', reason: '目标父目录不存在，请先创建目录并重新比较' }])
   })
 
   it('writes only selected new files and skips same/conflict until confirmed', async () => {
