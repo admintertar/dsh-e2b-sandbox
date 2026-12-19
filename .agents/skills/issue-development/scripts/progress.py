@@ -155,8 +155,9 @@ def update_board(args, path, comment):
 
 
 def find_progress(issue_path, marker, author):
-    # GitHub lists issue comments oldest first. A later handoff supersedes this run.
+    # Each contiguous run is an append-only history, ordered oldest first by GitHub.
     previous = None
+    seen = set()
     for comment in pages(issue_path + "/comments"):
         body = comment["body"] or ""
         if not body.startswith(MARKER):
@@ -167,11 +168,20 @@ def find_progress(issue_path, marker, author):
         if lines[0] == marker:
             if (comment.get("user") or {}).get("login") != author:
                 raise RuntimeError("任务码属于其他账号或作者无法确认，请核实进度评论")
-            if previous:
-                raise RuntimeError("发现多条同任务进度评论，请先核实归属")
-            previous = comment
-        elif previous or lines[5] not in {f"**开发状态**　{s}" for s in FINISHED}:
-            raise RuntimeError("已有其他执行会话在跟进，请核实原进度评论")
+        if previous:
+            prior = previous["body"].splitlines()
+            if lines[0] == prior[0]:
+                same_author = (comment.get("user") or {}).get("login") == (previous.get("user") or {}).get("login")
+                if lines[3] != prior[3] or not same_author:
+                    raise RuntimeError("同任务的执行会话名称或评论作者不一致，请核实归属")
+            elif lines[0] in seen or prior[5] not in {f"**开发状态**　{s}" for s in FINISHED}:
+                raise RuntimeError("任务历史存在交叉认领，请核实最新进度评论")
+        seen.add(lines[0])
+        previous = comment
+    if previous and previous["body"].splitlines()[0] != marker:
+        if marker in seen or previous["body"].splitlines()[5] not in {f"**开发状态**　{s}" for s in FINISHED}:
+            raise RuntimeError("已有其他执行会话在跟进，请核实最新进度评论")
+        return None
     return previous
 
 
@@ -193,10 +203,9 @@ def publish_locked(args):
             raise RuntimeError("执行会话名称与进度评论不符")
         if previous["body"].splitlines()[5] in {f"**开发状态**　{s}" for s in FINISHED} and previous["body"] != body:
             raise RuntimeError("原执行会话已结束，请核实后再派单")
+    # Reuse an identical latest entry when retrying a partially completed sync.
+    if previous and previous["body"] == body:
         saved = previous
-        if previous["body"] != body:
-            path = f"repos/{args.repo}/issues/comments/{previous['id']}"
-            saved = api(path, "PATCH", {"body": body})
     else:
         saved = api(issue_path + "/comments", "POST", {"body": body})
         confirmed = find_progress(issue_path, marker, author)
