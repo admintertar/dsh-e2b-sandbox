@@ -1,3 +1,4 @@
 interface:
   display_name: "release-update-market"
-  short_description: "发布 E2B Sandbox 插件并同步插件市场的 tarball 下载地址"
+  short_description: "发布 DSH 插件并同步市场 tarball"
+  default_prompt: "使用 $release-update-market 发布这个 DSH 插件并同步插件市场。"
