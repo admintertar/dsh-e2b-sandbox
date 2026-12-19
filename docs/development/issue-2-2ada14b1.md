@@ -156,7 +156,8 @@ E2B 沙箱                                                    ①
 
 ## 风险和未验证项
 
-- E2B SDK 2.51.0 在公开 CommandHandle API 下会累计 stdout/stderr。对私有 `_stdout` / `_stderr` 修剪依赖锁定 SDK 实现。测试应明确断言 SDK 版本和私有字段存在，升级或形态改变时让测试失败，避免静默丢失内存限制。
+- E2B SDK 2.51.0 在公开 CommandHandle API 下会累计 stdout/stderr。对私有 `Commands.start()`、`_stdout` 和 `_stderr` 修剪依赖锁定 SDK 实现。测试锁定 package-lock 的 `e2b` 版本并在句柄字段缺失时失败，但没有直接实例化真实 SDK 句柄。
+- 目前的中文与半行专项以完整字符串模拟 SDK callback，不覆盖 TextDecoder 的 UTF-8 多字节拆帧；真实 SDK 句柄和分字节解码仍待验证。
 - SDK callback 在句柄内部先追加文本再调用插件，因此单个协议分片可能短暂超出缓存限额。常驻缓冲上界可计算，入站单分片长度、JavaScript 拼接/Remote 序列化副本及真实进程 RSS 峰值仍未量化。
 - 大输出工具最终结果仍需要返回有界字符串。stderr 出现后会按 stderr 尾部长度缩减 stdout 前缀预算，并准确设置 `truncated`。
 - `CommandHandle.kill()` 针对命令 PID。上游报告 shell 子进程可能在 kill 成功后存活，Box 能使用真实配置时需核验进程树，否则该项保持未验证。https://github.com/e2b-dev/E2B/issues/1034
@@ -173,6 +174,7 @@ E2B 沙箱                                                    ①
 | 2026-12-20 | Box 候选复测 | main1 对修复候选 `3beb7ae200f2e6200480fb61b809bb20b26fd147` 的专项运行 42 项中 41 项通过，1 项失败 | 剩余失败来自 stale-selection 测试把 mock `wait` 写成 Promise 而不是 `CommandHandle.wait()` 方法；同步修正 mock，并提前附加预期拒绝断言以消除未处理拒绝警告。全量测试、typecheck、build 尚未运行 | 推送修复后的精确 SHA，请调度更新 main1 登记后再次复测 |
 | 2026-12-20 | Box 全量测试首轮 | main1 对 `4155972b38493722bed8ae4cb288afe223cb99a8` 的专项 42 项通过；完整 `npm test` 为 74/76 项通过，2 项失败，其余 9 个测试文件通过 | `test/panel-lifecycle.test.ts` 两个旧 fixture 仍 spy `Sandbox.commands.run`，而实现使用 `commands.start()`；mock 未拦截调用导致 E2B SDK 访问测试端点并收到网络错误。已将 fixture 更新为 mock `CommandHandle`，使生命周期测试覆盖新调用入口。typecheck/build 尚未运行 | 推送修复后的精确 SHA，请调度更新 main1 登记后继续全量验证 |
 | 2026-12-20 | Box typecheck 首轮 | main1 对候选 `0a4c1f43f6cf0d2749f88d25fda45a3588654a1f` 的专项 54/54 项、完整 `npm test` 76/76 项通过；`npm run typecheck` 发现 5 个类型错误，build 尚未运行 | SDK `Commands.start` 私有声明导致直接类型查询失败，回调参数失去推导；SDK kill Promise 可选属性未收窄；工具 `callId` 输入类型过窄；测试引用 SDK 私有方法类型。已改为局部结构接口并显式收窄这些边界 | 推送类型修复候选，更新 #15 的精确 SHA 后重跑测试、typecheck 与 build |
+| 2026-12-20 | Box 验证通过（dist 待回归） | main1 对 SHA `c576d1b8eb25c3dc1d2c142abcf234a099208d00` 运行专项 54/54、完整 `npm test` 76/76、`npm run typecheck` 和 `npm run build`，均通过；依赖安装已在同一锁文件候选 `3fe3643` 完成 | 输入 tree `8437f1c00759889773f0ed8fd86e8802bd8c7820`。Build 生成并从 Box 取回 `dist/index.js`、`dist/client.js`、`dist/index.d.ts`、`dist/client.d.ts`；SHA-256 依次为 `2f632ab6a2eb33d74dba6011bdbbdc4505e3c16d62ec0be0cc779dc8d5340847`、`0c2d29e3bd6820a57ab7ed12b384cef736868e7c0ed7e120ce5c561f2c05d949`、`8d07e272b6efaee678bc13400f009371ea717f4a9e801e031b2b69e3b501809d`、`3f28870b19fcbacda58f5afda847ad78f035bf39afeb1380368a6c3b55bc8bd6`。Diff 共增加 1,226 行、删除 135 行。Box 未配置 `DSH_E2B_API_KEY` 或 `DSH_E2B_CUSTOM_API_KEY`，真实服务及进程树检查未运行 | 在本地提交生成的 dist 和验证记录，推送最终 SHA；请调度更新 #15 后由 Box 对最终 SHA 重跑专项、全量测试和 build 并确认 dist 无漂移 |
 
 ## 交接结论
 
