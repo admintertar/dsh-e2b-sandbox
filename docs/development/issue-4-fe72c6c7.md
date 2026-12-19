@@ -18,8 +18,8 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 手动续期并明确显示从现在起的目标时长与预计到期 | 面板续期对话框、Agent 续期工具 | 合法时长调用服务端更新接口，显示预计时间，成功后以服务端 `endAt` 更新共享选择与到期计时器 | 无法更新、期限无效、服务端拒绝或断网时不伪报成功，保留最近确认时间或转为 `unknown` | 新增运行时与工具测试、面板状态/交互投影测试、远端 API 请求体和复查结果 | 已实现，待验证 |
-| 2 | 所选目标时长短于当前剩余时间时要求确认缩短 | 面板续期对话框 | 预计期限早于当前期限时显示当前剩余和预计剩余，必须显式确认后才写入 | 无二次确认而缩短；或取消后触发写入 | 组件测试覆盖短于、等于/长于、取消和确认 | 已实现，待验证 |
+| 1 | 手动续期并明确显示从现在起的目标时长与预计到期 | 面板续期对话框、Agent 续期工具 | 面板展示目标和预计期限；Agent 工具把明确传入的毫秒值视为从现在起的总时长；成功后以服务端 `endAt` 更新共享选择与到期计时器 | 无法更新、期限无效、服务端拒绝或断网时不伪报成功，保留最近确认时间或转为 `unknown` | 新增运行时与工具测试、面板状态/交互投影测试、远端 API 请求体和复查结果 | 已实现，待验证 |
+| 2 | 所选目标时长短于当前剩余时间时要求确认缩短 | 面板续期对话框；Agent 工具参数说明当前剩余时长可能缩短 | 面板预计期限早于当前期限时显示当前剩余和预计剩余，必须显式确认后才写入；Agent 调用方会看到 `timeout_ms` 是总期限且可能缩短当前期限 | 面板无二次确认而缩短；或取消后触发写入 | 组件测试覆盖短于、等于/长于、取消和确认；工具描述核对 | 已实现，待验证 |
 | 3 | 暂停实例可从面板恢复，恢复刷新共享凭据/SDK handle | 面板详情恢复按钮、现有 Agent 恢复工具 | 调用连接恢复并复查元数据；同 endpoint/ID 的有效共享选择都切换到新 handle 和新状态 | 旧 handle 写入、切换目标/撤权后的迟到响应覆盖新状态 | wire/UI/runtime 测试，双会话共享暂停实例和迟到响应测试 | 已实现，待验证 |
 | 4 | 创建时可设置到期暂停/销毁与自动恢复 | 两个服务配置 profile、设置面板、创建工具/runtime | 默认保持现有超时销毁和不自动恢复；配置按 profile 校验，暂停可配 `autoResume`，create 请求准确透传 SDK 选项 | 创建选项与设置不一致、kill 策略非法启用 autoResume、未支持情况静默成功 | 配置/controller/runtime 请求体测试；服务端 4xx 的可读反馈 | 已实现，待验证 |
 | 5 | Agent 与面板所有生命周期写操作共享互斥 | Agent pause/resume/destroy/renew 和 panel manage | 同一 connection+沙箱在任一生命周期写进行中时，后续写不得并发抵达服务端；锁释放后可重试 | 并发写交错或失败/取消后锁泄漏 | 并发双会话、Agent 与面板混合调用、异常释放测试 | 已实现，待验证 |
@@ -71,7 +71,8 @@
 - `src/runtime.ts` 和新增 `src/runtime/lifecycle.ts`：生命周期 acquire/try/finally、renew、恢复 handle 更新及失败状态处理。
 - `src/runtime/selection-store.ts`：在同一资源和旧选择 identity 未变化时同步新 handle 与元数据；保留 timer 的 stale response 检查。
 - `src/config.ts`、`src/client/settings-controller.ts`、`src/client/settings-card.tsx`、`src/client/locales.ts`：分别配置超时 action 和 autoResume 默认值及表单交互。
-- `src/tools/sandbox.ts`：创建工具沿用 profile 的到期策略；增加 Agent 手动续期入口并受共用生命周期锁保护。
+- `src/tools/sandbox.ts`：创建工具沿用 profile 的到期策略；增加 Agent 手动续期入口并受共用生命周期锁保护，说明时长是从现在起的总期限且可能缩短剩余时间。
+- `src/tools/files.ts`、`src/tools/workspace-upload/upload.ts`：暂停选择收到会唤醒沙箱的文件请求后复查权威状态，保留文件操作结果或错误。
 - `src/panel-wire.ts`、`src/panel-remote.ts`、`src/client/panel-details.tsx`、`src/client/panel-projection.ts`：增加恢复/续期 action 与输入校验、续期确认交互和结果反馈。
 - 对应 `test/runtime.test.ts`、`test/panel-lifecycle.test.ts`、`test/settings-controller.test.ts`、`test/client-panel.test.ts` 或新增聚焦测试文件。
 - 根据 Box 对最终 SHA 的构建结果更新受跟踪的 `dist/` 与声明文件。
@@ -87,7 +88,7 @@
 
 - 不实现云厂商原生资源授权、账号开通流程、超出 E2B SDK 公共能力的配置、跨进程分布式锁或多 Host 互斥。
 - 不增加存储费用估算、暂停时长/自动深休眠承诺或新环境矩阵。
-- 不重构命令/文件写路径，不更改现有到期默认销毁语义。
+- 不重构命令/文件传输逻辑，只为暂停请求添加共享状态复查入口；不更改现有到期默认销毁语义。
 
 ## 模块和接口设计
 
@@ -97,7 +98,7 @@
 - **面板操作协议**扩充为 `pause`、`resume`、`renew`、`destroy`。renew 携带受限的毫秒值。旧 pause/destroy payload 缺少 `timeoutMs` 时解码为零。Host 重新校验 session、ID、selection、权限和时长。结果增加 `denied`、`rejected`、`offline`，分别展示权限/开通、策略/期限限制和网络不确定反馈。销毁保留现有二次确认。
 - **恢复**先获取新 SDK handle 和权威 metadata，在锁内完成。更新同 connection 和 sandbox ID 的共享 handle/metadata 时只应用到捕获的选择对象仍有效的会话；当前 session 已切换目标、权限被撤销或更晚生命周期写已提交时，迟到结果不得覆盖更新状态。
 - **创建策略**放在 profile 设置中，默认兼容当前 kill。暂停策略附带 `autoResume` 开关。SDK 不支持或服务端未开通时将错误保留给工具/面板反馈，不隐式回退到另一策略。
-- **请求唤醒反馈**在暂停实例的命令请求完成后复查服务端状态，刷新共享选择并保留命令输出。无法复查时显示最近确认期限和 `unknown`，目标切换和凭据变更仍按选择 identity 过滤。
+- **请求唤醒反馈**在暂停实例的命令、文件读写或工作区上传请求完成后复查服务端状态，刷新共享选择并保留原操作结果或错误。无法复查时显示最近确认期限和 `unknown`，目标切换和凭据变更仍按选择 identity 过滤。
 - **UI**运行态显示续期与暂停，暂停态显示恢复；renew modal 显示当前剩余、从现在起目标时长、预计到期时间。预计期限更早时要求第二次确认。异步中显示 pending，失败保留原确认期限并提示重试。设置页说明超时暂停需要服务端能力且暂停可能仍产生存储费用。
 
 ## 保留行为
@@ -150,7 +151,7 @@
 | 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
 | --- | --- | --- | --- | --- |
 | 快速检查 | 差异格式、文件行数和 locale 键完整性；依赖现成时运行相关单测 | `git diff --check`、改动源码/测试行数及 locale 引用检查；当前工作树无 `node_modules`，相关单测交由 Box 执行 | 轻量静态检查无错误 | 本机 |
-| 专项测试 | renew HTTP payload 与权威 `endAt`、缩短确认、失败保留、到期复查 404 与续期竞态、autoResume 后服务端状态、shared lock 跨 Agent/面板、恢复共享 handle、撤权/目标切换 | `test/runtime.test.ts`、`test/panel-lifecycle.test.ts`、`test/settings-controller.test.ts`、`test/client-panel.test.ts`、`test/panel-remote.test.ts` | 写请求串行，旧响应不改新选择，失败和取消释放锁，自动唤醒状态按服务端复查更新 | Box |
+| 专项测试 | renew HTTP payload 与权威 `endAt`、缩短确认、失败保留、到期复查 404 与续期竞态、命令/文件/上传 autoResume 后服务端状态、shared lock 跨 Agent/面板、恢复共享 handle、撤权/目标切换 | `test/runtime.test.ts`、`test/panel-lifecycle.test.ts`、`test/settings-controller.test.ts`、`test/client-panel.test.ts`、`test/panel-remote.test.ts` | 写请求串行，旧响应不改新选择，失败和取消释放锁，自动唤醒状态按服务端复查更新 | Box |
 | 全量测试 | 套件回归 | `npm ci && npm test` | 全量通过 | 已分配 Box |
 | 类型/构建 | 声明及 bundle/dist 产物核对 | `npm run build`（含 typecheck） | 成功，dist 与最终 SHA 源码对应、重跑无漂移 | 已分配 Box |
 | 云端能力 | 账号支持的续期、暂停、恢复、autoResume | 仅在已授权测试沙箱和可用凭据时运行对应 E2B/阿里 smoke | 记录服务端真实结果与未支持条件，不创建额外资源 | Box/服务端凭据 |
@@ -180,6 +181,7 @@
 | 2026-12-20 | 实现 | 完成续期服务端请求与权威期限复查、暂停/恢复面板入口、创建到期策略、共享 lifecycle lock、恢复后共享 handle 更新及相关面板/运行时测试增量 | `src/runtime.ts`、`src/runtime/selection-store.ts`、`src/tools/sandbox.ts`、`src/panel-wire.ts`、`src/client/panel-details.tsx`；`git diff --check` 通过；尚未安装依赖 | 推送候选提交并申请 Box 运行专项、全量测试、typecheck 和 build |
 | 2026-12-20 | 最终静态复核 | 修正 Agent 生命周期选择 identity、远端旧 wire 参数兼容、续期期间 timer/旧响应 fence、服务端错误类别、paused autoResume 状态复查、双 profile 策略校验与界面失败保留；移除无依据的续期 24 小时客户端上限 | `git diff --check`；locale 中英文均 101 项键对齐；最大源码 286 行、最大测试 354 行；本机无 `node_modules`，未运行 Vitest/TypeScript | 固定候选 SHA 并申请 Box 执行专项、全量测试和 build |
 | 2026-12-20 | Box 首轮候选验证 | main2 检出 `57d16fca581ee024e7525e42c18ca81b4b5e69d3` 的 HEAD/tree 与申请一致；`npm ci` 通过。专项测试 52 项通过、9 项失败，暴露锁内续期复查参数未透传、旧 wire 可选字段的 gateway 声明、两个界面测试未手动刷新 hook，以及 SDK 将 pause 409 当作幂等成功的测试预期差异 | main2 `/tmp/issue-4-fe72c6c7-specialized.log`、`/tmp/issue-4-fe72c6c7-npm-ci.log`；完整结果见本轮验证记录 | 修正后推送新 SHA，由 main2 从 GitHub 精确检出并重跑专项、全量套件、typecheck 和 build |
+| 2026-12-20 | Box 第二轮失败分析 | `c5fb042` 专项测试 57 项通过、3 项失败。两个测试的文本/异步断言读取早于期望状态更新；旧 wire 缺省 timeout 在 Host 转发时未归一到零。复核发现文件读写与 workspace upload 也需要与命令一致地刷新自动唤醒状态 | main2 精确检出 SHA 与 tree；`/tmp/issue-4-fe72c6c7-specialized.log`；独立只读审查与运行时作者分析 | 调整断言和旧 payload 缺省值；将状态复查扩展到文件请求，补充回归后推送新 SHA 再复验 |
 
 ## 交接结论
 

@@ -10,7 +10,7 @@ import { PLUGIN_ID } from './plugin-id.js'
 import { resolveDeployment } from './runtime/deployment.js'
 import { isMissingSandbox, timestamp, view, type SandboxView } from './runtime/metadata.js'
 import { SandboxSelections } from './runtime/selection-store.js'
-import { SandboxLifecycle } from './runtime/lifecycle.js'
+import { SandboxLifecycle, type AuthorizedSelection } from './runtime/lifecycle.js'
 
 export type { SandboxView } from './runtime/metadata.js'
 
@@ -184,6 +184,24 @@ export class SandboxRuntime extends Service {
     return (await this.selection(agent, signal)).sandbox
   }
 
+  private async afterRequest<T>(
+    id: string, selected: AuthorizedSelection, signal: AbortSignal,
+    request: () => Promise<T>,
+  ): Promise<T> {
+    const waking = selected.info.state === 'paused' || (selected.info.state === 'unknown' && selected.info.lastState === 'paused')
+    try {
+      return await request()
+    } finally {
+      if (waking) await this.lifecycle.checkWake(id, selected, signal)
+    }
+  }
+
+  /** Recheck the public state after requests that can wake a paused selection. */
+  async withSelected<T>(agent: Agent, signal: AbortSignal, request: (sandbox: Sandbox) => Promise<T>): Promise<T> {
+    const selected = await this.selection(agent, signal)
+    return this.afterRequest(String(agent.session.id), selected, signal, () => request(selected.sandbox))
+  }
+
   async getInfo(
     sandboxId: string, signal: AbortSignal, expectedConnection?: string, allowDuringLifecycle = false,
   ): Promise<SandboxView> {
@@ -249,16 +267,15 @@ export class SandboxRuntime extends Service {
   /** The SDK throws on non-zero process exits. Preserve exit status and both output streams. */
   async run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal) {
     const selected = await this.selection(agent, signal)
-    const { sandbox, redact, info } = selected
-    const waking = info.state === 'paused' || (info.state === 'unknown' && info.lastState === 'paused')
-    try {
-      return await sandbox.commands.run(command, { cwd, signal, timeoutMs: 115_000 })
-    } catch (error) {
-      if (error instanceof CommandExitError) return error
-      throw redact(error)
-    } finally {
-      if (waking) await this.lifecycle.checkWake(String(agent.session.id), selected, signal)
-    }
+    const { sandbox, redact } = selected
+    return this.afterRequest(String(agent.session.id), selected, signal, async () => {
+      try {
+        return await sandbox.commands.run(command, { cwd, signal, timeoutMs: 115_000 })
+      } catch (error) {
+        if (error instanceof CommandExitError) return error
+        throw redact(error)
+      }
+    })
   }
 
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */

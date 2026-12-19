@@ -67,12 +67,20 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     expect(createBody).toMatchObject({
       templateID: 'base', timeout: 300, autoPause: true, autoPauseMemory: true, autoResume: { enabled: true },
     })
-    await expect(runtime.renew(agent, 120_000, signal)).resolves.toMatchObject({ endAt: info.endAt })
+    const renewed = await runtime.renew(agent, 120_000, signal)
+    expect(renewed.endAt).toBe(info.endAt)
     expect(calls).toContain('POST /sandboxes/sb-test/timeout')
     expect(timeoutBody).toEqual({ timeout: 120 })
     expect(await runtime.pause(agent, signal)).toBe(true)
     expect(selected()?.state).toBe('paused')
     expect(await runtime.list(signal)).toMatchObject([{ state: 'paused' }])
+    await expect(runtime.withSelected(agent, signal, async sandbox => {
+      expect(sandbox.sandboxId).toBe('sb-test')
+      info.state = 'running'
+      throw new Error('file request failed after auto-resume')
+    })).rejects.toThrow('file request failed after auto-resume')
+    expect(selected()?.state).toBe('running')
+    expect(await runtime.list(signal)).toMatchObject([{ state: 'running' }])
     expect(await runtime.resume(agent, signal)).toMatchObject({ state: 'running' })
     expect(await runtime.getInfo('sb-test', signal)).toMatchObject({ sandboxId: 'sb-test' })
     expect(selected()?.state).toBe('running')

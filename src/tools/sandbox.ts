@@ -61,8 +61,8 @@ export function registerSandboxTools(register: ToolRegistrar, runtime: SandboxRu
   }))
   register(defineTool({
     name: 'e2b_renew_sandbox',
-    description: 'Extend the selected sandbox lifetime from now and return the service-confirmed expiry.',
-    parameters: { timeout_ms: { type: 'number', required: true, description: 'Lifetime from now in milliseconds, as an integer of at least 1000. Service account limits apply.' } },
+    description: 'Extend the selected sandbox lifetime from now and return the service-confirmed expiry. Check the current expiry before choosing a duration because a shorter duration can shorten the remaining lifetime.',
+    parameters: { timeout_ms: { type: 'number', required: true, description: 'Total lifetime from now in milliseconds, as an integer of at least 1000. This may shorten the current remaining lifetime. Service account limits apply.' } },
     output: { schema: RESULT_OBJECT, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     host: 'independent',
     timeoutMs: 60_000,
