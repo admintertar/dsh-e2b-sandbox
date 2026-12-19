@@ -6,7 +6,7 @@
 - 分支  `codex/issue-2-2ada14b1`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-2-2ada14b1`
 - 执行会话  `执行会话 #2 · 命令实时输出与停止 · 2ada14b1`
-- 文档状态  验证中
+- 文档状态  待合并
 
 ## 需求目标
 
@@ -177,14 +177,15 @@ E2B 沙箱                                                    ①
 | 2026-12-20 | Box 全量测试首轮 | main1 对 `4155972b38493722bed8ae4cb288afe223cb99a8` 的专项 42 项通过；完整 `npm test` 为 74/76 项通过，2 项失败，其余 9 个测试文件通过 | `test/panel-lifecycle.test.ts` 两个旧 fixture 仍 spy `Sandbox.commands.run`，而实现使用 `commands.start()`；mock 未拦截调用导致 E2B SDK 访问测试端点并收到网络错误。已将 fixture 更新为 mock `CommandHandle`，使生命周期测试覆盖新调用入口。typecheck/build 尚未运行 | 推送修复后的精确 SHA，请调度更新 main1 登记后继续全量验证 |
 | 2026-12-20 | Box typecheck 首轮 | main1 对候选 `0a4c1f43f6cf0d2749f88d25fda45a3588654a1f` 的专项 54/54 项、完整 `npm test` 76/76 项通过；`npm run typecheck` 发现 5 个类型错误，build 尚未运行 | SDK `Commands.start` 私有声明导致直接类型查询失败，回调参数失去推导；SDK kill Promise 可选属性未收窄；工具 `callId` 输入类型过窄；测试引用 SDK 私有方法类型。已改为局部结构接口并显式收窄这些边界 | 推送类型修复候选，更新 #15 的精确 SHA 后重跑测试、typecheck 与 build |
 | 2026-12-20 | Box 最终代码/产物复验 | main1 从 GitHub 检出 `e3ce776687799efe13159aa26a6414460ecf1b8a`，tree `585782a67c80e670d1f14f09db38bb529788db2e`；专项 54/54、全量 `npm test` 76/76、`npm run typecheck`、`npm run build` 均通过；build 后 `git diff HEAD -- dist` 为空 | `dist/index.js`、`dist/client.js`、`dist/index.d.ts`、`dist/client.d.ts` SHA-256 与提交中分别一致，为 `2f632ab6a2eb33d74dba6011bdbbdc4505e3c16d62ec0be0cc779dc8d5340847`、`0c2d29e3bd6820a57ab7ed12b384cef736868e7c0ed7e120ce5c561f2c05d949`、`8d07e272b6efaee678bc13400f009371ea717f4a9e801e031b2b69e3b501809d`、`3f28870b19fcbacda58f5afda847ad78f035bf39afeb1380368a6c3b55bc8bd6`。Box 无真实 E2B API key，远端并行、停止与进程树未验证；main1 已在 #15 释放并回读空闲 | 更新验证矩阵和文档阶段，按最新文档 SHA 做最终检查后创建 draft PR |
-| 2026-12-20 | 文档候选 Box 复验 | main1 对开发文档候选 `9678253427403e3dff09c1960e7da2e276f0a1b6`、tree `a16c1309ee55d3f8bcd08c963022b40287593fa3` 运行专项 54/54、全量 `npm test` 76/76、`npm run typecheck` 和 `npm run build`，全部通过 | Build 后四个受跟踪 `dist/` 文件无差异，SHA-256 分别与已提交产物一致。该记录与阶段标签更新一并提交，并按新 SHA 再次进行最终复验 | 获得最终 Box 复验后建 draft PR，真实 E2B/Host/UI 保持未验证项 |
+| 2026-12-20 | 文档候选 Box 复验 | main1 对开发文档候选 `9678253427403e3dff09c1960e7da2e276f0a1b6`、tree `a16c1309ee55d3f8bcd08c963022b40287593fa3` 运行专项 54/54、全量 `npm test` 76/76、`npm run typecheck` 和 `npm run build`，全部通过 | Build 后四个受跟踪 `dist/` 文件无差异，SHA-256 分别与已提交产物一致 | 校准文档状态、PR 链接和交接项；复验最新 SHA 后交接 |
+| 2026-12-20 | Draft PR 与 Box 最终复验 | Draft PR #26 面向 `main` 创建；main1 对 SHA `7ff23545bea2f4b2519b0e78e880c8d149a098d4`、tree `dd8f794c4b89c759850600f60b4a5200d3d035b0` 运行专项 54/54、全量 `npm test` 76/76、typecheck/build，全部通过 | Build 后 `git diff HEAD -- dist` 为空，四个产物摘要一致。PR https://github.com/admintertar/dsh-e2b-sandbox/pull/26。main1 已释放并回读空闲；真实 E2B、Remote/Host/UI 与 Desktop 场景未验证 | 补齐文档交接字段后按新 SHA 最终复验，更新 PR 文档链接和 Issue 状态 |
 
 ## 交接结论
 
-- 最终提交 SHA  `e3ce776687799efe13159aa26a6414460ecf1b8a`（开发文档补充最终 Box 复验证据后将更新）
+- 最终代码和产物验证 SHA  `7ff23545bea2f4b2519b0e78e880c8d149a098d4`；开发文档最终 SHA 见 Draft PR #26 head
 - 远端分支  `codex/issue-2-2ada14b1`
-- Draft PR  `待填写`
-- Box 机器和验证 SHA  `待填写`
-- 测试和构建结果  `main1 上该 SHA 专项 54/54、npm test 76/76、typecheck、build 通过；build 后 dist 无漂移`
-- 需求矩阵结论  `自动化和有界内存验证通过；真实 E2B、Remote/Host/UI 和 Desktop 场景未验证`
-- 未验证项和下一步  `真实 SDK 字节流与 E2B 进程树检查缺少配置；等待最终文档提交与 Box 复验后创建 draft PR`
+- Draft PR  [#26](https://github.com/admintertar/dsh-e2b-sandbox/pull/26)，面向 `main`，当前为 draft
+- Box 机器和验证 SHA  `main1 / 7ff23545bea2f4b2519b0e78e880c8d149a098d4`；#15 已释放并回读空闲
+- 测试和构建结果  `main1 专项 54/54、npm test 76/76、typecheck、build 通过；build 后 dist 无漂移`
+- 需求矩阵结论  `自动化测试、缓存上限和构建通过；四个用户目标的真实服务验收未验证，矩阵按项列出证据范围`
+- 未验证项和下一步  `缺少 E2B API key，未测真实 A/B 服务端并行、kill 与 shell 子进程；未实例化 SDK 2.51 CommandHandle 验证字节级 UTF-8；真实 Remote/Host/UI 及本机 Desktop 验收待后续验收`
