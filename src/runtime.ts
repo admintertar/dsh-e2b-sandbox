@@ -22,7 +22,7 @@ export class SandboxRuntime extends Service {
   private readonly disposedSessions = new WeakSet<Agent['session']>()
   private readonly lifecycle = new SandboxLifecycle(this.selections, {
     resolve: (id, signal) => this.resolveSelection(id, signal),
-    info: (id, signal, connection) => this.getInfo(id, signal, connection),
+    info: (id, signal, connection, allowDuringLifecycle) => this.getInfo(id, signal, connection, allowDuringLifecycle),
     select: (...args) => this.select(...args),
   })
   private disposed = false

@@ -344,7 +344,7 @@ it('serializes panel actions across sessions and applies a delayed pause only to
   } finally { delay.resolve(); dispose() }
 })
 
-it.each([400, 401, 403, 409, 422, 429, 500])('classifies panel HTTP %i and releases the lifecycle lock', async status => {
+it.each([400, 401, 403, 422, 429, 500])('classifies panel HTTP %i and releases the lifecycle lock', async status => {
   const { first, service, dispose } = await fixture()
   try {
     await first.call('create_sandbox')

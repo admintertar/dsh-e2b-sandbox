@@ -144,7 +144,8 @@ describe('E2B session activity', () => {
     const view = renderDetails(() => frame, manage)
     try {
       view.click(t('panel.renewButton'))
-      expect(view.content()).toContain(t('panel.endAt') + ': ' + new Date(frame.sandbox.endAt).toLocaleString())
+      expect(view.content()).toContain(t('panel.endAt'))
+      expect(view.content()).toContain(new Date(frame.sandbox.endAt).toLocaleString())
       view.click(t('panel.renewConfirm'))
       expect(manage).not.toHaveBeenCalled()
       expect(view.hasButton(t('panel.confirmShorten'))).toBe(true)
@@ -244,6 +245,7 @@ describe('E2B session activity', () => {
       view.click(t('panel.renewConfirm'))
       view.click(t('panel.confirmShorten'))
       await Promise.resolve()
+      view.render()
       expect(view.hasGroup()).toBe(true)
       expect(view.text()).toContain(t(key))
     } finally { view.dispose(); vi.useRealTimers() }

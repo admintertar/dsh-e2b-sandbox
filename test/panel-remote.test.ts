@@ -39,6 +39,7 @@ describe('session-authorized E2B panel stream', () => {
     await expect(ctx.typertGateway.invoke({ ...mutation, args: { ...args, action: 'invalid' }, peer: { principal: { kind: 'owner' }, signal } }))
       .rejects.toThrow()
     expect(manage).not.toHaveBeenCalled()
+    expect(panelDescriptors[1].parameters[4].acceptsUndefined).toBe(true)
     await expect(ctx.typertGateway.invoke({ ...mutation,
       args: { sessionId: 'one', sandboxId: 'A', selectionId: 'choice', action: 'pause' },
       peer: { principal: { kind: 'owner' }, signal },

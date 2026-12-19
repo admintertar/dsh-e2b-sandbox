@@ -39,8 +39,13 @@ function panelResult(value: unknown): PanelResult {
   throw new TypeError('Invalid E2B panel result')
 }
 
-function parameter(name: string, typeSymbol: string, parse: (value: unknown) => unknown = identifier): InvocationDescriptor['parameters'][number] {
-  return { name, wire: name, source: 'json', codec: { mode: 'strict', typeSymbol, create: () => ({ parse }) } }
+function parameter(
+  name: string, typeSymbol: string, parse: (value: unknown) => unknown = identifier, acceptsUndefined = false,
+): InvocationDescriptor['parameters'][number] {
+  return {
+    name, wire: name, source: 'json', ...(acceptsUndefined ? { acceptsUndefined: true as const } : {}),
+    codec: { mode: 'strict', typeSymbol, create: () => ({ parse }) },
+  }
 }
 
 /** Reject incomplete frames before they reach the panel observer. */
@@ -67,7 +72,7 @@ export const manageDescriptor: InvocationDescriptor = {
   method: 'manage', invocation: { kind: 'direct' },
   parameters: [
     parameter('sessionId', 'SessionId'), parameter('sandboxId', 'string'),
-    parameter('selectionId', 'string'), parameter('action', 'PanelAction', action), parameter('timeoutMs', 'number', timeout),
+    parameter('selectionId', 'string'), parameter('action', 'PanelAction', action), parameter('timeoutMs', 'number', timeout, true),
   ],
   cancellation: { parameter: 'signal' },
   result: { mode: 'strict', typeSymbol: 'PanelResult', create: () => ({ parse: panelResult }), decode: panelResult },

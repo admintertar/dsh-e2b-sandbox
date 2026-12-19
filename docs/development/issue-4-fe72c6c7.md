@@ -179,6 +179,7 @@
 | 2026-12-20 | 主线同步 | 按调度要求 fetch 并将 `origin/main@81b4d5662a254758494ddf4658f8e91de4ebccd5` 合入本分支；无冲突，合并提交已推送回读确认 | merge `8f80738cd7d8e5dcdb4d19ddde1c8ad253515747`；远端分支 head 一致；旧文档不可变链接已在 Issue 评论留存 | 更新本文并发布新版不可变链接后开始源码实现 |
 | 2026-12-20 | 实现 | 完成续期服务端请求与权威期限复查、暂停/恢复面板入口、创建到期策略、共享 lifecycle lock、恢复后共享 handle 更新及相关面板/运行时测试增量 | `src/runtime.ts`、`src/runtime/selection-store.ts`、`src/tools/sandbox.ts`、`src/panel-wire.ts`、`src/client/panel-details.tsx`；`git diff --check` 通过；尚未安装依赖 | 推送候选提交并申请 Box 运行专项、全量测试、typecheck 和 build |
 | 2026-12-20 | 最终静态复核 | 修正 Agent 生命周期选择 identity、远端旧 wire 参数兼容、续期期间 timer/旧响应 fence、服务端错误类别、paused autoResume 状态复查、双 profile 策略校验与界面失败保留；移除无依据的续期 24 小时客户端上限 | `git diff --check`；locale 中英文均 101 项键对齐；最大源码 286 行、最大测试 354 行；本机无 `node_modules`，未运行 Vitest/TypeScript | 固定候选 SHA 并申请 Box 执行专项、全量测试和 build |
+| 2026-12-20 | Box 首轮候选验证 | main2 检出 `57d16fca581ee024e7525e42c18ca81b4b5e69d3` 的 HEAD/tree 与申请一致；`npm ci` 通过。专项测试 52 项通过、9 项失败，暴露锁内续期复查参数未透传、旧 wire 可选字段的 gateway 声明、两个界面测试未手动刷新 hook，以及 SDK 将 pause 409 当作幂等成功的测试预期差异 | main2 `/tmp/issue-4-fe72c6c7-specialized.log`、`/tmp/issue-4-fe72c6c7-npm-ci.log`；完整结果见本轮验证记录 | 修正后推送新 SHA，由 main2 从 GitHub 精确检出并重跑专项、全量套件、typecheck 和 build |
 
 ## 交接结论
 
