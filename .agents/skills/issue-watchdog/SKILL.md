@@ -9,11 +9,11 @@ description: 仅供 Issue 调度会话使用。为当前调度会话设置和停
 
 ## 启用与恢复
 
-1. 在本机仓库运行 `python3 "$dispatch" status`。`$dispatch` 指向 [dispatch.py](../issue-orchestrator/scripts/dispatch.py)，`$watch` 指向 [watchdog.py](scripts/watchdog.py)，`$decision_email` 指向 [issue-decision-email/scripts/decision.py](../issue-decision-email/scripts/decision.py)。三者共用 Git common-dir 中的记录和写锁。`$owner` 取当前调度会话的 `CODEX_THREAD_ID`，若缺失先从 Codex 核实当前线程。核对已有 `watchdog` 的 owner、automation、issues、active，避免接管其他调度会话。
+1. 在本机仓库运行 `python3 "$dispatch" status`。`$dispatch` 指向 [dispatch.py](../issue-orchestrator/scripts/dispatch.py)，`$watch` 指向 [watchdog.py](scripts/watchdog.py)，`$decision_email` 指向 [issue-decision-email/scripts/decision.py](../issue-decision-email/scripts/decision.py)。`dispatch.py` 与 `watchdog.py` 共用 Git common-dir 中的调度记录和写锁。`decision.py` 在同一目录使用独立的 `issue-decisions.json` 台账和 `issue-decisions.lock` 写锁。`$owner` 取当前调度会话的 `CODEX_THREAD_ID`，若缺失先从 Codex 核实当前线程。核对已有 `watchdog` 的 owner、automation、issues、active，避免接管其他调度会话。
 2. 首次派单先保留任务码，创建执行会话前就接好心跳。启动、续做时先按已有 automation ID 用 Codex `automation_update` 的 `view` 查询。缺 ID 或创建响应丢失时，从本机 Codex automations 目录按名称、类型和目标线程核对。仅在确认没有匹配项时创建。已有匹配项按完整字段更新，保留用户配置。用户主动暂停的心跳等明确恢复指令。
 3. 用 `automation_update` 创建或恢复当前调度会话的唯一 `heartbeat`，目标为 `destination=thread`，名称用“E2B 调度巡查 · 总览 #15”，默认每 15 分钟，用户指定间隔优先。提示词将下方“本批编号”替换为真实范围。通过 `view` 确认生效、间隔和归属，再用返回的真实 ID 作为 `$automation` 绑定。每次恢复和补位都复用该绑定。若创建失败，前台继续巡查，在当前会话告知用户心跳缺口。桌面应用、主机或网络恢复后尽快补查一次。
 
-> 使用 $issue-watchdog 巡查本批编号的任务。先核对本批授权、调度记录与心跳归属。检查原执行会话、需求进度、#15 和在途操作，仅在确认意外中断且具备授权时恢复原会话。按 $issue-orchestrator 继续已授权的交接、集成与补位。运行 `python3 "$decision_email" list --active` 检查待决邮件清单，并只读取这些记录绑定的 Gmail 线程，核对新回复并更新台账。处理需决定的阻塞或重试耗尽时汇总通知。整批交付、取消、明确暂停或仅余人工决定时暂停本心跳。
+> 使用 $issue-watchdog 巡查本批编号的任务。先核对本批授权、调度记录与心跳归属。检查原执行会话、需求进度、#15 和在途操作，仅在确认意外中断且具备授权时恢复原会话。按 $issue-orchestrator 继续已授权的交接、集成与补位。运行 `python3 "$decision_email" list --active` 检查待决邮件清单，并只读取这些记录绑定的 Gmail 线程，核对新回复并更新台账。处理需决定的阻塞或重试耗尽时汇总通知。存在 awaiting、reply_received 或 needs_clarification 决策时保持心跳，直到决策处理完毕或用户明确暂停、取消。确认没有这些待决项后，若整批交付或仅余已通知的人工决定，暂停本心跳。
 
 ```sh
 # 示例批次为 #2 和 #3，按实际范围替换
@@ -56,7 +56,9 @@ python3 "$watch" resolve --owner "$owner" --automation "$automation" --run "$run
 
 ## 停止
 
-整批交付、明确暂停或取消，或只剩已通知且必须人工决定的阻塞时，先执行下方命令使迟到的心跳失效。随后用 `automation_update` 暂停绑定的同一心跳，保留配置并 `view` 确认。暂停失败时报告真实状态并重试核实。单项暂停或临时断网期间继续巡查其他任务。恢复时按原范围重新核实并绑定。
+先运行 `python3 "$decision_email" list --active` 核对待决邮件。查询失败或台账损坏时保留心跳，报告问题并在后续巡查重试。存在 `awaiting`、`reply_received` 或 `needs_clarification` 决策时继续心跳巡查，直到决策处理完毕或用户明确暂停、取消。确认没有这些待决项后，若整批交付或只剩已通知且必须人工决定的阻塞，可以停用心跳。用户明确暂停或取消整批调度时，按其指令停用。
+
+停用时先执行下方命令使迟到的心跳失效。随后用 `automation_update` 暂停绑定的同一心跳，保留配置并 `view` 确认。暂停失败时报告真实状态并重试核实。单项暂停或临时断网期间继续巡查其他任务。恢复时按原范围重新核实并绑定。
 
 ```sh
 python3 "$watch" pause --owner "$owner" --automation "$automation"
