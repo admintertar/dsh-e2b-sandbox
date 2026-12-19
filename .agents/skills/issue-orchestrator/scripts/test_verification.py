@@ -121,17 +121,70 @@ class VerificationTest(unittest.TestCase):
             self.state, self.args("start", tested_main=new_commit))
         self.assertEqual(accepted["status"], "active")
 
-    def test_same_commit_can_record_new_queue_main_after_other_merge(self):
+    def test_old_commit_cannot_refresh_queue_main_after_other_merge(self):
         item = self.enqueue()
+        original = copy.deepcopy(self.state)
         next_main = "5" * 40
         verification.merged_commit.side_effect = lambda value: (value, next_main)
-        refreshed = verification.enqueue(
-            self.state, self.dispatch_state,
-            SimpleNamespace(issue=2, run=RUN, commit=COMMIT,
-                             code=item["code"], owner="scheduler-thread"))
-        self.assertIs(refreshed, item)
-        self.assertEqual(refreshed["main_at_enqueue"], next_main)
-        self.assertEqual(len(refreshed["commit_history"]), 1)
+        with self.assertRaisesRegex(ValueError, "旧提交不能刷新"):
+            verification.enqueue(
+                self.state, self.dispatch_state,
+                SimpleNamespace(issue=2, run=RUN, commit=COMMIT,
+                                code=item["code"], owner="scheduler-thread"))
+        self.assertEqual(self.state, original)
+
+    def test_old_commit_cannot_enter_new_queue(self):
+        verification.merged_commit.side_effect = lambda value: (value, "5" * 40)
+        with self.assertRaisesRegex(ValueError, "最新 main 完整 SHA"):
+            self.enqueue()
+        self.assertEqual(self.state["items"], [])
+
+    def test_new_merge_waits_until_previous_acceptance_releases_desktop(self):
+        item = self.enqueue()
+        args = SimpleNamespace(phase="merging", number=3)
+        for status in ("queued", "active", "blocked"):
+            with self.subTest(status=status):
+                item["status"] = status
+                with self.assertRaises(ValueError):
+                    verification.dispatch.check_acceptance_before_merge(self.state, args)
+        for status in ("passed", "inconclusive", "repair_required", "cancelled"):
+            with self.subTest(status=status):
+                item["status"] = status
+                verification.dispatch.check_acceptance_before_merge(self.state, args)
+
+    def test_dispatch_checks_acceptance_under_shared_lock(self):
+        self.enqueue()
+        verification.save(self.path, self.state)
+        dispatch_state = {"limit": 3, "runs": [
+            {"number": 3, "run": "abcd5678", "phase": "ready"},
+        ]}
+        dispatch_path = self.directory / "issue-orchestrator.json"
+        verification.dispatch.save_state(dispatch_path, dispatch_state)
+        command = ["dispatch.py", "record", "3", "--run", "abcd5678",
+                   "--phase", "merging"]
+        with patch.object(sys, "argv", command):
+            with self.assertRaises(SystemExit):
+                verification.dispatch.main()
+        self.assertEqual(verification.dispatch.read_state(dispatch_path), dispatch_state)
+        self.assertTrue((self.directory / "issue-orchestrator.lock").exists())
+
+    def test_main_advancing_blocks_loaded_and_pass_but_allows_closeout(self):
+        self.start()
+        original = copy.deepcopy(self.state)
+        verification.merged_commit.side_effect = lambda value: (value, "5" * 40)
+        with self.assertRaisesRegex(ValueError, "验收期间 main 已前进"):
+            verification.transition(self.state, self.args("loaded"))
+        self.assertEqual(self.state, original)
+        verification.merged_commit.side_effect = lambda value: (value, COMMIT)
+        verification.transition(self.state, self.args("loaded"))
+        original = copy.deepcopy(self.state)
+        verification.merged_commit.side_effect = lambda value: (value, "5" * 40)
+        with self.assertRaisesRegex(ValueError, "验收期间 main 已前进"):
+            verification.transition(self.state, self.args("pass"))
+        self.assertEqual(self.state, original)
+        verification.transition(self.state, self.args(
+            "inconclusive", goal_result=["未验证:主线在验收中变化", "未验证:交调度核实"]))
+        self.assertIsNone(self.state["validator"])
 
     def test_stale_queue_item_cannot_start_after_main_advances(self):
         self.enqueue()
