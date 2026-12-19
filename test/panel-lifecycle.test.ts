@@ -2,9 +2,20 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { Sandbox } from 'e2b'
 import { expect, it, vi } from 'vitest'
 import { SandboxRuntime } from '../src/index.js'
 import { registerTools } from '../src/tools.js'
+
+type CommandHandle = Awaited<ReturnType<Sandbox['commands']['start']>>
+
+function completedCommandHandle(): CommandHandle {
+  return {
+    _stdout: '', _stderr: '',
+    kill: async () => false,
+    wait: async () => ({ exitCode: 0, stdout: '', stderr: '' }),
+  } as unknown as CommandHandle
+}
 
 /** Exercise the real SDK and tool wrappers against two independent local sandboxes. */
 async function fixture() {
@@ -99,10 +110,10 @@ it('retains A through a failed B connection and tracks lifecycle changes in sess
     service.denyConnect = false
     await first.call('connect_sandbox', { sandbox_id: 'B' })
     const sandbox = await first.selected()
-    const run = vi.spyOn(sandbox.commands, 'run').mockResolvedValue({ exitCode: 0, stdout: '', stderr: '' })
+    const start = vi.spyOn(sandbox.commands, 'start').mockResolvedValue(completedCommandHandle())
     await first.call('run_command', { command: 'echo test' })
     expect(sandbox.sandboxId).toBe('B')
-    expect(run).toHaveBeenCalledOnce()
+    expect(start).toHaveBeenCalledOnce()
     service.denyPause = true
     await expect(first.call('pause_sandbox')).rejects.toThrow(/rejected/)
     expect(first.snapshot()).toMatchObject({ sandbox: { sandboxId: 'B', state: 'running' }, activities: [{ status: 'failed' }] })
@@ -230,7 +241,7 @@ it('omits a missing start time and publishes previews only for safe commands whi
     await first.call('create_sandbox')
     expect(first.snapshot().sandbox?.startedAt).toBeFalsy()
     const sandbox = await first.selected()
-    vi.spyOn(sandbox.commands, 'run').mockResolvedValue({ exitCode: 0, stdout: '', stderr: '' })
+    vi.spyOn(sandbox.commands, 'start').mockResolvedValue(completedCommandHandle())
     for (const command of ['npm run build', 'npm run build --token=secret', 'cat /private/file', 'ls\necho secret']) {
       const pending = first.call('run_command', { command })
       const [activity] = first.snapshot().activities
