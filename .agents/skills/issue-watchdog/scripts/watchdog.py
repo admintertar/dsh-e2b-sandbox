@@ -11,8 +11,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "issue-orchestrator" / "scripts"))
+scripts = Path(__file__).resolve().parents[2] / "issue-orchestrator" / "scripts"
+sys.path.insert(0, str(scripts))
 import dispatch
+import verification
 
 
 # After the third attempt allow one final observation window before escalation.
@@ -44,7 +46,8 @@ def observe(run, observed, now):
     watch.pop("unknown_since", None)
     if observed == "attention":
         return alert(watch, "attention")
-    if observed != "interrupted" or run["phase"] != "running":
+    is_running = run.get("phase") == "running" or run.get("status") in verification.HELD
+    if observed != "interrupted" or not is_running:
         return {"action": "hold"}
     if "attention" in watch.get("notified", []):
         return {"action": "hold", "reason": "attention"}
@@ -63,7 +66,7 @@ def observe(run, observed, now):
     return {"action": "send", "token": token, "attempt": attempts + 1}
 
 
-def update(state, args, now):
+def update(state, args, now, validation_state=None):
     control = state.get("watchdog", {})
     same = control.get("owner") == args.owner and control.get("automation") == args.automation
     if args.command == "bind":
@@ -81,16 +84,47 @@ def update(state, args, now):
     if not same:
         raise ValueError("调度会话或心跳标识不匹配")
     if args.command == "pause":
+        pending_validation = [
+            item for item in (validation_state or {"items": []})["items"]
+            if item["issue"] in control.get("issues", [])
+            and item["status"] not in verification.FINISHED
+        ]
+        if pending_validation and not getattr(args, "explicit", False):
+            raise ValueError("仍有本机 Desktop 验收任务，确认用户明确暂停后再停用巡查")
         control["active"] = False
         return control
     if not control["active"]:
         raise ValueError("巡查已暂停")
-    run = next((r for r in state["runs"] if r["run"] == args.run), None)
-    if (not run or run["number"] not in control["issues"] or run["phase"] in dispatch.FINISHED
-            or run.get("thread") != args.thread or not args.thread or args.thread == args.owner):
-        raise ValueError("请核实任务范围、执行会话与交付阶段")
+    if args.kind == "validation":
+        if validation_state is None:
+            raise ValueError("验收巡查台账未在共享写锁内加载")
+        if args.command == "observe":
+            run = next((item for item in validation_state["items"]
+                        if args.code and item["run"] == args.run and item["code"] == args.code
+                        and item.get("thread") == args.thread
+                        and item["status"] in verification.HELD), None)
+        else:
+            run = next((item for item in validation_state["items"]
+                        if args.code and item["run"] == args.run and item["code"] == args.code
+                        and item.get("thread") == args.thread), None)
+        if (not run or run["issue"] not in control["issues"] or not args.thread
+                or args.thread == args.owner):
+            raise ValueError("请核实本机验收 Issue、任务码、验证码和验收线程")
+        if args.command == "resolve" and run.get("watch", {}).get("pending") != args.token:
+            raise ValueError("该验收轮次没有此恢复令牌")
+        if args.command == "observe" and not args.code:
+            raise ValueError("验收巡查必须提供本轮公开验证码，防止迟到回复写入新轮次")
+    else:
+        run = next((r for r in state["runs"] if r["run"] == args.run), None)
+        if (not run or run["number"] not in control["issues"] or run["phase"] in dispatch.FINISHED
+                or run.get("thread") != args.thread or not args.thread or args.thread == args.owner):
+            raise ValueError("请核实任务范围、执行会话与交付阶段")
     if args.command == "observe":
-        return observe(run, args.state, now)
+        result = observe(run, args.state, now)
+        if args.kind == "validation" and result.get("action") in {"send", "reconcile"}:
+            result["code"] = run["code"]
+            result["issue"] = run["issue"]
+        return result
     watch = run.get("watch", {})
     if watch.get("pending") != args.token:
         raise ValueError("该次恢复已处理或标识不匹配")
@@ -106,11 +140,17 @@ def main():
         command = commands.add_parser(name)
         command.add_argument("--owner", required=True)
         command.add_argument("--automation", required=True)
+        command.add_argument("--kind", choices=("execution", "validation"), default="execution")
         if name == "bind":
             command.add_argument("--issues", nargs="+", required=True, type=int)
+        if name == "pause":
+            command.add_argument("--explicit", action="store_true",
+                                 help="用户明确要求暂停整批巡查")
         if name in ("observe", "resolve"):
             command.add_argument("--run", required=True)
             command.add_argument("--thread", required=True)
+            command.add_argument("--code",
+                                 help="本机验收台账中的当前公开验证码")
         if name == "observe":
             command.add_argument("--state", required=True, choices=OBSERVATIONS)
         if name == "resolve":
@@ -122,8 +162,16 @@ def main():
     path = dispatch.ledger_path()
     with dispatch.writer_lock(path):
         state = dispatch.read_state(path)
-        result = update(state, args, datetime.now(timezone.utc))
-        dispatch.save_state(path, state)
+        validation_state = None
+        validation_path = verification.ledger_path()
+        if ((args.command == "pause" and not getattr(args, "explicit", False))
+                or (args.kind == "validation" and args.command in {"observe", "resolve"})):
+            validation_state = verification.load(validation_path)
+        result = update(state, args, datetime.now(timezone.utc), validation_state)
+        if args.kind == "validation" and args.command in {"observe", "resolve"}:
+            dispatch.save_state(validation_path, validation_state)
+        else:
+            dispatch.save_state(path, state)
     print(json.dumps(result, ensure_ascii=False))
 
 

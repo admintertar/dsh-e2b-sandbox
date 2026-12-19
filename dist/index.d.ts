@@ -44,12 +44,16 @@ interface PanelSandbox {
   /** Opaque per-session selection generation, independent of tool and timer updates. */
   readonly selectionId?: string;
   readonly templateId: string;
-  readonly state: string;
+  readonly state: 'running' | 'paused' | 'expired' | 'unknown' | string;
   readonly lastState?: 'running' | 'paused';
   readonly startedAt?: string;
   readonly pausedAt?: string;
   readonly endAt: string;
   readonly provider: string;
+  /** Public E2B API URL used by this selected sandbox. Never contains credentials. */
+  readonly apiUrl?: string;
+  /** Public sandbox host domain used by this selected sandbox. */
+  readonly domain?: string;
   readonly region?: string;
 }
 interface PanelActivity {
@@ -80,11 +84,103 @@ declare class PanelState {
   start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId' | 'commandPreview'>): (status: Exclude<PanelActivity["status"], "running">, outcome?: PanelActivity["outcome"]) => void;
   uploadProgress(id: string, callId: string, progress: UploadProgress): void;
   clear(id: string): void;
+  clearActivities(id: string): void;
   dispose(): void;
   private clearResult;
   private session;
   private changed;
   private release;
+}
+interface BackgroundContext {
+  sessionId: string;
+  connection: string;
+  sandboxId: string;
+  selectionId: string;
+  selectionOwner: string;
+  sandboxEndAt?: number;
+  sandbox: Sandbox;
+  commands: CommandStore;
+  isCurrent: () => boolean;
+}
+interface BackgroundTaskView {
+  id: string;
+  callId: string;
+  commandPreview?: string;
+  status: 'starting' | 'running' | 'waiting' | 'stopping' | 'stopped' | 'done' | 'failed' | 'unknown' | 'timed-out';
+  startedAt: number;
+  endedAt?: number;
+  exitCode?: number;
+  stdinOpen: boolean;
+  identityVerified: boolean;
+  historyGap: boolean;
+  timeoutAt?: number;
+  sandboxEndAt?: number;
+  truncated: boolean;
+  chunks: CommandView['chunks'];
+  stderrTail?: string;
+}
+interface StartBackgroundOptions {
+  stdinOpen?: boolean;
+  timeoutMs?: number;
+}
+/** Persists identity metadata only. Command output remains in CommandStore. */
+declare class BackgroundTaskStore {
+  private readonly onChange;
+  private readonly records;
+  private readonly references;
+  private readonly contexts;
+  private readonly loaded;
+  private readonly listeners;
+  private readonly writes;
+  private readonly loading;
+  private readonly outputCache;
+  private readonly directories;
+  private readonly pendingStarts;
+  private closed;
+  constructor(onChange?: (sessionId: string) => void);
+  subscribe(sessionId: string, listener: () => void): () => void;
+  list(context: BackgroundContext, signal: AbortSignal): Promise<BackgroundTaskView[]>;
+  start(context: BackgroundContext, callId: string, command: string, cwd: string | undefined, preview: string | undefined, options: StartBackgroundOptions, signal: AbortSignal): Promise<BackgroundTaskView>;
+  input(id: string, value: unknown, context: BackgroundContext, signal: AbortSignal): Promise<PanelResult>;
+  stop(id: string, context: BackgroundContext, signal: AbortSignal): Promise<PanelResult>;
+  watch(context: BackgroundContext, signal: AbortSignal): AsyncGenerator<BackgroundTaskView[]>;
+  closeContext(context: BackgroundContext, signal: AbortSignal): Promise<void>;
+  close(signal: AbortSignal): Promise<void>;
+  private loadAndReconcile;
+  private reconcile;
+  private ensureDirectory;
+  private waitForPendingStart;
+  private controlReference;
+  private identityMatches;
+  private matches;
+  private processMarker;
+  private watchReference;
+  private scheduleTimeout;
+  private view;
+  private views;
+  private cacheOutput;
+  private prune;
+  private markUnknown;
+  private detach;
+  private validRecord;
+  private persistRecord;
+  private owner;
+  private signature;
+  private contextKey;
+  private encryptionKey;
+  private encryptRecord;
+  private decryptRecord;
+  private findMatchingProcess;
+  /** The provider can expose the process a few milliseconds after the SDK
+   * handshake resolves. Retry the identity pair briefly before rejecting the
+   * launch, while keeping the caller's cancellation and lease bounds. */
+  private verifyStartedProcess;
+  private readProcessIdentity;
+  private ownerPath;
+  private recordPath;
+  private isCurrent;
+  private assertCurrent;
+  private notify;
 }
 interface Renewal {
   kind: 'renew';
@@ -99,6 +195,9 @@ interface PanelRemote {
   stop(sessionId: string, sandboxId: string, selectionId: string, id: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
+  tasks(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): AsyncIterable<BackgroundTaskView[]>;
+  input(sessionId: string, sandboxId: string, selectionId: string, id: string, value: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
+  stopTask(sessionId: string, sandboxId: string, selectionId: string, id: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceMap {
@@ -123,109 +222,6 @@ declare class CommandStore {
   stop(id: string, sandbox: Sandbox, signal: AbortSignal): Promise<PanelResult>;
   close(): void;
 }
-type PtyState = 'connecting' | 'running' | 'disconnected' | 'exited' | 'closed' | 'invalid';
-type PtyController = 'agent' | 'user' | 'none';
-interface PtyTarget {
-  readonly sessionId: string;
-  readonly sandboxId: string;
-  readonly ptyId: string;
-}
-interface PtyCreateOptions {
-  cols: number;
-  rows: number;
-  cwd?: string;
-  timeoutMs?: number;
-  envs?: Record<string, string>;
-  user?: string;
-  signal?: AbortSignal;
-}
-interface PtyProviderHandle {
-  readonly pid: number;
-  disconnect?(): Promise<void> | void;
-  kill?(): Promise<boolean> | boolean;
-  wait?(): Promise<{
-    exitCode?: number;
-  }>;
-}
-interface PtyProvider {
-  create(options: PtyCreateOptions & {
-    onData: (data: Uint8Array) => void | Promise<void>;
-  }): Promise<PtyProviderHandle>;
-  connect(pid: number, options: Pick<PtyCreateOptions, 'timeoutMs' | 'signal'> & {
-    onData: (data: Uint8Array) => void | Promise<void>;
-  }): Promise<PtyProviderHandle>;
-  sendInput(pid: number, data: Uint8Array, options?: Pick<PtyCreateOptions, 'signal'>): Promise<void>;
-  resize(pid: number, size: {
-    cols: number;
-    rows: number;
-  }, options?: Pick<PtyCreateOptions, 'signal'>): Promise<void>;
-  kill(pid: number, options?: Pick<PtyCreateOptions, 'signal'>): Promise<boolean>;
-}
-interface PtySnapshot {
-  readonly sessionId: string;
-  readonly sandboxId: string;
-  readonly ptyId: string;
-  readonly pid: number;
-  readonly cwd?: string;
-  readonly cols: number;
-  readonly rows: number;
-  readonly state: PtyState;
-  readonly controller: PtyController;
-  readonly sequence: number;
-  readonly exitCode?: number;
-  readonly connected: boolean;
-  readonly createdAt: string;
-  readonly updatedAt: string;
-}
-interface PtyDataFrame {
-  readonly type: 'data';
-  readonly sequence: number;
-  readonly data: Uint8Array;
-}
-interface PtyStateFrame {
-  readonly type: 'state';
-  readonly snapshot: PtySnapshot;
-}
-type PtyFrame = PtyDataFrame | PtyStateFrame;
-interface PtyControlLease extends PtyTarget {
-  readonly source: string;
-  readonly token: string;
-  readonly generation: number;
-}
-declare class PtyRuntime {
-  private readonly defaultProvider?;
-  private readonly entries;
-  private disposed;
-  constructor(defaultProvider?: PtyProvider | undefined);
-  create(target: Omit<PtyTarget, 'ptyId'> & {
-    ptyId?: string;
-  }, options: PtyCreateOptions, provider?: PtyProvider): Promise<PtySnapshot>;
-  reconnect(target: PtyTarget, options?: Pick<PtyCreateOptions, 'timeoutMs' | 'signal'>, provider?: PtyProvider): Promise<PtySnapshot>;
-  /** Replace the provider's current Sandbox SDK handle without dropping PTYs. */
-  list(sessionId?: string, sandboxId?: string): PtySnapshot[];
-  snapshot(target: PtyTarget): PtySnapshot;
-  watch(target: PtyTarget, signal?: AbortSignal): AsyncGenerator<PtyFrame>;
-  sendInput(target: PtyTarget, lease: PtyControlLease, data: Uint8Array, signal?: AbortSignal): Promise<void>;
-  resize(target: PtyTarget, cols: number, rows: number, signal?: AbortSignal): Promise<PtySnapshot>;
-  requestControl(target: PtyTarget, source: string): PtyControlLease;
-  releaseControl(target: PtyTarget, lease: PtyControlLease): void;
-  revoke(sessionId: string, sandboxId?: string): void;
-  disconnect(target: PtyTarget): Promise<PtySnapshot>;
-  kill(target: PtyTarget, signal?: AbortSignal): Promise<boolean>;
-  close(target: PtyTarget, signal?: AbortSignal): Promise<boolean>;
-  dispose(): void;
-  private watchExit;
-  private data;
-  private changed;
-  private notify;
-  private snapshotEntry;
-  private entry;
-  private authorized;
-  private assertLease;
-  private revokeLease;
-  private provider;
-  private active;
-}
 /** The only sandbox metadata projected into Agent results. */
 interface SandboxView {
   sandboxId: string;
@@ -237,10 +233,8 @@ interface SandboxView {
 declare class SandboxRuntime extends Service {
   private readonly config;
   readonly panel: PanelState;
+  readonly backgroundTasks: BackgroundTaskStore;
   private readonly sessions;
-  /** PTY pools are keyed by authorized deployment and sandbox, so a fresh
-   * selection can reconnect to the same remote PID without creating a shell. */
-  private readonly ptyPools;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
   /** Serialize panel lifecycle actions per remote sandbox. */
@@ -249,6 +243,8 @@ declare class SandboxRuntime extends Service {
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private forget;
+  private releaseSelection;
+  private backgroundContext;
   private revalidate;
   /** Use the lease deadline for the first check and back off on failures or stale deadlines. */
   private publish;
@@ -269,6 +265,8 @@ declare class SandboxRuntime extends Service {
   private resolveSelection;
   selected(agent: Agent, signal: AbortSignal): Promise<Sandbox>;
   getInfo(sandboxId: string, signal: AbortSignal, expectedConnection?: string): Promise<SandboxView>;
+  /** Retain safe expired metadata in the panel while dropping every live handle. */
+  private expire;
   /** A lost lifecycle response gives no assurance about the remote resource. */
   private lifecycleFailure;
   pause(agent: Agent, signal: AbortSignal): Promise<boolean>;
@@ -287,10 +285,17 @@ declare class SandboxRuntime extends Service {
     commands: CommandStore;
     sandbox: Sandbox;
   } | undefined>;
-  /** PTY handles are scoped to the selected sandbox and survive panel streams. */
-  ptySelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<{
-    pty: PtyRuntime;
+  backgroundSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<BackgroundContext | undefined>;
+  selectionForBackground(agent: Agent, signal: AbortSignal): Promise<BackgroundContext>;
+  startBackground(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId: string, preview: string | undefined, options: StartBackgroundOptions): Promise<BackgroundTaskView>;
+  listBackground(agent: Agent, signal: AbortSignal): Promise<BackgroundTaskView[]>;
+  runBackgroundTool(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId: string, preview: string | undefined, options: StartBackgroundOptions): Promise<BackgroundTaskView>;
+  sendBackgroundInput(id: string, input: unknown, sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<PanelResult>;
+  stopBackground(id: string, sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<PanelResult>;
+  /** Bind file work to the exact SDK handle, connection and running selection. */
+  fileSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<{
     sandbox: Sandbox;
+    check: () => void;
   } | undefined>;
   run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId?: string, preview?: string): Promise<{
     exitCode: number;
@@ -299,7 +304,7 @@ declare class SandboxRuntime extends Service {
     truncated: boolean;
   }>;
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
-  dispose(): void;
+  dispose(): Promise<void>;
 }
 /** Cordis plugin name shown in loader diagnostics. */
 declare const name = "dsh-e2b-sandbox";

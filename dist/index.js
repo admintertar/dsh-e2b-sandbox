@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
-import { createHash, randomUUID } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { Service } from "@deepseek-ai/cordis";
 import process$1 from "node:process";
 import os from "node:os";
@@ -63,21 +63,21 @@ function pick(source, keys, forced) {
 	return result;
 }
 const write = Symbol.for("cosmokit.volatile.write");
-function snapshot$1(value, ancestors = /* @__PURE__ */ new Set()) {
+function snapshot(value, ancestors = /* @__PURE__ */ new Set()) {
 	if (typeof value === "function") throw new TypeError("volatile config cannot contain functions");
 	if (value === null || typeof value !== "object") return value;
 	if (ancestors.has(value)) throw new TypeError("volatile config cannot contain cycles");
 	ancestors.add(value);
 	try {
-		if (Array.isArray(value)) return Object.freeze(value.map((item) => snapshot$1(item, ancestors)));
+		if (Array.isArray(value)) return Object.freeze(value.map((item) => snapshot(item, ancestors)));
 		if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError("volatile config objects must be plain objects or arrays");
-		return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshot$1(item, ancestors)])));
+		return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshot(item, ancestors)])));
 	} finally {
 		ancestors.delete(value);
 	}
 }
 function createVolatile(value) {
-	let current = snapshot$1(value);
+	let current = snapshot(value);
 	return Object.freeze({
 		get: () => current,
 		[write]: (value) => {
@@ -17387,10 +17387,10 @@ var main_exports$1 = /* @__PURE__ */ __exportAll({
 	WorkspaceEdit: () => WorkspaceEdit,
 	WorkspaceFolder: () => WorkspaceFolder,
 	WorkspaceSymbol: () => WorkspaceSymbol,
-	integer: () => integer$1,
+	integer: () => integer,
 	uinteger: () => uinteger
 });
-var DocumentUri, URI, integer$1, uinteger, Position, Range, Location, LocationLink, Color, ColorInformation, ColorPresentation, FoldingRangeKind, FoldingRange, DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag, CodeDescription, Diagnostic, Command, TextEdit, ChangeAnnotation, ChangeAnnotationIdentifier, AnnotatedTextEdit, TextDocumentEdit, CreateFile, RenameFile, DeleteFile, WorkspaceEdit, TextEditChangeImpl, SnippetTextEdit, ChangeAnnotations, WorkspaceChange, TextDocumentIdentifier, VersionedTextDocumentIdentifier, OptionalVersionedTextDocumentIdentifier, LanguageKind, TextDocumentItem, MarkupKind, MarkupContent, CompletionItemKind, InsertTextFormat, CompletionItemTag, InsertReplaceEdit, InsertTextMode, ApplyKind, CompletionItemLabelDetails, CompletionItem, CompletionList, MarkedString, Hover, ParameterInformation, SignatureInformation, DocumentHighlightKind, DocumentHighlight, SymbolKind, SymbolTag, SymbolInformation, WorkspaceSymbol, DocumentSymbol, CodeActionKind, CodeActionTriggerKind, CodeActionContext, CodeActionTag, CodeAction, CodeLens, FormattingOptions, DocumentLink, SelectionRange, SemanticTokenTypes, SemanticTokenModifiers, SemanticTokens, InlineValueText, InlineValueVariableLookup, InlineValueEvaluatableExpression, InlineValueContext, InlayHintKind, InlayHintLabelPart, InlayHint, StringValue, InlineCompletionItem, InlineCompletionList, InlineCompletionTriggerKind, SelectedCompletionInfo, InlineCompletionContext, WorkspaceFolder, EOL, TextDocument$1, FullTextDocument$1, Is;
+var DocumentUri, URI, integer, uinteger, Position, Range, Location, LocationLink, Color, ColorInformation, ColorPresentation, FoldingRangeKind, FoldingRange, DiagnosticRelatedInformation, DiagnosticSeverity, DiagnosticTag, CodeDescription, Diagnostic, Command, TextEdit, ChangeAnnotation, ChangeAnnotationIdentifier, AnnotatedTextEdit, TextDocumentEdit, CreateFile, RenameFile, DeleteFile, WorkspaceEdit, TextEditChangeImpl, SnippetTextEdit, ChangeAnnotations, WorkspaceChange, TextDocumentIdentifier, VersionedTextDocumentIdentifier, OptionalVersionedTextDocumentIdentifier, LanguageKind, TextDocumentItem, MarkupKind, MarkupContent, CompletionItemKind, InsertTextFormat, CompletionItemTag, InsertReplaceEdit, InsertTextMode, ApplyKind, CompletionItemLabelDetails, CompletionItem, CompletionList, MarkedString, Hover, ParameterInformation, SignatureInformation, DocumentHighlightKind, DocumentHighlight, SymbolKind, SymbolTag, SymbolInformation, WorkspaceSymbol, DocumentSymbol, CodeActionKind, CodeActionTriggerKind, CodeActionContext, CodeActionTag, CodeAction, CodeLens, FormattingOptions, DocumentLink, SelectionRange, SemanticTokenTypes, SemanticTokenModifiers, SemanticTokens, InlineValueText, InlineValueVariableLookup, InlineValueEvaluatableExpression, InlineValueContext, InlayHintKind, InlayHintLabelPart, InlayHint, StringValue, InlineCompletionItem, InlineCompletionList, InlineCompletionTriggerKind, SelectedCompletionInfo, InlineCompletionContext, WorkspaceFolder, EOL, TextDocument$1, FullTextDocument$1, Is;
 var init_main$1 = __esmMin((() => {
 	(function(DocumentUri) {
 		function is(value) {
@@ -17411,7 +17411,7 @@ var init_main$1 = __esmMin((() => {
 			return typeof value === "number" && integer.MIN_VALUE <= value && value <= integer.MAX_VALUE;
 		}
 		integer.is = is;
-	})(integer$1 || (integer$1 = {}));
+	})(integer || (integer = {}));
 	(function(uinteger) {
 		uinteger.MIN_VALUE = 0;
 		uinteger.MAX_VALUE = 2147483647;
@@ -27399,14 +27399,14 @@ const RESULT_LIMIT = 1e5;
 const LOG_LIMIT = 32768;
 const CHUNK_LIMIT = 256;
 const HISTORY_LIMIT = 3;
-function copy$1(text) {
+function copy(text) {
 	return Buffer.from(text).toString();
 }
 function tail(text, limit) {
 	if (text.length <= limit) return text;
 	const start = text.length - limit;
 	const code = text.charCodeAt(start);
-	return copy$1(text.slice(code >= 56320 && code <= 57343 ? start + 1 : start));
+	return copy(text.slice(code >= 56320 && code <= 57343 ? start + 1 : start));
 }
 function discardSdkBuffers(handle) {
 	for (const field of ["_stdout", "_stderr"]) {
@@ -27469,7 +27469,7 @@ var CommandTask = class {
 		const receive = (stream, text) => {
 			const remaining = RESULT_LIMIT - prefix[stream].length;
 			if (text.length > remaining) truncated = true;
-			if (remaining > 0) prefix[stream] += text.length > remaining ? copy$1(text.slice(0, remaining)) : text;
+			if (remaining > 0) prefix[stream] += text.length > remaining ? copy(text.slice(0, remaining)) : text;
 			if (stream === "stderr") errorTail = tail(errorTail + text, 4096);
 			this.append(stream, text);
 		};
@@ -27658,6 +27658,13 @@ var PanelState = class {
 		state.activities.clear();
 		this.select(id, null);
 	}
+	clearActivities(id) {
+		const state = this.sessions.get(id);
+		if (!state) return;
+		clearTimeout(state.timer);
+		state.activities.clear();
+		this.changed(id, state);
+	}
 	dispose() {
 		for (const id of this.sessions.keys()) this.clear(id);
 		this.sessions.clear();
@@ -27694,7 +27701,7 @@ var PanelState = class {
 const PLUGIN_ID = "dsh-e2b-sandbox";
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-function identifier$2(value) {
+function identifier(value) {
 	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
 }
@@ -27711,7 +27718,18 @@ function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "shorten" || value === "limit" || value === "denied" || value === "unsupported" || value === "network" || value === "unverified") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
-function parameter$1(name, typeSymbol, parse = identifier$2) {
+function taskResult(value) {
+	if (!Array.isArray(value)) throw new TypeError("Invalid background task snapshot");
+	return value.map((task) => {
+		if (!task || typeof task.id !== "string" || typeof task.callId !== "string" || !Number.isFinite(task.startedAt) || typeof task.status !== "string" || typeof task.stdinOpen !== "boolean" || typeof task.identityVerified !== "boolean" || typeof task.historyGap !== "boolean" || !Array.isArray(task.chunks)) throw new TypeError("Invalid background task record");
+		return task;
+	});
+}
+function inputValue(value) {
+	if (typeof value !== "string" || !value.length || value.length > 16384) throw new TypeError("Invalid background command input");
+	return value;
+}
+function parameter$1(name, typeSymbol, parse = identifier) {
 	return {
 		name,
 		wire: name,
@@ -27726,7 +27744,7 @@ function parameter$1(name, typeSymbol, parse = identifier$2) {
 function parseSnapshot(value) {
 	const frame = value;
 	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	identifier$2(frame.sessionId);
+	identifier(frame.sessionId);
 	return frame;
 }
 const panelDescriptor = {
@@ -27766,398 +27784,790 @@ const manageDescriptor = {
 };
 function parseOutput(value) {
 	const frame = value;
-	identifier$2(frame?.sessionId);
-	identifier$2(frame.sandboxId);
-	identifier$2(frame.selectionId);
+	identifier(frame?.sessionId);
+	identifier(frame.sandboxId);
+	identifier(frame.selectionId);
 	if (!Array.isArray(frame.commands)) throw new TypeError("Invalid command output");
 	for (const command of frame.commands) {
-		identifier$2(command.id);
-		identifier$2(command.callId);
+		identifier(command.id);
+		identifier(command.callId);
 		if (!Array.isArray(command.chunks) || command.chunks.some((chunk) => !Number.isSafeInteger(chunk.sequence) || typeof chunk.text !== "string" || chunk.stream !== "stdout" && chunk.stream !== "stderr")) throw new TypeError("Invalid command chunk");
 	}
 	return frame;
 }
-const target$2 = [
+const target$1 = [
 	parameter$1("sessionId", "SessionId"),
 	parameter$1("sandboxId", "string"),
 	parameter$1("selectionId", "string")
 ];
+const outputDescriptor = {
+	...panelDescriptor,
+	id: PLUGIN_ID + "#e2bSandboxPanel/output",
+	method: "output",
+	parameters: target$1,
+	result: {
+		mode: "strict",
+		typeSymbol: "CommandSnapshot",
+		create: () => ({ parse: parseOutput })
+	}
+};
+const stopDescriptor = {
+	...manageDescriptor,
+	id: PLUGIN_ID + "#e2bSandboxPanel/stop",
+	method: "stop",
+	parameters: [...target$1, parameter$1("id", "string")]
+};
+const taskTarget = [...target$1];
 const panelDescriptors = [
 	panelDescriptor,
 	manageDescriptor,
+	outputDescriptor,
+	stopDescriptor,
 	{
 		...panelDescriptor,
-		id: PLUGIN_ID + "#e2bSandboxPanel/output",
-		method: "output",
-		parameters: target$2,
+		id: PLUGIN_ID + "#e2bSandboxPanel/tasks",
+		method: "tasks",
+		mode: "stream",
+		parameters: taskTarget,
 		result: {
 			mode: "strict",
-			typeSymbol: "CommandSnapshot",
-			create: () => ({ parse: parseOutput })
+			typeSymbol: "BackgroundTaskView[]",
+			create: () => ({ parse: taskResult })
 		}
 	},
 	{
 		...manageDescriptor,
-		id: PLUGIN_ID + "#e2bSandboxPanel/stop",
-		method: "stop",
-		parameters: [...target$2, parameter$1("id", "string")]
+		id: PLUGIN_ID + "#e2bSandboxPanel/input",
+		method: "input",
+		parameters: [
+			...target$1,
+			parameter$1("id", "string"),
+			parameter$1("value", "string", inputValue)
+		]
+	},
+	{
+		...manageDescriptor,
+		id: PLUGIN_ID + "#e2bSandboxPanel/stopTask",
+		method: "stopTask",
+		parameters: [...target$1, parameter$1("id", "string")]
 	}
 ];
-// src/pty-runtime.ts
-function identifier$1(value, label) {
-	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing PTY " + label);
-	return value;
+// src/background-tasks.ts
+const ROOT = "/home/user/.dsh-e2b/background-tasks";
+const OWNER_KEY = "DSH_E2B_BACKGROUND_TASK";
+const NONCE_KEY = "DSH_E2B_BACKGROUND_NONCE";
+const MAX_TASKS = 64;
+function backgroundCommands(store) {
+	return store;
 }
-function dimension(value, label) {
-	if (!Number.isSafeInteger(value) || value < 1 || value > 1e3) throw new RangeError("Invalid PTY " + label);
-	return value;
-}
-function key(target) {
-	return target.sessionId + "\0" + target.sandboxId + "\0" + target.ptyId;
-}
-function timestamp$1() {
-	return (/* @__PURE__ */ new Date()).toISOString();
-}
-function copy(data) {
-	return new Uint8Array(data);
-}
-var PtyRuntime = class {
-	defaultProvider;
-	entries = /* @__PURE__ */ new Map();
-	disposed = false;
-	constructor(defaultProvider) {
-		this.defaultProvider = defaultProvider;
+var BackgroundTaskStore = class {
+	onChange;
+	records = /* @__PURE__ */ new Map();
+	references = /* @__PURE__ */ new Map();
+	contexts = /* @__PURE__ */ new Map();
+	loaded = /* @__PURE__ */ new Set();
+	listeners = /* @__PURE__ */ new Map();
+	writes = /* @__PURE__ */ new Map();
+	loading = /* @__PURE__ */ new Map();
+	outputCache = /* @__PURE__ */ new Map();
+	directories = /* @__PURE__ */ new Set();
+	pendingStarts = /* @__PURE__ */ new Map();
+	closed = false;
+	constructor(onChange = () => {}) {
+		this.onChange = onChange;
 	}
-	async create(target, options, provider = this.provider()) {
-		this.active();
-		const descriptor = {
-			sessionId: identifier$1(target.sessionId, "session"),
-			sandboxId: identifier$1(target.sandboxId, "sandbox"),
-			ptyId: identifier$1(target.ptyId || randomUUID(), "id")
+	subscribe(sessionId, listener) {
+		if (this.closed) return () => {};
+		let listeners = this.listeners.get(sessionId);
+		if (!listeners) this.listeners.set(sessionId, listeners = /* @__PURE__ */ new Set());
+		listeners.add(listener);
+		return () => {
+			listeners?.delete(listener);
+			if (listeners?.size === 0) this.listeners.delete(sessionId);
 		};
-		const entry = {
-			key: key(descriptor),
-			target: descriptor,
-			provider,
-			createdAt: timestamp$1(),
-			chunks: [],
-			listeners: /* @__PURE__ */ new Set(),
-			cols: dimension(options.cols, "columns"),
-			rows: dimension(options.rows, "rows"),
-			cwd: options.cwd,
-			state: "connecting",
-			connected: false,
-			controller: "none",
-			generation: 0,
-			sequence: 0,
-			updatedAt: timestamp$1()
+	}
+	async list(context, signal) {
+		this.assertCurrent(context, signal);
+		await this.loadAndReconcile(context, signal);
+		return this.views(context);
+	}
+	async start(context, callId, command, cwd, preview, options, signal) {
+		this.assertCurrent(context, signal);
+		if (typeof command !== "string" || !command.trim() || command.length > 32768) throw new TypeError("command must contain 1 to 32768 characters");
+		if (cwd !== void 0 && (!cwd.startsWith("/") || cwd.includes("\0"))) throw new TypeError("cwd must be an absolute sandbox path");
+		if (options.timeoutMs !== void 0 && (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1e3 || options.timeoutMs > 6048e5)) throw new TypeError("timeoutMs must be an integer from 1000 to 604800000");
+		await this.loadAndReconcile(context, signal);
+		const id = randomUUID();
+		const owner = this.owner(context);
+		if (Array.from(this.records.values()).filter((record) => record.owner === owner && record.selectionClosed !== true && record.endedAt === void 0 && (this.references.has(record.id) || record.status === "starting" || record.status === "running" || record.status === "waiting" || record.status === "stopping" || record.status === "unknown")).length >= MAX_TASKS) throw new Error(`Too many active background tasks (limit ${MAX_TASKS})`);
+		const record = {
+			version: 1,
+			id,
+			callId: callId || randomUUID(),
+			pid: 0,
+			owner,
+			nonce: randomUUID(),
+			selectionOwner: context.selectionOwner,
+			commandHash: commandHash(command),
+			commandPreview: preview,
+			cwd,
+			stdinOpen: options.stdinOpen === true,
+			startedAt: Date.now(),
+			status: "starting",
+			signature: "",
+			...options.timeoutMs ? { timeoutAt: Date.now() + options.timeoutMs } : {},
+			...context.sandboxEndAt ? { sandboxEndAt: context.sandboxEndAt } : {}
 		};
-		if (this.entries.has(entry.key)) throw new Error("PTY already exists");
-		this.entries.set(entry.key, entry);
+		record.signature = this.signature(context, record);
+		this.records.set(id, record);
+		let resolveStart;
+		const pending = {
+			context,
+			ownerKey: owner,
+			settled: new Promise((resolve) => {
+				resolveStart = resolve;
+			}),
+			resolve: () => resolveStart()
+		};
+		this.pendingStarts.set(id, pending);
+		let started;
 		try {
-			const handle = await provider.create({
-				...options,
-				cols: entry.cols,
-				rows: entry.rows,
-				onData: (data) => this.data(entry, data)
+			await this.ensureDirectory(context, owner, signal);
+			await this.persistRecord(context.sandbox, record, signal);
+			this.notify(context.sessionId);
+			started = await backgroundCommands(context.commands).startBackground(context.sandbox, record.callId, command, cwd, signal, preview, {
+				stdinOpen: record.stdinOpen,
+				envs: this.processMarker(record)
 			});
-			if (this.entries.get(entry.key) !== entry || this.disposed) {
-				await handle.disconnect?.();
-				throw new Error("PTY was closed while connecting");
-			}
-			entry.handle = handle;
-			entry.pid = handle.pid;
-			entry.connected = true;
-			entry.state = "running";
-			this.changed(entry);
-			this.watchExit(entry, handle);
-			return this.snapshotEntry(entry);
+			pending.taskId = started.taskId;
+			this.assertCurrent(context, signal);
+			record.pid = started.pid;
+			const identity = await this.verifyStartedProcess(context, record, signal);
+			if (!identity) throw new Error("Started process identity could not be verified");
+			record.processStartTicks = identity;
+			record.status = record.stdinOpen ? "waiting" : "running";
+			const reference = {
+				record,
+				context,
+				commandTaskId: started.taskId,
+				command,
+				attached: true,
+				ownerKey: owner
+			};
+			this.references.set(id, reference);
+			await this.persistRecord(context.sandbox, record, signal);
+			this.watchReference(reference, started.wait);
+			this.scheduleTimeout(reference);
+			this.notify(context.sessionId);
+			return this.view(record, reference);
 		} catch (error) {
-			this.entries.delete(entry.key);
-			throw error;
-		}
-	}
-	async reconnect(target, options = {}, provider) {
-		const entry = this.entry(target);
-		this.active();
-		if (!entry.pid) throw new Error("PTY has no valid PID");
-		const handle = await (provider || entry.provider).connect(entry.pid, {
-			...options,
-			onData: (data) => this.data(entry, data)
-		});
-		if (this.entries.get(entry.key) !== entry || this.disposed) {
-			await handle.disconnect?.();
-			throw new Error("PTY was closed while reconnecting");
-		}
-		await entry.handle?.disconnect?.();
-		entry.handle = handle;
-		entry.pid = handle.pid;
-		entry.connected = true;
-		entry.state = "running";
-		entry.generation++;
-		this.revokeLease(entry);
-		this.changed(entry);
-		this.watchExit(entry, handle);
-		return this.snapshotEntry(entry);
-	}
-	list(sessionId, sandboxId) {
-		return Array.from(this.entries.values()).filter((item) => (sessionId === void 0 || item.target.sessionId === sessionId) && (sandboxId === void 0 || item.target.sandboxId === sandboxId)).map((item) => this.snapshotEntry(item));
-	}
-	snapshot(target) {
-		return this.snapshotEntry(this.entry(target));
-	}
-	async *watch(target, signal) {
-		const entry = this.entry(target);
-		if (signal?.aborted) return;
-		let cursor = 0;
-		let stateSent = false;
-		let resolve;
-		const notify = () => {
-			resolve?.();
-			resolve = void 0;
-		};
-		const abort = () => notify();
-		entry.listeners.add(notify);
-		signal?.addEventListener("abort", abort, { once: true });
-		try {
-			while (!signal?.aborted && this.entries.get(entry.key) === entry) {
-				if (!stateSent) {
-					stateSent = true;
-					yield {
-						type: "state",
-						snapshot: this.snapshotEntry(entry)
+			if (started) {
+				if (await backgroundCommands(context.commands).stop(started.taskId, context.sandbox, AbortSignal.timeout(15e3)).catch(() => "failed") !== "ok") {
+					record.status = "unknown";
+					record.historyGap = true;
+					const reference = {
+						record,
+						context,
+						commandTaskId: started.taskId,
+						command,
+						attached: true,
+						ownerKey: owner
 					};
-					continue;
+					this.references.set(id, reference);
+					this.watchReference(reference, started.wait);
+					await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5e3)).catch(() => {});
+					this.notify(context.sessionId);
+					throw error;
 				}
-				if (cursor < entry.chunks.length) {
-					yield entry.chunks[cursor++];
-					continue;
-				}
-				if (entry.state === "exited" || entry.state === "closed" || entry.state === "invalid") return;
-				await new Promise((done) => {
-					resolve = done;
+			}
+			this.records.delete(id);
+			await context.sandbox.files.remove(this.recordPath(owner, id), { signal: AbortSignal.timeout(5e3) }).catch(() => {});
+			this.notify(context.sessionId);
+			throw error;
+		} finally {
+			this.pendingStarts.delete(id);
+			pending.resolve();
+		}
+	}
+	async input(id, value, context, signal) {
+		if (typeof value !== "string" || value.length === 0 || value.length > 16384) throw new TypeError("input must be a non-empty string up to 16384 characters");
+		this.assertCurrent(context, signal);
+		await this.loadAndReconcile(context, signal);
+		const record = this.records.get(id);
+		if (!record) return "stale";
+		if (!record.stdinOpen) return "unsupported";
+		const reference = await this.controlReference(id, context, signal);
+		if (!reference) return record.status === "unknown" ? "unverified" : "stale";
+		try {
+			const sent = await backgroundCommands(reference.context.commands).sendStdin(reference.commandTaskId, reference.context.sandbox, value, signal);
+			if (sent) reference.record.status = "running";
+			return sent ? "ok" : "stale";
+		} catch {
+			return signal.aborted ? "stale" : "failed";
+		}
+	}
+	async stop(id, context, signal) {
+		this.assertCurrent(context, signal);
+		await this.loadAndReconcile(context, signal);
+		const record = this.records.get(id);
+		if (!record) return "stale";
+		const reference = await this.controlReference(id, context, signal);
+		if (!reference) return record.status === "unknown" ? "unverified" : "stale";
+		if (reference.stopping) return "busy";
+		reference.record.status = "stopping";
+		reference.stopping = backgroundCommands(reference.context.commands).stop(reference.commandTaskId, reference.context.sandbox, signal);
+		await this.persistRecord(reference.context.sandbox, reference.record, signal).catch(() => {});
+		this.notify(context.sessionId);
+		try {
+			const result = await reference.stopping;
+			if (result === "ok") {
+				reference.stopConfirmed = true;
+				reference.record.status = "stopped";
+			} else if (reference.record.endedAt === void 0) reference.record.status = reference.record.stdinOpen ? "waiting" : "running";
+			await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5e3)).catch(() => {});
+			return result;
+		} catch (error) {
+			if (reference.record.endedAt === void 0) reference.record.status = reference.record.stdinOpen ? "waiting" : "running";
+			await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5e3)).catch(() => {});
+			throw error;
+		} finally {
+			reference.stopping = void 0;
+			this.notify(context.sessionId);
+		}
+	}
+	async *watch(context, signal) {
+		this.assertCurrent(context, signal);
+		const loadedKey = this.contextKey(context);
+		if (Array.from(this.records.values()).some((record) => record.owner === this.owner(context) && record.status === "unknown" && !this.references.has(record.id))) this.loaded.delete(loadedKey);
+		await this.loadAndReconcile(context, signal);
+		let dirty = true;
+		let wake;
+		const listener = () => {
+			dirty = true;
+			wake?.();
+		};
+		const unsubscribe = this.subscribe(context.sessionId, listener);
+		const unsubscribeCommands = context.commands.subscribe?.call(context.commands, listener) ?? (() => {});
+		signal.addEventListener("abort", listener, { once: true });
+		try {
+			while (!signal.aborted && !this.closed && this.isCurrent(context)) {
+				if (!dirty) await new Promise((resolve) => {
+					wake = resolve;
 				});
+				wake = void 0;
+				if (signal.aborted || this.closed || !this.isCurrent(context)) return;
+				await this.loadAndReconcile(context, signal);
+				dirty = false;
+				yield this.views(context);
 			}
 		} finally {
-			signal?.removeEventListener("abort", abort);
-			entry.listeners.delete(notify);
+			signal.removeEventListener("abort", listener);
+			unsubscribe();
+			unsubscribeCommands();
 		}
 	}
-	async sendInput(target, lease, data, signal) {
-		const entry = this.authorized(target, lease);
-		if (!(data instanceof Uint8Array)) throw new TypeError("PTY input must be bytes");
-		if (!entry.connected || entry.state !== "running" || entry.pid === void 0) throw new Error("PTY is not connected");
-		await entry.provider.sendInput(entry.pid, copy(data), { signal });
-		this.assertLease(entry, lease);
-	}
-	async resize(target, cols, rows, signal) {
-		const entry = this.entry(target);
-		cols = dimension(cols, "columns");
-		rows = dimension(rows, "rows");
-		if (!entry.connected || entry.state !== "running" || entry.pid === void 0) throw new Error("PTY is not connected");
-		await entry.provider.resize(entry.pid, {
-			cols,
-			rows
-		}, { signal });
-		entry.cols = cols;
-		entry.rows = rows;
-		this.changed(entry);
-		return this.snapshotEntry(entry);
-	}
-	requestControl(target, source) {
-		const entry = this.entry(target);
-		identifier$1(source, "control source");
-		if (entry.state !== "running") throw new Error("PTY is not running");
-		if (entry.lease) throw new Error("PTY input is already controlled");
-		const lease = {
-			...entry.target,
-			source,
-			token: randomUUID(),
-			generation: entry.generation
-		};
-		entry.lease = lease;
-		entry.controller = source === "agent" ? "agent" : source === "user" ? "user" : "none";
-		this.changed(entry);
-		return { ...lease };
-	}
-	releaseControl(target, lease) {
-		const entry = this.authorized(target, lease);
-		this.revokeLease(entry);
-		this.changed(entry);
-	}
-	revoke(sessionId, sandboxId) {
-		for (const entry of this.entries.values()) {
-			if (entry.target.sessionId !== sessionId || sandboxId !== void 0 && entry.target.sandboxId !== sandboxId) continue;
-			entry.generation++;
-			this.revokeLease(entry);
-			this.changed(entry);
-		}
-	}
-	async disconnect(target) {
-		const entry = this.entry(target);
-		await entry.handle?.disconnect?.();
-		entry.handle = void 0;
-		entry.connected = false;
-		if (entry.state === "running") entry.state = "disconnected";
-		entry.generation++;
-		this.revokeLease(entry);
-		this.changed(entry);
-		return this.snapshotEntry(entry);
-	}
-	async kill(target, signal) {
-		const entry = this.entry(target);
-		if (entry.pid === void 0) return false;
-		const killed = await entry.provider.kill(entry.pid, { signal });
-		entry.connected = false;
-		entry.state = killed ? "exited" : "invalid";
-		entry.generation++;
-		this.revokeLease(entry);
-		this.changed(entry);
-		return killed;
-	}
-	async close(target, signal) {
-		const entry = this.entry(target);
-		const killed = entry.state === "exited" || entry.state === "invalid" ? false : await this.kill(target, signal);
-		await entry.handle?.disconnect?.();
-		entry.handle = void 0;
-		entry.state = "closed";
-		entry.connected = false;
-		entry.generation++;
-		this.revokeLease(entry);
-		this.changed(entry);
-		this.entries.delete(entry.key);
-		return killed;
-	}
-	dispose() {
-		this.disposed = true;
-		for (const entry of this.entries.values()) {
-			entry.handle?.disconnect?.();
-			entry.state = "closed";
-			entry.connected = false;
-			this.revokeLease(entry);
-			this.changed(entry);
-		}
-		this.entries.clear();
-	}
-	watchExit(entry, handle) {
-		if (!handle.wait) return;
-		handle.wait().then((result) => {
-			if (this.entries.get(entry.key) !== entry || entry.handle !== handle) return;
-			entry.connected = false;
-			entry.state = "exited";
-			entry.exitCode = result.exitCode;
-			entry.generation++;
-			this.revokeLease(entry);
-			this.changed(entry);
-		}).catch((error) => {
-			if (this.entries.get(entry.key) !== entry || entry.handle !== handle) return;
-			entry.connected = false;
-			const exitCode = error?.exitCode;
-			if (Number.isSafeInteger(exitCode)) {
-				entry.state = "exited";
-				entry.exitCode = exitCode;
-			} else entry.state = "invalid";
-			this.revokeLease(entry);
-			this.changed(entry);
-		});
-	}
-	data(entry, bytes) {
-		if (this.entries.get(entry.key) !== entry || !(bytes instanceof Uint8Array)) return;
-		entry.chunks.push({
-			type: "data",
-			sequence: ++entry.sequence,
-			data: copy(bytes)
-		});
-		entry.updatedAt = timestamp$1();
-		this.notify(entry);
-	}
-	changed(entry) {
-		entry.updatedAt = timestamp$1();
-		this.notify(entry);
-	}
-	notify(entry) {
-		for (const listener of Array.from(entry.listeners)) listener();
-	}
-	snapshotEntry(entry) {
-		return {
-			...entry.target,
-			pid: entry.pid || 0,
-			cwd: entry.cwd,
-			cols: entry.cols,
-			rows: entry.rows,
-			state: entry.state,
-			controller: entry.controller,
-			sequence: entry.sequence,
-			...entry.exitCode === void 0 ? {} : { exitCode: entry.exitCode },
-			connected: entry.connected,
-			createdAt: entry.createdAt,
-			updatedAt: entry.updatedAt
-		};
-	}
-	entry(target) {
-		const found = this.entries.get(key({
-			sessionId: identifier$1(target.sessionId, "session"),
-			sandboxId: identifier$1(target.sandboxId, "sandbox"),
-			ptyId: identifier$1(target.ptyId, "id")
+	async closeContext(context, signal) {
+		const owner = this.owner(context);
+		this.contexts.set(owner, context);
+		const pending = Array.from(this.pendingStarts.values()).filter((item) => item.ownerKey === owner);
+		await Promise.all(pending.map((item) => this.waitForPendingStart(item, signal)));
+		const references = Array.from(this.references.values()).filter((item) => item.ownerKey === owner);
+		await Promise.all(references.map(async (reference) => {
+			if (reference.timer) clearTimeout(reference.timer);
+			try {
+				if (reference.attached) {
+					if (await this.identityMatches(reference, signal).catch(() => false)) {
+						if (await backgroundCommands(reference.context.commands).stop(reference.commandTaskId, reference.context.sandbox, signal) === "ok") {
+							reference.stopConfirmed = true;
+							reference.record.status = "stopped";
+							reference.record.endedAt ??= Date.now();
+							const command = reference.context.commands.snapshot().find((task) => task.id === reference.commandTaskId);
+							if (command?.exitCode !== void 0) reference.record.exitCode = command.exitCode;
+						} else {
+							reference.record.status = "unknown";
+							reference.record.historyGap = true;
+						}
+						reference.record.selectionClosed = true;
+					} else {
+						reference.record.status = "unknown";
+						reference.record.historyGap = true;
+						reference.record.selectionClosed = true;
+					}
+					await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5e3)).catch(() => {});
+				}
+				this.cacheOutput(reference);
+			} catch {
+				reference.record.status = "unknown";
+				reference.record.historyGap = true;
+				reference.record.selectionClosed = true;
+				await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5e3)).catch(() => {});
+			} finally {
+				this.references.delete(reference.record.id);
+			}
 		}));
-		if (!found) throw new Error("PTY was not found");
-		return found;
+		for (const record of this.records.values()) {
+			if (record.owner !== owner || record.selectionOwner !== context.selectionOwner || this.references.has(record.id)) continue;
+			if (record.endedAt === void 0 && [
+				"starting",
+				"running",
+				"waiting",
+				"stopping",
+				"timed-out",
+				"unknown"
+			].includes(record.status)) {
+				record.status = "unknown";
+				record.historyGap = true;
+				record.selectionClosed = true;
+				await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5e3)).catch(() => {});
+			}
+		}
+		this.contexts.delete(owner);
+		this.loaded.delete(this.contextKey(context));
+		this.directories.delete(this.ownerPath(owner));
+		this.notify(context.sessionId);
 	}
-	authorized(target, lease) {
-		const entry = this.entry(target);
-		this.assertLease(entry, lease);
-		return entry;
+	async close(signal) {
+		if (this.closed) return;
+		const contexts = new Map(this.contexts);
+		for (const reference of this.references.values()) contexts.set(reference.ownerKey, reference.context);
+		for (const context of contexts.values()) await this.closeContext(context, signal).catch(() => {});
+		this.closed = true;
+		for (const reference of this.references.values()) if (reference.timer) clearTimeout(reference.timer);
+		this.references.clear();
+		this.contexts.clear();
+		this.loaded.clear();
+		this.loading.clear();
+		this.outputCache.clear();
+		this.pendingStarts.clear();
+		this.directories.clear();
+		this.listeners.clear();
 	}
-	assertLease(entry, lease) {
-		if (!lease || lease.token !== entry.lease?.token || lease.source !== entry.lease?.source || lease.generation !== entry.generation || lease.sessionId !== entry.target.sessionId || lease.sandboxId !== entry.target.sandboxId || lease.ptyId !== entry.target.ptyId) throw new Error("PTY control lease is stale or unauthorized");
+	async loadAndReconcile(context, signal) {
+		const owner = this.owner(context);
+		this.contexts.set(owner, context);
+		const loadedKey = this.contextKey(context);
+		if (this.loaded.has(loadedKey)) return;
+		const pending = this.loading.get(loadedKey);
+		if (pending) return pending;
+		const load = this.reconcile(context, signal, owner, loadedKey);
+		this.loading.set(loadedKey, load);
+		try {
+			await load;
+			this.loaded.add(loadedKey);
+		} finally {
+			if (this.loading.get(loadedKey) === load) this.loading.delete(loadedKey);
+		}
 	}
-	revokeLease(entry) {
-		entry.lease = void 0;
-		entry.controller = "none";
+	async reconcile(context, signal, owner, loadedKey) {
+		await this.ensureDirectory(context, owner, signal);
+		const entries = await context.sandbox.files.list(this.ownerPath(owner), { signal });
+		const loaded = [];
+		for (const entry of entries.filter((item) => item.type === "file")) {
+			const record = await context.sandbox.files.read(entry.path, { signal }).then((value) => this.decryptRecord(context, value)).catch(() => void 0);
+			if (this.validRecord(record) && record.owner === owner) loaded.push(record);
+		}
+		loaded.sort((a, b) => a.startedAt - b.startedAt);
+		for (const record of loaded.slice(-64)) this.records.set(record.id, record);
+		for (const record of loaded.slice(0, -64)) {
+			this.records.delete(record.id);
+			await context.sandbox.files.remove(this.recordPath(owner, record.id), { signal: AbortSignal.timeout(5e3) }).catch(() => {});
+		}
+		const processes = await context.sandbox.commands.list({
+			signal,
+			requestTimeoutMs: 1e4
+		});
+		for (const record of this.records.values()) {
+			if (record.owner !== owner || this.references.has(record.id)) continue;
+			if (record.selectionClosed === true) continue;
+			if (record.selectionOwner !== context.selectionOwner) {
+				record.status = "unknown";
+				record.historyGap = true;
+				record.selectionClosed = true;
+				await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5e3)).catch(() => {});
+				continue;
+			}
+			if (record.selectionOwner === void 0) {
+				if (record.endedAt === void 0 && [
+					"starting",
+					"running",
+					"waiting",
+					"stopping",
+					"timed-out",
+					"unknown"
+				].includes(record.status)) {
+					record.status = "unknown";
+					record.historyGap = true;
+					record.selectionClosed = true;
+					await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5e3)).catch(() => {});
+				}
+				continue;
+			}
+			const process = processes.find((item) => this.matches(context, record, item, false));
+			if (!process || ![
+				"starting",
+				"running",
+				"waiting",
+				"stopping",
+				"timed-out",
+				"unknown"
+			].includes(record.status)) {
+				if ([
+					"starting",
+					"running",
+					"waiting",
+					"stopping",
+					"timed-out"
+				].includes(record.status)) {
+					record.status = "unknown";
+					record.historyGap = true;
+					await this.persistRecord(context.sandbox, record, signal).catch(() => {});
+				}
+				continue;
+			}
+			try {
+				record.pid = process.pid;
+				const identity = await this.readProcessIdentity(context.sandbox, record.pid, signal);
+				if (!identity || !record.processStartTicks || identity !== record.processStartTicks || !this.matches(context, record, process, true) || !await this.findMatchingProcess(context.sandbox, record, signal)) {
+					await this.markUnknown(context, record);
+					continue;
+				}
+				const adopted = await backgroundCommands(context.commands).adoptBackground(context.sandbox, record.pid, {
+					taskId: record.id,
+					callId: record.callId,
+					preview: record.commandPreview,
+					stdinOpen: record.stdinOpen,
+					startedAt: record.startedAt
+				}, signal);
+				const secondIdentity = await this.readProcessIdentity(context.sandbox, record.pid, signal);
+				if (!secondIdentity || secondIdentity !== identity || !await this.findMatchingProcess(context.sandbox, record, signal)) {
+					await this.markUnknown(context, record);
+					this.detach(adopted.taskRef);
+					continue;
+				}
+				record.processStartTicks = identity;
+				record.selectionOwner = context.selectionOwner;
+				const reference = {
+					record,
+					context,
+					commandTaskId: adopted.taskId,
+					command: "",
+					attached: true,
+					ownerKey: owner
+				};
+				record.status = record.stdinOpen ? "waiting" : "running";
+				record.historyGap = true;
+				this.references.set(record.id, reference);
+				this.watchReference(reference, adopted.wait);
+				this.scheduleTimeout(reference);
+				await this.persistRecord(context.sandbox, record, signal).catch(() => {});
+			} catch {
+				await this.markUnknown(context, record);
+			}
+		}
+		await this.prune(context, owner);
+		this.notify(context.sessionId);
 	}
-	provider() {
-		if (!this.defaultProvider) throw new Error("A PTY provider is required");
-		return this.defaultProvider;
+	async ensureDirectory(context, owner, signal) {
+		const path = this.ownerPath(owner);
+		if (this.directories.has(path)) return;
+		const base = "/home/user/.dsh-e2b";
+		if (!await context.sandbox.files.exists(base, { signal })) await context.sandbox.files.makeDir(base, { signal });
+		if (!await context.sandbox.files.exists(ROOT, { signal })) await context.sandbox.files.makeDir(ROOT, { signal });
+		if (!await context.sandbox.files.exists(path, { signal })) await context.sandbox.files.makeDir(path, { signal });
+		this.directories.add(path);
 	}
-	active() {
-		if (this.disposed) throw new Error("PTY runtime has been disposed");
+	async waitForPendingStart(item, signal) {
+		if (signal.aborted) return;
+		let timer;
+		let abort;
+		const deadline = new Promise((resolve) => {
+			timer = setTimeout(resolve, 5e3);
+			abort = () => resolve();
+			signal.addEventListener("abort", abort, { once: true });
+		});
+		try {
+			await Promise.race([item.settled, deadline]);
+		} finally {
+			if (timer) clearTimeout(timer);
+			if (abort) signal.removeEventListener("abort", abort);
+		}
 	}
-};
-// src/pty-provider.ts
-var SandboxPtyProvider = class {
-	current;
-	constructor(sandbox) {
-		this.current = sandbox;
+	async controlReference(id, context, signal) {
+		this.assertCurrent(context, signal);
+		await this.loadAndReconcile(context, signal);
+		const record = this.records.get(id);
+		const reference = this.references.get(id);
+		if (!record || !reference || reference.record.owner !== this.owner(context) || this.contextKey(reference.context) !== this.contextKey(context)) return;
+		reference.context = context;
+		if (!reference.attached || !await this.identityMatches(reference, signal).catch(() => false)) {
+			record.status = "unknown";
+			record.historyGap = true;
+			reference.attached = false;
+			await this.persistRecord(context.sandbox, record, signal).catch(() => {});
+			this.notify(context.sessionId);
+			return;
+		}
+		return reference;
 	}
-	setSandbox(sandbox) {
-		this.current = sandbox;
+	async identityMatches(reference, signal) {
+		if (!(await reference.context.sandbox.commands.list({
+			signal,
+			requestTimeoutMs: 1e4
+		})).find((process) => this.matches(reference.context, reference.record, process, true))) return false;
+		const identity = await this.readProcessIdentity(reference.context.sandbox, reference.record.pid, signal);
+		return !!reference.record.processStartTicks && !!identity && identity === reference.record.processStartTicks;
 	}
-	sandbox() {
-		if (!this.current) throw new Error("A current sandbox handle is required for PTY access");
-		return this.current;
+	matches(_context, record, process, requirePid = true) {
+		return (!requirePid || process.pid === record.pid) && process.cmd === "/bin/bash" && process.args.length === 3 && process.args[0] === "-l" && process.args[1] === "-c" && commandHash(process.args[2] ?? "") === record.commandHash && process.envs[OWNER_KEY] === record.owner && process.envs[NONCE_KEY] === record.nonce && process.envs.DSH_E2B_BACKGROUND_SIGNATURE === record.signature && process.envs.DSH_E2B_BACKGROUND_TASK_ID === record.id && process.envs.DSH_E2B_BACKGROUND_STARTED_AT === String(record.startedAt) && process.envs.DSH_E2B_BACKGROUND_STDIN === (record.stdinOpen ? "1" : "0") && (record.cwd === void 0 || process.cwd === record.cwd);
 	}
-	async create(options) {
-		return this.sandbox().pty.create({
-			...options,
-			timeoutMs: options.timeoutMs ?? 0
+	processMarker(record) {
+		return {
+			[OWNER_KEY]: record.owner,
+			[NONCE_KEY]: record.nonce,
+			DSH_E2B_BACKGROUND_SIGNATURE: record.signature,
+			DSH_E2B_BACKGROUND_TASK_ID: record.id,
+			DSH_E2B_BACKGROUND_STARTED_AT: String(record.startedAt),
+			DSH_E2B_BACKGROUND_STDIN: record.stdinOpen ? "1" : "0"
+		};
+	}
+	watchReference(reference, wait) {
+		wait.then((result) => {
+			const value = result;
+			reference.record.exitCode = value.exitCode;
+			reference.record.status = reference.timedOut ? "timed-out" : reference.stopConfirmed ? "stopped" : value.exitCode === 0 ? "done" : "failed";
+			reference.record.endedAt = Date.now();
+		}, () => {
+			reference.record.status = "unknown";
+			reference.record.historyGap = true;
+		}).finally(async () => {
+			reference.attached = false;
+			if (reference.timer) clearTimeout(reference.timer);
+			this.cacheOutput(reference);
+			if (this.closed || this.references.get(reference.record.id) !== reference) return;
+			this.references.delete(reference.record.id);
+			if (reference.record.status === "unknown") this.loaded.delete(this.contextKey(reference.context));
+			await this.persistRecord(reference.context.sandbox, reference.record, AbortSignal.timeout(5e3)).catch(() => {});
+			await this.prune(reference.context, reference.record.owner);
+			if (reference.record.status === "unknown") this.loaded.delete(this.contextKey(reference.context));
+			this.notify(reference.context.sessionId);
 		});
 	}
-	async connect(pid, options) {
-		return this.sandbox().pty.connect(pid, {
-			...options,
-			timeoutMs: options.timeoutMs ?? 0
+	scheduleTimeout(reference) {
+		const deadline = reference.record.timeoutAt;
+		if (deadline === void 0) return;
+		reference.timer = setTimeout(() => {
+			reference.timedOut = true;
+			reference.record.status = "timed-out";
+			this.notify(reference.context.sessionId);
+			this.identityMatches(reference, AbortSignal.timeout(1e4)).then((verified) => {
+				if (!verified) {
+					reference.record.status = "unknown";
+					reference.record.historyGap = true;
+					return;
+				}
+				return backgroundCommands(reference.context.commands).stop(reference.commandTaskId, reference.context.sandbox, AbortSignal.timeout(15e3)).then((result) => {
+					if (result !== "ok") {
+						reference.record.status = "unknown";
+						reference.record.historyGap = true;
+					}
+				});
+			}).catch(() => {
+				reference.record.status = "unknown";
+				reference.record.historyGap = true;
+			}).finally(() => this.notify(reference.context.sessionId));
+		}, Math.max(0, Math.min(deadline - Date.now(), 2147483647))).unref();
+	}
+	view(record, reference) {
+		const command = reference?.attached ? reference.context.commands.snapshot().find((task) => task.id === reference.commandTaskId) : this.outputCache.get(record.id);
+		return {
+			id: record.id,
+			callId: record.callId,
+			commandPreview: record.commandPreview,
+			status: record.status,
+			startedAt: record.startedAt,
+			...record.endedAt === void 0 ? {} : { endedAt: record.endedAt },
+			...record.exitCode === void 0 ? {} : { exitCode: record.exitCode },
+			stdinOpen: record.stdinOpen,
+			identityVerified: reference?.attached === true,
+			historyGap: record.historyGap === true,
+			...record.timeoutAt === void 0 ? {} : { timeoutAt: record.timeoutAt },
+			...record.sandboxEndAt === void 0 ? {} : { sandboxEndAt: record.sandboxEndAt },
+			truncated: command?.truncated ?? record.historyGap === true,
+			chunks: command?.chunks ?? [],
+			...command?.stderrTail ? { stderrTail: command.stderrTail } : {}
+		};
+	}
+	views(context) {
+		const owner = this.owner(context);
+		return Array.from(this.records.values()).filter((record) => record.owner === owner).map((record) => this.view(record, this.references.get(record.id))).sort((a, b) => a.startedAt - b.startedAt);
+	}
+	cacheOutput(reference) {
+		const command = reference.context.commands.snapshot().find((task) => task.id === reference.commandTaskId);
+		if (!command) return;
+		this.outputCache.set(reference.record.id, {
+			chunks: command.chunks.slice(-256),
+			truncated: command.truncated,
+			...command.stderrTail ? { stderrTail: command.stderrTail } : {}
 		});
 	}
-	async sendInput(pid, data, options) {
-		await this.sandbox().pty.sendInput(pid, data, options);
+	async prune(context, owner) {
+		const records = Array.from(this.records.values()).filter((record) => record.owner === owner).sort((a, b) => a.startedAt - b.startedAt);
+		const excess = records.filter((record) => !this.references.has(record.id)).slice(0, Math.max(0, records.length - MAX_TASKS));
+		for (const record of excess) {
+			this.records.delete(record.id);
+			this.outputCache.delete(record.id);
+			await context.sandbox.files.remove(this.recordPath(owner, record.id), { signal: AbortSignal.timeout(5e3) }).catch(() => {});
+		}
 	}
-	async resize(pid, size, options) {
-		await this.sandbox().pty.resize(pid, size, options);
+	async markUnknown(context, record) {
+		record.status = "unknown";
+		record.historyGap = true;
+		await this.persistRecord(context.sandbox, record, AbortSignal.timeout(5e3)).catch(() => {});
 	}
-	async kill(pid, options) {
-		return this.sandbox().pty.kill(pid, options);
+	detach(taskRef) {
+		if (taskRef && typeof taskRef === "object" && "disconnect" in taskRef && typeof taskRef.disconnect === "function") try {
+			taskRef.disconnect();
+		} catch {}
+	}
+	validRecord(value) {
+		if (!value || typeof value !== "object") return false;
+		const record = value;
+		return record.version === 1 && typeof record.id === "string" && typeof record.callId === "string" && Number.isSafeInteger(record.pid) && typeof record.owner === "string" && typeof record.nonce === "string" && typeof record.commandHash === "string" && /^[a-f0-9]{64}$/u.test(record.commandHash) && typeof record.nonce === "string" && typeof record.signature === "string" && typeof record.stdinOpen === "boolean" && Number.isFinite(record.startedAt) && typeof record.status === "string";
+	}
+	async persistRecord(sandbox, record, signal) {
+		const context = this.references.get(record.id)?.context ?? this.contexts.get(record.owner);
+		if (!context) throw new Error("Background task context was released before its identity could be saved");
+		const path = this.recordPath(record.owner, record.id);
+		const previous = this.writes.get(path) ?? Promise.resolve();
+		let release;
+		const current = new Promise((resolve) => {
+			release = resolve;
+		});
+		this.writes.set(path, current);
+		await previous.catch(() => {});
+		try {
+			signal.throwIfAborted();
+			await sandbox.files.write(path, this.encryptRecord(context, record), { signal });
+		} finally {
+			release();
+			if (this.writes.get(path) === current) this.writes.delete(path);
+		}
+	}
+	owner(context) {
+		return createHash("sha256").update(JSON.stringify([
+			context.sessionId,
+			context.connection,
+			context.sandboxId
+		])).digest("hex");
+	}
+	signature(context, record) {
+		return createHmac("sha256", context.connection).update(JSON.stringify([
+			record.owner,
+			record.id,
+			record.nonce,
+			record.commandHash,
+			record.cwd ?? null,
+			record.stdinOpen,
+			record.startedAt
+		])).digest("hex");
+	}
+	contextKey(context) {
+		return JSON.stringify([
+			context.sessionId,
+			context.connection,
+			context.sandboxId,
+			context.selectionId
+		]);
+	}
+	encryptionKey(context) {
+		return createHash("sha256").update("dsh-e2b-background-manifest\0").update(context.connection).digest();
+	}
+	encryptRecord(context, record) {
+		const iv = randomBytes(12);
+		const cipher = createCipheriv("aes-256-gcm", this.encryptionKey(context), iv);
+		cipher.setAAD(Buffer.from(record.owner));
+		const data = Buffer.concat([cipher.update(JSON.stringify(record)), cipher.final()]);
+		return JSON.stringify({
+			version: 1,
+			iv: iv.toString("base64"),
+			tag: cipher.getAuthTag().toString("base64"),
+			data: data.toString("base64")
+		});
+	}
+	decryptRecord(context, value) {
+		const envelope = JSON.parse(value);
+		if (envelope.version !== 1 || !envelope.iv || !envelope.tag || !envelope.data) return;
+		const owner = this.owner(context);
+		const decipher = createDecipheriv("aes-256-gcm", this.encryptionKey(context), Buffer.from(envelope.iv, "base64"));
+		decipher.setAAD(Buffer.from(owner));
+		decipher.setAuthTag(Buffer.from(envelope.tag, "base64"));
+		const plain = Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]).toString();
+		const record = JSON.parse(plain);
+		return record.owner === owner && record.signature === this.signature(context, record) ? record : void 0;
+	}
+	async findMatchingProcess(sandbox, record, signal) {
+		return (await sandbox.commands.list({
+			signal,
+			requestTimeoutMs: 1e4
+		})).some((process) => process.pid === record.pid && process.cmd === "/bin/bash" && process.args.length === 3 && process.args[0] === "-l" && process.args[1] === "-c" && commandHash(process.args[2] ?? "") === record.commandHash && process.envs[OWNER_KEY] === record.owner && process.envs[NONCE_KEY] === record.nonce && process.envs.DSH_E2B_BACKGROUND_SIGNATURE === record.signature && process.envs.DSH_E2B_BACKGROUND_TASK_ID === record.id && process.envs.DSH_E2B_BACKGROUND_STARTED_AT === String(record.startedAt) && process.envs.DSH_E2B_BACKGROUND_STDIN === (record.stdinOpen ? "1" : "0") && (record.cwd === void 0 || process.cwd === record.cwd));
+	}
+	async verifyStartedProcess(context, record, signal) {
+		const deadline = Date.now() + 5e3;
+		let delay = 50;
+		while (!signal.aborted && Date.now() <= deadline) {
+			const identity = await this.readProcessIdentity(context.sandbox, record.pid, signal);
+			if (identity && await this.findMatchingProcess(context.sandbox, record, signal)) return identity;
+			await new Promise((resolve) => {
+				let settled = false;
+				const finish = () => {
+					if (settled) return;
+					settled = true;
+					clearTimeout(timer);
+					signal.removeEventListener("abort", finish);
+					resolve();
+				};
+				const timer = setTimeout(finish, Math.min(delay, Math.max(0, deadline - Date.now())));
+				signal.addEventListener("abort", finish, { once: true });
+				timer.unref();
+			});
+			delay = Math.min(delay * 2, 500);
+		}
+	}
+	async readProcessIdentity(sandbox, pid, signal) {
+		if (!Number.isSafeInteger(pid) || pid < 1) return;
+		const command = "cat /proc/" + pid + "/stat";
+		const result = await sandbox.commands.run(command, {
+			signal,
+			requestTimeoutMs: 5e3,
+			timeoutMs: 5e3
+		}).catch(() => void 0);
+		if (!result || result.exitCode !== 0) return;
+		const close = result.stdout.lastIndexOf(")");
+		if (close < 0) return;
+		const startTicks = result.stdout.slice(close + 1).trim().split(/\s+/u)[19];
+		return /^\d+$/u.test(startTicks ?? "") ? startTicks : void 0;
+	}
+	ownerPath(owner) {
+		return ROOT + "/" + owner;
+	}
+	recordPath(owner, id) {
+		return this.ownerPath(owner) + "/" + id + ".json";
+	}
+	isCurrent(context) {
+		return !this.closed && context.isCurrent();
+	}
+	assertCurrent(context, signal) {
+		signal.throwIfAborted();
+		if (this.closed || !context.isCurrent()) throw new Error("Background task manager is unavailable for this sandbox selection");
+	}
+	notify(sessionId) {
+		for (const listener of this.listeners.get(sessionId) ?? []) listener();
+		this.onChange(sessionId);
 	}
 };
+function commandHash(command) {
+	return createHash("sha256").update(command).digest("hex");
+}
 // src/runtime.ts
 var SafeSdkError = class extends Error {
 	statusCode;
@@ -28209,8 +28619,8 @@ function lifecycleError(error, duration) {
 var SandboxRuntime = class extends Service {
 	config;
 	panel = new PanelState();
+	backgroundTasks = new BackgroundTaskStore();
 	sessions = /* @__PURE__ */ new Map();
-	ptyPools = /* @__PURE__ */ new Map();
 	disposedSessions = /* @__PURE__ */ new WeakSet();
 	management = /* @__PURE__ */ new Set();
 	changing = /* @__PURE__ */ new WeakSet();
@@ -28232,10 +28642,35 @@ var SandboxRuntime = class extends Service {
 	}
 	forget(id) {
 		const selected = this.sessions.get(id);
-		selected?.commands.close();
-		clearTimeout(selected?.timer);
+		if (!selected) return;
+		clearTimeout(selected.timer);
 		this.sessions.delete(id);
 		this.panel.clear(id);
+		const background = this.backgroundContext(id, selected);
+		this.backgroundTasks.closeContext(background, AbortSignal.timeout(15e3)).finally(() => selected.commands.close());
+	}
+	async releaseSelection(sessionId, selected) {
+		await this.backgroundTasks.closeContext(this.backgroundContext(sessionId, selected), AbortSignal.timeout(15e3)).catch(() => {});
+		selected.commands.close();
+	}
+	backgroundContext(sessionId, selected) {
+		const selectionId = selected.info.selectionId ?? "";
+		const selectionOwner = createHash("sha256").update(JSON.stringify([
+			sessionId,
+			selected.connection,
+			selected.info.sandboxId
+		])).digest("hex");
+		return {
+			sessionId,
+			connection: selected.connection,
+			sandboxId: selected.info.sandboxId,
+			selectionId,
+			selectionOwner,
+			sandboxEndAt: Date.parse(selected.info.endAt),
+			sandbox: selected.sandbox,
+			commands: selected.commands,
+			isCurrent: () => this.sessions.get(sessionId) === selected && selected.info.selectionId === selectionId && selected.info.sandboxId === selected.sandbox.sandboxId
+		};
 	}
 	async revalidate() {
 		if (!this.sessions.size) return;
@@ -28353,30 +28788,23 @@ var SandboxRuntime = class extends Service {
 		if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": sandbox is unavailable");
 		const active = await this.deployment(signal);
 		if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
-		const { provider: serviceProvider = "custom", domain } = active.settings;
+		const { provider = "custom", apiUrl, domain } = active.settings;
 		const info = {
 			...metadata,
-			provider: serviceProvider,
+			provider,
+			apiUrl,
+			domain,
 			selectionId: randomUUID(),
-			...serviceProvider === "aliyun" ? { region: domain.split(".")[0] } : {}
+			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
 		clearTimeout(this.sessions.get(id)?.timer);
-		this.sessions.get(id)?.commands.close();
-		const ptyKey = connection + "\0" + sandbox.sandboxId;
-		const existing = this.ptyPools.get(ptyKey);
-		const ptyProvider = existing?.provider ?? new SandboxPtyProvider(sandbox);
-		ptyProvider.setSandbox(sandbox);
-		const pty = existing?.runtime ?? new PtyRuntime(ptyProvider);
-		this.ptyPools.set(ptyKey, {
-			runtime: pty,
-			provider: ptyProvider
-		});
+		const previous = this.sessions.get(id);
+		if (previous) await this.releaseSelection(id, previous);
 		this.sessions.set(id, {
 			sandbox,
 			connection,
 			info,
-			commands: new CommandStore(),
-			pty
+			commands: new CommandStore()
 		});
 		this.refresh(connection, result.sandboxId, metadata, void 0, sandbox);
 		return result;
@@ -28474,7 +28902,7 @@ var SandboxRuntime = class extends Service {
 			this.assertActive(signal);
 			if (result.sandboxId !== sandboxId) throw new Error(PLUGIN_ID + ": unexpected sandbox ID");
 			if (result.state === "expired" || result.state === "deleted") {
-				this.refresh(connection, sandboxId, null, previous);
+				this.expire(connection, sandboxId, previous);
 				return result;
 			}
 			if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": unrecognized sandbox state");
@@ -28485,8 +28913,26 @@ var SandboxRuntime = class extends Service {
 			}, previous);
 			return result;
 		} catch (error) {
-			if (isMissingSandbox(error)) this.refresh(connection, sandboxId, null, previous);
+			if (isMissingSandbox(error)) this.expire(connection, sandboxId, previous);
 			throw redact(error);
+		}
+	}
+	expire(connection, sandboxId, previous) {
+		for (const [id, selected] of this.sessions) {
+			if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue;
+			if (previous && previous.get(id) !== selected.info) continue;
+			clearTimeout(selected.timer);
+			const background = this.backgroundContext(id, selected);
+			this.backgroundTasks.closeContext(background, AbortSignal.timeout(15e3)).catch(() => {}).finally(() => selected.commands.close());
+			this.sessions.delete(id);
+			this.panel.clearActivities(id);
+			this.panel.select(id, {
+				...selected.info,
+				state: "expired",
+				lastState: void 0,
+				pausedAt: void 0,
+				selectionId: void 0
+			});
 		}
 	}
 	lifecycleFailure(error, signal, connection, id) {
@@ -28511,8 +28957,6 @@ var SandboxRuntime = class extends Service {
 				return paused;
 			}
 			const destroyed = await sandbox.kill({ signal });
-			this.ptyPools.get(connection + "\0" + sandbox.sandboxId)?.runtime.dispose();
-			this.ptyPools.delete(connection + "\0" + sandbox.sandboxId);
 			this.refresh(connection, sandbox.sandboxId, null);
 			return destroyed;
 		} catch (error) {
@@ -28632,13 +29076,69 @@ var SandboxRuntime = class extends Service {
 			sandbox: target.sandbox
 		};
 	}
-	async ptySelection(sessionId, sandboxId, selectionId, signal) {
+	async backgroundSelection(sessionId, sandboxId, selectionId, signal) {
 		const selected = this.sessions.get(sessionId);
 		if (selected?.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId) return;
+		if (!await this.resolveSelection(sessionId, signal).catch(() => void 0) || signal.aborted || this.sessions.get(sessionId) !== selected) return;
+		return this.backgroundContext(sessionId, selected);
+	}
+	async selectionForBackground(agent, signal) {
+		const selected = await this.selection(agent, signal);
+		return this.backgroundContext(String(agent.session.id), selected);
+	}
+	async startBackground(agent, command, cwd, signal, callId, preview, options) {
+		const selected = await this.selection(agent, signal);
+		const context = this.backgroundContext(String(agent.session.id), this.sessions.get(String(agent.session.id)));
+		try {
+			return await this.backgroundTasks.start(context, callId, command, cwd, preview, options, signal);
+		} catch (error) {
+			throw selected.redact(error);
+		}
+	}
+	async listBackground(agent, signal) {
+		const selected = await this.selection(agent, signal);
+		const context = this.backgroundContext(String(agent.session.id), this.sessions.get(String(agent.session.id)));
+		try {
+			return await this.backgroundTasks.list(context, signal);
+		} catch (error) {
+			throw selected.redact(error);
+		}
+	}
+	async runBackgroundTool(agent, command, cwd, signal, callId, preview, options) {
+		const selected = await this.selection(agent, signal);
+		const context = this.backgroundContext(String(agent.session.id), this.sessions.get(String(agent.session.id)));
+		try {
+			return await this.backgroundTasks.start(context, callId, command, cwd, preview, options, signal);
+		} catch (error) {
+			throw selected.redact(error);
+		}
+	}
+	async sendBackgroundInput(id, input, sessionId, sandboxId, selectionId, signal) {
+		const context = await this.backgroundSelection(sessionId, sandboxId, selectionId, signal);
+		if (!context) return "stale";
+		try {
+			return await this.backgroundTasks.input(id, input, context, signal);
+		} catch {
+			return signal.aborted ? "stale" : "failed";
+		}
+	}
+	async stopBackground(id, sessionId, sandboxId, selectionId, signal) {
+		const context = await this.backgroundSelection(sessionId, sandboxId, selectionId, signal);
+		if (!context) return "stale";
+		return this.backgroundTasks.stop(id, context, signal).catch(() => signal.aborted ? "stale" : "failed");
+	}
+	async fileSelection(sessionId, sandboxId, selectionId, signal) {
+		const selected = this.sessions.get(sessionId);
+		if (!selected || selected.info.selectionId !== selectionId || selected.info.sandboxId !== sandboxId || selected.info.state !== "running") return;
 		const target = await this.resolveSelection(sessionId, signal).catch(() => void 0);
-		if (target && !signal.aborted && this.sessions.get(sessionId) === selected) return {
-			pty: selected.pty,
-			sandbox: target.sandbox
+		if (!target || signal.aborted || this.sessions.get(sessionId) !== selected) return;
+		return {
+			sandbox: target.sandbox,
+			check: () => {
+				signal.throwIfAborted();
+				const current = this.sessions.get(sessionId);
+				if (this.disposed || current !== selected || current.sandbox !== target.sandbox || current.info.selectionId !== selectionId || current.info.state !== "running") throw new Error("Sandbox selection changed. Refresh files.");
+			}
 		};
 	}
 	async run(agent, command, cwd, signal, callId = randomUUID(), preview) {
@@ -28649,14 +29149,11 @@ var SandboxRuntime = class extends Service {
 			throw redact(error);
 		}
 	}
-	dispose() {
+	async dispose() {
 		this.disposed = true;
-		for (const selected of this.sessions.values()) {
-			clearTimeout(selected.timer);
-			selected.commands.close();
-		}
-		for (const pty of this.ptyPools.values()) pty.runtime.dispose();
-		this.ptyPools.clear();
+		for (const selected of this.sessions.values()) clearTimeout(selected.timer);
+		await this.backgroundTasks.close(AbortSignal.timeout(3e4)).catch(() => {});
+		for (const selected of this.sessions.values()) selected.commands.close();
 		this.sessions.clear();
 		this.management.clear();
 		this.panel.dispose();
@@ -28817,6 +29314,11 @@ const MAX_TEXT_FILE_BYTES = 2097152;
 const WORKSPACE_DIR = "/home/user/workspace";
 const MAX_WORKSPACE_FILES = 1e4;
 const MAX_WORKSPACE_BYTES = 268435456;
+function sameCommandRequest(args) {
+	const command = args?.command;
+	const cwd = args?.cwd;
+	return typeof command === "string" && (cwd === void 0 || typeof cwd === "string");
+}
 function registerTools(ctx, runtime) {
 	const pendingScans = /* @__PURE__ */ new Map();
 	const uploadLocks = /* @__PURE__ */ new Map();
@@ -29003,6 +29505,7 @@ function registerTools(ctx, runtime) {
 			}]
 		},
 		host: "independent",
+		isConcurrencySafe: sameCommandRequest,
 		timeoutMs: 12e4,
 		async execute(args, exec) {
 			if (args.cwd !== void 0 && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(["cwd must be an absolute path inside the sandbox"]);
@@ -29011,6 +29514,164 @@ function registerTools(ctx, runtime) {
 				...result,
 				truncated: result.truncated ?? false
 			};
+		}
+	}));
+	register(defineTool({
+		name: "e2b_start_background_command",
+		description: "Start an ordinary background command in the selected sandbox and return its task reference immediately. Use e2b_list_background_tasks to query it and e2b_send_background_input only when stdin was opened at launch. Background commands have no plugin lifetime deadline by default. The sandbox lease still limits process lifetime.",
+		parameters: {
+			command: {
+				type: "string",
+				required: true,
+				description: "Shell command to run in the sandbox."
+			},
+			cwd: {
+				type: "string",
+				description: "Optional absolute working directory inside the sandbox."
+			},
+			stdin: {
+				type: "boolean",
+				description: "Open standard input before start so later input can be sent. Defaults to false."
+			},
+			timeout_ms: {
+				type: "integer",
+				description: "Optional task deadline in milliseconds. On expiry the manager verifies and stops only this process."
+			}
+		},
+		output: {
+			schema: RESULT_OBJECT,
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		host: "independent",
+		timeoutMs: 3e4,
+		async execute(args, exec) {
+			if (args.cwd !== void 0 && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(["cwd must be an absolute path inside the sandbox"]);
+			if (args.stdin !== void 0 && typeof args.stdin !== "boolean") throw new ToolArgsError(["stdin must be a boolean"]);
+			if (args.timeout_ms !== void 0 && (!Number.isSafeInteger(args.timeout_ms) || args.timeout_ms < 1e3 || args.timeout_ms > 6048e5)) throw new ToolArgsError(["timeout_ms must be an integer from 1000 to 604800000"]);
+			const task = await runtime.runBackgroundTool(requireAgent(exec), args.command, args.cwd, exec.signal, exec.callId ?? randomUUID(), safeCommandPreview(args), {
+				stdinOpen: args.stdin === true,
+				timeoutMs: args.timeout_ms
+			});
+			return {
+				task_id: task.id,
+				status: task.status,
+				started_at: task.startedAt,
+				stdin_open: task.stdinOpen,
+				...task.timeoutAt === void 0 ? {} : { timeout_at: task.timeoutAt },
+				...task.sandboxEndAt === void 0 ? {} : { sandbox_end_at: task.sandboxEndAt }
+			};
+		}
+	}));
+	register(defineTool({
+		name: "e2b_list_background_tasks",
+		description: "List background commands registered by this plugin in the selected session and sandbox, including task status, elapsed time, exit code, bounded recent output, and any output gap after reconnection.",
+		parameters: {},
+		output: {
+			schema: {
+				type: "array",
+				items: RESULT_OBJECT
+			},
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		host: "independent",
+		timeoutMs: 2e4,
+		async execute(_args, exec) {
+			return (await runtime.listBackground(requireAgent(exec), exec.signal)).map((task) => ({
+				task_id: task.id,
+				call_id: task.callId,
+				...task.commandPreview === void 0 ? {} : { command: task.commandPreview },
+				status: task.status,
+				elapsed_ms: Math.max(0, (task.endedAt ?? Date.now()) - task.startedAt),
+				started_at: task.startedAt,
+				...task.endedAt === void 0 ? {} : { ended_at: task.endedAt },
+				...task.exitCode === void 0 ? {} : { exit_code: task.exitCode },
+				stdin_open: task.stdinOpen,
+				identity_verified: task.identityVerified,
+				history_gap: task.historyGap,
+				...task.timeoutAt === void 0 ? {} : { timeout_at: task.timeoutAt },
+				...task.sandboxEndAt === void 0 ? {} : { sandbox_end_at: task.sandboxEndAt },
+				truncated: task.truncated,
+				stdout_stderr: task.chunks.map((chunk) => ({
+					stream: chunk.stream,
+					text: chunk.text,
+					at: chunk.at
+				})),
+				...task.stderrTail === void 0 ? {} : { stderr_tail: task.stderrTail }
+			}));
+		}
+	}));
+	register(defineTool({
+		name: "e2b_send_background_input",
+		description: "Send text to a running ordinary background command. It succeeds only if the command was started with stdin open and the Host can still verify its registered task identity. PTY input is separate.",
+		parameters: {
+			task_id: {
+				type: "string",
+				required: true,
+				description: "Opaque task_id returned by e2b_start_background_command."
+			},
+			input: {
+				type: "string",
+				required: true,
+				description: "Text to send to the open stdin stream."
+			}
+		},
+		output: {
+			schema: { type: "string" },
+			render: (_args, value) => [{
+				type: "text",
+				text: value
+			}]
+		},
+		host: "independent",
+		timeoutMs: 15e3,
+		async execute(args, exec) {
+			if (typeof args.task_id !== "string" || !args.task_id.trim()) throw new ToolArgsError(["task_id must be a non-empty string"]);
+			if (typeof args.input !== "string" || !args.input.length || args.input.length > 16384) throw new ToolArgsError(["input must be a non-empty string up to 16384 characters"]);
+			const context = await runtime.selectionForBackground(requireAgent(exec), exec.signal);
+			const result = await runtime.sendBackgroundInput(args.task_id, args.input, context.sessionId, context.sandboxId, context.selectionId, exec.signal);
+			if (result !== "ok") {
+				if (result === "unsupported") throw new Error("Standard input was not opened for this task");
+				if (result === "unverified") throw new Error("Task identity could not be verified, so input was rejected");
+				if (result === "stale") throw new Error("Task was not found or has ended");
+				throw new Error("Input failed while the task was running");
+			}
+			return "Input sent";
+		}
+	}));
+	register(defineTool({
+		name: "e2b_stop_background_task",
+		description: "Stop one verified ordinary background task and wait for its remote end event. Other tasks in the sandbox keep running.",
+		parameters: { task_id: {
+			type: "string",
+			required: true,
+			description: "Opaque task_id returned by e2b_start_background_command."
+		} },
+		output: {
+			schema: { type: "string" },
+			render: (_args, value) => [{
+				type: "text",
+				text: value
+			}]
+		},
+		host: "independent",
+		timeoutMs: 2e4,
+		async execute(args, exec) {
+			if (typeof args.task_id !== "string" || !args.task_id.trim()) throw new ToolArgsError(["task_id must be a non-empty string"]);
+			const context = await runtime.selectionForBackground(requireAgent(exec), exec.signal);
+			const result = await runtime.stopBackground(args.task_id, context.sessionId, context.sandboxId, context.selectionId, exec.signal);
+			if (result !== "ok") {
+				if (result === "unverified") throw new Error("Task identity could not be verified, so it was not stopped");
+				if (result === "stale") throw new Error("Task was not found or has ended");
+				if (result === "busy") throw new Error("Task is already stopping");
+				throw new Error("Task stop failed and can be retried");
+			}
+			return "Task stopped";
 		}
 	}));
 	register(defineTool({
@@ -29669,6 +30330,9 @@ let PanelController = (() => {
 	let _manage_decorators;
 	let _output_decorators;
 	let _stop_decorators;
+	let _tasks_decorators;
+	let _input_decorators;
+	let _stopTask_decorators;
 	return class PanelController extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
@@ -29682,6 +30346,12 @@ let PanelController = (() => {
 				resources: { session: (sessionId) => sessionId }
 			})];
 			_stop_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_tasks_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (sessionId) => sessionId }
+			})];
+			_input_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_stopTask_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			__esDecorate$1(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
@@ -29723,6 +30393,39 @@ let PanelController = (() => {
 				access: {
 					has: (obj) => "stop" in obj,
 					get: (obj) => obj.stop
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate$1(this, null, _tasks_decorators, {
+				kind: "method",
+				name: "tasks",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "tasks" in obj,
+					get: (obj) => obj.tasks
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate$1(this, null, _input_decorators, {
+				kind: "method",
+				name: "input",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "input" in obj,
+					get: (obj) => obj.input
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate$1(this, null, _stopTask_decorators, {
+				kind: "method",
+				name: "stopTask",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "stopTask" in obj,
+					get: (obj) => obj.stopTask
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
@@ -29793,6 +30496,43 @@ let PanelController = (() => {
 			})) return "stale";
 			return target.commands.stop(id, target.sandbox, lifetime);
 		}
+		async *tasks(sessionId, sandboxId, selectionId, signal) {
+			const lifetime = AbortSignal.any([signal, this.lifetime.signal]);
+			const target = await this.runtime.backgroundSelection(sessionId, sandboxId, selectionId, lifetime);
+			if (!target) return;
+			const allowed = () => this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+			for await (const tasks of this.runtime.backgroundTasks.watch(target, lifetime)) {
+				if (lifetime.aborted || !allowed() || !target.isCurrent()) return;
+				yield tasks;
+			}
+		}
+		async input(sessionId, sandboxId, selectionId, id, value, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return "stale";
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(15e3)
+			]);
+			return this.runtime.sendBackgroundInput(id, value, sessionId, sandboxId, selectionId, lifetime);
+		}
+		async stopTask(sessionId, sandboxId, selectionId, id, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return "stale";
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(15e3)
+			]);
+			return this.runtime.stopBackground(id, sessionId, sandboxId, selectionId, lifetime);
+		}
 	};
 })();
 function servePanel(ctx, runtime) {
@@ -29811,215 +30551,930 @@ function servePanel(ctx, runtime) {
 		});
 	});
 }
-// src/pty-wire.ts
-const ptyService = "e2bSandboxPty";
-function identifier(value, label) {
-	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing PTY " + label);
+// src/files.ts
+const PREVIEW_BYTES = 8388608;
+const TEXT_BYTES = 2097152;
+function sandboxPath(value) {
+	const path = posix.resolve("/", value);
+	if (!posix.isAbsolute(value) || value.includes("\0") || path !== (value.replace(/\/+$/u, "") || "/")) throw new ToolArgsError(["Use a normalized absolute sandbox path"]);
+	return path;
+}
+async function safeSandboxPath(sandbox, value, signal, includeLeaf = true) {
+	const parts = sandboxPath(value).split("/").filter(Boolean);
+	const directories = includeLeaf ? parts : parts.slice(0, -1);
+	let current = "";
+	for (const [index, part] of directories.entries()) {
+		signal.throwIfAborted();
+		current += "/" + part;
+		const entry = await sandbox.files.getInfo(current, { signal });
+		if (entry.type === import_dist.FileType.SYMLINK || entry.symlinkTarget !== void 0 || index < parts.length - 1 && entry.type !== import_dist.FileType.DIR) throw new ToolArgsError(["Sandbox path contains a symbolic link or non-directory component"]);
+	}
+}
+function sameFingerprint$1(a, b) {
+	return a?.kind === b?.kind && a?.size === b?.size && a?.hash === b?.hash;
+}
+async function verifiedFileBytes(sandbox, path, signal, limit = MAX_WORKSPACE_FILE_BYTES) {
+	await safeSandboxPath(sandbox, path, signal);
+	const before = await remoteFingerprint(sandbox, path, signal);
+	if (before?.kind !== "file" || before.size > limit) throw new ToolArgsError(["File is unavailable or exceeds the file limit"]);
+	const reader = (await sandbox.files.read(path, {
+		format: "stream",
+		signal,
+		streamIdleTimeoutMs: 15e3
+	})).getReader();
+	const chunks = [];
+	let size = 0;
+	let complete = false;
+	try {
+		while (true) {
+			signal.throwIfAborted();
+			const part = await reader.read();
+			if (part.done) {
+				complete = true;
+				break;
+			}
+			size += part.value.byteLength;
+			if (size > limit) throw new ToolArgsError(["File exceeds the file limit"]);
+			chunks.push(part.value);
+		}
+	} finally {
+		if (!complete) try {
+			await reader.cancel();
+		} catch {}
+		reader.releaseLock();
+	}
+	const bytes = new Uint8Array(size);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	await safeSandboxPath(sandbox, path, signal);
+	const after = await remoteFingerprint(sandbox, path, signal);
+	if (size !== before.size || hashBytes(bytes) !== before.hash || !sameFingerprint$1(before, after)) throw new ToolArgsError(["File changed while reading. Refresh and retry"]);
+	return bytes;
+}
+function contentType(bytes) {
+	const start = Buffer.from(bytes.subarray(0, 16));
+	if (start.subarray(0, 8).equals(Buffer.from([
+		137,
+		80,
+		78,
+		71,
+		13,
+		10,
+		26,
+		10
+	]))) return {
+		mime: "image/png",
+		kind: "image"
+	};
+	if (start[0] === 255 && start[1] === 216 && start[2] === 255) return {
+		mime: "image/jpeg",
+		kind: "image"
+	};
+	if (/^GIF8[79]a/u.test(start.toString("ascii"))) return {
+		mime: "image/gif",
+		kind: "image"
+	};
+	if (start.toString("ascii", 0, 4) === "RIFF" && start.toString("ascii", 8, 12) === "WEBP") return {
+		mime: "image/webp",
+		kind: "image"
+	};
+	if (start[0] === 66 && start[1] === 77) return {
+		mime: "image/bmp",
+		kind: "image"
+	};
+	if (start.toString("ascii", 0, 5) === "%PDF-") return {
+		mime: "application/pdf",
+		kind: "binary"
+	};
+	if (start[0] === 80 && start[1] === 75 && start[2] === 3 && start[3] === 4) return {
+		mime: "application/zip",
+		kind: "binary"
+	};
+	try {
+		const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+		if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/u.test(text)) throw new Error("Binary content");
+		return {
+			mime: "text/plain;charset=utf-8",
+			kind: "text",
+			text
+		};
+	} catch {
+		return {
+			mime: "application/octet-stream",
+			kind: "binary"
+		};
+	}
+}
+async function readSandboxFile(target, value, preview, signal) {
+	const path = sandboxPath(value);
+	const fallback = {
+		status: "failed",
+		path,
+		mime: "application/octet-stream",
+		size: 0,
+		kind: "binary"
+	};
+	try {
+		target.check();
+		await safeSandboxPath(target.sandbox, path, signal);
+		const info = await target.sandbox.files.getInfo(path, { signal });
+		fallback.size = info.size;
+		if (info.type !== import_dist.FileType.FILE) return {
+			...fallback,
+			status: "unsupported"
+		};
+		if (info.size > (preview ? PREVIEW_BYTES : 67108864)) return {
+			...fallback,
+			status: "too-large"
+		};
+		const bytes = await verifiedFileBytes(target.sandbox, path, signal, preview ? PREVIEW_BYTES : MAX_WORKSPACE_FILE_BYTES);
+		target.check();
+		const content = contentType(bytes);
+		const result = {
+			...fallback,
+			...content,
+			size: bytes.byteLength,
+			hash: hashBytes(bytes)
+		};
+		if (preview && (content.kind === "binary" || content.kind === "text" && bytes.byteLength > TEXT_BYTES)) return {
+			...result,
+			text: void 0,
+			status: content.kind === "binary" ? "unsupported" : "too-large"
+		};
+		return {
+			...result,
+			status: "ok",
+			...!preview || content.kind === "image" ? { data: Buffer.from(bytes).toString("base64") } : {}
+		};
+	} catch {
+		return fallback;
+	}
+}
+async function directory(target, path, signal) {
+	const frame = {
+		sessionId: target.sessionId,
+		sandboxId: target.sandboxId,
+		selectionId: target.selectionId,
+		path,
+		status: "failed",
+		entries: []
+	};
+	try {
+		target.check();
+		if (!await target.sandbox.files.exists(path, { signal })) return {
+			...frame,
+			status: "missing"
+		};
+		await safeSandboxPath(target.sandbox, path, signal);
+		const raw = await target.sandbox.files.list(path, {
+			depth: 1,
+			signal
+		});
+		target.check();
+		const entries = raw.filter((entry) => entry.name && entry.name !== "." && entry.name !== ".." && !/[\/\0]/u.test(entry.name)).map((entry) => ({
+			name: entry.name,
+			path: posix.join(path, entry.name),
+			size: Math.max(0, entry.size),
+			type: entry.symlinkTarget !== void 0 ? "symlink" : entry.type === import_dist.FileType.FILE ? "file" : entry.type === import_dist.FileType.DIR ? "dir" : entry.type === import_dist.FileType.SYMLINK ? "symlink" : "other",
+			...entry.modifiedTime instanceof Date && Number.isFinite(entry.modifiedTime.getTime()) ? { modifiedAt: entry.modifiedTime.toISOString() } : {}
+		}));
+		entries.sort((a, b) => Number(b.type === "dir") - Number(a.type === "dir") || a.name.localeCompare(b.name));
+		return {
+			...frame,
+			status: "ready",
+			entries
+		};
+	} catch {
+		try {
+			target.check();
+		} catch {
+			frame.status = "stale";
+		}
+		return frame;
+	}
+}
+async function* watchSandboxDirectory(target, value, signal) {
+	const path = sandboxPath(value);
+	let wake;
+	let dirty = false;
+	let disconnected = false;
+	let watch;
+	let timer;
+	const changed = () => {
+		dirty = true;
+		wake?.();
+	};
+	const aborted = () => wake?.();
+	signal.addEventListener("abort", aborted, { once: true });
+	try {
+		const initial = await directory(target, path, signal);
+		if (signal.aborted) return;
+		if (initial.status !== "ready") {
+			yield initial;
+			return;
+		}
+		try {
+			watch = await target.sandbox.files.watchDir(path, changed, {
+				signal,
+				timeoutMs: 0,
+				recursive: false,
+				onExit: () => {
+					disconnected = true;
+					wake?.();
+				}
+			});
+		} catch {
+			disconnected = true;
+		}
+		if (signal.aborted) return;
+		yield await directory(target, path, signal);
+		while (!signal.aborted) {
+			target.check();
+			if (disconnected) {
+				yield {
+					...initial,
+					status: "disconnected",
+					entries: []
+				};
+				return;
+			}
+			if (!dirty) {
+				await new Promise((resolve) => {
+					wake = resolve;
+					timer = setTimeout(resolve, 1e3);
+				});
+				wake = void 0;
+				clearTimeout(timer);
+				continue;
+			}
+			await new Promise((resolve) => {
+				wake = resolve;
+				timer = setTimeout(resolve, 80);
+			});
+			wake = void 0;
+			clearTimeout(timer);
+			if (signal.aborted) return;
+			dirty = false;
+			const frame = await directory(target, path, signal);
+			if (!signal.aborted) yield frame;
+			if (frame.status !== "ready") return;
+		}
+	} catch {
+		if (!signal.aborted) yield {
+			sessionId: target.sessionId,
+			sandboxId: target.sandboxId,
+			selectionId: target.selectionId,
+			path,
+			entries: [],
+			status: "stale"
+		};
+	} finally {
+		clearTimeout(timer);
+		signal.removeEventListener("abort", aborted);
+		await watch?.stop().catch(() => void 0);
+	}
+}
+async function mutateSandboxFile(target, request, signal) {
+	const path = sandboxPath(request.path);
+	if (path === "/") return {
+		status: "failed",
+		path
+	};
+	try {
+		target.check();
+		await safeSandboxPath(target.sandbox, path, signal, request.kind !== "mkdir");
+		target.check();
+		if (request.kind === "mkdir") {
+			if (await target.sandbox.files.exists(path, { signal })) return {
+				status: "conflict",
+				path
+			};
+			target.check();
+			await target.sandbox.files.makeDir(path, { signal });
+		} else if (request.kind === "rename") {
+			if (!request.name || request.name === "." || request.name === ".." || /[\/\0]/u.test(request.name)) return {
+				status: "failed",
+				path
+			};
+			const destination = posix.join(posix.dirname(path), request.name);
+			if (await target.sandbox.files.exists(destination, { signal })) return {
+				status: "conflict",
+				path
+			};
+			target.check();
+			await target.sandbox.files.rename(path, destination, { signal });
+		} else {
+			if (request.confirmedPath !== path) return {
+				status: "failed",
+				path
+			};
+			target.check();
+			await target.sandbox.files.remove(path, { signal });
+		}
+		target.check();
+		return {
+			status: "ok",
+			path
+		};
+	} catch {
+		return {
+			status: signal.aborted ? "canceled" : "failed",
+			path
+		};
+	}
+}
+var BrowserUploads = class {
+	scans = /* @__PURE__ */ new Map();
+	locks = /* @__PURE__ */ new Set();
+	dispose() {
+		this.scans.clear();
+	}
+	async upload(target, request, signal) {
+		const path = sandboxPath(request.path);
+		const lock = target.sandboxId + ":" + path;
+		if (this.locks.has(lock)) return {
+			status: "failed",
+			path,
+			message: "A transfer is in progress. Refresh and retry."
+		};
+		this.locks.add(lock);
+		const pending = request.scanId ? this.scans.get(request.scanId) : void 0;
+		if (request.scanId) this.scans.delete(request.scanId);
+		try {
+			target.check();
+			if (request.data.length > Math.ceil(67108864 / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(request.data)) return {
+				status: "failed",
+				path,
+				message: "Use a file up to 64 MiB."
+			};
+			const bytes = Buffer.from(request.data, "base64");
+			if (bytes.byteLength > 67108864) return {
+				status: "failed",
+				path
+			};
+			const hash = hashBytes(bytes);
+			if (request.scanId && (!pending || pending.expiresAt < Date.now() || pending.sandbox !== target.sandbox || pending.target.sessionId !== target.sessionId || pending.target.selectionId !== target.selectionId || pending.path !== path || pending.hash !== hash)) return {
+				status: "stale",
+				path
+			};
+			await safeSandboxPath(target.sandbox, path, signal, false);
+			const expected = await remoteFingerprint(target.sandbox, path, signal);
+			target.check();
+			if (expected?.kind === "other") return {
+				status: "failed",
+				path,
+				message: "Target is a link, directory or unsupported file."
+			};
+			if (request.scanId && !sameFingerprint$1(expected, pending?.expected)) return {
+				status: "stale",
+				path
+			};
+			if (!request.scanId && expected) {
+				for (const [id, scan] of this.scans) if (scan.expiresAt < Date.now() || scan.target.sessionId === target.sessionId) this.scans.delete(id);
+				while (this.scans.size >= 32) this.scans.delete(this.scans.keys().next().value);
+				const scanId = randomUUID();
+				this.scans.set(scanId, {
+					target,
+					sandbox: target.sandbox,
+					path,
+					hash,
+					expected,
+					expiresAt: Date.now() + 6e5
+				});
+				return {
+					status: "confirm",
+					path,
+					scanId
+				};
+			}
+			const result = await transferFile(target.sandbox, path, bytes, {
+				signal,
+				provider: target.sandbox.sandboxDomain.endsWith(".sandbox.aliyuncs.com") ? "aliyun" : "custom",
+				hash,
+				expected,
+				checkSource: target.check,
+				checkParents: () => safeSandboxPath(target.sandbox, path, signal, false),
+				progress: () => {}
+			});
+			if (result.ok) return {
+				status: "ok",
+				path,
+				confirmedBytes: bytes.byteLength,
+				totalBytes: bytes.byteLength,
+				cleaned: result.cleaned
+			};
+			return {
+				status: signal.aborted ? "canceled" : "failed",
+				path,
+				message: result.reason,
+				confirmedBytes: result.confirmed,
+				totalBytes: result.total,
+				phase: result.phase,
+				cleaned: result.cleaned
+			};
+		} catch {
+			return {
+				status: signal.aborted ? "canceled" : "failed",
+				path,
+				message: "Refresh and retry the transfer."
+			};
+		} finally {
+			this.locks.delete(lock);
+		}
+	}
+};
+const RETURN_TEXT_BYTES = 65536;
+function validRelative(value) {
+	if (!value || value.includes("\0") || posix.isAbsolute(value)) return;
+	const parts = value.replaceAll("\\", "/").split("/");
+	if (parts.some((part) => !part || part === "." || part === "..")) return;
+	return parts.join("/");
+}
+function textPreview(bytes) {
+	if (!bytes || bytes.byteLength > RETURN_TEXT_BYTES) return;
+	try {
+		return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+	} catch {
+		return;
+	}
+}
+function sameFingerprint(a, b) {
+	return a?.kind === b?.kind && a?.size === b?.size && a?.hash === b?.hash;
+}
+function stale(message = "源文件、目标工作区或选择已变化，请重新比较") {
+	return new Error(message);
+}
+var FileReturnStore = class {
+	ctx;
+	fs;
+	scans = /* @__PURE__ */ new Map();
+	constructor(ctx, fs = ctx.fs) {
+		this.ctx = ctx;
+		this.fs = fs;
+	}
+	async assertRemoteParents(target, path, signal, includeLeaf) {
+		const parts = path.split("/").filter(Boolean);
+		const checked = includeLeaf ? parts : parts.slice(0, -1);
+		let current = "";
+		for (let index = 0; index < checked.length; index++) {
+			signal.throwIfAborted();
+			current += "/" + checked[index];
+			const info = await target.sandbox.files.getInfo(current, { signal });
+			if (info.type === import_dist.FileType.SYMLINK || info.symlinkTarget !== void 0 || index < parts.length - 1 && info.type !== import_dist.FileType.DIR) throw stale("沙箱路径包含符号链接或非目录组件");
+		}
+	}
+	async assertLocalParents(root, absolutePath, signal, includeLeaf) {
+		const relativePath = relative(root.displayPath, absolutePath);
+		if (relativePath === ".." || relativePath.startsWith(".." + sep) || isAbsolute(relativePath)) throw stale("工作区目标越界");
+		const parts = relativePath.split(sep).filter(Boolean);
+		const checked = includeLeaf ? parts : parts.slice(0, -1);
+		for (let index = 0; index < checked.length; index++) {
+			signal.throwIfAborted();
+			const current = resolve(root.displayPath, ...parts.slice(0, index + 1));
+			const link = await this.fs.lstat(current, void 0, signal);
+			if (!link) {
+				if (index < parts.length - 1) throw stale("工作区目标父目录不存在，请先创建目录并重新比较");
+				continue;
+			}
+			if (link.type === "symlink" || link.type === "other" || index < parts.length - 1 && link.type !== "directory") throw stale("工作区目标路径包含符号链接或非目录组件");
+			const resolved = await this.fs.resolve(current, { signal });
+			if (!this.fs.contains(root, resolved)) throw stale("工作区目标越界");
+		}
+	}
+	async localBlockReason(root, absolutePath, signal) {
+		const relativePath = relative(root.displayPath, absolutePath);
+		if (relativePath === ".." || relativePath.startsWith(".." + sep) || isAbsolute(relativePath)) return "目标路径越过当前工作区边界";
+		const parts = relativePath.split(sep).filter(Boolean);
+		for (let index = 0; index < parts.length; index++) {
+			signal.throwIfAborted();
+			const current = resolve(root.displayPath, ...parts.slice(0, index + 1));
+			let link;
+			try {
+				link = await this.fs.lstat(current, void 0, signal);
+			} catch {
+				if (signal.aborted) throw signal.reason;
+				return "无法安全检查工作区目标路径";
+			}
+			if (!link) {
+				if (index < parts.length - 1) return "目标父目录不存在，请先创建目录并重新比较";
+				continue;
+			}
+			if (link.type === "symlink") return "工作区目标路径包含符号链接";
+			if (link.type === "other" || index < parts.length - 1 && link.type !== "directory" || index === parts.length - 1 && link.type !== "file") return "工作区目标路径包含非普通文件组件";
+			try {
+				const resolved = await this.fs.resolve(current, { signal });
+				if (!this.fs.contains(root, resolved)) return "目标路径越过当前工作区边界";
+			} catch {
+				if (signal.aborted) throw signal.reason;
+				return "无法安全解析工作区目标路径";
+			}
+		}
+	}
+	async compare(target, basePath, selectedPaths, signal) {
+		target.check();
+		signal.throwIfAborted();
+		if (this.ctx.workingDirectory.host(target.session)) throw stale("当前会话选择了远程工作区，请切回本机工作区后重试");
+		const workspace = this.ctx.workingDirectory.get(target.session);
+		const root = await this.fs.resolve(workspace, { signal });
+		if ((await this.fs.stat(root, signal))?.type !== "directory") throw stale("当前工作区不可用");
+		const base = posix.resolve("/", basePath);
+		if (!posix.isAbsolute(basePath) || base !== basePath.replace(/\/+$/u, "") || !base.startsWith("/")) throw new Error("沙箱路径必须是规范绝对路径");
+		const files = /* @__PURE__ */ new Map();
+		const entries = /* @__PURE__ */ new Map();
+		const source = /* @__PURE__ */ new Map();
+		const localVersions = /* @__PURE__ */ new Map();
+		let totalBytes = 0;
+		const baseRelative = posix.relative("/home/user/workspace", base);
+		if (base !== "/home/user/workspace" && (!base.startsWith("/home/user/workspace/") || baseRelative.startsWith(".."))) throw new Error("仅支持回传沙箱工作区内的文件");
+		const blocked = (path, sourcePath, reason, size = 0) => entries.set(path, {
+			path,
+			sourcePath,
+			size,
+			status: "blocked",
+			reason
+		});
+		const visit = async (sourcePath, outputPath) => {
+			signal.throwIfAborted();
+			target.check();
+			const normalized = validRelative(outputPath);
+			if (!normalized) {
+				blocked(outputPath || sourcePath, sourcePath, "路径必须是当前目录下的相对路径");
+				return;
+			}
+			const info = await target.sandbox.files.getInfo(sourcePath, { signal });
+			if (info.symlinkTarget !== void 0 || info.type === import_dist.FileType.SYMLINK) {
+				blocked(normalized, sourcePath, "符号链接不回传", info.size);
+				return;
+			}
+			if (info.type === import_dist.FileType.DIR) {
+				const children = await target.sandbox.files.list(sourcePath, {
+					depth: 1,
+					signal
+				});
+				for (const child of children) {
+					if (files.size + entries.size >= 1e3) throw new Error("选择的文件超过 1000 项限制");
+					if (!child.name || /[\/\0]/u.test(child.name)) continue;
+					await visit(posix.join(sourcePath, child.name), normalized + "/" + child.name);
+				}
+				return;
+			}
+			if (info.type !== import_dist.FileType.FILE) {
+				blocked(normalized, sourcePath, "源路径不是普通文件", info.size);
+				return;
+			}
+			await this.assertRemoteParents(target, sourcePath, signal, true);
+			if (info.size > 67108864) {
+				blocked(normalized, sourcePath, "文件超过 64 MiB 限制", info.size);
+				return;
+			}
+			if (totalBytes + info.size > 268435456) throw new Error("选择的文件超过 256 MiB 限制");
+			const before = await remoteFingerprint(target.sandbox, sourcePath, signal);
+			const bytes = await target.sandbox.files.read(sourcePath, {
+				format: "bytes",
+				signal
+			});
+			if (!sameFingerprint(before, await remoteFingerprint(target.sandbox, sourcePath, signal)) || before?.kind !== "file" || hashBytes(bytes) !== before.hash) throw stale("沙箱文件在比较时发生变化，请重新比较");
+			source.set(normalized, before);
+			files.set(normalized, {
+				path: normalized,
+				sourcePath,
+				size: bytes.byteLength,
+				hash: before.hash,
+				bytes
+			});
+			totalBytes += bytes.byteLength;
+		};
+		for (const selected of selectedPaths) {
+			const name = validRelative(selected);
+			if (!name) {
+				blocked(selected, posix.join(base, selected), "路径必须是当前目录下的相对路径");
+				continue;
+			}
+			await visit(posix.join(base, name), name);
+		}
+		if (!files.size && !entries.size) throw new Error("未选择文件");
+		const remote = /* @__PURE__ */ new Map();
+		for (const file of files.values()) {
+			const targetPath = resolve(workspace, ...[baseRelative, file.path].filter(Boolean).join("/").split("/"));
+			const blockReason = await this.localBlockReason(root, targetPath, signal);
+			if (blockReason) {
+				entries.set(file.path, {
+					path: file.path,
+					sourcePath: file.sourcePath,
+					size: file.size,
+					status: "blocked",
+					reason: blockReason,
+					sourceHash: file.hash,
+					sourceText: textPreview(file.bytes)
+				});
+				continue;
+			}
+			const destination = await this.fs.resolve(targetPath, { signal });
+			if (!this.fs.contains(root, destination)) {
+				blocked(file.path, file.sourcePath, "目标路径越过当前工作区边界", file.size);
+				continue;
+			}
+			const link = await this.fs.lstat(targetPath, void 0, signal);
+			const info = await this.fs.stat(destination, signal);
+			localVersions.set(file.path, info === void 0 ? void 0 : String(info.version));
+			const targetBytes = info?.type === "file" ? await this.fs.readBytes(destination, signal, MAX_WORKSPACE_FILE_BYTES) : void 0;
+			const targetHash = targetBytes ? hashBytes(targetBytes) : void 0;
+			const fingerprint = info === void 0 ? void 0 : info.type === "file" ? {
+				kind: "file",
+				size: info.size ?? targetBytes?.byteLength ?? 0,
+				hash: targetHash
+			} : {
+				kind: "other",
+				size: info.size ?? 0
+			};
+			remote.set(file.path, fingerprint);
+			let status = fingerprint === void 0 ? "new" : fingerprint.kind === "other" || link?.type === "symlink" ? "blocked" : fingerprint.hash === file.hash && fingerprint.size === file.size ? "same" : "conflict";
+			entries.set(file.path, {
+				path: file.path,
+				sourcePath: file.sourcePath,
+				size: file.size,
+				status,
+				reason: status === "blocked" ? "目标路径是符号链接、目录或越界路径" : void 0,
+				sourceHash: file.hash,
+				targetHash,
+				targetSize: fingerprint?.size,
+				sourceText: textPreview(file.bytes),
+				targetText: textPreview(targetBytes)
+			});
+		}
+		target.check();
+		const scan = {
+			sessionId: String(target.session.id),
+			sandboxId: target.sandboxId,
+			selectionId: target.selectionId,
+			workspace,
+			rootKey: String(root.targetKey),
+			basePath: baseRelative,
+			expiresAt: Date.now() + 6e5,
+			files,
+			entries,
+			source,
+			remote,
+			localVersions
+		};
+		const scanId = randomUUID();
+		this.prune();
+		this.scans.set(scanId, scan);
+		return {
+			scanId,
+			workspace,
+			entries: [...entries.values()]
+		};
+	}
+	async apply(target, scanId, paths, overwritePaths, signal) {
+		const scan = this.scans.get(scanId);
+		if (!scan || scan.expiresAt <= Date.now() || scan.sessionId !== String(target.session.id) || scan.sandboxId !== target.sandboxId || scan.selectionId !== target.selectionId) throw stale("比较已过期或不属于当前会话");
+		if (scan.active) throw stale("回传已在进行");
+		if (paths.some((path) => !scan.entries.has(path)) || new Set(paths).size !== paths.length || overwritePaths.some((path) => !paths.includes(path) || scan.entries.get(path)?.status !== "conflict") || new Set(overwritePaths).size !== overwritePaths.length) throw stale("所选路径或覆盖选项与比较结果不一致，请重新比较");
+		scan.active = new AbortController();
+		const combined = AbortSignal.any([signal, scan.active.signal]);
+		const selected = new Set(paths);
+		const overwrite = new Set(overwritePaths);
+		const completed = [];
+		const pending = [];
+		let failedPath;
+		try {
+			target.check();
+			combined.throwIfAborted();
+			if (this.ctx.workingDirectory.host(target.session)) throw stale("当前会话已切换到远程工作区，请重新比较");
+			const workspace = this.ctx.workingDirectory.get(target.session);
+			const root = await this.fs.resolve(workspace, { signal: combined });
+			if (workspace !== scan.workspace || String(root.targetKey) !== scan.rootKey) throw stale();
+			for (const file of scan.files.values()) {
+				if (!selected.has(file.path)) continue;
+				const entry = scan.entries.get(file.path);
+				if (!entry || entry.status === "blocked" || entry.status !== "new" && !overwrite.has(file.path)) {
+					pending.push(file.path);
+					continue;
+				}
+				combined.throwIfAborted();
+				target.check();
+				if (this.ctx.workingDirectory.host(target.session)) throw stale("当前会话已切换到远程工作区，请重新比较");
+				const currentWorkspace = this.ctx.workingDirectory.get(target.session);
+				const currentRoot = await this.fs.resolve(currentWorkspace, { signal: combined });
+				if (currentWorkspace !== scan.workspace || String(currentRoot.targetKey) !== scan.rootKey) throw stale();
+				const targetPath = resolve(currentWorkspace, ...[scan.basePath, file.path].filter(Boolean).join("/").split("/"));
+				const destination = await this.fs.resolve(targetPath, { signal: combined });
+				await this.assertLocalParents(currentRoot, targetPath, combined, true);
+				if (!this.fs.contains(root, destination)) {
+					pending.push(file.path);
+					continue;
+				}
+				if ((await this.fs.lstat(targetPath, void 0, combined))?.type === "symlink") {
+					pending.push(file.path);
+					continue;
+				}
+				const info = await this.fs.stat(destination, combined);
+				if ((info === void 0 ? void 0 : String(info.version)) !== scan.localVersions.get(file.path)) throw stale();
+				const currentBytes = info?.type === "file" ? await this.fs.readBytes(destination, combined, MAX_WORKSPACE_FILE_BYTES) : void 0;
+				if (!sameFingerprint(info === void 0 ? void 0 : info.type === "file" ? {
+					kind: "file",
+					size: info.size ?? currentBytes?.byteLength ?? 0,
+					hash: currentBytes ? hashBytes(currentBytes) : void 0
+				} : {
+					kind: "other",
+					size: info.size ?? 0
+				}, scan.remote.get(file.path))) throw stale();
+				let expected;
+				if (!info) expected = { kind: "createIfAbsent" };
+				else if (info.type === "file" && String(info.version) === scan.localVersions.get(file.path)) expected = {
+					kind: "replaceIfVersion",
+					version: info.version
+				};
+				if (!expected) {
+					pending.push(file.path);
+					continue;
+				}
+				await this.assertRemoteParents(target, file.sourcePath, combined, true);
+				const currentSource = await remoteFingerprint(target.sandbox, file.sourcePath, combined);
+				if (!sameFingerprint(currentSource, scan.source.get(file.path)) || currentSource?.hash !== file.hash) throw stale();
+				combined.throwIfAborted();
+				target.check();
+				if (this.ctx.workingDirectory.host(target.session)) throw stale("当前会话已切换到远程工作区，请重新比较");
+				if (this.ctx.workingDirectory.get(target.session) !== currentWorkspace) throw stale();
+				try {
+					await this.fs.writeBytes(destination, file.bytes, expected, combined, {
+						mode: "workspace-write",
+						workspaceRoot: currentWorkspace,
+						sessionId: String(target.session.id)
+					});
+					completed.push(file.path);
+				} catch {
+					if (combined.aborted) throw new Error("canceled");
+					failedPath = file.path;
+					pending.push(file.path);
+					break;
+				}
+			}
+			for (const path of selected) if (!completed.includes(path) && !pending.includes(path)) pending.push(path);
+			return {
+				status: failedPath ? "failed" : "completed",
+				completedPaths: completed,
+				pendingPaths: pending,
+				...failedPath ? { failedPath } : {},
+				message: pending.length ? "部分文件未写入，请查看结果后重试" : "文件已回传"
+			};
+		} catch (error) {
+			for (const path of selected) if (!completed.includes(path) && !pending.includes(path)) pending.push(path);
+			if (combined.aborted || error instanceof Error && error.message === "canceled") return {
+				status: "canceled",
+				completedPaths: completed,
+				pendingPaths: pending,
+				message: "回传已取消"
+			};
+			if (error instanceof Error && error.message.includes("重新比较")) return {
+				status: "stale",
+				completedPaths: completed,
+				pendingPaths: pending,
+				message: error.message
+			};
+			return {
+				status: "failed",
+				completedPaths: completed,
+				pendingPaths: pending,
+				...failedPath ? { failedPath } : {},
+				message: "回传失败，请查看未完成文件后重试"
+			};
+		} finally {
+			scan.active = void 0;
+			this.scans.delete(scanId);
+		}
+	}
+	cancel(sessionId, scanId) {
+		const scan = this.scans.get(scanId);
+		if (!scan || scan.sessionId !== sessionId) return;
+		if (scan.active) scan.active.abort();
+		else this.scans.delete(scanId);
+	}
+	prune() {
+		const now = Date.now();
+		for (const [id, scan] of this.scans) if (scan.expiresAt <= now && !scan.active) this.scans.delete(id);
+		while (this.scans.size >= 32) {
+			const oldest = [...this.scans].find(([, scan]) => !scan.active)?.[0];
+			if (!oldest) return;
+			this.scans.delete(oldest);
+		}
+	}
+	dispose() {
+		for (const scan of this.scans.values()) scan.active?.abort();
+		this.scans.clear();
+	}
+};
+// src/files-wire.ts
+const filesService = "e2bSandboxFiles";
+function text(value) {
+	if (typeof value !== "string" || value.length === 0 || value.includes("\0")) throw new TypeError("Invalid file parameter");
 	return value;
 }
-function integer(value, label, minimum = 0) {
-	if (!Number.isSafeInteger(value) || value < minimum) throw new TypeError("Invalid PTY " + label);
+function target(value) {
+	const item = value;
+	return {
+		sessionId: text(item?.sessionId),
+		sandboxId: text(item?.sandboxId),
+		selectionId: text(item?.selectionId)
+	};
+}
+function paths(value) {
+	if (!Array.isArray(value) || value.length > 1e3) throw new TypeError("Invalid file paths");
+	return value.map(text);
+}
+function mutation(value) {
+	const item = value;
+	const path = text(item?.path);
+	if (item.kind === "mkdir") return {
+		kind: item.kind,
+		path
+	};
+	if (item.kind === "rename") return {
+		kind: item.kind,
+		path,
+		name: text(item.name)
+	};
+	if (item.kind === "delete") return {
+		kind: item.kind,
+		path,
+		confirmedPath: text(item.confirmedPath)
+	};
+	throw new TypeError("Invalid file mutation");
+}
+function upload(value) {
+	const item = value;
+	const path = text(item?.path);
+	if (typeof item.data !== "string" || item.data.length > 94371840) throw new TypeError("Invalid file bytes");
+	return {
+		path,
+		data: item.data,
+		...item.scanId === void 0 ? {} : { scanId: text(item.scanId) }
+	};
+}
+function boolean(value) {
+	if (typeof value !== "boolean") throw new TypeError("Invalid file flag");
 	return value;
 }
-function encodeBytes(data) {
-	if (!(data instanceof Uint8Array)) throw new TypeError("PTY data must be bytes");
-	return Buffer.from(data).toString("base64");
+function record(value) {
+	if (!value || typeof value !== "object") throw new TypeError("Invalid file response");
+	return value;
 }
-function decodeBytes(value) {
-	if (typeof value !== "string" || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) throw new TypeError("Invalid PTY byte stream");
-	return new Uint8Array(Buffer.from(value, "base64"));
-}
-function encodeSnapshot(snapshot) {
-	return {
-		...snapshot,
-		controller: snapshot.controller
-	};
-}
-function decodeSnapshot(value) {
-	const frame = value;
-	identifier(frame?.sessionId, "session");
-	identifier(frame?.sandboxId, "sandbox");
-	identifier(frame?.ptyId, "id");
-	integer(frame.pid, "pid");
-	integer(frame.cols, "columns", 1);
-	integer(frame.rows, "rows", 1);
-	integer(frame.sequence, "sequence");
-	if (![
-		"connecting",
-		"running",
-		"disconnected",
-		"exited",
-		"closed",
-		"invalid"
-	].includes(String(frame.state))) throw new TypeError("Invalid PTY state");
-	if (![
-		"agent",
-		"user",
-		"none"
-	].includes(String(frame.controller))) throw new TypeError("Invalid PTY controller");
-	if (typeof frame.connected !== "boolean" || typeof frame.createdAt !== "string" || typeof frame.updatedAt !== "string") throw new TypeError("Invalid PTY snapshot");
-	if (frame.cwd !== void 0 && typeof frame.cwd !== "string") throw new TypeError("Invalid PTY cwd");
-	return frame;
-}
-function encodeFrame(frame) {
-	return frame.type === "data" ? {
-		type: "data",
-		sequence: integer(frame.sequence, "sequence"),
-		data: encodeBytes(frame.data)
-	} : {
-		type: "state",
-		snapshot: encodeSnapshot(frame.snapshot)
-	};
-}
-function decodeFrame(value) {
-	const frame = value;
-	if (frame?.type === "data") return {
-		type: "data",
-		sequence: integer(frame.sequence, "sequence", 1),
-		data: decodeBytes(frame.data)
-	};
-	if (frame?.type === "state") return {
-		type: "state",
-		snapshot: decodeSnapshot(frame.snapshot)
-	};
-	throw new TypeError("Invalid PTY frame");
-}
-function target$1(sessionId, sandboxId, ptyId) {
-	return {
-		sessionId: identifier(sessionId, "session"),
-		sandboxId: identifier(sandboxId, "sandbox"),
-		ptyId: identifier(ptyId, "id")
-	};
-}
-function lease(value) {
-	const input = value;
-	return {
-		...target$1(input?.sessionId, input?.sandboxId, input?.ptyId),
-		source: identifier(input?.source, "control source"),
-		token: identifier(input?.token, "control lease"),
-		generation: integer(input?.generation, "control generation")
-	};
-}
-function parameter(name, typeSymbol, parse = (value) => identifier(value, name)) {
+function parameter(name, parse) {
 	return {
 		name,
 		wire: name,
 		source: "json",
 		codec: {
 			mode: "strict",
-			typeSymbol,
+			typeSymbol: name,
 			create: () => ({ parse })
 		}
 	};
 }
-const stringParameter = (name) => parameter(name, "string");
-const snapshot = (value) => decodeSnapshot(value);
-const snapshots = (value) => {
-	if (!Array.isArray(value)) throw new TypeError("Invalid PTY snapshots");
-	return value.map(snapshot);
-};
-const openOptions = (value) => {
-	const input = value;
-	const cols = integer(input?.cols, "columns", 1), rows = integer(input?.rows, "rows", 1);
-	if (input?.ptyId !== void 0) identifier(input.ptyId, "id");
-	if (input?.cwd !== void 0 && typeof input.cwd !== "string") throw new TypeError("Invalid PTY cwd");
+function descriptor(method, parameters, stream = false) {
 	return {
-		...input,
-		cols,
-		rows
+		id: PLUGIN_ID + "#e2bSandboxFiles/" + method,
+		service: filesService,
+		namespace: filesService,
+		method,
+		...stream ? { mode: "stream" } : {},
+		invocation: { kind: "direct" },
+		parameters: [parameter("target", target), ...parameters],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: method + "Result",
+			create: () => ({ parse: record }),
+			decode: record
+		}
 	};
-};
-const result = (value) => {
-	if (![
-		"ok",
-		"stale",
-		"failed",
-		"busy",
-		"denied",
-		"network",
-		"not-found",
-		"invalid"
-	].includes(String(value))) throw new TypeError("Invalid PTY result");
-	return value;
-};
-const control = (value) => lease(value);
-const source = (value) => value === "agent" || value === "user" ? value : (() => {
-	throw new TypeError("Invalid PTY source");
-})();
-const selection = [...[stringParameter("sessionId"), stringParameter("sandboxId")], stringParameter("selectionId")];
-const ptyTarget = [...selection, stringParameter("ptyId")];
-const descriptor = (id, method, parameters, output, mode) => ({
-	id: "dsh-e2b-sandbox#" + id,
-	service: ptyService,
-	namespace: ptyService,
-	method,
-	mode,
-	invocation: { kind: "direct" },
-	parameters,
-	cancellation: { parameter: "signal" },
-	result: output
-});
-const snapshotResult = {
-	mode: "strict",
-	typeSymbol: "PtySnapshot",
-	create: () => ({ parse: snapshot })
-};
-const snapshotsResult = {
-	mode: "strict",
-	typeSymbol: "PtySnapshots",
-	create: () => ({ parse: snapshots })
-};
-const resultResult = {
-	mode: "strict",
-	typeSymbol: "PtyResult",
-	create: () => ({ parse: result }),
-	decode: result
-};
-const leaseResult = {
-	mode: "strict",
-	typeSymbol: "PtyControlLease",
-	create: () => ({ parse: control })
-};
-const frameResult = {
-	mode: "strict",
-	typeSymbol: "PtyFrame",
-	create: () => ({ parse: (value) => encodeFrame(decodeFrame(value)) })
-};
-const ptyDescriptors = [
-	descriptor("list", "list", selection, snapshotsResult),
-	descriptor("open", "open", [...selection, parameter("options", "PtyOpenOptions", openOptions)], snapshotResult),
-	descriptor("reconnect", "reconnect", ptyTarget, snapshotResult),
-	descriptor("watch", "watch", [
-		stringParameter("sessionId"),
-		stringParameter("sandboxId"),
-		stringParameter("selectionId"),
-		stringParameter("ptyId")
-	], frameResult, "stream"),
-	descriptor("input", "input", [
-		...selection,
-		stringParameter("ptyId"),
-		parameter("control", "PtyControlLease", control),
-		parameter("data", "string")
-	], resultResult),
-	descriptor("resize", "resize", [
-		...ptyTarget,
-		parameter("cols", "number", (value) => integer(value, "columns", 1)),
-		parameter("rows", "number", (value) => integer(value, "rows", 1))
-	], snapshotResult),
-	descriptor("requestControl", "requestControl", [
-		...selection,
-		stringParameter("ptyId"),
-		parameter("source", "PtyControlSource", source)
-	], leaseResult),
-	descriptor("releaseControl", "releaseControl", [
-		...selection,
-		stringParameter("ptyId"),
-		parameter("control", "PtyControlLease", control)
-	], resultResult),
-	descriptor("disconnect", "disconnect", ptyTarget, snapshotResult),
-	descriptor("close", "close", ptyTarget, resultResult)
+}
+const filesDescriptors = [
+	descriptor("watch", [parameter("path", text)], true),
+	descriptor("read", [parameter("path", text), parameter("preview", boolean)]),
+	descriptor("mutate", [parameter("request", mutation)]),
+	descriptor("upload", [parameter("request", upload)]),
+	descriptor("compare", [parameter("path", text), parameter("paths", paths)]),
+	descriptor("apply", [
+		parameter("scanId", text),
+		parameter("paths", paths),
+		parameter("overwritePaths", paths)
+	]),
+	{
+		...descriptor("cancel", [parameter("scanId", text)]),
+		result: {
+			mode: "strict",
+			typeSymbol: "boolean",
+			create: () => ({ parse: boolean }),
+			decode: boolean
+		}
+	}
 ];
-// src/pty-remote.ts
+// src/files-remote.ts
 var __runInitializers = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
 	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
@@ -30060,87 +31515,29 @@ var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializ
 	if (target) Object.defineProperty(target, contextIn.name, descriptor);
 	done = true;
 };
-const target = (sessionId, sandboxId, ptyId) => ({
-	sessionId,
-	sandboxId,
-	ptyId
-});
-const baseRemote = Remote({ resources: {
-	session: (...args) => args[0],
-	sandbox: (...args) => args[1]
-} });
-const ptyRemote = Remote({ resources: {
-	session: (...args) => args[0],
-	sandbox: (...args) => args[1],
-	pty: (...args) => args[3]
-} });
-const ptyWatchRemote = Remote({
-	mode: "stream",
-	resources: {
-		session: (...args) => args[0],
-		sandbox: (...args) => args[1],
-		pty: (...args) => args[3]
-	}
-});
-let PtyController = (() => {
+let FilesController = (() => {
 	let _classSuper = TypertRemoteService;
 	let _instanceExtraInitializers = [];
-	let _list_decorators;
-	let _open_decorators;
-	let _reconnect_decorators;
 	let _watch_decorators;
-	let _input_decorators;
-	let _resize_decorators;
-	let _requestControl_decorators;
-	let _releaseControl_decorators;
-	let _disconnect_decorators;
-	let _close_decorators;
-	return class PtyController extends _classSuper {
+	let _read_decorators;
+	let _mutate_decorators;
+	let _upload_decorators;
+	let _compare_decorators;
+	let _apply_decorators;
+	let _cancel_decorators;
+	return class FilesController extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
-			_list_decorators = [baseRemote];
-			_open_decorators = [baseRemote];
-			_reconnect_decorators = [ptyRemote];
-			_watch_decorators = [ptyWatchRemote];
-			_input_decorators = [ptyRemote];
-			_resize_decorators = [ptyRemote];
-			_requestControl_decorators = [ptyRemote];
-			_releaseControl_decorators = [ptyRemote];
-			_disconnect_decorators = [ptyRemote];
-			_close_decorators = [ptyRemote];
-			__esDecorate(this, null, _list_decorators, {
-				kind: "method",
-				name: "list",
-				static: false,
-				private: false,
-				access: {
-					has: (obj) => "list" in obj,
-					get: (obj) => obj.list
-				},
-				metadata: _metadata
-			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _open_decorators, {
-				kind: "method",
-				name: "open",
-				static: false,
-				private: false,
-				access: {
-					has: (obj) => "open" in obj,
-					get: (obj) => obj.open
-				},
-				metadata: _metadata
-			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _reconnect_decorators, {
-				kind: "method",
-				name: "reconnect",
-				static: false,
-				private: false,
-				access: {
-					has: (obj) => "reconnect" in obj,
-					get: (obj) => obj.reconnect
-				},
-				metadata: _metadata
-			}, null, _instanceExtraInitializers);
+			_watch_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (target) => target.sessionId }
+			})];
+			_read_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			_mutate_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			_upload_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			_compare_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			_apply_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
+			_cancel_decorators = [Remote({ resources: { session: (target) => target.sessionId } })];
 			__esDecorate(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
@@ -30152,69 +31549,69 @@ let PtyController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _input_decorators, {
+			__esDecorate(this, null, _read_decorators, {
 				kind: "method",
-				name: "input",
+				name: "read",
 				static: false,
 				private: false,
 				access: {
-					has: (obj) => "input" in obj,
-					get: (obj) => obj.input
+					has: (obj) => "read" in obj,
+					get: (obj) => obj.read
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _resize_decorators, {
+			__esDecorate(this, null, _mutate_decorators, {
 				kind: "method",
-				name: "resize",
+				name: "mutate",
 				static: false,
 				private: false,
 				access: {
-					has: (obj) => "resize" in obj,
-					get: (obj) => obj.resize
+					has: (obj) => "mutate" in obj,
+					get: (obj) => obj.mutate
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _requestControl_decorators, {
+			__esDecorate(this, null, _upload_decorators, {
 				kind: "method",
-				name: "requestControl",
+				name: "upload",
 				static: false,
 				private: false,
 				access: {
-					has: (obj) => "requestControl" in obj,
-					get: (obj) => obj.requestControl
+					has: (obj) => "upload" in obj,
+					get: (obj) => obj.upload
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _releaseControl_decorators, {
+			__esDecorate(this, null, _compare_decorators, {
 				kind: "method",
-				name: "releaseControl",
+				name: "compare",
 				static: false,
 				private: false,
 				access: {
-					has: (obj) => "releaseControl" in obj,
-					get: (obj) => obj.releaseControl
+					has: (obj) => "compare" in obj,
+					get: (obj) => obj.compare
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _disconnect_decorators, {
+			__esDecorate(this, null, _apply_decorators, {
 				kind: "method",
-				name: "disconnect",
+				name: "apply",
 				static: false,
 				private: false,
 				access: {
-					has: (obj) => "disconnect" in obj,
-					get: (obj) => obj.disconnect
+					has: (obj) => "apply" in obj,
+					get: (obj) => obj.apply
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _close_decorators, {
+			__esDecorate(this, null, _cancel_decorators, {
 				kind: "method",
-				name: "close",
+				name: "cancel",
 				static: false,
 				private: false,
 				access: {
-					has: (obj) => "close" in obj,
-					get: (obj) => obj.close
+					has: (obj) => "cancel" in obj,
+					get: (obj) => obj.cancel
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
@@ -30227,135 +31624,137 @@ let PtyController = (() => {
 		}
 		runtime = __runInitializers(this, _instanceExtraInitializers);
 		lifetime = new AbortController();
-		owners = /* @__PURE__ */ new Map();
+		uploads = new BrowserUploads();
+		returns;
 		constructor(ctx, runtime) {
-			super(ctx, ptyService);
+			super(ctx, filesService);
 			this.runtime = runtime;
-			ctx.effect(() => () => this.lifetime.abort(), PLUGIN_ID + ": PTY streams");
+			this.returns = new FileReturnStore(ctx);
+			ctx.effect(() => () => {
+				this.lifetime.abort();
+				this.uploads.dispose();
+				this.returns.dispose();
+			}, "E2B files");
 		}
-		lifetimeOf(signal) {
-			const peer = this.ctx.invocation?.peer.signal;
-			return peer ? AbortSignal.any([
+		async target(target, signal) {
+			const selected = await this.runtime.fileSelection(target.sessionId, target.sandboxId, target.selectionId, signal);
+			if (!selected) throw new Error("Sandbox selection changed. Refresh files.");
+			const check = () => {
+				selected.check();
+				if (!this.ctx.remoteAccess.allows({
+					kind: "session",
+					id: target.sessionId
+				})) throw new Error("Session access changed");
+			};
+			check();
+			return {
+				...target,
+				...selected,
+				check
+			};
+		}
+		async *watch(target, path, signal) {
+			const owner = new AbortController();
+			const lifetime = AbortSignal.any([
 				signal,
-				peer,
-				this.lifetime.signal
-			]) : AbortSignal.any([signal, this.lifetime.signal]);
-		}
-		allowed(sessionId, sandboxId, ptyId) {
-			if (!this.ctx.remoteAccess.allows({
-				kind: "session",
-				id: sessionId
-			})) return false;
-			if (!this.ctx.remoteAccess.allows({
-				kind: "sandbox",
-				id: sandboxId
-			})) return false;
-			return !ptyId || this.ctx.remoteAccess.allows({
-				kind: "pty",
-				id: ptyId
+				this.lifetime.signal,
+				owner.signal
+			]);
+			const access = await this.target(target, lifetime);
+			const off = this.runtime.panel.subscribe(target.sessionId, () => {
+				try {
+					access.check();
+				} catch {
+					owner.abort();
+				}
 			});
-		}
-		async selection(sessionId, sandboxId, selectionId, signal) {
-			return this.runtime.ptySelection(sessionId, sandboxId, selectionId, this.lifetimeOf(signal));
-		}
-		async list(sessionId, sandboxId, selectionId, signal) {
-			if (!this.allowed(sessionId, sandboxId)) return [];
-			return (await this.selection(sessionId, sandboxId, selectionId, signal))?.pty.list(sessionId, sandboxId) ?? [];
-		}
-		async open(sessionId, sandboxId, selectionId, options, signal) {
-			if (!this.allowed(sessionId, sandboxId)) return;
-			return (await this.selection(sessionId, sandboxId, selectionId, signal))?.pty.create({
-				sessionId,
-				sandboxId,
-				ptyId: options.ptyId
-			}, {
-				...options,
-				signal
-			});
-		}
-		async reconnect(sessionId, sandboxId, selectionId, ptyId, signal) {
-			if (!this.allowed(sessionId, sandboxId, ptyId)) return;
-			return (await this.selection(sessionId, sandboxId, selectionId, signal))?.pty.reconnect(target(sessionId, sandboxId, ptyId), { signal });
-		}
-		async *watch(sessionId, sandboxId, selectionId, ptyId, signal) {
-			if (!this.allowed(sessionId, sandboxId, ptyId)) return;
-			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
-			if (!selected) return;
-			const lifetime = this.lifetimeOf(signal);
-			for await (const frame of selected.pty.watch(target(sessionId, sandboxId, ptyId), lifetime)) {
-				if (lifetime.aborted || !this.allowed(sessionId, sandboxId, ptyId)) return;
-				yield encodeFrame(frame);
-			}
-		}
-		async input(sessionId, sandboxId, selectionId, ptyId, control, data, signal) {
-			if (!this.allowed(sessionId, sandboxId, ptyId)) return "denied";
-			if (control.sessionId !== sessionId || control.sandboxId !== sandboxId || control.ptyId !== ptyId || this.owners.get(control.token) !== String(this.ctx.invocation?.peer.id ?? "")) return "denied";
-			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
-			if (!selected) return "stale";
+			const timer = setInterval(() => {
+				try {
+					access.check();
+				} catch {
+					owner.abort();
+				}
+			}, 1e3);
 			try {
-				await selected.pty.sendInput(target(sessionId, sandboxId, ptyId), control, decodeBytes(data), this.lifetimeOf(signal));
-				return "ok";
-			} catch {
-				return "stale";
+				yield* watchSandboxDirectory(access, path, lifetime);
+			} finally {
+				clearInterval(timer);
+				off();
+				owner.abort();
 			}
 		}
-		async resize(sessionId, sandboxId, selectionId, ptyId, cols, rows, signal) {
-			if (!this.allowed(sessionId, sandboxId, ptyId)) return;
-			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
-			try {
-				return selected && await selected.pty.resize(target(sessionId, sandboxId, ptyId), cols, rows, this.lifetimeOf(signal));
-			} catch {
-				return;
-			}
+		async read(target, path, preview, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(9e4)
+			]);
+			return readSandboxFile(await this.target(target, lifetime), path, preview, lifetime);
 		}
-		async requestControl(sessionId, sandboxId, selectionId, ptyId, source, signal) {
-			if (!this.allowed(sessionId, sandboxId, ptyId) || !["agent", "user"].includes(source)) return;
-			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
-			try {
-				if (!selected) return;
-				const lease = selected.pty.requestControl(target(sessionId, sandboxId, ptyId), source);
-				this.owners.set(lease.token, String(this.ctx.invocation?.peer.id ?? ""));
-				return lease;
-			} catch {
-				return;
-			}
+		async mutate(target, request, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(3e4)
+			]);
+			return mutateSandboxFile(await this.target(target, lifetime), request, lifetime);
 		}
-		async releaseControl(sessionId, sandboxId, selectionId, ptyId, control, signal) {
-			if (!this.allowed(sessionId, sandboxId, ptyId) || control.sessionId !== sessionId || control.sandboxId !== sandboxId || control.ptyId !== ptyId || this.owners.get(control.token) !== String(this.ctx.invocation?.peer.id ?? "")) return "denied";
-			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
-			try {
-				selected?.pty.releaseControl(target(sessionId, sandboxId, ptyId), control);
-				this.owners.delete(control.token);
-				return selected ? "ok" : "stale";
-			} catch {
-				return "stale";
-			}
+		async upload(target, request, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(18e4)
+			]);
+			return this.uploads.upload(await this.target(target, lifetime), request, lifetime);
 		}
-		async disconnect(sessionId, sandboxId, selectionId, ptyId, signal) {
-			if (!this.allowed(sessionId, sandboxId, ptyId)) return;
-			return (await this.selection(sessionId, sandboxId, selectionId, signal))?.pty.disconnect(target(sessionId, sandboxId, ptyId));
+		async returnTarget(target, signal) {
+			const access = await this.target(target, signal);
+			const session = this.ctx.sessions.get(target.sessionId);
+			if (!session) throw new Error("Session is unavailable");
+			return {
+				...access,
+				session,
+				check: () => {
+					access.check();
+					if (this.ctx.sessions.get(session.id) !== session) throw new Error("Session is unavailable");
+				}
+			};
 		}
-		async close(sessionId, sandboxId, selectionId, ptyId, signal) {
-			if (!this.allowed(sessionId, sandboxId, ptyId)) return "denied";
-			const selected = await this.selection(sessionId, sandboxId, selectionId, signal);
-			try {
-				if (!selected) return "stale";
-				await selected.pty.close(target(sessionId, sandboxId, ptyId), this.lifetimeOf(signal));
-				return "ok";
-			} catch {
-				return "failed";
-			}
+		async compare(target, path, paths, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(18e4)
+			]);
+			return this.returns.compare(await this.returnTarget(target, lifetime), path, paths, lifetime);
+		}
+		async apply(target, scanId, paths, overwritePaths, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(18e4)
+			]);
+			return this.returns.apply(await this.returnTarget(target, lifetime), scanId, paths, overwritePaths, lifetime);
+		}
+		async cancel(target, scanId, signal) {
+			const lifetime = AbortSignal.any([signal, this.lifetime.signal]);
+			await this.target(target, lifetime);
+			return this.returns.cancel(target.sessionId, scanId);
 		}
 	};
 })();
-function servePty(ctx, runtime) {
-	ctx.inject(["typert", "remoteAccess"], (scope) => {
-		new PtyController(scope, runtime);
+function serveFiles(ctx, runtime) {
+	ctx.inject([
+		"typert",
+		"remoteAccess",
+		"sessions"
+	], (scope) => {
+		new FilesController(scope, runtime);
 		scope.typert.register({
 			package: PLUGIN_ID,
 			face: "host",
 			schemas: [],
-			invocations: ptyDescriptors,
+			invocations: filesDescriptors,
 			model: {
 				services: [],
 				events: [],
@@ -30421,7 +31820,7 @@ function apply(ctx, config) {
 	}, `${PLUGIN_ID}: runtime`);
 	registerTools(ctx, runtime);
 	servePanel(ctx, runtime);
-	servePty(ctx, runtime);
+	serveFiles(ctx, runtime);
 	ctx.inject(["settings"], (child) => {
 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
 	});

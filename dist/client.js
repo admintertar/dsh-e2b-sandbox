@@ -180,8 +180,142 @@ function E2bSettingsCard(props) {
 		]
 	});
 }
+// src/client/files-locales.ts
+/** File browser and workspace-return copy. */
+const filesEn = {
+	"files.open": "Files",
+	"files.close": "Close",
+	"files.path": "Sandbox path",
+	"files.go": "Open directory",
+	"files.up": "Parent directory",
+	"files.refresh": "Refresh",
+	"files.upload": "Upload file",
+	"files.mkdir": "New directory",
+	"files.name": "Name",
+	"files.size": "Size",
+	"files.modified": "Modified",
+	"files.selected": "Selected",
+	"files.preview": "Preview",
+	"files.download": "Download",
+	"files.return": "Return to workspace",
+	"files.rename": "Rename",
+	"files.delete": "Delete",
+	"files.confirmDelete": "Confirm deletion",
+	"files.deleteWarning": "Permanently delete this complete path and its contents?",
+	"files.confirmOverwrite": "Confirm replacing this sandbox file",
+	"files.save": "Confirm",
+	"files.cancel": "Cancel",
+	"files.loading": "Reading directory…",
+	"files.empty": "This directory is empty.",
+	"files.missing": "Directory unavailable. Open its parent or refresh after creating it.",
+	"files.failed": "The operation failed. Refresh and retry.",
+	"files.disconnected": "Directory updates disconnected. Refresh to reconnect.",
+	"files.stale": "Sandbox selection, file content, or workspace changed. Compare again.",
+	"files.unsupported": "Preview unavailable for this file. Download to open it.",
+	"files.tooLarge": "This file exceeds the operation limit.",
+	"files.pending": "Working…",
+	"files.ok": "Completed.",
+	"files.conflict": "The target already exists. Review it before retrying.",
+	"files.canceled": "Canceled. Refresh or compare again before retrying.",
+	"files.uploadLimit": "Select one file up to 64 MiB.",
+	"files.uploadResult": "Confirmed upload bytes",
+	"files.cleanupFailed": "Temporary-file cleanup needs checking. Refresh the directory before retrying.",
+	"files.compareTitle": "Return to workspace",
+	"files.source": "Source sandbox",
+	"files.workspace": "Current session workspace",
+	"files.comparing": "Comparing files…",
+	"files.new": "New",
+	"files.same": "Identical · skip",
+	"files.returnConflict": "Different content",
+	"files.blocked": "Blocked path",
+	"files.overwrite": "Use sandbox version to replace the workspace file",
+	"files.diff": "View contents",
+	"files.sourceVersion": "Sandbox version",
+	"files.targetVersion": "Workspace version",
+	"files.binaryDiff": "Content preview is unavailable. Review the file size and path before replacing it.",
+	"files.confirmReturn": "Confirm returning selected files",
+	"files.compareAgain": "Compare again",
+	"files.returnCompleted": "Return completed",
+	"files.returnFailed": "Return stopped. Review the results and compare again to retry.",
+	"files.completedPaths": "Completed files",
+	"files.pendingPaths": "Incomplete files",
+	"files.failedPath": "Failed file",
+	"files.unconfirmedPaths": "Publication needs checking",
+	"files.noFiles": "No files selected.",
+	"files.invalidName": "Enter one file or directory name without slashes or traversal segments.",
+	"files.mime": "MIME type",
+	"files.sha": "SHA-256",
+	"files.link": "Symbolic link"
+};
+const filesZh = {
+	"files.open": "文件",
+	"files.close": "关闭",
+	"files.path": "沙箱路径",
+	"files.go": "打开目录",
+	"files.up": "上级目录",
+	"files.refresh": "刷新",
+	"files.upload": "上传文件",
+	"files.mkdir": "新建目录",
+	"files.name": "名称",
+	"files.size": "大小",
+	"files.modified": "修改时间",
+	"files.selected": "已选",
+	"files.preview": "预览",
+	"files.download": "下载",
+	"files.return": "回传工作区",
+	"files.rename": "重命名",
+	"files.delete": "删除",
+	"files.confirmDelete": "确认删除",
+	"files.deleteWarning": "确定永久删除以下完整路径及其内容吗？",
+	"files.confirmOverwrite": "确认覆盖以下沙箱文件",
+	"files.save": "确认",
+	"files.cancel": "取消",
+	"files.loading": "目录读取中…",
+	"files.empty": "目录暂无文件。",
+	"files.missing": "目录不可用。可打开上级目录，或创建后刷新。",
+	"files.failed": "操作失败，请刷新后重试。",
+	"files.disconnected": "目录监听已断开，请刷新以重新连接。",
+	"files.stale": "沙箱选择、文件内容或工作区已变化，请重新比较。",
+	"files.unsupported": "此文件暂不支持预览，可下载后打开。",
+	"files.tooLarge": "此文件超过本次操作的大小限制。",
+	"files.pending": "正在处理…",
+	"files.ok": "已完成。",
+	"files.conflict": "目标已存在，请查看后重试。",
+	"files.canceled": "已取消，请刷新或重新比较后重试。",
+	"files.uploadLimit": "请选择不大于 64 MiB 的单个文件。",
+	"files.uploadResult": "已确认上传字节",
+	"files.cleanupFailed": "临时文件清理需要检查，请刷新目录后重试。",
+	"files.compareTitle": "回传到工作区",
+	"files.source": "源沙箱",
+	"files.workspace": "当前会话工作区",
+	"files.comparing": "正在比较文件…",
+	"files.new": "新增",
+	"files.same": "内容相同 · 跳过",
+	"files.returnConflict": "内容不同",
+	"files.blocked": "路径受阻",
+	"files.overwrite": "使用沙箱版本覆盖本地文件",
+	"files.diff": "查看内容",
+	"files.sourceVersion": "沙箱版本",
+	"files.targetVersion": "工作区版本",
+	"files.binaryDiff": "内容暂不支持预览，请核对文件大小与路径后决定是否覆盖。",
+	"files.confirmReturn": "确认回传已选文件",
+	"files.compareAgain": "重新比较",
+	"files.returnCompleted": "回传完成",
+	"files.returnFailed": "回传已停止，请核对结果后重新比较以重试。",
+	"files.completedPaths": "已完成文件",
+	"files.pendingPaths": "未完成文件",
+	"files.failedPath": "失败文件",
+	"files.unconfirmedPaths": "需要检查写入结果",
+	"files.noFiles": "尚未选择文件。",
+	"files.invalidName": "请输入单个文件或目录名称，不含路径分隔符和越界片段。",
+	"files.mime": "MIME 类型",
+	"files.sha": "SHA-256",
+	"files.link": "符号链接"
+};
 // src/client/locales.ts
+/** English and Chinese E2B settings copy. */
 const en = {
+	...filesEn,
 	"command.starting": "Starting…",
 	"command.current": "Current command",
 	"command.full": "View full output",
@@ -200,6 +334,21 @@ const en = {
 	"panel.merge": "Merging chunks",
 	"panel.verify": "Verifying file",
 	"panel.commit": "Updating destination",
+	"cli.open": "Local CLI",
+	"cli.title": "Connect from your terminal",
+	"cli.id": "Sandbox ID",
+	"cli.shell": "Shell",
+	"cli.install": "Install the CLI once",
+	"cli.command": "CLI connection command",
+	"cli.keyHint": "Configure E2B_API_KEY on this computer for the same Team. The key stays out of this command.",
+	"cli.copyId": "Copy ID",
+	"cli.copyCommand": "Copy connection command",
+	"cli.copied": "Copied to clipboard.",
+	"cli.manual": "Clipboard unavailable. Select and copy the text below.",
+	"cli.select": "Select text",
+	"cli.paused": "This sandbox is paused. Resume it before connecting.",
+	"cli.expired": "This sandbox has expired and can no longer be connected.",
+	"cli.expiredLabel": "Expired",
 	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
 	onTimeout: "On timeout",
 	timeoutKill: "Destroy",
@@ -256,6 +405,7 @@ const en = {
 	overridden: "Overridden",
 	reset: "Reset to default",
 	"panel.paused": "Paused",
+	"panel.expired": "Expired",
 	"panel.unknown": "Unable to verify",
 	"panel.operations": "operations",
 	"panel.status": "Status",
@@ -297,29 +447,34 @@ const en = {
 	"panel.write": "Write file",
 	"panel.upload": "Upload workspace",
 	"panel.other": "E2B operation",
+	"panel.moreBackground": "More · Background tasks",
+	"panel.backgroundTasks": "Background tasks",
+	"panel.backgroundEmpty": "No registered background tasks.",
+	"panel.backgroundDisconnected": "Task stream disconnected.",
+	"panel.backgroundReconnect": "Reconnect",
+	"panel.backgroundWaiting": "Waiting for input",
+	"panel.backgroundUnknown": "Unable to verify process identity",
+	"panel.backgroundTimedOut": "Timed out",
+	"panel.backgroundExit": "Exit code",
+	"panel.backgroundHistoryGap": "Earlier output has a gap after reconnect.",
+	"panel.backgroundInput": "Standard input",
+	"panel.backgroundSend": "Send",
+	"panel.backgroundInputSent": "Input sent",
+	"panel.backgroundInputFailed": "Input was rejected or the task ended.",
+	"panel.backgroundNoInput": "Standard input was not opened for this task.",
+	"panel.backgroundStop": "Stop task",
+	"panel.backgroundStopped": "Task stopped",
+	"panel.backgroundStopFailed": "Task could not be stopped safely.",
 	save: "Save",
 	saving: "Saving…",
 	saveFailed: "The settings were not accepted. Review them and retry.",
 	readOnly: "This deployment stores settings read-only.",
 	unavailable: "The Host plugin is not loaded.",
 	invalidEndpoint: "Enter an HTTP(S) API URL and a hostname-only sandbox domain.",
-	invalidTimeout: "Enter a positive integer of at least 1000.",
-	"panel.ptyConnected": "Connected",
-	"panel.ptyDisconnected": "Disconnected",
-	"panel.ptyRelease": "Return control",
-	"panel.ptyTakeControl": "Take control",
-	"panel.ptyClose": "Close terminal",
-	"panel.ptyInput": "PTY input",
-	"panel.ptyInputHint": "Type or paste input",
-	"panel.ptyReadOnly": "Read-only observation",
-	"panel.ptyUserControl": "You control input",
-	"panel.ptyAgentControl": "Agent controls input",
-	"panel.ptyEmpty": "No terminals. Open a terminal to start an interactive shell.",
-	"panel.ptyOpenFailed": "Could not open a terminal.",
-	"panel.ptyControlDenied": "Input control is already held or unavailable.",
-	"panel.ptyControlStale": "Input control expired. Request control again."
+	invalidTimeout: "Enter a positive integer of at least 1000."
 };
 const zh = {
+	...filesZh,
 	"command.starting": "正在启动…",
 	"command.current": "当前命令",
 	"command.full": "查看完整输出",
@@ -338,6 +493,21 @@ const zh = {
 	"panel.merge": "合并分块",
 	"panel.verify": "校验文件",
 	"panel.commit": "更新目标",
+	"cli.open": "本机 CLI",
+	"cli.title": "从本机终端连接",
+	"cli.id": "沙箱 ID",
+	"cli.shell": "目标 Shell",
+	"cli.install": "首次使用时安装 CLI",
+	"cli.command": "CLI 连接命令",
+	"cli.keyHint": "请在本机配置同一 Team 的 E2B_API_KEY。密钥不会写入命令。",
+	"cli.copyId": "复制 ID",
+	"cli.copyCommand": "复制连接命令",
+	"cli.copied": "已复制到剪贴板。",
+	"cli.manual": "剪贴板不可用，请手动选择并复制下方文本。",
+	"cli.select": "选择文本",
+	"cli.paused": "沙箱已暂停，请先恢复后再连接。",
+	"cli.expired": "沙箱已过期，无法连接。",
+	"cli.expiredLabel": "已过期",
 	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
 	onTimeout: "到期处理",
 	timeoutKill: "销毁",
@@ -394,6 +564,7 @@ const zh = {
 	overridden: "已覆盖",
 	reset: "恢复默认",
 	"panel.paused": "已暂停",
+	"panel.expired": "已过期",
 	"panel.unknown": "无法确认状态",
 	"panel.operations": "项操作",
 	"panel.status": "状态",
@@ -435,27 +606,31 @@ const zh = {
 	"panel.write": "写入文件",
 	"panel.upload": "上传工作区",
 	"panel.other": "E2B 操作",
+	"panel.moreBackground": "更多 · 后台任务",
+	"panel.backgroundTasks": "后台任务",
+	"panel.backgroundEmpty": "暂无受管后台任务。",
+	"panel.backgroundDisconnected": "任务流已断开。",
+	"panel.backgroundReconnect": "重新连接",
+	"panel.backgroundWaiting": "等待输入",
+	"panel.backgroundUnknown": "无法确认进程身份",
+	"panel.backgroundTimedOut": "任务超时",
+	"panel.backgroundExit": "退出码",
+	"panel.backgroundHistoryGap": "重连后较早输出存在缺口。",
+	"panel.backgroundInput": "标准输入",
+	"panel.backgroundSend": "发送",
+	"panel.backgroundInputSent": "输入已发送",
+	"panel.backgroundInputFailed": "输入被拒绝或任务已结束。",
+	"panel.backgroundNoInput": "此任务启动时未开启标准输入。",
+	"panel.backgroundStop": "停止任务",
+	"panel.backgroundStopped": "任务已停止",
+	"panel.backgroundStopFailed": "无法安全停止任务。",
 	save: "保存",
 	saving: "保存中…",
 	saveFailed: "设置未被接受，请检查后重试。",
 	readOnly: "此部署的设置为只读。",
 	unavailable: "Host 插件尚未加载。",
 	invalidEndpoint: "请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。",
-	invalidTimeout: "请输入不小于 1000 的正整数。",
-	"panel.ptyConnected": "已连接",
-	"panel.ptyDisconnected": "已断开",
-	"panel.ptyRelease": "交还控制",
-	"panel.ptyTakeControl": "申请接管",
-	"panel.ptyClose": "关闭终端",
-	"panel.ptyInput": "PTY 输入",
-	"panel.ptyInputHint": "输入或粘贴内容",
-	"panel.ptyReadOnly": "只读观察",
-	"panel.ptyUserControl": "当前由你控制输入",
-	"panel.ptyAgentControl": "当前由 Agent 控制输入",
-	"panel.ptyEmpty": "暂无终端。打开终端后启动交互 Shell。",
-	"panel.ptyOpenFailed": "无法打开终端。",
-	"panel.ptyControlDenied": "输入控制已被占用或不可用。",
-	"panel.ptyControlStale": "输入控制已失效，请重新申请接管。"
+	invalidTimeout: "请输入不小于 1000 的正整数。"
 };
 // src/plugin-id.ts
 /** Cordis entry ID and DSH settings namespace, matching cordis.patch.yml. */
@@ -770,7 +945,7 @@ var E2bSettingsController = class {
 };
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-function identifier$1(value) {
+function identifier(value) {
 	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
 }
@@ -787,7 +962,18 @@ function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "shorten" || value === "limit" || value === "denied" || value === "unsupported" || value === "network" || value === "unverified") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
-function parameter$1(name, typeSymbol, parse = identifier$1) {
+function taskResult(value) {
+	if (!Array.isArray(value)) throw new TypeError("Invalid background task snapshot");
+	return value.map((task) => {
+		if (!task || typeof task.id !== "string" || typeof task.callId !== "string" || !Number.isFinite(task.startedAt) || typeof task.status !== "string" || typeof task.stdinOpen !== "boolean" || typeof task.identityVerified !== "boolean" || typeof task.historyGap !== "boolean" || !Array.isArray(task.chunks)) throw new TypeError("Invalid background task record");
+		return task;
+	});
+}
+function inputValue(value) {
+	if (typeof value !== "string" || !value.length || value.length > 16384) throw new TypeError("Invalid background command input");
+	return value;
+}
+function parameter$1(name, typeSymbol, parse = identifier) {
 	return {
 		name,
 		wire: name,
@@ -803,7 +989,7 @@ function parameter$1(name, typeSymbol, parse = identifier$1) {
 function parseSnapshot(value) {
 	const frame = value;
 	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	identifier$1(frame.sessionId);
+	identifier(frame.sessionId);
 	return frame;
 }
 const panelDescriptor = {
@@ -843,13 +1029,13 @@ const manageDescriptor = {
 };
 function parseOutput(value) {
 	const frame = value;
-	identifier$1(frame?.sessionId);
-	identifier$1(frame.sandboxId);
-	identifier$1(frame.selectionId);
+	identifier(frame?.sessionId);
+	identifier(frame.sandboxId);
+	identifier(frame.selectionId);
 	if (!Array.isArray(frame.commands)) throw new TypeError("Invalid command output");
 	for (const command of frame.commands) {
-		identifier$1(command.id);
-		identifier$1(command.callId);
+		identifier(command.id);
+		identifier(command.callId);
 		if (!Array.isArray(command.chunks) || command.chunks.some((chunk) => !Number.isSafeInteger(chunk.sequence) || typeof chunk.text !== "string" || chunk.stream !== "stdout" && chunk.stream !== "stderr")) throw new TypeError("Invalid command chunk");
 	}
 	return frame;
@@ -859,234 +1045,163 @@ const target$1 = [
 	parameter$1("sandboxId", "string"),
 	parameter$1("selectionId", "string")
 ];
+const outputDescriptor = {
+	...panelDescriptor,
+	id: PLUGIN_ID + "#e2bSandboxPanel/output",
+	method: "output",
+	parameters: target$1,
+	result: {
+		mode: "strict",
+		typeSymbol: "CommandSnapshot",
+		create: () => ({ parse: parseOutput })
+	}
+};
+const stopDescriptor = {
+	...manageDescriptor,
+	id: PLUGIN_ID + "#e2bSandboxPanel/stop",
+	method: "stop",
+	parameters: [...target$1, parameter$1("id", "string")]
+};
+const taskTarget = [...target$1];
 const panelDescriptors = [
 	panelDescriptor,
 	manageDescriptor,
+	outputDescriptor,
+	stopDescriptor,
 	{
 		...panelDescriptor,
-		id: PLUGIN_ID + "#e2bSandboxPanel/output",
-		method: "output",
-		parameters: target$1,
+		id: PLUGIN_ID + "#e2bSandboxPanel/tasks",
+		method: "tasks",
+		mode: "stream",
+		parameters: taskTarget,
 		result: {
 			mode: "strict",
-			typeSymbol: "CommandSnapshot",
-			create: () => ({ parse: parseOutput })
+			typeSymbol: "BackgroundTaskView[]",
+			create: () => ({ parse: taskResult })
 		}
 	},
 	{
 		...manageDescriptor,
-		id: PLUGIN_ID + "#e2bSandboxPanel/stop",
-		method: "stop",
+		id: PLUGIN_ID + "#e2bSandboxPanel/input",
+		method: "input",
+		parameters: [
+			...target$1,
+			parameter$1("id", "string"),
+			parameter$1("value", "string", inputValue)
+		]
+	},
+	{
+		...manageDescriptor,
+		id: PLUGIN_ID + "#e2bSandboxPanel/stopTask",
+		method: "stopTask",
 		parameters: [...target$1, parameter$1("id", "string")]
 	}
 ];
-// src/pty-wire.ts
-const ptyService = "e2bSandboxPty";
-function identifier(value, label) {
-	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing PTY " + label);
+// src/files-wire.ts
+const filesService = "e2bSandboxFiles";
+function text(value) {
+	if (typeof value !== "string" || value.length === 0 || value.includes("\0")) throw new TypeError("Invalid file parameter");
 	return value;
 }
-function integer(value, label, minimum = 0) {
-	if (!Number.isSafeInteger(value) || value < minimum) throw new TypeError("Invalid PTY " + label);
+function target(value) {
+	const item = value;
+	return {
+		sessionId: text(item?.sessionId),
+		sandboxId: text(item?.sandboxId),
+		selectionId: text(item?.selectionId)
+	};
+}
+function paths(value) {
+	if (!Array.isArray(value) || value.length > 1e3) throw new TypeError("Invalid file paths");
+	return value.map(text);
+}
+function mutation(value) {
+	const item = value;
+	const path = text(item?.path);
+	if (item.kind === "mkdir") return {
+		kind: item.kind,
+		path
+	};
+	if (item.kind === "rename") return {
+		kind: item.kind,
+		path,
+		name: text(item.name)
+	};
+	if (item.kind === "delete") return {
+		kind: item.kind,
+		path,
+		confirmedPath: text(item.confirmedPath)
+	};
+	throw new TypeError("Invalid file mutation");
+}
+function upload(value) {
+	const item = value;
+	const path = text(item?.path);
+	if (typeof item.data !== "string" || item.data.length > 94371840) throw new TypeError("Invalid file bytes");
+	return {
+		path,
+		data: item.data,
+		...item.scanId === void 0 ? {} : { scanId: text(item.scanId) }
+	};
+}
+function boolean(value) {
+	if (typeof value !== "boolean") throw new TypeError("Invalid file flag");
 	return value;
 }
-function encodeBytes(data) {
-	if (!(data instanceof Uint8Array)) throw new TypeError("PTY data must be bytes");
-	return Buffer.from(data).toString("base64");
+function record(value) {
+	if (!value || typeof value !== "object") throw new TypeError("Invalid file response");
+	return value;
 }
-function decodeBytes(value) {
-	if (typeof value !== "string" || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) throw new TypeError("Invalid PTY byte stream");
-	return new Uint8Array(Buffer.from(value, "base64"));
-}
-function encodeSnapshot(snapshot) {
-	return {
-		...snapshot,
-		controller: snapshot.controller
-	};
-}
-function decodeSnapshot(value) {
-	const frame = value;
-	identifier(frame?.sessionId, "session");
-	identifier(frame?.sandboxId, "sandbox");
-	identifier(frame?.ptyId, "id");
-	integer(frame.pid, "pid");
-	integer(frame.cols, "columns", 1);
-	integer(frame.rows, "rows", 1);
-	integer(frame.sequence, "sequence");
-	if (![
-		"connecting",
-		"running",
-		"disconnected",
-		"exited",
-		"closed",
-		"invalid"
-	].includes(String(frame.state))) throw new TypeError("Invalid PTY state");
-	if (![
-		"agent",
-		"user",
-		"none"
-	].includes(String(frame.controller))) throw new TypeError("Invalid PTY controller");
-	if (typeof frame.connected !== "boolean" || typeof frame.createdAt !== "string" || typeof frame.updatedAt !== "string") throw new TypeError("Invalid PTY snapshot");
-	if (frame.cwd !== void 0 && typeof frame.cwd !== "string") throw new TypeError("Invalid PTY cwd");
-	return frame;
-}
-function encodeFrame(frame) {
-	return frame.type === "data" ? {
-		type: "data",
-		sequence: integer(frame.sequence, "sequence"),
-		data: encodeBytes(frame.data)
-	} : {
-		type: "state",
-		snapshot: encodeSnapshot(frame.snapshot)
-	};
-}
-function decodeFrame(value) {
-	const frame = value;
-	if (frame?.type === "data") return {
-		type: "data",
-		sequence: integer(frame.sequence, "sequence", 1),
-		data: decodeBytes(frame.data)
-	};
-	if (frame?.type === "state") return {
-		type: "state",
-		snapshot: decodeSnapshot(frame.snapshot)
-	};
-	throw new TypeError("Invalid PTY frame");
-}
-function target(sessionId, sandboxId, ptyId) {
-	return {
-		sessionId: identifier(sessionId, "session"),
-		sandboxId: identifier(sandboxId, "sandbox"),
-		ptyId: identifier(ptyId, "id")
-	};
-}
-function lease(value) {
-	const input = value;
-	return {
-		...target(input?.sessionId, input?.sandboxId, input?.ptyId),
-		source: identifier(input?.source, "control source"),
-		token: identifier(input?.token, "control lease"),
-		generation: integer(input?.generation, "control generation")
-	};
-}
-function parameter(name, typeSymbol, parse = (value) => identifier(value, name)) {
+function parameter(name, parse) {
 	return {
 		name,
 		wire: name,
 		source: "json",
 		codec: {
 			mode: "strict",
-			typeSymbol,
+			typeSymbol: name,
 			create: () => ({ parse })
 		}
 	};
 }
-const stringParameter = (name) => parameter(name, "string");
-const snapshot = (value) => decodeSnapshot(value);
-const snapshots = (value) => {
-	if (!Array.isArray(value)) throw new TypeError("Invalid PTY snapshots");
-	return value.map(snapshot);
-};
-const openOptions = (value) => {
-	const input = value;
-	const cols = integer(input?.cols, "columns", 1), rows = integer(input?.rows, "rows", 1);
-	if (input?.ptyId !== void 0) identifier(input.ptyId, "id");
-	if (input?.cwd !== void 0 && typeof input.cwd !== "string") throw new TypeError("Invalid PTY cwd");
+function descriptor(method, parameters, stream = false) {
 	return {
-		...input,
-		cols,
-		rows
+		id: PLUGIN_ID + "#e2bSandboxFiles/" + method,
+		service: filesService,
+		namespace: filesService,
+		method,
+		...stream ? { mode: "stream" } : {},
+		invocation: { kind: "direct" },
+		parameters: [parameter("target", target), ...parameters],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: method + "Result",
+			create: () => ({ parse: record }),
+			decode: record
+		}
 	};
-};
-const result = (value) => {
-	if (![
-		"ok",
-		"stale",
-		"failed",
-		"busy",
-		"denied",
-		"network",
-		"not-found",
-		"invalid"
-	].includes(String(value))) throw new TypeError("Invalid PTY result");
-	return value;
-};
-const control = (value) => lease(value);
-const source = (value) => value === "agent" || value === "user" ? value : (() => {
-	throw new TypeError("Invalid PTY source");
-})();
-const selection = [...[stringParameter("sessionId"), stringParameter("sandboxId")], stringParameter("selectionId")];
-const ptyTarget = [...selection, stringParameter("ptyId")];
-const descriptor = (id, method, parameters, output, mode) => ({
-	id: "dsh-e2b-sandbox#" + id,
-	service: ptyService,
-	namespace: ptyService,
-	method,
-	mode,
-	invocation: { kind: "direct" },
-	parameters,
-	cancellation: { parameter: "signal" },
-	result: output
-});
-const snapshotResult = {
-	mode: "strict",
-	typeSymbol: "PtySnapshot",
-	create: () => ({ parse: snapshot })
-};
-const snapshotsResult = {
-	mode: "strict",
-	typeSymbol: "PtySnapshots",
-	create: () => ({ parse: snapshots })
-};
-const resultResult = {
-	mode: "strict",
-	typeSymbol: "PtyResult",
-	create: () => ({ parse: result }),
-	decode: result
-};
-const leaseResult = {
-	mode: "strict",
-	typeSymbol: "PtyControlLease",
-	create: () => ({ parse: control })
-};
-const frameResult = {
-	mode: "strict",
-	typeSymbol: "PtyFrame",
-	create: () => ({ parse: (value) => encodeFrame(decodeFrame(value)) })
-};
-const ptyDescriptors = [
-	descriptor("list", "list", selection, snapshotsResult),
-	descriptor("open", "open", [...selection, parameter("options", "PtyOpenOptions", openOptions)], snapshotResult),
-	descriptor("reconnect", "reconnect", ptyTarget, snapshotResult),
-	descriptor("watch", "watch", [
-		stringParameter("sessionId"),
-		stringParameter("sandboxId"),
-		stringParameter("selectionId"),
-		stringParameter("ptyId")
-	], frameResult, "stream"),
-	descriptor("input", "input", [
-		...selection,
-		stringParameter("ptyId"),
-		parameter("control", "PtyControlLease", control),
-		parameter("data", "string")
-	], resultResult),
-	descriptor("resize", "resize", [
-		...ptyTarget,
-		parameter("cols", "number", (value) => integer(value, "columns", 1)),
-		parameter("rows", "number", (value) => integer(value, "rows", 1))
-	], snapshotResult),
-	descriptor("requestControl", "requestControl", [
-		...selection,
-		stringParameter("ptyId"),
-		parameter("source", "PtyControlSource", source)
-	], leaseResult),
-	descriptor("releaseControl", "releaseControl", [
-		...selection,
-		stringParameter("ptyId"),
-		parameter("control", "PtyControlLease", control)
-	], resultResult),
-	descriptor("disconnect", "disconnect", ptyTarget, snapshotResult),
-	descriptor("close", "close", ptyTarget, resultResult)
+}
+const filesDescriptors = [
+	descriptor("watch", [parameter("path", text)], true),
+	descriptor("read", [parameter("path", text), parameter("preview", boolean)]),
+	descriptor("mutate", [parameter("request", mutation)]),
+	descriptor("upload", [parameter("request", upload)]),
+	descriptor("compare", [parameter("path", text), parameter("paths", paths)]),
+	descriptor("apply", [
+		parameter("scanId", text),
+		parameter("paths", paths),
+		parameter("overwritePaths", paths)
+	]),
+	{
+		...descriptor("cancel", [parameter("scanId", text)]),
+		result: {
+			mode: "strict",
+			typeSymbol: "boolean",
+			create: () => ({ parse: boolean }),
+			decode: boolean
+		}
+	}
 ];
 // src/client/lifecycle-controls.tsx
 const actions = {
@@ -1510,220 +1625,1048 @@ function CommandRow({ command, sandboxId, t, stop }) {
 		]
 	});
 }
-// src/client/pty-terminal.tsx
-/** Compact interactive PTY tabs for the sandbox details drawer. */
-function resultValue(value) {
-	return value?.ok ? value.value : void 0;
+// src/client/file-browser.tsx
+/** Session-scoped sandbox browsing and explicit workspace return. */
+const initialPath = "/home/user/workspace";
+const toolbar = {
+	display: "flex",
+	flexWrap: "wrap",
+	gap: 6,
+	alignItems: "center"
+};
+const surface = {
+	display: "grid",
+	gap: 10,
+	minWidth: 0,
+	overflowWrap: "anywhere"
+};
+const textBox = {
+	margin: 0,
+	padding: 8,
+	maxHeight: "30vh",
+	overflow: "auto",
+	whiteSpace: "pre-wrap",
+	overflowWrap: "anywhere",
+	background: "var(--dsw-alias-fill-secondary)",
+	borderRadius: 6,
+	fontSize: 12
+};
+/** Decode only data bytes. Downloads always use a local Blob URL. */
+function fileBlob(content) {
+	const raw = atob(content.data ?? "");
+	const bytes = Uint8Array.from(raw, (character) => character.charCodeAt(0));
+	return new Blob([bytes], { type: content.mime });
 }
-function tabLabel(snapshot, index) {
-	return "PTY " + (index + 1) + " · " + (snapshot.pid || "—");
-}
-function PtyTerminal({ remote, sessionId, sandboxId, selectionId, t }) {
-	const [tabs, setTabs] = (0, react.useState)([]);
-	const [active, setActive] = (0, react.useState)();
-	const [output, setOutput] = (0, react.useState)("");
-	const [lease, setLease] = (0, react.useState)();
-	const [notice, setNotice] = (0, react.useState)();
-	const watchOwner = (0, react.useRef)(void 0);
-	const current = tabs.find((item) => item.ptyId === active);
-	async function refresh() {
-		const next = resultValue(await remote.list(sessionId, sandboxId, selectionId, AbortSignal.timeout(1e4)).catch(() => void 0)) ?? [];
-		setTabs(next);
-		setActive((value) => value && next.some((item) => item.ptyId === value) ? value : next[0]?.ptyId);
+/** Release the temporary download URL after the browser has accepted the click. */
+function saveFile(content) {
+	const url = URL.createObjectURL(fileBlob(content));
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = content.path.split("/").pop() || "download";
+	try {
+		link.click();
+	} finally {
+		setTimeout(() => URL.revokeObjectURL(url), 0);
 	}
-	(0, react.useEffect)(() => {
-		refresh();
-		return () => watchOwner.current?.abort();
-	}, [
+}
+function childPath(directory, name) {
+	if (!name || name === "." || name === ".." || /[\\/\0]/u.test(name)) return;
+	return directory.replace(/\/+$/u, "") + "/" + name;
+}
+function parentPath(path) {
+	return path.replace(/\/+$/u, "").split("/").slice(0, -1).join("/") || "/";
+}
+function sizeLabel(size) {
+	if (size < 1024) return size + " B";
+	if (size < 1024 ** 2) return Number((size / 1024).toFixed(1)) + " KiB";
+	return Number((size / 1024 ** 2).toFixed(2)) + " MiB";
+}
+function statusKey(status) {
+	if (status === "unsupported") return "files.unsupported";
+	if (status === "too-large") return "files.tooLarge";
+	if (status === "ok") return "files.ok";
+	if (status === "stale") return "files.stale";
+	if (status === "conflict") return "files.conflict";
+	if (status === "canceled") return "files.canceled";
+	return "files.failed";
+}
+function FileBrowser({ sessionId, sandboxId, selectionId, remote, t }) {
+	const [open, setOpen] = (0, react.useState)(false);
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+		size: "sm",
+		variant: "outline",
+		onClick: () => setOpen(true),
+		children: t("files.open")
+	}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BrowserDialog, {
+		sessionId,
+		sandboxId,
+		selectionId,
+		remote,
+		t,
+		close: () => setOpen(false)
+	}, selectionId)] });
+}
+function BrowserDialog({ sessionId, sandboxId, selectionId, remote, t, close }) {
+	const target = (0, react.useMemo)(() => ({
+		sessionId,
+		sandboxId,
+		selectionId
+	}), [
 		sessionId,
 		sandboxId,
 		selectionId
 	]);
+	const [path, setPath] = (0, react.useState)(initialPath);
+	const [pathInput, setPathInput] = (0, react.useState)(initialPath);
+	const [attempt, refresh] = (0, react.useState)(0);
+	const [directory, setDirectory] = (0, react.useState)();
+	const [disconnected, setDisconnected] = (0, react.useState)(false);
+	const [selected, setSelected] = (0, react.useState)([]);
+	const [preview, setPreview] = (0, react.useState)();
+	const [message, setMessage] = (0, react.useState)();
+	const [busy, setBusy] = (0, react.useState)(false);
+	const [editor, setEditor] = (0, react.useState)();
+	const [name, setName] = (0, react.useState)("");
+	const [uploadConfirm, setUploadConfirm] = (0, react.useState)();
+	const [uploadResult, setUploadResult] = (0, react.useState)();
+	const [returning, setReturning] = (0, react.useState)(false);
+	const input = (0, react.useRef)(null);
+	const operation = (0, react.useRef)(null);
+	const owner = (0, react.useRef)(null);
+	const selection = directory?.entries.filter((entry) => selected.includes(entry.name)) ?? [];
+	const one = selection.length === 1 ? selection[0] : void 0;
+	const regular = one?.type === "file";
 	(0, react.useEffect)(() => {
-		watchOwner.current?.abort();
-		setOutput("");
-		setLease(void 0);
-		if (!current) return;
-		const owner = new AbortController();
-		watchOwner.current = owner;
-		(async () => {
+		const controller = new AbortController();
+		owner.current = controller;
+		return () => {
+			controller.abort();
+			operation.current?.abort();
+		};
+	}, [target]);
+	(0, react.useEffect)(() => {
+		const controller = new AbortController();
+		const { signal } = controller;
+		setDirectory(void 0);
+		setDisconnected(false);
+		setSelected([]);
+		setPreview(void 0);
+		setEditor(void 0);
+		setUploadConfirm(void 0);
+		async function watch() {
 			try {
-				for await (const frame of remote.watch(sessionId, sandboxId, selectionId, current.ptyId, owner.signal)) {
-					if (owner.signal.aborted) return;
-					const decoded = decodeFrame(frame);
-					if (decoded.type === "data") setOutput((value) => value + new TextDecoder().decode(decoded.data));
-					else setTabs((value) => value.map((item) => item.ptyId === decoded.snapshot.ptyId ? decoded.snapshot : item));
+				for await (const frame of remote.watch(target, path, signal)) {
+					if (signal.aborted) return;
+					if (frame.sessionId !== sessionId || frame.sandboxId !== sandboxId || frame.selectionId !== selectionId || frame.path !== path) continue;
+					setDirectory(frame);
+					setSelected((current) => current.filter((value) => frame.entries.some((entry) => entry.name === value)));
+					setPreview(void 0);
 				}
-			} catch {
-				if (!owner.signal.aborted) setNotice("panel.ptyDisconnected");
-			}
-		})();
-		return () => owner.abort();
+			} catch {}
+			if (!signal.aborted) setDisconnected(true);
+		}
+		watch();
+		return () => {
+			controller.abort();
+			operation.current?.abort();
+		};
 	}, [
-		current?.ptyId,
 		remote,
+		target,
+		path,
+		attempt,
+		sessionId,
 		sandboxId,
-		selectionId,
-		sessionId
+		selectionId
 	]);
-	async function open() {
-		const next = resultValue(await remote.open(sessionId, sandboxId, selectionId, {
-			cols: 120,
-			rows: 32,
-			cwd: "/workspace"
-		}, AbortSignal.timeout(15e3)).catch(() => void 0));
-		if (!next) return setNotice("panel.ptyOpenFailed");
-		setTabs((value) => [...value.filter((item) => item.ptyId !== next.ptyId), next]);
-		setActive(next.ptyId);
-		setNotice(void 0);
+	function navigate(next) {
+		if (busy) return;
+		setPath(next);
+		setPathInput(next);
+		setMessage(void 0);
 	}
-	async function takeControl() {
-		if (!current) return;
-		const next = resultValue(await remote.requestControl(sessionId, sandboxId, selectionId, current.ptyId, "user", AbortSignal.timeout(1e4)).catch(() => void 0));
-		if (next) setLease(next);
-		else setNotice("panel.ptyControlDenied");
-	}
-	async function release() {
-		if (!current || !lease) return;
-		await remote.releaseControl(sessionId, sandboxId, selectionId, current.ptyId, lease, AbortSignal.timeout(1e4)).catch(() => void 0);
-		setLease(void 0);
-	}
-	async function send(data) {
-		if (!current || !lease) return;
-		const response = await remote.input(sessionId, sandboxId, selectionId, current.ptyId, lease, encodeBytes(data), AbortSignal.timeout(1e4)).catch(() => void 0);
-		if (!response?.ok || response.value !== "ok") {
-			setLease(void 0);
-			setNotice("panel.ptyControlStale");
+	async function run(action) {
+		if (operation.current) return;
+		const controller = new AbortController();
+		operation.current = controller;
+		setBusy(true);
+		setMessage(void 0);
+		try {
+			await action(controller.signal);
+		} catch {
+			if (!owner.current?.signal.aborted) setMessage(controller.signal.aborted ? "files.canceled" : "files.failed");
+		} finally {
+			operation.current = null;
+			if (!owner.current?.signal.aborted) setBusy(false);
 		}
 	}
-	async function close() {
-		if (!current) return;
-		await remote.close(sessionId, sandboxId, selectionId, current.ptyId, AbortSignal.timeout(1e4)).catch(() => void 0);
-		setTabs((value) => value.filter((item) => item.ptyId !== current.ptyId));
-		setActive(void 0);
-		setLease(void 0);
+	async function read(download) {
+		if (!one || !regular) return;
+		await run(async (signal) => {
+			const response = await remote.read(target, one.path, !download, signal);
+			if (signal.aborted) return;
+			if (!response.ok) {
+				setMessage("files.failed");
+				return;
+			}
+			if (response.value.status !== "ok") {
+				setMessage(statusKey(response.value.status));
+				return;
+			}
+			if (download) saveFile(response.value);
+			else setPreview(response.value);
+		});
 	}
-	function keyDown(event) {
-		if (event.ctrlKey && event.key.toLowerCase() === "c") {
-			event.preventDefault();
-			send(new Uint8Array([3]));
-		} else if (event.key === "Enter") {
-			event.preventDefault();
-			send(new TextEncoder().encode("\r"));
-		} else if (event.key.length === 1 && !event.metaKey && !event.ctrlKey) {
-			event.preventDefault();
-			send(new TextEncoder().encode(event.key));
+	async function mutate() {
+		if (!editor) return;
+		let request;
+		if (editor === "mkdir") {
+			const destination = childPath(path, name);
+			if (!destination) {
+				setMessage("files.invalidName");
+				return;
+			}
+			request = {
+				kind: "mkdir",
+				path: destination
+			};
+		} else if (!one) return;
+		else if (editor === "delete") request = {
+			kind: "delete",
+			path: one.path,
+			confirmedPath: one.path
+		};
+		else {
+			if (!childPath(path, name)) {
+				setMessage("files.invalidName");
+				return;
+			}
+			request = {
+				kind: "rename",
+				path: one.path,
+				name
+			};
 		}
+		await run(async (signal) => {
+			const response = await remote.mutate(target, request, signal);
+			if (signal.aborted) return;
+			if (!response.ok) setMessage("files.failed");
+			else {
+				setMessage(statusKey(response.value.status));
+				if (response.value.status === "ok") {
+					setEditor(void 0);
+					refresh((value) => value + 1);
+				}
+			}
+		});
 	}
-	function paste(event) {
-		event.preventDefault();
-		send(new TextEncoder().encode(event.clipboardData.getData("text")));
+	async function upload(request) {
+		await run(async (signal) => {
+			const response = await remote.upload(target, request, signal);
+			if (signal.aborted) return;
+			if (!response.ok) {
+				setMessage("files.failed");
+				return;
+			}
+			const result = response.value;
+			setUploadResult(result);
+			if (result.status === "confirm" && result.scanId) setUploadConfirm({
+				...request,
+				scanId: result.scanId
+			});
+			else {
+				setUploadConfirm(void 0);
+				setMessage(statusKey(result.status));
+				if (result.status === "ok") refresh((value) => value + 1);
+			}
+		});
 	}
-	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
-		style: {
-			display: "grid",
-			gap: 6,
-			marginTop: 8,
-			fontFamily: "var(--dsw-font-mono, monospace)"
-		},
-		children: [
-			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				style: {
-					display: "flex",
-					gap: 4,
-					flexWrap: "wrap",
-					alignItems: "center"
-				},
-				children: [tabs.map((item, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-					size: "sm",
-					variant: item.ptyId === active ? "primary" : "outline",
-					onClick: () => setActive(item.ptyId),
-					children: [tabLabel(item, index), " ×"]
-				}, item.ptyId)), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-					size: "sm",
-					variant: "outline",
-					onClick: () => void open(),
-					children: "+"
-				})]
-			}),
-			current ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-					style: {
-						display: "flex",
-						gap: 6,
-						flexWrap: "wrap",
-						alignItems: "center",
-						fontSize: 12
+	async function selectUpload(file) {
+		if (!file) return;
+		const destination = childPath(path, file.name);
+		if (!destination || file.size > 64 * 1024 ** 2) {
+			setMessage("files.uploadLimit");
+			return;
+		}
+		await run(async (signal) => {
+			const bytes = new Uint8Array(await file.arrayBuffer());
+			signal.throwIfAborted();
+			let binary = "";
+			for (let offset = 0; offset < bytes.length; offset += 32768) binary += String.fromCharCode(...bytes.subarray(offset, offset + 32768));
+			const response = await remote.upload(target, {
+				path: destination,
+				data: btoa(binary)
+			}, signal);
+			if (signal.aborted) return;
+			if (!response.ok) {
+				setMessage("files.failed");
+				return;
+			}
+			const result = response.value;
+			setUploadResult(result);
+			if (result.status === "confirm" && result.scanId) setUploadConfirm({
+				path: destination,
+				data: btoa(binary),
+				scanId: result.scanId
+			});
+			else {
+				setMessage(statusKey(result.status));
+				if (result.status === "ok") refresh((value) => value + 1);
+			}
+		});
+	}
+	const directoryMessage = disconnected ? "files.disconnected" : directory?.status === "missing" ? "files.missing" : directory?.status === "stale" ? "files.stale" : directory?.status === "failed" ? "files.failed" : directory?.status === "disconnected" ? "files.disconnected" : !directory ? "files.loading" : void 0;
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Modal, {
+		open: true,
+		onClose: close,
+		title: t("files.open") + " · " + sandboxId,
+		closeLabel: t("files.close"),
+		children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			style: surface,
+			children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("form", {
+					style: toolbar,
+					onSubmit: (event) => {
+						event.preventDefault();
+						navigate(pathInput);
 					},
 					children: [
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: current.connected ? "● " + t("panel.ptyConnected") : t("panel.ptyDisconnected") }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: ["PID ", current.pid] }),
-						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: current.cwd ?? "/workspace" }),
-						lease ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							"aria-label": t("files.path"),
+							value: pathInput,
+							onChange: (event) => setPathInput(event.target.value),
+							disabled: busy,
+							style: {
+								flex: "1 1 260px",
+								minWidth: 0
+							}
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
 							size: "sm",
-							variant: "outline",
-							onClick: () => void release(),
-							children: t("panel.ptyRelease")
-						}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-							size: "sm",
-							variant: "outline",
-							onClick: () => void takeControl(),
-							children: t("panel.ptyTakeControl")
+							type: "submit",
+							disabled: busy,
+							children: t("files.go")
 						}),
 						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
 							size: "sm",
 							variant: "outline",
-							onClick: () => void close(),
-							children: t("panel.ptyClose")
+							disabled: busy || path === "/",
+							onClick: () => navigate(parentPath(path)),
+							children: t("files.up")
 						})
 					]
 				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
-					style: {
-						margin: 0,
-						minHeight: 120,
-						maxHeight: 260,
-						overflow: "auto",
-						padding: 8,
-						whiteSpace: "pre-wrap",
-						background: "var(--dsw-alias-fill-tertiary)"
-					},
-					children: output
-				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
-					"aria-label": t("panel.ptyInput"),
-					disabled: !lease || current.state !== "running",
-					onKeyDown: keyDown,
-					onPaste: paste,
-					placeholder: lease ? t("panel.ptyInputHint") : t("panel.ptyReadOnly"),
-					rows: 2,
-					style: {
-						fontFamily: "inherit",
-						resize: "vertical"
-					}
-				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
-					style: { fontSize: 12 },
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: toolbar,
 					children: [
-						t(lease ? "panel.ptyUserControl" : "panel.ptyAgentControl"),
-						" · ",
-						current.cols,
-						"×",
-						current.rows,
-						" · seq ",
-						current.sequence
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy,
+							onClick: () => input.current?.click(),
+							children: t("files.upload")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							type: "file",
+							hidden: true,
+							ref: input,
+							onChange: (event) => {
+								selectUpload(event.target.files?.[0]);
+								event.target.value = "";
+							}
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy,
+							onClick: () => {
+								setEditor("mkdir");
+								setName("");
+							},
+							children: t("files.mkdir")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy,
+							onClick: () => refresh((value) => value + 1),
+							children: t("files.refresh")
+						})
+					]
+				}),
+				directoryMessage && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t(directoryMessage)
+				}),
+				directory?.status === "ready" && directory.entries.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("files.empty") }),
+				!!directory?.entries.length && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					style: {
+						overflow: "auto",
+						maxHeight: "35vh"
+					},
+					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("table", {
+						style: {
+							width: "100%",
+							borderCollapse: "collapse",
+							textAlign: "left"
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("tr", { children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("th", { children: t("files.name") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("th", { children: t("files.size") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("th", { children: t("files.modified") })
+						] }) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("tbody", { children: directory.entries.map((entry) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(FileRow, {
+							entry,
+							checked: selected.includes(entry.name),
+							disabled: busy,
+							t,
+							select: (checked) => setSelected((current) => checked ? [...current, entry.name] : current.filter((value) => value !== entry.name)),
+							open: () => navigate(entry.path)
+						}, entry.name)) })]
+					})
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+					t("files.selected"),
+					" ",
+					selection.length
+				] }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: toolbar,
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy || !regular,
+							onClick: () => void read(false),
+							children: t("files.preview")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy || !regular,
+							onClick: () => void read(true),
+							children: t("files.download")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy || !selection.length,
+							onClick: () => setReturning(true),
+							children: t("files.return")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy || !one,
+							onClick: () => {
+								setEditor("rename");
+								setName(one?.name ?? "");
+							},
+							children: t("files.rename")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy || !one,
+							onClick: () => setEditor("delete"),
+							children: t("files.delete")
+						})
+					]
+				}),
+				editor && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: surface,
+					children: [editor === "delete" ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						role: "alert",
+						children: [
+							t("files.deleteWarning"),
+							" ",
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: one?.path })
+						]
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [
+						t(editor === "mkdir" ? "files.mkdir" : "files.rename"),
+						" ",
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							value: name,
+							onChange: (event) => setName(event.target.value),
+							disabled: busy
+						})
+					] }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: toolbar,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							disabled: busy,
+							onClick: () => void mutate(),
+							children: t(editor === "delete" ? "files.confirmDelete" : "files.save")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy,
+							onClick: () => setEditor(void 0),
+							children: t("files.cancel")
+						})]
+					})]
+				}),
+				uploadConfirm && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: surface,
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						role: "alert",
+						children: [
+							t("files.confirmOverwrite"),
+							" ",
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: uploadConfirm.path })
+						]
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: toolbar,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							disabled: busy,
+							onClick: () => void upload(uploadConfirm),
+							children: t("files.save")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy,
+							onClick: () => setUploadConfirm(void 0),
+							children: t("files.cancel")
+						})]
+					})]
+				}),
+				busy && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: toolbar,
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						role: "status",
+						children: t("files.pending")
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "outline",
+						onClick: () => operation.current?.abort(),
+						children: t("files.cancel")
+					})]
+				}),
+				message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t(message)
+				}),
+				uploadResult && uploadResult.confirmedBytes !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+					t("files.uploadResult"),
+					" ",
+					uploadResult.confirmedBytes,
+					" / ",
+					uploadResult.totalBytes ?? "—"
+				] }),
+				uploadResult?.cleaned === false && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "alert",
+					children: t("files.cleanupFailed")
+				}),
+				preview && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Preview, {
+					content: preview,
+					t
+				}),
+				returning && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ReturnDialog, {
+					target,
+					path,
+					paths: selected,
+					remote,
+					t,
+					close: () => setReturning(false)
+				})
+			]
+		})
+	});
+}
+function FileRow({ entry, checked, select, open, disabled, t }) {
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("tr", {
+		onDoubleClick: entry.type === "dir" ? open : void 0,
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("td", {
+				style: { padding: "4px 8px 4px 0" },
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: toolbar,
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Checkbox, {
+							checked,
+							onChange: select,
+							disabled,
+							label: entry.type === "dir" ? entry.name + "/" : entry.name
+						}),
+						entry.type === "dir" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "ghost",
+							disabled,
+							onClick: open,
+							children: t("files.go")
+						}),
+						entry.type === "symlink" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("files.link") })
 					]
 				})
-			] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-				style: { fontSize: 12 },
-				children: t("panel.ptyEmpty")
 			}),
-			notice && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
-				role: "status",
-				children: t(notice)
-			})
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("td", { children: entry.type === "file" ? sizeLabel(entry.size) : "—" }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("td", { children: entry.modifiedAt ? new Date(entry.modifiedAt).toLocaleString() : "—" })
 		]
 	});
+}
+function Preview({ content, t }) {
+	const [url, setUrl] = (0, react.useState)();
+	(0, react.useEffect)(() => {
+		if (content.kind !== "image" || content.data === void 0) return;
+		const value = URL.createObjectURL(fileBlob(content));
+		setUrl(value);
+		return () => {
+			URL.revokeObjectURL(value);
+			setUrl(void 0);
+		};
+	}, [content]);
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		style: surface,
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: content.path }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+				t("files.mime"),
+				" ",
+				content.mime,
+				" · ",
+				sizeLabel(content.size)
+			] }),
+			content.hash && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: [
+				t("files.sha"),
+				" ",
+				content.hash
+			] }),
+			content.kind === "text" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+				style: textBox,
+				children: content.text
+			}),
+			content.kind === "image" && url && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("img", {
+				src: url,
+				alt: content.path,
+				style: {
+					maxWidth: "100%",
+					maxHeight: "45vh",
+					objectFit: "contain"
+				}
+			}),
+			content.kind === "binary" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("files.unsupported") })
+		]
+	});
+}
+function ReturnDialog({ target, path, paths, remote, t, close }) {
+	const [attempt, retry] = (0, react.useState)(0);
+	const [comparison, setComparison] = (0, react.useState)();
+	const [selected, setSelected] = (0, react.useState)([]);
+	const [result, setResult] = (0, react.useState)();
+	const [busy, setBusy] = (0, react.useState)(false);
+	const [failed, setFailed] = (0, react.useState)(false);
+	const [diff, setDiff] = (0, react.useState)();
+	const active = (0, react.useRef)(null);
+	const scan = (0, react.useRef)(null);
+	(0, react.useEffect)(() => {
+		const controller = new AbortController();
+		active.current = controller;
+		setComparison(void 0);
+		setResult(void 0);
+		setFailed(false);
+		async function compare() {
+			try {
+				const response = await remote.compare(target, path, paths, controller.signal);
+				if (controller.signal.aborted) return;
+				if (!response.ok) {
+					setFailed(true);
+					return;
+				}
+				scan.current = response.value.scanId;
+				setComparison(response.value);
+				setSelected(response.value.entries.filter((entry) => entry.status === "new").map((entry) => entry.path));
+			} catch {
+				if (!controller.signal.aborted) setFailed(true);
+			}
+		}
+		compare();
+		return () => {
+			controller.abort();
+			active.current?.abort();
+			if (scan.current) remote.cancel(target, scan.current, AbortSignal.timeout(1e4)).catch(() => {});
+			scan.current = null;
+		};
+	}, [
+		remote,
+		target,
+		path,
+		paths,
+		attempt
+	]);
+	async function apply() {
+		if (!comparison || busy || selected.length === 0) return;
+		const controller = new AbortController();
+		active.current = controller;
+		setBusy(true);
+		setFailed(false);
+		const overwrite = comparison.entries.filter((entry) => entry.status === "conflict" && selected.includes(entry.path)).map((entry) => entry.path);
+		try {
+			const response = await remote.apply(target, comparison.scanId, selected, overwrite, controller.signal);
+			if (controller.signal.aborted) return;
+			if (response.ok) setResult(response.value);
+			else setFailed(true);
+		} catch {
+			if (!controller.signal.aborted) setFailed(true);
+		} finally {
+			if (!controller.signal.aborted) {
+				setBusy(false);
+				scan.current = null;
+			}
+		}
+	}
+	async function cancel() {
+		if (busy && scan.current) try {
+			await remote.cancel(target, scan.current, AbortSignal.timeout(1e4));
+		} catch {
+			setFailed(true);
+		}
+		else close();
+	}
+	const diffEntry = comparison?.entries.find((entry) => entry.path === diff);
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Modal, {
+		open: true,
+		onClose: () => {
+			cancel();
+		},
+		title: t("files.compareTitle"),
+		closeLabel: t("files.close"),
+		footer: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			size: "sm",
+			variant: "outline",
+			onClick: () => void cancel(),
+			children: t("files.cancel")
+		}), result || failed ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			size: "sm",
+			onClick: () => retry((value) => value + 1),
+			children: t("files.compareAgain")
+		}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			size: "sm",
+			disabled: !comparison || busy || !selected.length,
+			onClick: () => void apply(),
+			children: t("files.confirmReturn")
+		})] }),
+		children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			style: surface,
+			children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+					t("files.source"),
+					" ",
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: target.sandboxId }),
+					" · ",
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: path })
+				] }),
+				comparison && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+					t("files.workspace"),
+					" ",
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: comparison.workspace })
+				] }),
+				!comparison && !failed && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t("files.comparing")
+				}),
+				failed && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "alert",
+					children: t("files.returnFailed")
+				}),
+				comparison && !result && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					style: {
+						overflow: "auto",
+						maxHeight: "35vh"
+					},
+					children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("table", {
+						style: {
+							width: "100%",
+							textAlign: "left"
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("thead", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("tr", { children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("th", { children: t("files.name") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("th", { children: t("files.size") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("th", { children: t("files.return") })
+						] }) }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("tbody", { children: comparison.entries.map((entry) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("tr", { children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("td", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: entry.path }) }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("td", { children: sizeLabel(entry.size) }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("td", { children: [
+								entry.status === "new" || entry.status === "conflict" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Checkbox, {
+									checked: selected.includes(entry.path),
+									disabled: busy || failed,
+									label: t(entry.status === "new" ? "files.new" : "files.overwrite"),
+									onChange: (checked) => setSelected((current) => checked ? [...current, entry.path] : current.filter((value) => value !== entry.path))
+								}) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t(entry.status === "same" ? "files.same" : "files.blocked") }),
+								entry.status === "conflict" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("files.returnConflict") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+									size: "sm",
+									variant: "ghost",
+									onClick: () => setDiff(entry.path),
+									children: t("files.diff")
+								})] }),
+								entry.reason && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: entry.reason })
+							] })
+						] }, entry.path)) })]
+					})
+				}),
+				diffEntry && !result && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: surface,
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: diffEntry.path }), diffEntry.sourceText !== void 0 && diffEntry.targetText !== void 0 ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("files.sourceVersion") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+							style: textBox,
+							children: diffEntry.sourceText
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("files.targetVersion") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+							style: textBox,
+							children: diffEntry.targetText
+						})
+					] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("files.binaryDiff") })]
+				}),
+				busy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t("files.pending")
+				}),
+				result && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: surface,
+					role: "status",
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t(result.status === "completed" ? "files.returnCompleted" : result.status === "stale" ? "files.stale" : result.status === "canceled" ? "files.canceled" : "files.returnFailed") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(PathList, {
+							title: t("files.completedPaths"),
+							paths: result.completedPaths
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(PathList, {
+							title: t("files.pendingPaths"),
+							paths: result.pendingPaths
+						}),
+						result.failedPath && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+							t("files.failedPath"),
+							" ",
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: result.failedPath })
+						] }),
+						!!result.unconfirmedPaths?.length && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PathList, {
+							title: t("files.unconfirmedPaths"),
+							paths: result.unconfirmedPaths
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: result.message })
+					]
+				})
+			]
+		})
+	});
+}
+function PathList({ title, paths }) {
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+		title,
+		" ",
+		paths.length,
+		paths.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("ul", {
+			style: {
+				margin: "4px 0",
+				paddingLeft: 20
+			},
+			children: paths.map((path) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("li", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: path }) }, path))
+		})
+	] });
+}
+// src/client/cli-command.ts
+/** Quote one literal value for assignment or as one POSIX shell argument. */
+function quotePosix(value) {
+	return "'" + value.replace(/'/gu, "'\"'\"'") + "'";
+}
+function connectionCommand(target, shell) {
+	if (shell !== "sh" && shell !== "zsh") throw new TypeError("Unsupported local shell");
+	return [
+		"export E2B_API_URL=" + quotePosix(target.apiUrl),
+		"export E2B_DOMAIN=" + quotePosix(target.domain),
+		"e2b sandbox connect " + quotePosix(target.sandboxId)
+	].join("\n");
+}
+/** Return false when the host refuses clipboard access so the UI can select the text. */
+async function copyText(text, write) {
+	try {
+		return await write(text);
+	} catch {
+		return false;
+	}
+}
+// src/client/cli-connection.tsx
+function CliConnection({ sandbox, t }) {
+	const [open, setOpen] = (0, react.useState)(false);
+	const [shell, setShell] = (0, react.useState)("sh");
+	const [copied, setCopied] = (0, react.useState)(false);
+	const [manualCopy, setManualCopy] = (0, react.useState)(false);
+	const [manualText, setManualText] = (0, react.useState)("");
+	const [manualKind, setManualKind] = (0, react.useState)("command");
+	const manual = (0, react.useRef)(null);
+	const resetCopy = (0, react.useRef)(void 0);
+	const command = connectionCommand({
+		apiUrl: sandbox.apiUrl ?? "",
+		domain: sandbox.domain ?? "",
+		sandboxId: sandbox.sandboxId
+	}, shell);
+	const available = sandbox.state === "running" && !!sandbox.apiUrl && !!sandbox.domain;
+	(0, react.useEffect)(() => {
+		setCopied(false);
+		setManualCopy(false);
+		setManualText(command);
+	}, [command]);
+	(0, react.useEffect)(() => () => clearTimeout(resetCopy.current), []);
+	async function copy(value) {
+		setCopied(false);
+		const ok = await copyText(value, _deepseek_ai_dsh_client_ui_primitives_client.writeClipboard);
+		setManualCopy(!ok);
+		if (ok) {
+			setCopied(true);
+			clearTimeout(resetCopy.current);
+			resetCopy.current = setTimeout(() => setCopied(false), 1500);
+		} else {
+			setManualText(value);
+			setManualKind(value === command ? "command" : "id");
+			manual.current?.focus();
+			manual.current?.select();
+		}
+	}
+	const statusKey = sandbox.state === "paused" ? "cli.paused" : sandbox.state === "expired" ? "cli.expired" : void 0;
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+		variant: "outline",
+		size: "sm",
+		onClick: () => setOpen(true),
+		children: t("cli.open")
+	}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Modal, {
+		open: true,
+		onClose: () => setOpen(false),
+		title: t("cli.title"),
+		closeLabel: t("panel.cancel"),
+		children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			style: {
+				display: "grid",
+				gap: 10,
+				minWidth: "min(70vw, 420px)",
+				overflowWrap: "anywhere"
+			},
+			children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("dl", {
+					style: {
+						display: "grid",
+						gridTemplateColumns: "auto minmax(0,1fr)",
+						gap: "5px 10px",
+						margin: 0
+					},
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("cli.id") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							style: {
+								margin: 0,
+								fontFamily: "var(--dsw-font-mono, monospace)"
+							},
+							children: sandbox.sandboxId
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("provider") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							style: { margin: 0 },
+							children: t(sandbox.provider === "aliyun" ? "aliyun" : "custom")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("panel.status") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							style: { margin: 0 },
+							children: t(sandbox.state === "paused" ? "panel.paused" : sandbox.state === "expired" ? "panel.expired" : sandbox.state === "running" ? "panel.running" : "panel.unknown")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("apiUrl") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							style: { margin: 0 },
+							children: sandbox.apiUrl
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("domain") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							style: { margin: 0 },
+							children: sandbox.domain
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+					style: {
+						display: "grid",
+						gap: 4
+					},
+					children: [t("cli.shell"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+						value: shell,
+						onChange: (event) => setShell(event.target.value),
+						style: { font: "inherit" },
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+							value: "sh",
+							children: "POSIX sh"
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+							value: "zsh",
+							children: "zsh"
+						})]
+					})]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: {
+						display: "grid",
+						gap: 4
+					},
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("cli.install") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: "npm install -g @e2b/cli@2.20.0" })]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					style: { color: "var(--dsw-alias-label-secondary)" },
+					children: t("cli.keyHint")
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
+					ref: manual,
+					readOnly: true,
+					value: manualText || command,
+					"aria-label": t(manualKind === "id" ? "cli.id" : "cli.command"),
+					rows: 5,
+					onFocus: (event) => event.currentTarget.select(),
+					style: {
+						boxSizing: "border-box",
+						width: "100%",
+						resize: "vertical",
+						font: "var(--dsw-font-mono, 12px monospace)",
+						whiteSpace: "pre",
+						overflow: "auto"
+					}
+				}),
+				statusKey && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t(statusKey)
+				}),
+				manualCopy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t("cli.manual")
+				}),
+				copied && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t("cli.copied")
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: {
+						display: "flex",
+						gap: 6,
+						flexWrap: "wrap"
+					},
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							onClick: () => void copy(sandbox.sandboxId),
+							children: t("cli.copyId")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							disabled: !available,
+							onClick: () => void copy(command),
+							children: t("cli.copyCommand")
+						}),
+						manualCopy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							onClick: () => manual.current?.select(),
+							children: t("cli.select")
+						})
+					]
+				})
+			]
+		})
+	})] });
 }
 // src/client/panel-details.tsx
 function duration(ms, t) {
@@ -1743,10 +2686,10 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 		size: 14
 	});
 	if (state === "paused") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconPauseOutlineRegular, { size: 14 });
-	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
+	if (state === "unknown" || state === "expired") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, commands, pty, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, commands, background, files, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -1762,11 +2705,13 @@ function SandboxDetails({ panelSessionId, usePanel, manage, commands, pty, t }) 
 	const current = frame.activities.filter((item) => item.status === "running" && item.sandboxId === sandbox.sandboxId && (!selectionId || item.tool !== "e2b_run_command"));
 	const expiry = Date.parse(sandbox.endAt);
 	const rows = [
-		["ID", sandbox.sandboxId],
+		[t("cli.id"), sandbox.sandboxId],
 		[t("provider"), t(sandbox.provider === "aliyun" ? "aliyun" : "custom")],
+		[t("apiUrl"), sandbox.apiUrl],
+		[t("domain"), sandbox.domain],
 		[t("panel.region"), sandbox.region],
 		[t("template"), sandbox.templateId],
-		[t("panel.status"), t(sandbox.state === "running" ? "panel.running" : sandbox.state === "paused" ? "panel.paused" : "panel.unknown")],
+		[t("panel.status"), t(sandbox.state === "running" ? "panel.running" : sandbox.state === "paused" ? "panel.paused" : sandbox.state === "expired" ? "panel.expired" : "panel.unknown")],
 		[t("panel.remaining"), sandbox.state === "running" ? duration(expiry - now, t) : "—"]
 	];
 	if (sandbox.state === "unknown") {
@@ -1814,18 +2759,186 @@ function SandboxDetails({ panelSessionId, usePanel, manage, commands, pty, t }) 
 				" · ",
 				duration(now - item.startedAt, t)
 			] }, item.id))] }),
+			selectionId && sandbox.state === "running" && files && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(FileBrowser, {
+				sessionId: frame.sessionId,
+				sandboxId: sandbox.sandboxId,
+				selectionId,
+				remote: files,
+				t
+			}, "files-" + selectionId),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CliConnection, {
+				sandbox,
+				t
+			}, selectionId ?? sandbox.sandboxId),
 			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(LifecycleControls, {
 				t,
 				sandbox,
 				now,
 				run: (action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)
 			}, selectionId),
-			selectionId && pty && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PtyTerminal, {
-				remote: pty,
-				sessionId: frame.sessionId,
-				sandboxId: sandbox.sandboxId,
-				selectionId,
+			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackgroundTasksPanel, {
+				frame,
+				sandbox,
+				background,
 				t
+			})
+		]
+	});
+}
+function BackgroundTasksPanel({ frame, sandbox, background, t }) {
+	const [open, setOpen] = (0, react.useState)(false);
+	const [tasks, setTasks] = (0, react.useState)([]);
+	const [disconnected, setDisconnected] = (0, react.useState)(false);
+	const [attempt, setAttempt] = (0, react.useState)(0);
+	(0, react.useEffect)(() => {
+		if (!open) return;
+		const controller = new AbortController();
+		setDisconnected(false);
+		(async () => {
+			try {
+				for await (const next of background.tasks(frame.sessionId, sandbox.sandboxId, sandbox.selectionId, controller.signal)) {
+					if (controller.signal.aborted) return;
+					setTasks(next);
+				}
+			} catch {}
+			if (!controller.signal.aborted) setDisconnected(true);
+		})();
+		return () => controller.abort();
+	}, [
+		open,
+		attempt,
+		frame.sessionId,
+		sandbox.sandboxId,
+		sandbox.selectionId,
+		background
+	]);
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		style: {
+			display: "grid",
+			gap: 6
+		},
+		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			variant: "outline",
+			size: "sm",
+			onClick: () => setOpen((value) => !value),
+			children: t("panel.moreBackground")
+		}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			style: {
+				display: "grid",
+				gap: 8,
+				padding: "6px 0"
+			},
+			children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("panel.backgroundTasks") }),
+				disconnected && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					role: "status",
+					children: [
+						t("panel.backgroundDisconnected"),
+						" ",
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							onClick: () => setAttempt((value) => value + 1),
+							children: t("panel.backgroundReconnect")
+						})
+					]
+				}),
+				!disconnected && tasks.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.backgroundEmpty") }),
+				tasks.map((task) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackgroundTaskRow, {
+					task,
+					frame,
+					sandbox,
+					background,
+					t
+				}, task.id))
+			]
+		})]
+	});
+}
+function BackgroundTaskRow({ task, frame, sandbox, background, t }) {
+	const [value, setValue] = (0, react.useState)("");
+	const [message, setMessage] = (0, react.useState)();
+	const active = task.status === "running" || task.status === "waiting" || task.status === "starting";
+	const elapsed = (task.endedAt ?? Date.now()) - task.startedAt;
+	async function send() {
+		setMessage(void 0);
+		try {
+			const result = await background.input(frame.sessionId, sandbox.sandboxId, sandbox.selectionId, task.id, value, AbortSignal.timeout(15e3));
+			setMessage(result.ok && result.value === "ok" ? t("panel.backgroundInputSent") : result.ok && result.value === "unsupported" ? t("panel.backgroundNoInput") : result.ok && result.value === "unverified" ? t("panel.backgroundUnknown") : t("panel.backgroundInputFailed"));
+			if (result.ok && result.value === "ok") setValue("");
+		} catch {
+			setMessage(t("panel.backgroundInputFailed"));
+		}
+	}
+	async function stop() {
+		setMessage(void 0);
+		try {
+			const result = await background.stopTask(frame.sessionId, sandbox.sandboxId, sandbox.selectionId, task.id, AbortSignal.timeout(2e4));
+			setMessage(result.ok && result.value === "ok" ? t("panel.backgroundStopped") : result.ok && result.value === "unverified" ? t("panel.backgroundUnknown") : t("panel.backgroundStopFailed"));
+		} catch {
+			setMessage(t("panel.backgroundStopFailed"));
+		}
+	}
+	const status = task.status === "waiting" ? t("panel.backgroundWaiting") : task.status === "unknown" ? t("panel.backgroundUnknown") : task.status === "timed-out" ? t("panel.backgroundTimedOut") : task.status;
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+		style: {
+			display: "grid",
+			gap: 4,
+			padding: 8,
+			borderRadius: 6,
+			background: "var(--dsw-alias-fill-secondary, rgba(127,127,127,.09))"
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: task.commandPreview ?? task.callId }),
+				" · ",
+				status,
+				" · ",
+				duration(elapsed, t)
+			] }),
+			task.exitCode !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t("panel.backgroundExit"),
+				" ",
+				task.exitCode
+			] }),
+			task.historyGap && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: t("panel.backgroundHistoryGap")
+			}),
+			task.chunks.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+				style: {
+					maxHeight: 120,
+					overflow: "auto",
+					whiteSpace: "pre-wrap",
+					margin: 0
+				},
+				children: task.chunks.slice(-12).map((chunk) => chunk.text).join("")
+			}),
+			active && task.stdinOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					gap: 6
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Input, {
+					"aria-label": t("panel.backgroundInput"),
+					value,
+					onChange: (event) => setValue(event.target.value)
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					disabled: !value,
+					onClick: () => void send(),
+					children: t("panel.backgroundSend")
+				})]
+			}),
+			active && !task.stdinOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.backgroundNoInput") }),
+			active && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				size: "sm",
+				variant: "outline",
+				onClick: () => void stop(),
+				children: t("panel.backgroundStop")
+			}),
+			message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				role: "status",
+				children: message
 			})
 		]
 	});
@@ -1866,23 +2979,24 @@ function panelItems(snapshot, t, locale) {
 	const active = running.find((item) => item.sandboxId === sandbox?.sandboxId) ?? running[0];
 	const activity = active ?? visible[0];
 	if (!activity && !sandbox) return [];
-	const state = t(sandbox?.state === "running" ? "panel.running" : sandbox?.state === "paused" ? "panel.paused" : "panel.unknown");
+	const state = t(sandbox?.state === "running" ? "panel.running" : sandbox?.state === "paused" ? "panel.paused" : sandbox?.state === "expired" ? "panel.expired" : "panel.unknown");
 	const statusText = activity ? t(STATUS_LABELS[activity.status]) : state;
 	const description = [];
 	if (sandbox) {
 		if (state !== statusText) description.push(state);
 		description.push(t(sandbox.provider === "aliyun" ? "aliyun" : "custom"));
-		if (sandbox.region) description.push(t("panel.region") + ": " + sandbox.region);
+		if (sandbox.apiUrl) description.push(t("apiUrl") + ": " + sandbox.apiUrl);
+		if (sandbox.domain) description.push(t("domain") + ": " + sandbox.domain);
 		if (sandbox.templateId) description.push(t("template") + ": " + sandbox.templateId);
-		const expiry = new Date(sandbox.endAt);
-		if (Number.isFinite(expiry.getTime())) {
-			const local = expiry.toLocaleString(locale, {
+		if (sandbox.state !== "paused" && Number.isFinite(Date.parse(sandbox.endAt))) {
+			const local = new Date(sandbox.endAt).toLocaleString(locale, {
 				dateStyle: "short",
 				timeStyle: "medium",
 				hourCycle: "h23"
 			});
 			description.push(t("panel.endAt") + ": " + local);
 		}
+		if (sandbox.region) description.push(t("panel.region") + ": " + sandbox.region);
 	}
 	let label = state;
 	if (activity) {
@@ -1924,19 +3038,26 @@ function PanelActivityIcon() {
 	return (0, react.createElement)(_deepseek_ai_dsh_client_ui_primitives_client.IconTerminalOutlineRegular, { size: 16 });
 }
 /** Register the E2B activity group and its Session Island icon. */
-function registerPanel(ctx, observe, pty) {
+function registerPanel(ctx, observe) {
 	const t = ctx.locale.bind("settings.e2bSandbox");
 	const sources = /* @__PURE__ */ new Map();
 	const commands = {
 		output: (...args) => ctx.remote.e2bSandboxPanel.output(...args),
 		stop: (...args) => ctx.remote.e2bSandboxPanel.stop(...args)
 	};
+	const background = {
+		tasks: (...args) => ctx.remote.e2bSandboxPanel.tasks(...args),
+		input: (...args) => ctx.remote.e2bSandboxPanel.input(...args),
+		stopTask: (...args) => ctx.remote.e2bSandboxPanel.stopTask(...args)
+	};
+	const files = ctx.remote?.e2bSandboxFiles;
 	const inject = (id) => ({
 		commands,
+		background,
+		files,
 		keyedHooks: { panel: (key) => sources.get(key) },
 		panelSessionId: id,
-		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
-		pty
+		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args)
 	});
 	ctx.slots.inject("conversation.session.panel.activity.item.status", () => ctx.slots.register({
 		name: "conversation.session.panel.activity.item.status",
@@ -2083,10 +3204,10 @@ function apply(ctx) {
 	ctx.inject(["sessionPanelActivities"], async (scope) => {
 		await scope.remote.$mount({
 			package: PLUGIN_ID,
-			descriptors: [...panelDescriptors, ...ptyDescriptors]
+			descriptors: [...panelDescriptors, ...filesDescriptors]
 		});
-		scope.inject(["remote.e2bSandboxPanel", "remote.e2bSandboxPty"], (client) => {
-			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id), client.remote.e2bSandboxPty);
+		scope.inject(["remote.e2bSandboxPanel", "remote.e2bSandboxFiles"], (client) => {
+			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id));
 		});
 	});
 	const controller = new E2bSettingsController(ctx, ctx.configForms.get(PLUGIN_ID));

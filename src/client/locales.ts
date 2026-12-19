@@ -1,6 +1,8 @@
 /** English and Chinese E2B settings copy. */
+import { filesEn, filesZh, type FileSettingsKey } from './files-locales.js'
 
 export type E2bSettingsKey =
+  | FileSettingsKey
   | 'onTimeout' | 'timeoutKill' | 'timeoutPause' | 'autoResume' | 'autoResumeHint' | 'lifecycleHint' | 'pauseGuide'
   | 'panel.renew' | 'panel.renewing' | 'panel.renewed' | 'panel.confirmRenew' | 'panel.resuming' | 'panel.storage'
   | 'panel.keepFor' | 'panel.custom' | 'panel.minutes' | 'panel.estimate' | 'panel.invalidMinutes'
@@ -10,22 +12,28 @@ export type E2bSettingsKey =
   | 'command.exit' | 'command.stop' | 'command.stopping' | 'command.stopped' | 'command.stopFailed' | 'command.retry'
   | 'command.interrupted' | 'command.reconnect' | 'command.truncated'
   | 'panel.merge' | 'panel.verify' | 'panel.commit'
+  | 'cli.open' | 'cli.title' | 'cli.id' | 'cli.shell' | 'cli.command' | 'cli.install' | 'cli.keyHint' | 'cli.copyId' | 'cli.copyCommand' | 'cli.copied' | 'cli.manual' | 'cli.select' | 'cli.paused' | 'cli.expired' | 'cli.expiredLabel'
   | 'invalidRegion'
   | 'provider' | 'aliyun' | 'custom' | 'invalidOther' | 'customUrlHint' | 'customDomainHint' | 'customTemplateHint' | 'title' | 'apiUrl' | 'apiUrlHint' | 'domain' | 'domainHint' | 'template' | 'templateHint'
   | 'timeoutMs' | 'timeoutHint' | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'clearKey'
-  | 'panel.paused' | 'panel.unknown' | 'panel.operations' | 'panel.target' | 'panel.region' | 'panel.endAt'
+  | 'panel.paused' | 'panel.expired' | 'panel.unknown' | 'panel.operations' | 'panel.target' | 'panel.region' | 'panel.endAt'
   | 'panel.status' | 'panel.remaining' | 'panel.current' | 'panel.lastState' | 'panel.retrying'
   | 'panel.day' | 'panel.hour' | 'panel.minute' | 'panel.second'
   | 'panel.pauseButton' | 'panel.destroyButton' | 'panel.confirmDestroy' | 'panel.cancel' | 'panel.destroyWarning'
   | 'panel.manageFailed' | 'panel.busy' | 'panel.stale' | 'panel.pausing' | 'panel.destroying'
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
+  | 'panel.moreBackground' | 'panel.backgroundTasks' | 'panel.backgroundEmpty' | 'panel.backgroundDisconnected' | 'panel.backgroundReconnect'
+  | 'panel.backgroundWaiting' | 'panel.backgroundUnknown' | 'panel.backgroundTimedOut' | 'panel.backgroundExit' | 'panel.backgroundHistoryGap'
+  | 'panel.backgroundInput' | 'panel.backgroundSend' | 'panel.backgroundInputSent' | 'panel.backgroundInputFailed' | 'panel.backgroundNoInput'
+  | 'panel.backgroundStop' | 'panel.backgroundStopped' | 'panel.backgroundStopFailed'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
   | 'panel.ptyConnected' | 'panel.ptyDisconnected' | 'panel.ptyRelease' | 'panel.ptyTakeControl' | 'panel.ptyClose'
   | 'panel.ptyInput' | 'panel.ptyInputHint' | 'panel.ptyReadOnly' | 'panel.ptyUserControl' | 'panel.ptyAgentControl'
   | 'panel.ptyEmpty' | 'panel.ptyOpenFailed' | 'panel.ptyControlDenied' | 'panel.ptyControlStale'
 
 export const en: Record<E2bSettingsKey, string> = {
+  ...filesEn,
   'command.starting': 'Starting…', 'command.current': 'Current command', 'command.full': 'View full output',
   'command.output': 'Command output', 'command.close': 'Close', 'command.follow': 'Follow latest',
   'command.exit': 'Exit code', 'command.stop': 'Stop command', 'command.stopping': 'Stopping…',
@@ -33,6 +41,12 @@ export const en: Record<E2bSettingsKey, string> = {
   'command.interrupted': 'Output interrupted. Some fragments may be missing.', 'command.reconnect': 'Reconnect',
   'command.truncated': 'Earlier output truncated. Showing recent output.',
   'panel.merge': 'Merging chunks', 'panel.verify': 'Verifying file', 'panel.commit': 'Updating destination',
+  'cli.open': 'Local CLI', 'cli.title': 'Connect from your terminal', 'cli.id': 'Sandbox ID', 'cli.shell': 'Shell',
+  'cli.install': 'Install the CLI once',
+  'cli.command': 'CLI connection command', 'cli.keyHint': 'Configure E2B_API_KEY on this computer for the same Team. The key stays out of this command.',
+  'cli.copyId': 'Copy ID', 'cli.copyCommand': 'Copy connection command', 'cli.copied': 'Copied to clipboard.',
+  'cli.manual': 'Clipboard unavailable. Select and copy the text below.', 'cli.select': 'Select text',
+  'cli.paused': 'This sandbox is paused. Resume it before connecting.', 'cli.expired': 'This sandbox has expired and can no longer be connected.', 'cli.expiredLabel': 'Expired',
   invalidRegion: 'Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.',
   onTimeout: 'On timeout', timeoutKill: 'Destroy', timeoutPause: 'Pause', autoResume: 'Resume on incoming requests',
   lifecycleHint: 'Applies to new sandboxes. Enable pause for your account and template first. Storage fees may apply while paused.',
@@ -62,7 +76,7 @@ export const en: Record<E2bSettingsKey, string> = {
   timeoutMs: 'Timeout (ms)', timeoutHint: 'Default sandbox lifetime. Use a positive integer of at least 1000.',
   apiKey: 'API key', apiKeyHint: 'Stored by DSH credentials. This value is never returned to the browser after saving.',
   apiKeySet: 'Configured', apiKeyUnset: 'Not configured', clearKey: 'Clear API key', overridden: 'Overridden', reset: 'Reset to default',
-  'panel.paused': 'Paused', 'panel.unknown': 'Unable to verify', 'panel.operations': 'operations',
+  'panel.paused': 'Paused', 'panel.expired': 'Expired', 'panel.unknown': 'Unable to verify', 'panel.operations': 'operations',
   'panel.status': 'Status', 'panel.remaining': 'Time left', 'panel.current': 'Current operation',
   'panel.lastState': 'Last verified', 'panel.retrying': 'Checking again automatically…',
   'panel.day': 'd', 'panel.hour': 'h', 'panel.minute': 'm', 'panel.second': 's',
@@ -77,6 +91,12 @@ export const en: Record<E2bSettingsKey, string> = {
   'panel.pause': 'Pause sandbox', 'panel.resume': 'Resume sandbox', 'panel.destroy': 'Destroy sandbox',
   'panel.run': 'Run command', 'panel.read': 'Read file',
   'panel.write': 'Write file', 'panel.upload': 'Upload workspace', 'panel.other': 'E2B operation',
+  'panel.moreBackground': 'More · Background tasks', 'panel.backgroundTasks': 'Background tasks', 'panel.backgroundEmpty': 'No registered background tasks.',
+  'panel.backgroundDisconnected': 'Task stream disconnected.', 'panel.backgroundReconnect': 'Reconnect', 'panel.backgroundWaiting': 'Waiting for input',
+  'panel.backgroundUnknown': 'Unable to verify process identity', 'panel.backgroundTimedOut': 'Timed out', 'panel.backgroundExit': 'Exit code',
+  'panel.backgroundHistoryGap': 'Earlier output has a gap after reconnect.', 'panel.backgroundInput': 'Standard input', 'panel.backgroundSend': 'Send',
+  'panel.backgroundInputSent': 'Input sent', 'panel.backgroundInputFailed': 'Input was rejected or the task ended.', 'panel.backgroundNoInput': 'Standard input was not opened for this task.',
+  'panel.backgroundStop': 'Stop task', 'panel.backgroundStopped': 'Task stopped', 'panel.backgroundStopFailed': 'Task could not be stopped safely.',
   save: 'Save', saving: 'Saving…', saveFailed: 'The settings were not accepted. Review them and retry.', readOnly: 'This deployment stores settings read-only.',
   unavailable: 'The Host plugin is not loaded.', invalidEndpoint: 'Enter an HTTP(S) API URL and a hostname-only sandbox domain.', invalidTimeout: 'Enter a positive integer of at least 1000.',
   'panel.ptyConnected': 'Connected', 'panel.ptyDisconnected': 'Disconnected', 'panel.ptyRelease': 'Return control', 'panel.ptyTakeControl': 'Take control', 'panel.ptyClose': 'Close terminal',
@@ -85,6 +105,7 @@ export const en: Record<E2bSettingsKey, string> = {
 }
 
 export const zh: Record<E2bSettingsKey, string> = {
+  ...filesZh,
   'command.starting': '正在启动…', 'command.current': '当前命令', 'command.full': '查看完整输出',
   'command.output': '命令输出', 'command.close': '关闭', 'command.follow': '跟随最新',
   'command.exit': '退出码', 'command.stop': '停止命令', 'command.stopping': '正在停止…',
@@ -92,6 +113,12 @@ export const zh: Record<E2bSettingsKey, string> = {
   'command.interrupted': '输出连接中断，可能缺失部分片段。', 'command.reconnect': '重新连接',
   'command.truncated': '已保留最近输出，较早内容已截断。',
   'panel.merge': '合并分块', 'panel.verify': '校验文件', 'panel.commit': '更新目标',
+  'cli.open': '本机 CLI', 'cli.title': '从本机终端连接', 'cli.id': '沙箱 ID', 'cli.shell': '目标 Shell',
+  'cli.install': '首次使用时安装 CLI',
+  'cli.command': 'CLI 连接命令', 'cli.keyHint': '请在本机配置同一 Team 的 E2B_API_KEY。密钥不会写入命令。',
+  'cli.copyId': '复制 ID', 'cli.copyCommand': '复制连接命令', 'cli.copied': '已复制到剪贴板。',
+  'cli.manual': '剪贴板不可用，请手动选择并复制下方文本。', 'cli.select': '选择文本',
+  'cli.paused': '沙箱已暂停，请先恢复后再连接。', 'cli.expired': '沙箱已过期，无法连接。', 'cli.expiredLabel': '已过期',
   invalidRegion: '请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。',
   onTimeout: '到期处理', timeoutKill: '销毁', timeoutPause: '暂停', autoResume: '收到请求时自动恢复',
   lifecycleHint: '仅对新建沙箱生效。请先在服务商控制台为账号和模板开通暂停，暂停期间可能收取存储费用。',
@@ -119,7 +146,7 @@ export const zh: Record<E2bSettingsKey, string> = {
   timeoutMs: '超时时间（毫秒）', timeoutHint: '新建沙箱的默认生命周期，须为不小于 1000 的正整数。',
   apiKey: 'API Key', apiKeyHint: '通过 DSH 凭据服务保存。保存后不会向浏览器返回密钥值。',
   apiKeySet: '已配置', apiKeyUnset: '未配置', clearKey: '清除 API Key', overridden: '已覆盖', reset: '恢复默认',
-  'panel.paused': '已暂停', 'panel.unknown': '无法确认状态', 'panel.operations': '项操作',
+  'panel.paused': '已暂停', 'panel.expired': '已过期', 'panel.unknown': '无法确认状态', 'panel.operations': '项操作',
   'panel.status': '状态', 'panel.remaining': '剩余时间', 'panel.current': '当前操作',
   'panel.lastState': '上次确认', 'panel.retrying': '正在自动重试…',
   'panel.day': '天', 'panel.hour': '小时', 'panel.minute': '分', 'panel.second': '秒',
@@ -134,6 +161,12 @@ export const zh: Record<E2bSettingsKey, string> = {
   'panel.pause': '暂停沙箱', 'panel.resume': '恢复沙箱', 'panel.destroy': '销毁沙箱',
   'panel.run': '执行命令', 'panel.read': '读取文件',
   'panel.write': '写入文件', 'panel.upload': '上传工作区', 'panel.other': 'E2B 操作',
+  'panel.moreBackground': '更多 · 后台任务', 'panel.backgroundTasks': '后台任务', 'panel.backgroundEmpty': '暂无受管后台任务。',
+  'panel.backgroundDisconnected': '任务流已断开。', 'panel.backgroundReconnect': '重新连接', 'panel.backgroundWaiting': '等待输入',
+  'panel.backgroundUnknown': '无法确认进程身份', 'panel.backgroundTimedOut': '任务超时', 'panel.backgroundExit': '退出码',
+  'panel.backgroundHistoryGap': '重连后较早输出存在缺口。', 'panel.backgroundInput': '标准输入', 'panel.backgroundSend': '发送',
+  'panel.backgroundInputSent': '输入已发送', 'panel.backgroundInputFailed': '输入被拒绝或任务已结束。', 'panel.backgroundNoInput': '此任务启动时未开启标准输入。',
+  'panel.backgroundStop': '停止任务', 'panel.backgroundStopped': '任务已停止', 'panel.backgroundStopFailed': '无法安全停止任务。',
   save: '保存', saving: '保存中…', saveFailed: '设置未被接受，请检查后重试。', readOnly: '此部署的设置为只读。',
   unavailable: 'Host 插件尚未加载。', invalidEndpoint: '请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。', invalidTimeout: '请输入不小于 1000 的正整数。',
   'panel.ptyConnected': '已连接', 'panel.ptyDisconnected': '已断开', 'panel.ptyRelease': '交还控制', 'panel.ptyTakeControl': '申请接管', 'panel.ptyClose': '关闭终端',

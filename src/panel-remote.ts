@@ -9,6 +9,7 @@ import { panelDescriptors, panelService, type PanelAction, type PanelResult } fr
 import type { SandboxRuntime } from './runtime.js'
 import type { CommandSnapshot } from './command-output.js'
 import type { CommandStore } from './commands.js'
+import type { BackgroundTaskView } from './background-tasks.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 /** Keep only the latest full snapshot when a slow subscriber falls behind. */
@@ -70,7 +71,7 @@ async function* outputStream(store: CommandStore, signal: AbortSignal, allowed: 
   }
 }
 
-type PanelRuntime = Pick<SandboxRuntime, 'panel' | 'manage' | 'commandSelection'>
+type PanelRuntime = Pick<SandboxRuntime, 'panel' | 'manage' | 'commandSelection' | 'backgroundSelection' | 'backgroundTasks' | 'sendBackgroundInput' | 'stopBackground'>
 
 /** The Gateway checks session access for each method before dispatch. */
 class PanelController extends TypertRemoteService {
@@ -116,6 +117,32 @@ class PanelController extends TypertRemoteService {
     const target = await this.runtime.commandSelection(sessionId, sandboxId, selectionId, lifetime)
     if (!target || !this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return 'stale'
     return target.commands.stop(id, target.sandbox, lifetime)
+  }
+
+  @Remote({ mode: 'stream', resources: { session: sessionId => sessionId } })
+  async *tasks(sessionId: SessionId, sandboxId: string, selectionId: string, signal: AbortSignal): AsyncIterable<BackgroundTaskView[]> {
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal])
+    const target = await this.runtime.backgroundSelection(sessionId, sandboxId, selectionId, lifetime)
+    if (!target) return
+    const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
+    for await (const tasks of this.runtime.backgroundTasks.watch(target, lifetime)) {
+      if (lifetime.aborted || !allowed() || !target.isCurrent()) return
+      yield tasks
+    }
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async input(sessionId: SessionId, sandboxId: string, selectionId: string, id: string, value: string, signal: AbortSignal): Promise<PanelResult> {
+    if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return 'stale'
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(15_000)])
+    return this.runtime.sendBackgroundInput(id, value, sessionId, sandboxId, selectionId, lifetime)
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async stopTask(sessionId: SessionId, sandboxId: string, selectionId: string, id: string, signal: AbortSignal): Promise<PanelResult> {
+    if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return 'stale'
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(15_000)])
+    return this.runtime.stopBackground(id, sessionId, sandboxId, selectionId, lifetime)
   }
 }
 

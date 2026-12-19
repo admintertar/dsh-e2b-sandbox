@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-settings'
 import { SandboxRuntime } from './runtime.js'
 import { registerTools } from './tools.js'
 import { servePanel } from './panel-remote.js'
-import { servePty } from './pty-remote.js'
+import { serveFiles } from './files-remote.js'
 import { PLUGIN_ID } from './plugin-id.js'
 import { credentialRefs } from './credential-refs.js'
 
@@ -116,7 +116,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(() => async () => { await runtime.dispose() }, `${PLUGIN_ID}: runtime`)
   registerTools(ctx, runtime)
   servePanel(ctx, runtime)
-  servePty(ctx, runtime)
+  serveFiles(ctx, runtime)
   ctx.inject(['settings'], child => {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
   })

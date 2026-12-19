@@ -2,6 +2,7 @@
 import type { InvocationDescriptor, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { PanelSnapshot } from './panel.js'
 import type { CommandSnapshot } from './command-output.js'
+import type { BackgroundTaskView } from './background-tasks.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 export const panelService = 'e2bSandboxPanel'
@@ -18,6 +19,9 @@ export interface PanelRemote {
   stop(sessionId: string, sandboxId: string, selectionId: string, id: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
+  tasks(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): AsyncIterable<BackgroundTaskView[]>
+  input(sessionId: string, sandboxId: string, selectionId: string, id: string, value: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
+  stopTask(sessionId: string, sandboxId: string, selectionId: string, id: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
 }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -48,6 +52,24 @@ function panelResult(value: unknown): PanelResult {
     || value === 'shorten' || value === 'limit' || value === 'denied' || value === 'unsupported'
     || value === 'network' || value === 'unverified') return value
   throw new TypeError('Invalid E2B panel result')
+}
+
+function taskResult(value: unknown): BackgroundTaskView[] {
+  if (!Array.isArray(value)) throw new TypeError('Invalid background task snapshot')
+  return value.map(task => {
+    if (!task || typeof task.id !== 'string' || typeof task.callId !== 'string'
+      || !Number.isFinite(task.startedAt) || typeof task.status !== 'string'
+      || typeof task.stdinOpen !== 'boolean' || typeof task.identityVerified !== 'boolean'
+      || typeof task.historyGap !== 'boolean' || !Array.isArray(task.chunks)) {
+      throw new TypeError('Invalid background task record')
+    }
+    return task as BackgroundTaskView
+  })
+}
+
+function inputValue(value: unknown): string {
+  if (typeof value !== 'string' || !value.length || value.length > 16_384) throw new TypeError('Invalid background command input')
+  return value
 }
 
 function parameter(name: string, typeSymbol: string, parse: (value: unknown) => unknown = identifier): InvocationDescriptor['parameters'][number] {
@@ -111,4 +133,18 @@ const stopDescriptor: InvocationDescriptor = {
   parameters: [...target, parameter('id', 'string')],
 }
 
-export const panelDescriptors = [panelDescriptor, manageDescriptor, outputDescriptor, stopDescriptor]
+const taskTarget = [...target]
+const taskDescriptor: InvocationDescriptor = {
+  ...panelDescriptor, id: PLUGIN_ID + '#e2bSandboxPanel/tasks', method: 'tasks', mode: 'stream', parameters: taskTarget,
+  result: { mode: 'strict', typeSymbol: 'BackgroundTaskView[]', create: () => ({ parse: taskResult }) },
+}
+const inputDescriptor: InvocationDescriptor = {
+  ...manageDescriptor, id: PLUGIN_ID + '#e2bSandboxPanel/input', method: 'input',
+  parameters: [...target, parameter('id', 'string'), parameter('value', 'string', inputValue)],
+}
+const stopTaskDescriptor: InvocationDescriptor = {
+  ...manageDescriptor, id: PLUGIN_ID + '#e2bSandboxPanel/stopTask', method: 'stopTask',
+  parameters: [...target, parameter('id', 'string')],
+}
+
+export const panelDescriptors = [panelDescriptor, manageDescriptor, outputDescriptor, stopDescriptor, taskDescriptor, inputDescriptor, stopTaskDescriptor]
