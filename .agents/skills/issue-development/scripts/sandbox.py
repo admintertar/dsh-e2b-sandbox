@@ -34,7 +34,7 @@ def change_box(body, args):
             raise RuntimeError(f"无法释放，当前记录为 {old}")
         return old, f"| {args.box} | 空闲 | — | — | — | — | — |"
 
-    task = row_for(body, key, 6)
+    task = row_for(body, key, 6, section="执行会话与开发状态")
     _, _, _, owner, phase, _, _, _ = (s.strip() for s in task.split("|"))
     if owner != args.session or phase not in {"开发中", "验证中"}:
         raise RuntimeError(f"请核对需求负责人及开发状态 {task}")

@@ -104,8 +104,22 @@ def read_board(path):
     return body
 
 
-def row_for(body, key, columns):
-    rows = [line for line in body.splitlines() if line.startswith(f"| {key} |")]
+def section_body(body, heading):
+    """Return one Markdown section without its heading or following sections."""
+    marker = f"## {heading}"
+    lines = body.splitlines()
+    headings = [index for index, line in enumerate(lines) if line.strip() == marker]
+    if len(headings) != 1:
+        raise RuntimeError(f"看板需保留唯一的“{heading}”分区")
+    start = headings[0] + 1
+    end = next((index for index in range(start, len(lines)) if lines[index].startswith("## ")), len(lines))
+    return "\n".join(lines[start:end])
+
+
+def row_for(body, key, columns, section=None):
+    """Find exactly one row, optionally inside a named top-level board section."""
+    search_body = section_body(body, section) if section else body
+    rows = [line for line in search_body.splitlines() if line.startswith(f"| {key} |")]
     if len(rows) != 1 or rows[0].count("|") != columns + 1:
         raise RuntimeError(f"看板需为 {key} 保留唯一的 {columns} 列记录")
     return rows[0]
@@ -133,7 +147,7 @@ def edit_board(path, change):
 
 
 def board_row(args, body):
-    row = row_for(body, f"#{args.number}", 6)
+    row = row_for(body, f"#{args.number}", 6, section="执行会话与开发状态")
     _, _, _, session, status, _, _, _ = (part.strip() for part in row.split("|"))
     if (session, status) == ("—", "待认领"):
         return row
