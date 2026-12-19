@@ -127,8 +127,14 @@ export function registerPanel(
     output: (...args) => ctx.remote.e2bSandboxPanel.output(...args),
     stop: (...args) => ctx.remote.e2bSandboxPanel.stop(...args),
   }
+  const background: PanelFace['background'] = {
+    tasks: (...args) => ctx.remote.e2bSandboxPanel.tasks(...args),
+    input: (...args) => ctx.remote.e2bSandboxPanel.input(...args),
+    stopTask: (...args) => ctx.remote.e2bSandboxPanel.stopTask(...args),
+  }
   const inject = (id: string): PanelFace => ({
     commands,
+    background,
     keyedHooks: { panel: key => sources.get(key) },
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),

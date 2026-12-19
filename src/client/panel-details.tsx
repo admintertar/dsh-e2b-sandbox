@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Input, StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { BackgroundTaskView } from '../background-tasks.js'
 import type { PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
 import { LifecycleControls } from './lifecycle-controls.tsx'
@@ -13,6 +14,7 @@ export interface PanelFace {
   panelSessionId: string
   manage: PanelRemote['manage']
   commands: Pick<PanelRemote, 'output' | 'stop'>
+  background: Pick<PanelRemote, 'tasks' | 'input' | 'stopTask'>
 }
 
 export function duration(ms: number, t: PanelTranslate): string {
@@ -36,7 +38,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, commands, background, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -99,6 +101,89 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }
         <LifecycleControls key={selectionId} t={t} sandbox={sandbox} now={now}
           run={(action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)} />
       )}
+      {selectionId && <BackgroundTasksPanel frame={frame} sandbox={sandbox} background={background} t={t} />}
     </div>
   )
+}
+
+function BackgroundTasksPanel({ frame, sandbox, background, t }: {
+  frame: PanelSnapshot
+  sandbox: NonNullable<PanelSnapshot['sandbox']>
+  background: PanelFace['background']
+  t: PanelTranslate
+}) {
+  const [open, setOpen] = useState(false)
+  const [tasks, setTasks] = useState<BackgroundTaskView[]>([])
+  const [disconnected, setDisconnected] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!open) return
+    const controller = new AbortController()
+    setDisconnected(false)
+    void (async () => {
+      try {
+        for await (const next of background.tasks(frame.sessionId, sandbox.sandboxId, sandbox.selectionId!, controller.signal)) {
+          if (controller.signal.aborted) return
+          setTasks(next)
+        }
+      } catch { /* A revoked or lost stream is rendered as an explicit reconnect state. */ }
+      if (!controller.signal.aborted) setDisconnected(true)
+    })()
+    return () => controller.abort()
+  }, [open, attempt, frame.sessionId, sandbox.sandboxId, sandbox.selectionId, background])
+  return <section style={{ display: 'grid', gap: 6 }}>
+    <Button variant="outline" size="sm" onClick={() => setOpen(value => !value)}>
+      {t('panel.moreBackground')}
+    </Button>
+    {open && <div style={{ display: 'grid', gap: 8, padding: '6px 0' }}>
+      <strong>{t('panel.backgroundTasks')}</strong>
+      {disconnected && <div role="status">{t('panel.backgroundDisconnected')} <Button size="sm" onClick={() => setAttempt(value => value + 1)}>{t('panel.backgroundReconnect')}</Button></div>}
+      {!disconnected && tasks.length === 0 && <span>{t('panel.backgroundEmpty')}</span>}
+      {tasks.map(task => <BackgroundTaskRow key={task.id} task={task} frame={frame} sandbox={sandbox} background={background} t={t} />)}
+    </div>}
+  </section>
+}
+
+function BackgroundTaskRow({ task, frame, sandbox, background, t }: {
+  task: BackgroundTaskView
+  frame: PanelSnapshot
+  sandbox: NonNullable<PanelSnapshot['sandbox']>
+  background: PanelFace['background']
+  t: PanelTranslate
+}) {
+  const [value, setValue] = useState('')
+  const [message, setMessage] = useState<string>()
+  const active = task.status === 'running' || task.status === 'waiting' || task.status === 'starting'
+  const elapsed = (task.endedAt ?? Date.now()) - task.startedAt
+  async function send() {
+    setMessage(undefined)
+    try {
+      const result = await background.input(frame.sessionId, sandbox.sandboxId, sandbox.selectionId!, task.id, value, AbortSignal.timeout(15_000))
+      setMessage(result.ok && result.value === 'ok' ? t('panel.backgroundInputSent') : t('panel.backgroundInputFailed'))
+      if (result.ok && result.value === 'ok') setValue('')
+    } catch { setMessage(t('panel.backgroundInputFailed')) }
+  }
+  async function stop() {
+    setMessage(undefined)
+    try {
+      const result = await background.stopTask(frame.sessionId, sandbox.sandboxId, sandbox.selectionId!, task.id, AbortSignal.timeout(20_000))
+      setMessage(result.ok && result.value === 'ok' ? t('panel.backgroundStopped') : t('panel.backgroundStopFailed'))
+    } catch { setMessage(t('panel.backgroundStopFailed')) }
+  }
+  const status = task.status === 'waiting' ? t('panel.backgroundWaiting')
+    : task.status === 'unknown' ? t('panel.backgroundUnknown')
+      : task.status === 'timed-out' ? t('panel.backgroundTimedOut') : task.status
+  return <article style={{ display: 'grid', gap: 4, padding: 8, borderRadius: 6, background: 'var(--dsw-alias-fill-secondary, rgba(127,127,127,.09))' }}>
+    <div><strong>{task.commandPreview ?? task.callId}</strong> · {status} · {duration(elapsed, t)}</div>
+    {task.exitCode !== undefined && <div>{t('panel.backgroundExit')} {task.exitCode}</div>}
+    {task.historyGap && <div role="status">{t('panel.backgroundHistoryGap')}</div>}
+    {task.chunks.length > 0 && <pre style={{ maxHeight: 120, overflow: 'auto', whiteSpace: 'pre-wrap', margin: 0 }}>{task.chunks.slice(-12).map(chunk => chunk.text).join('')}</pre>}
+    {active && task.stdinOpen && <div style={{ display: 'flex', gap: 6 }}>
+      <Input aria-label={t('panel.backgroundInput')} value={value} onChange={event => setValue(event.target.value)} />
+      <Button size="sm" disabled={!value} onClick={() => void send()}>{t('panel.backgroundSend')}</Button>
+    </div>}
+    {active && !task.stdinOpen && <span>{t('panel.backgroundNoInput')}</span>}
+    {active && <Button size="sm" variant="outline" onClick={() => void stop()}>{t('panel.backgroundStop')}</Button>}
+    {message && <span role="status">{message}</span>}
+  </article>
 }

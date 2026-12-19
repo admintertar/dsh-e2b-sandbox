@@ -20,6 +20,10 @@ export type E2bSettingsKey =
   | 'panel.manageFailed' | 'panel.busy' | 'panel.stale' | 'panel.pausing' | 'panel.destroying'
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
+  | 'panel.moreBackground' | 'panel.backgroundTasks' | 'panel.backgroundEmpty' | 'panel.backgroundDisconnected' | 'panel.backgroundReconnect'
+  | 'panel.backgroundWaiting' | 'panel.backgroundUnknown' | 'panel.backgroundTimedOut' | 'panel.backgroundExit' | 'panel.backgroundHistoryGap'
+  | 'panel.backgroundInput' | 'panel.backgroundSend' | 'panel.backgroundInputSent' | 'panel.backgroundInputFailed' | 'panel.backgroundNoInput'
+  | 'panel.backgroundStop' | 'panel.backgroundStopped' | 'panel.backgroundStopFailed'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
 
 export const en: Record<E2bSettingsKey, string> = {
@@ -74,6 +78,12 @@ export const en: Record<E2bSettingsKey, string> = {
   'panel.pause': 'Pause sandbox', 'panel.resume': 'Resume sandbox', 'panel.destroy': 'Destroy sandbox',
   'panel.run': 'Run command', 'panel.read': 'Read file',
   'panel.write': 'Write file', 'panel.upload': 'Upload workspace', 'panel.other': 'E2B operation',
+  'panel.moreBackground': 'More · Background tasks', 'panel.backgroundTasks': 'Background tasks', 'panel.backgroundEmpty': 'No registered background tasks.',
+  'panel.backgroundDisconnected': 'Task stream disconnected.', 'panel.backgroundReconnect': 'Reconnect', 'panel.backgroundWaiting': 'Waiting for input',
+  'panel.backgroundUnknown': 'Unable to verify process identity', 'panel.backgroundTimedOut': 'Timed out', 'panel.backgroundExit': 'Exit code',
+  'panel.backgroundHistoryGap': 'Earlier output has a gap after reconnect.', 'panel.backgroundInput': 'Standard input', 'panel.backgroundSend': 'Send',
+  'panel.backgroundInputSent': 'Input sent', 'panel.backgroundInputFailed': 'Input was rejected or the task ended.', 'panel.backgroundNoInput': 'Standard input was not opened for this task.',
+  'panel.backgroundStop': 'Stop task', 'panel.backgroundStopped': 'Task stopped', 'panel.backgroundStopFailed': 'Task could not be stopped safely.',
   save: 'Save', saving: 'Saving…', saveFailed: 'The settings were not accepted. Review them and retry.', readOnly: 'This deployment stores settings read-only.',
   unavailable: 'The Host plugin is not loaded.', invalidEndpoint: 'Enter an HTTP(S) API URL and a hostname-only sandbox domain.', invalidTimeout: 'Enter a positive integer of at least 1000.',
 }
@@ -128,6 +138,12 @@ export const zh: Record<E2bSettingsKey, string> = {
   'panel.pause': '暂停沙箱', 'panel.resume': '恢复沙箱', 'panel.destroy': '销毁沙箱',
   'panel.run': '执行命令', 'panel.read': '读取文件',
   'panel.write': '写入文件', 'panel.upload': '上传工作区', 'panel.other': 'E2B 操作',
+  'panel.moreBackground': '更多 · 后台任务', 'panel.backgroundTasks': '后台任务', 'panel.backgroundEmpty': '暂无受管后台任务。',
+  'panel.backgroundDisconnected': '任务流已断开。', 'panel.backgroundReconnect': '重新连接', 'panel.backgroundWaiting': '等待输入',
+  'panel.backgroundUnknown': '无法确认进程身份', 'panel.backgroundTimedOut': '任务超时', 'panel.backgroundExit': '退出码',
+  'panel.backgroundHistoryGap': '重连后较早输出存在缺口。', 'panel.backgroundInput': '标准输入', 'panel.backgroundSend': '发送',
+  'panel.backgroundInputSent': '输入已发送', 'panel.backgroundInputFailed': '输入被拒绝或任务已结束。', 'panel.backgroundNoInput': '此任务启动时未开启标准输入。',
+  'panel.backgroundStop': '停止任务', 'panel.backgroundStopped': '任务已停止', 'panel.backgroundStopFailed': '无法安全停止任务。',
   save: '保存', saving: '保存中…', saveFailed: '设置未被接受，请检查后重试。', readOnly: '此部署的设置为只读。',
   unavailable: 'Host 插件尚未加载。', invalidEndpoint: '请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。', invalidTimeout: '请输入不小于 1000 的正整数。',
 }

@@ -130,6 +130,95 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
   }))
 
   register(defineTool({
+    name: 'e2b_start_background_command',
+    description: 'Start an ordinary background command in the selected sandbox and return its task reference immediately. Use e2b_list_background_tasks to query it and e2b_send_background_input only when stdin was opened at launch. Background commands have no plugin lifetime deadline by default. The sandbox lease still limits process lifetime.',
+    parameters: {
+      command: { type: 'string', required: true, description: 'Shell command to run in the sandbox.' },
+      cwd: { type: 'string', description: 'Optional absolute working directory inside the sandbox.' },
+      stdin: { type: 'boolean', description: 'Open standard input before start so later input can be sent. Defaults to false.' },
+      timeout_ms: { type: 'integer', description: 'Optional task deadline in milliseconds. On expiry the manager verifies and stops only this process.' },
+    },
+    output: { schema: RESULT_OBJECT, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    host: 'independent',
+    timeoutMs: 30_000,
+    async execute(args, exec) {
+      if (args.cwd !== undefined && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(['cwd must be an absolute path inside the sandbox'])
+      if (args.stdin !== undefined && typeof args.stdin !== 'boolean') throw new ToolArgsError(['stdin must be a boolean'])
+      if (args.timeout_ms !== undefined && (!Number.isSafeInteger(args.timeout_ms) || args.timeout_ms < 1_000 || args.timeout_ms > 604_800_000)) {
+        throw new ToolArgsError(['timeout_ms must be an integer from 1000 to 604800000'])
+      }
+      const task = await runtime.runBackgroundTool(
+        requireAgent(exec), args.command, args.cwd, exec.signal, exec.callId ?? randomUUID(), safeCommandPreview(args),
+        { stdinOpen: args.stdin === true, timeoutMs: args.timeout_ms },
+      )
+      return { task_id: task.id, status: task.status, started_at: task.startedAt,
+        stdin_open: task.stdinOpen,
+        ...(task.timeoutAt === undefined ? {} : { timeout_at: task.timeoutAt }),
+        ...(task.sandboxEndAt === undefined ? {} : { sandbox_end_at: task.sandboxEndAt }), }
+    },
+  }))
+
+  register(defineTool({
+    name: 'e2b_list_background_tasks',
+    description: 'List background commands registered by this plugin in the selected session and sandbox, including task status, elapsed time, exit code, bounded recent output, and any output gap after reconnection.',
+    parameters: {},
+    output: { schema: { type: 'array', items: RESULT_OBJECT }, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    host: 'independent',
+    timeoutMs: 20_000,
+    async execute(_args, exec) {
+      const tasks = await runtime.listBackground(requireAgent(exec), exec.signal)
+      return tasks.map(task => ({
+        task_id: task.id, call_id: task.callId, ...(task.commandPreview === undefined ? {} : { command: task.commandPreview }),
+        status: task.status, elapsed_ms: Math.max(0, (task.endedAt ?? Date.now()) - task.startedAt),
+        started_at: task.startedAt,
+        ...(task.endedAt === undefined ? {} : { ended_at: task.endedAt }),
+        ...(task.exitCode === undefined ? {} : { exit_code: task.exitCode }),
+        stdin_open: task.stdinOpen, identity_verified: task.identityVerified, history_gap: task.historyGap,
+        ...(task.timeoutAt === undefined ? {} : { timeout_at: task.timeoutAt }),
+        ...(task.sandboxEndAt === undefined ? {} : { sandbox_end_at: task.sandboxEndAt }), truncated: task.truncated,
+        stdout_stderr: task.chunks.map(chunk => ({ stream: chunk.stream, text: chunk.text, at: chunk.at })),
+        ...(task.stderrTail === undefined ? {} : { stderr_tail: task.stderrTail }),
+      }))
+    },
+  }))
+
+  register(defineTool({
+    name: 'e2b_send_background_input',
+    description: 'Send text to a running ordinary background command. It succeeds only if the command was started with stdin open and the Host can still verify its registered task identity. PTY input is separate.',
+    parameters: {
+      task_id: { type: 'string', required: true, description: 'Opaque task_id returned by e2b_start_background_command.' },
+      input: { type: 'string', required: true, description: 'Text to send to the open stdin stream.' },
+    },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+    host: 'independent',
+    timeoutMs: 15_000,
+    async execute(args, exec) {
+      if (typeof args.task_id !== 'string' || !args.task_id.trim()) throw new ToolArgsError(['task_id must be a non-empty string'])
+      if (typeof args.input !== 'string' || !args.input.length || args.input.length > 16_384) throw new ToolArgsError(['input must be a non-empty string up to 16384 characters'])
+      const context = await runtime.selectionForBackground(requireAgent(exec), exec.signal)
+      const result = await runtime.sendBackgroundInput(args.task_id, args.input, context.sessionId, context.sandboxId, context.selectionId, exec.signal)
+      if (result !== 'ok') throw new Error(result === 'stale' ? 'Task identity is unavailable or task has ended' : 'Input failed')
+      return 'Input sent'
+    },
+  }))
+
+  register(defineTool({
+    name: 'e2b_stop_background_task',
+    description: 'Stop one verified ordinary background task and wait for its remote end event. Other tasks in the sandbox keep running.',
+    parameters: { task_id: { type: 'string', required: true, description: 'Opaque task_id returned by e2b_start_background_command.' } },
+    output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+    host: 'independent',
+    timeoutMs: 20_000,
+    async execute(args, exec) {
+      if (typeof args.task_id !== 'string' || !args.task_id.trim()) throw new ToolArgsError(['task_id must be a non-empty string'])
+      const context = await runtime.selectionForBackground(requireAgent(exec), exec.signal)
+      const result = await runtime.stopBackground(args.task_id, context.sessionId, context.sandboxId, context.selectionId, exec.signal)
+      if (result !== 'ok') throw new Error(result === 'stale' ? 'Task identity is unavailable or task has ended' : 'Task stop failed')
+      return 'Task stopped'
+    },
+  }))
+
+  register(defineTool({
     name: 'e2b_read_file',
     description: 'Read a UTF-8 text file from the sandbox selected in this session.',
     parameters: { path: { type: 'string', required: true, description: 'Absolute sandbox path to a regular UTF-8 text file.' } },
