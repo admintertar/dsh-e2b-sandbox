@@ -1,4 +1,4 @@
 interface:
   display_name: "Issue 开发调度"
-  short_description: "按依赖和并发上限调度独立执行会话，串行合并并支持中断恢复"
+  short_description: "按依赖和并发上限派发执行会话、协调资源并巡查调度看板"
   default_prompt: "使用 $issue-orchestrator 读取当前仓库的总览 Issue 和子议题，先给出分批开发计划。"

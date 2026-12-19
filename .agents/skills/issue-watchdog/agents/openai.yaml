@@ -1,4 +1,4 @@
 interface:
-  display_name: "调度会话巡查"
-  short_description: "为调度会话设置定时心跳，巡查执行会话、恢复意外中断并通知异常"
-  default_prompt: "使用 $issue-watchdog 在当前调度会话核查已派任务、心跳与异常恢复情况。"
+  display_name: "调度看板巡查"
+  short_description: "设置30分钟只读心跳，对照调度看板与执行会话运行状态并报告确认的冲突"
+  default_prompt: "使用 $issue-watchdog 核对调度看板、dispatch 台账与执行会话状态，确认不一致后通知协调。"
