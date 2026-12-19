@@ -27658,6 +27658,13 @@ var PanelState = class {
 		state.activities.clear();
 		this.select(id, null);
 	}
+	clearActivities(id) {
+		const state = this.sessions.get(id);
+		if (!state) return;
+		clearTimeout(state.timer);
+		state.activities.clear();
+		this.changed(id, state);
+	}
 	dispose() {
 		for (const id of this.sessions.keys()) this.clear(id);
 		this.sessions.clear();
@@ -27996,10 +28003,12 @@ var SandboxRuntime = class extends Service {
 		if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": sandbox is unavailable");
 		const active = await this.deployment(signal);
 		if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
-		const { provider = "custom", domain } = active.settings;
+		const { provider = "custom", apiUrl, domain } = active.settings;
 		const info = {
 			...metadata,
 			provider,
+			apiUrl,
+			domain,
 			selectionId: randomUUID(),
 			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
@@ -28107,7 +28116,7 @@ var SandboxRuntime = class extends Service {
 			this.assertActive(signal);
 			if (result.sandboxId !== sandboxId) throw new Error(PLUGIN_ID + ": unexpected sandbox ID");
 			if (result.state === "expired" || result.state === "deleted") {
-				this.refresh(connection, sandboxId, null, previous);
+				this.expire(connection, sandboxId, previous);
 				return result;
 			}
 			if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": unrecognized sandbox state");
@@ -28118,8 +28127,25 @@ var SandboxRuntime = class extends Service {
 			}, previous);
 			return result;
 		} catch (error) {
-			if (isMissingSandbox(error)) this.refresh(connection, sandboxId, null, previous);
+			if (isMissingSandbox(error)) this.expire(connection, sandboxId, previous);
 			throw redact(error);
+		}
+	}
+	expire(connection, sandboxId, previous) {
+		for (const [id, selected] of this.sessions) {
+			if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue;
+			if (previous && previous.get(id) !== selected.info) continue;
+			clearTimeout(selected.timer);
+			selected.commands.close();
+			this.sessions.delete(id);
+			this.panel.clearActivities(id);
+			this.panel.select(id, {
+				...selected.info,
+				state: "expired",
+				lastState: void 0,
+				pausedAt: void 0,
+				selectionId: void 0
+			});
 		}
 	}
 	lifecycleFailure(error, signal, connection, id) {

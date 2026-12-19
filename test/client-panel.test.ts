@@ -29,6 +29,7 @@ describe('E2B session activity', () => {
     const [row] = panelItems(snapshot, t)
     expect(row).toMatchObject({ text: 'sbx-A · 运行中', status: 'inactive', time: '—', action: { kind: 'expand' } })
     expect(row.details?.description?.join(' ')).toContain('cn-shenzhen')
+    expect(row.details?.description?.join(' ')).not.toContain('secret-key')
     const id = 'sbx-00000000000000000999999'
     const [paused] = panelItems({ ...snapshot, sandbox: { ...snapshot.sandbox!, state: 'paused', sandboxId: id } }, t)
     expect(paused.text).toBe('sbx-00…99999 · 已暂停')
@@ -46,6 +47,29 @@ describe('E2B session activity', () => {
     expect(row.details?.description).toContain('到期时间: ' + expiry)
     expect(row.details?.description).toContain('运行中')
     expect(row.details?.statusText).toBe('失败')
+  })
+
+  it('projects the selected public endpoint values and expired status', () => {
+    const endpoint = {
+      ...snapshot,
+      sandbox: { ...snapshot.sandbox!, apiUrl: 'https://api.cn-shenzhen.sandbox.aliyuncs.com', domain: 'cn-shenzhen.sandbox.aliyuncs.com' },
+    }
+    const [aliyun] = panelItems(endpoint, t)
+    expect(aliyun.details?.description).toContain('API URL: https://api.cn-shenzhen.sandbox.aliyuncs.com')
+    expect(aliyun.details?.description).toContain('Sandbox 域名: cn-shenzhen.sandbox.aliyuncs.com')
+    const custom = {
+      ...endpoint,
+      sandbox: { ...endpoint.sandbox!, apiUrl: 'https://gateway.custom.example/e2b', domain: 'custom.example', provider: 'custom', state: 'expired' },
+    }
+    const [expired] = panelItems(custom, t)
+    expect(expired.text).toContain('已过期')
+    expect(expired.details?.description).toContain('API URL: https://gateway.custom.example/e2b')
+    expect(expired.details?.description).toContain('Sandbox 域名: custom.example')
+    const [fullExpired] = panelItems({ ...custom, sandbox: { ...custom.sandbox!, state: 'expired', endAt: '2025-01-01T00:00:00Z' } }, t)
+    expect(fullExpired.text).toContain('已过期')
+    expect(fullExpired.details?.description).toContain('到期时间: ' + new Date('2025-01-01T00:00:00Z').toLocaleString(undefined, {
+      dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23',
+    }))
   })
 
   it('combines concurrent work in one timed row and ignores previous target results', () => {

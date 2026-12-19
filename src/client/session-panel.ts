@@ -54,20 +54,22 @@ export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslat
   const activity = active ?? visible[0]
   if (!activity && !sandbox) return []
 
-  const state = t(sandbox?.state === 'running' ? 'panel.running' : sandbox?.state === 'paused' ? 'panel.paused' : 'panel.unknown')
+  const state = t(sandbox?.state === 'running' ? 'panel.running' : sandbox?.state === 'paused' ? 'panel.paused'
+    : sandbox?.state === 'expired' ? 'panel.expired' : 'panel.unknown')
   const statusText = activity ? t(STATUS_LABELS[activity.status]) : state
   const description: string[] = []
   if (sandbox) {
     if (state !== statusText) description.push(state)
     description.push(t(sandbox.provider === 'aliyun' ? 'aliyun' : 'custom'))
-    if (sandbox.region) description.push(t('panel.region') + ': ' + sandbox.region)
+    if (sandbox.apiUrl) description.push(t('apiUrl') + ': ' + sandbox.apiUrl)
+    if (sandbox.domain) description.push(t('domain') + ': ' + sandbox.domain)
     if (sandbox.templateId) description.push(t('template') + ': ' + sandbox.templateId)
-    // Render the Host timestamp in the viewer's time zone, keeping seconds for short leases.
-    const expiry = new Date(sandbox.endAt)
-    if (Number.isFinite(expiry.getTime())) {
+    if (sandbox.state !== 'paused' && Number.isFinite(Date.parse(sandbox.endAt))) {
+      const expiry = new Date(sandbox.endAt)
       const local = expiry.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23' })
       description.push(t('panel.endAt') + ': ' + local)
     }
+    if (sandbox.region) description.push(t('panel.region') + ': ' + sandbox.region)
   }
   let label = state
   if (activity) {

@@ -44,12 +44,16 @@ interface PanelSandbox {
   /** Opaque per-session selection generation, independent of tool and timer updates. */
   readonly selectionId?: string;
   readonly templateId: string;
-  readonly state: string;
+  readonly state: 'running' | 'paused' | 'expired' | 'unknown' | string;
   readonly lastState?: 'running' | 'paused';
   readonly startedAt?: string;
   readonly pausedAt?: string;
   readonly endAt: string;
   readonly provider: string;
+  /** Public E2B API URL used by this selected sandbox. Never contains credentials. */
+  readonly apiUrl?: string;
+  /** Public sandbox host domain used by this selected sandbox. */
+  readonly domain?: string;
   readonly region?: string;
 }
 interface PanelActivity {
@@ -80,6 +84,7 @@ declare class PanelState {
   start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId' | 'commandPreview'>): (status: Exclude<PanelActivity["status"], "running">, outcome?: PanelActivity["outcome"]) => void;
   uploadProgress(id: string, callId: string, progress: UploadProgress): void;
   clear(id: string): void;
+  clearActivities(id: string): void;
   dispose(): void;
   private clearResult;
   private session;
@@ -163,6 +168,8 @@ declare class SandboxRuntime extends Service {
   private resolveSelection;
   selected(agent: Agent, signal: AbortSignal): Promise<Sandbox>;
   getInfo(sandboxId: string, signal: AbortSignal, expectedConnection?: string): Promise<SandboxView>;
+  /** Retain safe expired metadata in the panel while dropping every live handle. */
+  private expire;
   /** A lost lifecycle response gives no assurance about the remote resource. */
   private lifecycleFailure;
   pause(agent: Agent, signal: AbortSignal): Promise<boolean>;

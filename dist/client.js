@@ -200,6 +200,21 @@ const en = {
 	"panel.merge": "Merging chunks",
 	"panel.verify": "Verifying file",
 	"panel.commit": "Updating destination",
+	"cli.open": "Local CLI",
+	"cli.title": "Connect from your terminal",
+	"cli.id": "Sandbox ID",
+	"cli.shell": "Shell",
+	"cli.install": "Install the CLI once",
+	"cli.command": "CLI connection command",
+	"cli.keyHint": "Configure E2B_API_KEY on this computer for the same Team. The key stays out of this command.",
+	"cli.copyId": "Copy ID",
+	"cli.copyCommand": "Copy connection command",
+	"cli.copied": "Copied to clipboard.",
+	"cli.manual": "Clipboard unavailable. Select and copy the text below.",
+	"cli.select": "Select text",
+	"cli.paused": "This sandbox is paused. Resume it before connecting.",
+	"cli.expired": "This sandbox has expired and can no longer be connected.",
+	"cli.expiredLabel": "Expired",
 	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
 	onTimeout: "On timeout",
 	timeoutKill: "Destroy",
@@ -256,6 +271,7 @@ const en = {
 	overridden: "Overridden",
 	reset: "Reset to default",
 	"panel.paused": "Paused",
+	"panel.expired": "Expired",
 	"panel.unknown": "Unable to verify",
 	"panel.operations": "operations",
 	"panel.status": "Status",
@@ -324,6 +340,21 @@ const zh = {
 	"panel.merge": "合并分块",
 	"panel.verify": "校验文件",
 	"panel.commit": "更新目标",
+	"cli.open": "本机 CLI",
+	"cli.title": "从本机终端连接",
+	"cli.id": "沙箱 ID",
+	"cli.shell": "目标 Shell",
+	"cli.install": "首次使用时安装 CLI",
+	"cli.command": "CLI 连接命令",
+	"cli.keyHint": "请在本机配置同一 Team 的 E2B_API_KEY。密钥不会写入命令。",
+	"cli.copyId": "复制 ID",
+	"cli.copyCommand": "复制连接命令",
+	"cli.copied": "已复制到剪贴板。",
+	"cli.manual": "剪贴板不可用，请手动选择并复制下方文本。",
+	"cli.select": "选择文本",
+	"cli.paused": "沙箱已暂停，请先恢复后再连接。",
+	"cli.expired": "沙箱已过期，无法连接。",
+	"cli.expiredLabel": "已过期",
 	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
 	onTimeout: "到期处理",
 	timeoutKill: "销毁",
@@ -380,6 +411,7 @@ const zh = {
 	overridden: "已覆盖",
 	reset: "恢复默认",
 	"panel.paused": "已暂停",
+	"panel.expired": "已过期",
 	"panel.unknown": "无法确认状态",
 	"panel.operations": "项操作",
 	"panel.status": "状态",
@@ -1274,6 +1306,209 @@ function CommandRow({ command, sandboxId, t, stop }) {
 		]
 	});
 }
+// src/client/cli-command.ts
+/** Quote one literal value for assignment or as one POSIX shell argument. */
+function quotePosix(value) {
+	return "'" + value.replace(/'/gu, "'\"'\"'") + "'";
+}
+function connectionCommand(target, shell) {
+	if (shell !== "sh" && shell !== "zsh") throw new TypeError("Unsupported local shell");
+	return [
+		"export E2B_API_URL=" + quotePosix(target.apiUrl),
+		"export E2B_DOMAIN=" + quotePosix(target.domain),
+		"e2b sandbox connect " + quotePosix(target.sandboxId)
+	].join("\n");
+}
+/** Return false when the host refuses clipboard access so the UI can select the text. */
+async function copyText(text, write) {
+	try {
+		return await write(text);
+	} catch {
+		return false;
+	}
+}
+// src/client/cli-connection.tsx
+function CliConnection({ sandbox, t }) {
+	const [open, setOpen] = (0, react.useState)(false);
+	const [shell, setShell] = (0, react.useState)("sh");
+	const [copied, setCopied] = (0, react.useState)(false);
+	const [manualCopy, setManualCopy] = (0, react.useState)(false);
+	const [manualText, setManualText] = (0, react.useState)("");
+	const [manualKind, setManualKind] = (0, react.useState)("command");
+	const manual = (0, react.useRef)(null);
+	const resetCopy = (0, react.useRef)(void 0);
+	const command = connectionCommand({
+		apiUrl: sandbox.apiUrl ?? "",
+		domain: sandbox.domain ?? "",
+		sandboxId: sandbox.sandboxId
+	}, shell);
+	const available = sandbox.state === "running" && !!sandbox.apiUrl && !!sandbox.domain;
+	(0, react.useEffect)(() => {
+		setCopied(false);
+		setManualCopy(false);
+		setManualText(command);
+	}, [command]);
+	(0, react.useEffect)(() => () => clearTimeout(resetCopy.current), []);
+	async function copy(value) {
+		setCopied(false);
+		const ok = await copyText(value, _deepseek_ai_dsh_client_ui_primitives_client.writeClipboard);
+		setManualCopy(!ok);
+		if (ok) {
+			setCopied(true);
+			clearTimeout(resetCopy.current);
+			resetCopy.current = setTimeout(() => setCopied(false), 1500);
+		} else {
+			setManualText(value);
+			setManualKind(value === command ? "command" : "id");
+			manual.current?.focus();
+			manual.current?.select();
+		}
+	}
+	const statusKey = sandbox.state === "paused" ? "cli.paused" : sandbox.state === "expired" ? "cli.expired" : void 0;
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+		variant: "outline",
+		size: "sm",
+		onClick: () => setOpen(true),
+		children: t("cli.open")
+	}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Modal, {
+		open: true,
+		onClose: () => setOpen(false),
+		title: t("cli.title"),
+		closeLabel: t("panel.cancel"),
+		children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			style: {
+				display: "grid",
+				gap: 10,
+				minWidth: "min(70vw, 420px)",
+				overflowWrap: "anywhere"
+			},
+			children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("dl", {
+					style: {
+						display: "grid",
+						gridTemplateColumns: "auto minmax(0,1fr)",
+						gap: "5px 10px",
+						margin: 0
+					},
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("cli.id") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							style: {
+								margin: 0,
+								fontFamily: "var(--dsw-font-mono, monospace)"
+							},
+							children: sandbox.sandboxId
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("provider") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							style: { margin: 0 },
+							children: t(sandbox.provider === "aliyun" ? "aliyun" : "custom")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("panel.status") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							style: { margin: 0 },
+							children: t(sandbox.state === "paused" ? "panel.paused" : sandbox.state === "expired" ? "panel.expired" : sandbox.state === "running" ? "panel.running" : "panel.unknown")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("apiUrl") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							style: { margin: 0 },
+							children: sandbox.apiUrl
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("domain") }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+							style: { margin: 0 },
+							children: sandbox.domain
+						})
+					]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+					style: {
+						display: "grid",
+						gap: 4
+					},
+					children: [t("cli.shell"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+						value: shell,
+						onChange: (event) => setShell(event.target.value),
+						style: { font: "inherit" },
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+							value: "sh",
+							children: "POSIX sh"
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+							value: "zsh",
+							children: "zsh"
+						})]
+					})]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: {
+						display: "grid",
+						gap: 4
+					},
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("cli.install") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: "npm install -g @e2b/cli@2.20.0" })]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					style: { color: "var(--dsw-alias-label-secondary)" },
+					children: t("cli.keyHint")
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
+					ref: manual,
+					readOnly: true,
+					value: manualText || command,
+					"aria-label": t(manualKind === "id" ? "cli.id" : "cli.command"),
+					rows: 5,
+					onFocus: (event) => event.currentTarget.select(),
+					style: {
+						boxSizing: "border-box",
+						width: "100%",
+						resize: "vertical",
+						font: "var(--dsw-font-mono, 12px monospace)",
+						whiteSpace: "pre",
+						overflow: "auto"
+					}
+				}),
+				statusKey && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t(statusKey)
+				}),
+				manualCopy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t("cli.manual")
+				}),
+				copied && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t("cli.copied")
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: {
+						display: "flex",
+						gap: 6,
+						flexWrap: "wrap"
+					},
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							onClick: () => void copy(sandbox.sandboxId),
+							children: t("cli.copyId")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							disabled: !available,
+							onClick: () => void copy(command),
+							children: t("cli.copyCommand")
+						}),
+						manualCopy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							onClick: () => manual.current?.select(),
+							children: t("cli.select")
+						})
+					]
+				})
+			]
+		})
+	})] });
+}
 // src/client/panel-details.tsx
 function duration(ms, t) {
 	if (!Number.isFinite(ms)) return "—";
@@ -1292,7 +1527,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 		size: 14
 	});
 	if (state === "paused") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconPauseOutlineRegular, { size: 14 });
-	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
+	if (state === "unknown" || state === "expired") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
 function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }) {
@@ -1311,11 +1546,13 @@ function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }) {
 	const current = frame.activities.filter((item) => item.status === "running" && item.sandboxId === sandbox.sandboxId && (!selectionId || item.tool !== "e2b_run_command"));
 	const expiry = Date.parse(sandbox.endAt);
 	const rows = [
-		["ID", sandbox.sandboxId],
+		[t("cli.id"), sandbox.sandboxId],
 		[t("provider"), t(sandbox.provider === "aliyun" ? "aliyun" : "custom")],
+		[t("apiUrl"), sandbox.apiUrl],
+		[t("domain"), sandbox.domain],
 		[t("panel.region"), sandbox.region],
 		[t("template"), sandbox.templateId],
-		[t("panel.status"), t(sandbox.state === "running" ? "panel.running" : sandbox.state === "paused" ? "panel.paused" : "panel.unknown")],
+		[t("panel.status"), t(sandbox.state === "running" ? "panel.running" : sandbox.state === "paused" ? "panel.paused" : sandbox.state === "expired" ? "panel.expired" : "panel.unknown")],
 		[t("panel.remaining"), sandbox.state === "running" ? duration(expiry - now, t) : "—"]
 	];
 	if (sandbox.state === "unknown") {
@@ -1363,6 +1600,10 @@ function SandboxDetails({ panelSessionId, usePanel, manage, commands, t }) {
 				" · ",
 				duration(now - item.startedAt, t)
 			] }, item.id))] }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(CliConnection, {
+				sandbox,
+				t
+			}, selectionId ?? sandbox.sandboxId),
 			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(LifecycleControls, {
 				t,
 				sandbox,
@@ -1408,23 +1649,24 @@ function panelItems(snapshot, t, locale) {
 	const active = running.find((item) => item.sandboxId === sandbox?.sandboxId) ?? running[0];
 	const activity = active ?? visible[0];
 	if (!activity && !sandbox) return [];
-	const state = t(sandbox?.state === "running" ? "panel.running" : sandbox?.state === "paused" ? "panel.paused" : "panel.unknown");
+	const state = t(sandbox?.state === "running" ? "panel.running" : sandbox?.state === "paused" ? "panel.paused" : sandbox?.state === "expired" ? "panel.expired" : "panel.unknown");
 	const statusText = activity ? t(STATUS_LABELS[activity.status]) : state;
 	const description = [];
 	if (sandbox) {
 		if (state !== statusText) description.push(state);
 		description.push(t(sandbox.provider === "aliyun" ? "aliyun" : "custom"));
-		if (sandbox.region) description.push(t("panel.region") + ": " + sandbox.region);
+		if (sandbox.apiUrl) description.push(t("apiUrl") + ": " + sandbox.apiUrl);
+		if (sandbox.domain) description.push(t("domain") + ": " + sandbox.domain);
 		if (sandbox.templateId) description.push(t("template") + ": " + sandbox.templateId);
-		const expiry = new Date(sandbox.endAt);
-		if (Number.isFinite(expiry.getTime())) {
-			const local = expiry.toLocaleString(locale, {
+		if (sandbox.state !== "paused" && Number.isFinite(Date.parse(sandbox.endAt))) {
+			const local = new Date(sandbox.endAt).toLocaleString(locale, {
 				dateStyle: "short",
 				timeStyle: "medium",
 				hourCycle: "h23"
 			});
 			description.push(t("panel.endAt") + ": " + local);
 		}
+		if (sandbox.region) description.push(t("panel.region") + ": " + sandbox.region);
 	}
 	let label = state;
 	if (activity) {

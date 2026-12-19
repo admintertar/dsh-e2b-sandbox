@@ -53,7 +53,7 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     const selected = () => runtime.panel.snapshot('test').sandbox
     expect(selected()).toMatchObject({
       sandboxId: 'sb-test', templateId: 'base', state: 'running', provider: 'custom', endAt: info.endAt,
-      startedAt: '2026-01-01T00:00:00.000Z',
+      startedAt: '2026-01-01T00:00:00.000Z', apiUrl: config.apiUrl, domain: 'mock.test',
     })
     expect(selected()?.selectionId).toEqual(expect.any(String))
     expect(createBody).toMatchObject({ templateID: 'base', timeout: 300 })
@@ -82,7 +82,18 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     await runtime.connect(other, 'sb-test', signal)
     expect(runtime.panel.snapshot('other').sandbox).toMatchObject({
       sandboxId: 'sb-test', templateId: 'base', state: 'running', provider: 'custom', endAt: info.endAt,
+      apiUrl: config.apiUrl, domain: 'mock.test',
     })
+    config.apiUrl = 'http://127.0.0.1:' + addr.port
+    config.domain = 'changed.mock.test'
+    await runtime.connect(other, 'sb-test', signal)
+    expect(runtime.panel.snapshot('other').sandbox).toMatchObject({
+      sandboxId: 'sb-test', apiUrl: config.apiUrl, domain: 'changed.mock.test', provider: 'custom',
+    })
+    expect(JSON.stringify(runtime.panel.snapshot('other'))).not.toMatch(/local-test-key|x-api-key|trafficAccessToken/i)
+    config.apiUrl = 'http://127.0.0.1:' + addr.port
+    config.domain = 'mock.test'
+    await runtime.connect(other, 'sb-test', signal)
     expect(await runtime.destroy(agent, signal)).toBe(true)
     expect(selected()).toBeNull()
     expect(runtime.panel.snapshot('other').sandbox).toBeNull()
@@ -95,7 +106,7 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     await runtime.connect(agent, 'sb-test', signal)
     expect(selected()?.state).toBe('running')
     failInfo = true
-    await vi.waitFor(() => expect(selected()).toBeNull(), { timeout: 2000 })
+    await vi.waitFor(() => expect(selected()).toMatchObject({ sandboxId: 'sb-test', state: 'expired' }), { timeout: 2000 })
     await expect(runtime.create(agent, undefined, signal)).rejects.toThrow(/not found/)
     expect(calls.filter(route => route === 'DELETE /sandboxes/sb-test')).toHaveLength(2)
     runtime.dispose()
