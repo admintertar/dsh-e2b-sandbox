@@ -9,7 +9,7 @@ vi.mock('@deepseek-ai/dsh-client-store', () => ({
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () =>
   import('../node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/settings-form/form-model.ts'))
 
-it('can clear and replace an implicit key while switching presets, without reviving an older key', async () => {
+function settingsFixture() {
   const keys = new Map([['custom_e2b_api_key', 'custom'], ['DSH_E2B_CUSTOM_API_KEY', 'older']])
   const credentials = {
     describe: async (refs: string[]) => ({
@@ -35,6 +35,11 @@ it('can clear and replace an implicit key while switching presets, without reviv
   const controller = new E2bSettingsController({ remote: { credentials }, effect: vi.fn() } as never, scope)
   const form = controller.inject()
   const state = () => form.hooks.e2bSettings.getSnapshot()
+  return { controller, form, state, keys, value }
+}
+
+it('can clear and replace an implicit key while switching presets, without reviving an older key', async () => {
+  const { controller, form, state, keys, value } = settingsFixture()
   try {
     await vi.waitFor(() => expect(state().credentialConfigured).toBe(true))
     form.select('aliyun')
@@ -52,5 +57,29 @@ it('can clear and replace an implicit key while switching presets, without reviv
     expect(keys.get('ali_e2b_api_key')).toBe('aliyun-secret')
     expect(keys.get('DSH_E2B_CUSTOM_API_KEY')).toBe('older')
     expect(value).not.toHaveProperty('customApiKey')
+  } finally { controller.dispose() }
+})
+
+it('stages lifecycle policies per service and clears automatic resume when switching to kill', async () => {
+  const { controller, form, state, value } = settingsFixture()
+  try {
+    expect(state()).toMatchObject({ onTimeout: { text: 'kill' }, autoResume: { text: 'false' }, dirty: false })
+    form.edit('autoResume', 'true')
+    expect(state().dirty).toBe(false)
+    form.edit('onTimeout', 'pause')
+    form.edit('autoResume', 'true')
+    form.select('aliyun')
+    expect(state()).toMatchObject({ onTimeout: { text: 'kill' }, autoResume: { text: 'false' } })
+    form.edit('onTimeout', 'pause')
+    form.save()
+    await vi.waitFor(() => expect(state().dirty).toBe(false))
+    expect(value).toMatchObject({ onTimeout: 'pause', customOnTimeout: 'pause', customAutoResume: true })
+    expect(value.autoResume).toBeUndefined()
+    form.select('custom')
+    form.edit('onTimeout', 'kill')
+    expect(state().autoResume.text).toBe('false')
+    form.save()
+    await vi.waitFor(() => expect(state().dirty).toBe(false))
+    expect(value).toMatchObject({ onTimeout: 'pause', customOnTimeout: 'kill', customAutoResume: false })
   } finally { controller.dispose() }
 })

@@ -11,8 +11,14 @@ import { credentialRefs, refFields, type CredentialSettings } from '../credentia
 const providers = ['aliyun', 'custom'] as const
 type Provider = typeof providers[number]
 const fields = {
-  aliyun: { apiUrl: 'apiUrl', domain: 'domain', template: 'template', timeoutMs: 'timeoutMs', apiKey: 'apiKey' },
-  custom: { apiUrl: 'customApiUrl', domain: 'customDomain', template: 'customTemplate', timeoutMs: 'customTimeoutMs', apiKey: 'customApiKey' },
+  aliyun: {
+    apiUrl: 'apiUrl', domain: 'domain', template: 'template', timeoutMs: 'timeoutMs',
+    onTimeout: 'onTimeout', autoResume: 'autoResume', apiKey: 'apiKey',
+  },
+  custom: {
+    apiUrl: 'customApiUrl', domain: 'customDomain', template: 'customTemplate', timeoutMs: 'customTimeoutMs',
+    onTimeout: 'customOnTimeout', autoResume: 'customAutoResume', apiKey: 'customApiKey',
+  },
 } as const
 type ProfileField = Exclude<keyof typeof fields.aliyun, 'apiKey'>
 
@@ -23,10 +29,14 @@ export interface E2bConfigView extends CredentialSettings {
   domain?: string
   template?: string
   timeoutMs?: number
+  onTimeout?: 'kill' | 'pause'
+  autoResume?: boolean
   customApiUrl?: string
   customDomain?: string
   customTemplate?: string
   customTimeoutMs?: number
+  customOnTimeout?: 'kill' | 'pause'
+  customAutoResume?: boolean
 }
 
 export interface E2bSettingsState extends SettingsFormShell, Record<ProfileField, SettingsFieldState> {
@@ -74,6 +84,16 @@ function profileSpecs(provider: Provider): SettingsFieldSpec[] {
       const value = Number(text)
       return Number.isSafeInteger(value) && value >= 1000 ? { kind: 'set', value } : undefined
     } },
+    {
+      field: names.onTimeout,
+      format: value => value === 'pause' ? 'pause' : 'kill',
+      parse: text => text === 'kill' || text === 'pause' ? { kind: 'set', value: text } : undefined,
+    },
+    {
+      field: names.autoResume,
+      format: value => String(value === true),
+      parse: text => text === 'true' || text === 'false' ? { kind: 'set', value: text === 'true' } : undefined,
+    },
   ]
 }
 
@@ -130,6 +150,8 @@ export class E2bSettingsController {
         const provider = this.provider()
         this.failed = false
         if (field === 'apiKey') this.secretRefs.set(provider, this.ref(provider))
+        if (field === 'autoResume' && this.form.field(fields[provider].onTimeout).text !== 'pause') return
+        if (field === 'onTimeout' && text === 'kill') actions.edit(fields[provider].autoResume, 'false')
         actions.edit(fields[provider][field], text)
       },
       reset: field => actions.resetField(fields[this.provider()][field]),
@@ -254,6 +276,7 @@ export class E2bSettingsController {
       apiUrl: { ...apiUrl, invalid: apiUrl.invalid || (provider === 'aliyun' && mismatch) },
       domain: { ...domain, invalid: domain.invalid || (provider === 'aliyun' && mismatch) },
       template: this.form.field(names.template), timeoutMs: this.form.field(names.timeoutMs),
+      onTimeout: this.form.field(names.onTimeout), autoResume: this.form.field(names.autoResume),
       apiKey: this.form.field(names.apiKey).text,
       credentialConfigured: credential?.configured ?? false,
       credentialWritable: !duplicateRef && (credential?.writable ?? false),

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Button, StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { PanelAction, PanelRemote } from '../panel-wire.js'
+import { StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
-import type { E2bSettingsKey } from './locales.ts'
+import { LifecycleControls } from './lifecycle-controls.tsx'
 import { panelToolLabel, type PanelTranslate } from './session-panel.js'
 
 export interface PanelFace {
@@ -60,7 +60,9 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
   ]
   if (sandbox.state === 'unknown') {
     if (sandbox.lastState) rows.push([t('panel.lastState'), t(sandbox.lastState === 'running' ? 'panel.running' : 'panel.paused')])
-    if (Number.isFinite(expiry)) rows.push([t('panel.endAt'), new Date(expiry).toLocaleString()])
+  }
+  if (sandbox.state !== 'paused' && Number.isFinite(expiry)) {
+    rows.push([t('panel.endAt'), new Date(expiry).toLocaleString()])
   }
   return (
     <div style={{
@@ -88,55 +90,10 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
           ))}
         </div>
       )}
-      {selectionId && sandbox.state !== 'unknown' && (
-        <Controls key={selectionId} t={t} canPause={sandbox.state === 'running'} id={sandbox.sandboxId}
+      {selectionId && (
+        <LifecycleControls key={selectionId} t={t} sandbox={sandbox} now={now}
           run={(action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)} />
       )}
     </div>
   )
-}
-
-function Controls({ run, canPause, t, id }: {
-  run: (action: PanelAction, signal: AbortSignal) => ReturnType<PanelRemote['manage']>
-  canPause: boolean
-  id: string
-  t: PanelTranslate
-}) {
-  const lock = useRef(false)
-  const [confirm, setConfirm] = useState(false)
-  const [pending, setPending] = useState<PanelAction>()
-  const [message, setMessage] = useState<E2bSettingsKey>()
-  async function submit(action: PanelAction) {
-    if (lock.current) return
-    lock.current = true
-    setPending(action)
-    setMessage(undefined)
-    try {
-      const result = await run(action, AbortSignal.timeout(35_000))
-      if (!result.ok || result.value === 'failed') setMessage('panel.manageFailed')
-      else if (result.value === 'busy') setMessage('panel.busy')
-      else if (result.value === 'stale') setMessage('panel.stale')
-    } catch { setMessage('panel.manageFailed') }
-    finally {
-      lock.current = false
-      setPending(undefined)
-      setConfirm(false)
-    }
-  }
-  return <>
-    {confirm && <div role="alert">{t('panel.destroyWarning')} <code>{id}</code></div>}
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-      {canPause && !confirm && (
-        <Button variant="outline" size="sm" disabled={!!pending} onClick={() => void submit('pause')}>
-          {t(pending === 'pause' ? 'panel.pausing' : 'panel.pauseButton')}
-        </Button>
-      )}
-      {confirm && <Button size="sm" disabled={!!pending} onClick={() => setConfirm(false)}>{t('panel.cancel')}</Button>}
-      <Button variant="outline" size="sm" disabled={!!pending} style={{ color: 'var(--dsw-alias-state-error-primary)' }}
-        onClick={() => confirm ? void submit('destroy') : setConfirm(true)}>
-        {t(pending === 'destroy' ? 'panel.destroying' : confirm ? 'panel.confirmDestroy' : 'panel.destroyButton')}
-      </Button>
-    </div>
-    {message && <div role="status">{t(message)}</div>}
-  </>
 }

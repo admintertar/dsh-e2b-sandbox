@@ -4,8 +4,14 @@ import type { PanelSnapshot } from './panel.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 export const panelService = 'e2bSandboxPanel'
-export type PanelAction = 'pause' | 'destroy'
-export type PanelResult = 'ok' | 'stale' | 'failed' | 'busy'
+export interface Renewal {
+  kind: 'renew'
+  minutes: number
+  /** Only shorten the exact deadline the user saw when confirming. */
+  shortenFrom?: string
+}
+export type PanelAction = 'pause' | 'resume' | 'destroy' | Renewal
+export type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'shorten' | 'limit' | 'denied' | 'unsupported' | 'network' | 'unverified'
 export interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
@@ -22,17 +28,26 @@ function identifier(value: unknown): string {
   return value
 }
 
+export function validMinutes(minutes: number): boolean {
+  return Number.isSafeInteger(minutes) && minutes > 0 && Number.isFinite(new Date(Date.now() + minutes * 60_000).getTime())
+}
+
 function action(value: unknown): PanelAction {
-  if (value !== 'pause' && value !== 'destroy') throw new TypeError('Invalid E2B panel action')
-  return value
+  if (value === 'pause' || value === 'resume' || value === 'destroy') return value
+  const renewal = value as Renewal
+  if (renewal?.kind === 'renew' && validMinutes(renewal.minutes)
+    && (renewal.shortenFrom === undefined || typeof renewal.shortenFrom === 'string')) return renewal
+  throw new TypeError('Invalid E2B panel action')
 }
 
 function panelResult(value: unknown): PanelResult {
-  if (value === 'ok' || value === 'stale' || value === 'failed' || value === 'busy') return value
+  if (value === 'ok' || value === 'stale' || value === 'failed' || value === 'busy'
+    || value === 'shorten' || value === 'limit' || value === 'denied' || value === 'unsupported'
+    || value === 'network' || value === 'unverified') return value
   throw new TypeError('Invalid E2B panel result')
 }
 
-function parameter(name: string, typeSymbol: string, parse = identifier): InvocationDescriptor['parameters'][number] {
+function parameter(name: string, typeSymbol: string, parse: (value: unknown) => unknown = identifier): InvocationDescriptor['parameters'][number] {
   return { name, wire: name, source: 'json', codec: { mode: 'strict', typeSymbol, create: () => ({ parse }) } }
 }
 

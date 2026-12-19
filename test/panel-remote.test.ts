@@ -38,6 +38,10 @@ describe('session-authorized E2B panel stream', () => {
       .rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(ctx.typertGateway.invoke({ ...mutation, args: { ...args, action: 'invalid' }, peer: { principal: { kind: 'owner' }, signal } }))
       .rejects.toThrow()
+    for (const minutes of [0, -1, 2.5, Infinity, NaN, '30', Number.MAX_SAFE_INTEGER]) {
+      await expect(ctx.typertGateway.invoke({ ...mutation, args: { ...args, action: { kind: 'renew', minutes } },
+        peer: { principal: { kind: 'owner' }, signal } })).rejects.toThrow()
+    }
     expect(manage).not.toHaveBeenCalled()
     // Bridge the real Client Remote and Host Gateway in memory, without a WebSocket.
     const client = new Context()
@@ -66,6 +70,9 @@ describe('session-authorized E2B panel stream', () => {
     const unmount = await client.remote.$mount({ package: 'dsh-e2b-sandbox', descriptors: panelDescriptors })
     await expect(client.remote.e2bSandboxPanel.manage('one', 'A', 'choice', 'pause', signal)).resolves.toEqual({ ok: true, value: 'ok' })
     expect(manage).toHaveBeenCalledWith('one', 'A', 'choice', 'pause', expect.any(AbortSignal), expect.any(Function))
+    const renewal = { kind: 'renew', minutes: 45 } as const
+    await expect(client.remote.e2bSandboxPanel.manage('one', 'A', 'choice', renewal, signal)).resolves.toEqual({ ok: true, value: 'ok' })
+    expect(manage).toHaveBeenCalledWith('one', 'A', 'choice', renewal, expect.any(AbortSignal), expect.any(Function))
     const stream = client.remote.e2bSandboxPanel.watch('one', signal)
     const frames = stream[Symbol.asyncIterator]()
     expect((await frames.next()).value).toEqual(panel.snapshot('one'))

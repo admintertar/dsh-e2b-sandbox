@@ -1,7 +1,7 @@
 /** E2B configuration card built from shared DSH settings primitives. */
 
 import { useCallback } from 'react'
-import { Button, SegmentedControl, SettingsForm, SettingsSecretField, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, SegmentedControl, SettingsForm, SettingsSecretField, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { E2bSettingsFace } from './settings-controller.ts'
 
@@ -17,6 +17,7 @@ export function E2bSettingsCard(props: Props) {
   const editKey = useCallback((value: string) => { props.edit('apiKey', value) }, [props.edit])
   const custom = state.provider === 'custom'
   const disabled = !state.writable || state.saving
+  const pause = state.onTimeout.text === 'pause'
   return (
     <SettingsForm state={state} labels={{
       unavailable: props.t('unavailable'), readOnly: props.t('readOnly'), saveFailed: props.t('saveFailed'),
@@ -36,6 +37,20 @@ export function E2bSettingsCard(props: Props) {
           overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.template} onEdit={editTemplate} onReset={() => props.reset('template')} />
         <SettingsValueField id="e2b-timeout" label={props.t('timeoutMs')} hint={props.t('timeoutHint')} numeric invalidLabel={props.t('invalidTimeout')}
           overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.timeoutMs} onEdit={editTimeout} onReset={() => props.reset('timeoutMs')} />
+        <div style={{ display: 'grid', gap: 8 }}>
+          <span>{props.t('onTimeout')}</span>
+          <SegmentedControl id="e2b-on-timeout" value={state.onTimeout.text} label={props.t('onTimeout')} disabled={disabled}
+            options={[{ value: 'kill', label: props.t('timeoutKill') }, { value: 'pause', label: props.t('timeoutPause') }]}
+            onChange={value => props.edit('onTimeout', value)} />
+          <div role="tabpanel" id={'e2b-on-timeout-' + state.onTimeout.text + '-panel'} aria-labelledby={'e2b-on-timeout-' + state.onTimeout.text}
+            style={{ display: 'grid', gap: 8 }}>
+            <small>{props.t('lifecycleHint')}</small>
+            {pause && !custom && <small>{props.t('pauseGuide')}</small>}
+            <Checkbox label={props.t('autoResume')} checked={pause && state.autoResume.text === 'true'} disabled={disabled || !pause}
+              onChange={checked => props.edit('autoResume', String(checked))} />
+            <small>{props.t('autoResumeHint')}</small>
+          </div>
+        </div>
         <SettingsSecretField id="e2b-api-key" label={props.t('apiKey')} hint={props.t('apiKeyHint')} text={state.apiKey} disabled={disabled || !state.credentialWritable}
           configured={state.credentialConfigured} stateLabel={props.t(state.credentialConfigured ? 'apiKeySet' : 'apiKeyUnset')} onEdit={editKey} />
         {state.credentialConfigured

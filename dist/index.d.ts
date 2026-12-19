@@ -53,8 +53,14 @@ declare class PanelState {
   private changed;
   private release;
 }
-type PanelAction = 'pause' | 'destroy';
-type PanelResult = 'ok' | 'stale' | 'failed' | 'busy';
+interface Renewal {
+  kind: 'renew';
+  minutes: number;
+  /** Only shorten the exact deadline the user saw when confirming. */
+  shortenFrom?: string;
+}
+type PanelAction = 'pause' | 'resume' | 'destroy' | Renewal;
+type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'shorten' | 'limit' | 'denied' | 'unsupported' | 'network' | 'unverified';
 interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
@@ -80,6 +86,7 @@ declare class SandboxRuntime extends Service {
   private readonly disposedSessions;
   /** Serialize panel lifecycle actions per remote sandbox. */
   private readonly management;
+  private readonly changing;
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private forget;
@@ -107,8 +114,12 @@ declare class SandboxRuntime extends Service {
   private lifecycleFailure;
   pause(agent: Agent, signal: AbortSignal): Promise<boolean>;
   private changeState;
-  /** Connecting a paused sandbox refreshes its data-plane credentials. */
   resume(agent: Agent, signal: AbortSignal): Promise<SandboxView>;
+  /** Retire old timer and query generations before writing, including in other sessions. */
+  private beginChange;
+  /** A connect rotates the data-plane handle. Both operations must re-read the server lease. */
+  private updateLease;
+  private renew;
   /** Forget every local selection referring to a deleted resource. */
   destroy(agent: Agent, signal: AbortSignal): Promise<boolean>;
   /** Perform a panel lifecycle action only against the exact session selection shown to the user. */
@@ -130,6 +141,8 @@ interface Config {
   customDomain: Volatile<string>;
   customTemplate: Volatile<string>;
   customTimeoutMs: Volatile<number>;
+  customOnTimeout?: Volatile<'kill' | 'pause'>;
+  customAutoResume?: Volatile<boolean>;
   customApiKeyRef: Volatile<string | undefined>;
   /** Selected API base URL. */
   apiUrl: Volatile<string>;
@@ -139,6 +152,10 @@ interface Config {
   template: Volatile<string>;
   /** Default sandbox timeout in milliseconds. */
   timeoutMs: Volatile<number>;
+  /** Action taken when a sandbox reaches its timeout. */
+  onTimeout?: Volatile<'kill' | 'pause'>;
+  /** Resume a paused sandbox when a request reaches it. */
+  autoResume?: Volatile<boolean>;
   /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
   apiKeyRef: Volatile<string | undefined>;
 }
@@ -149,11 +166,15 @@ interface ConfigInput {
   customDomain?: string;
   customTemplate?: string;
   customTimeoutMs?: number;
+  customOnTimeout?: 'kill' | 'pause';
+  customAutoResume?: boolean;
   customApiKeyRef?: string;
   apiUrl?: string;
   domain?: string;
   template?: string;
   timeoutMs?: number;
+  onTimeout?: 'kill' | 'pause';
+  autoResume?: boolean;
   apiKeyRef?: string;
 }
 /** DSH schema, with fields that can be edited in the settings page. */
@@ -169,6 +190,10 @@ interface ResolvedConfig {
   readonly template: string;
   /** Default sandbox lifetime in milliseconds. */
   readonly timeoutMs: number;
+  /** Action taken when the sandbox reaches its lease timeout. */
+  readonly onTimeout?: 'kill' | 'pause';
+  /** Resume a paused sandbox on demand when supported by the service. */
+  readonly autoResume?: boolean;
   /** Credential reference containing the API key. */
   readonly apiKeyRef: string;
   /** Omitted when this profile already has a saved reference. */

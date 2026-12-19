@@ -3,10 +3,10 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
-import { CommandExitError, E2B, SandboxError, SandboxNotFoundError, type Sandbox, type SandboxInfo } from 'e2b'
+import { AuthenticationError, CommandExitError, E2B, SandboxError, SandboxNotFoundError, type Sandbox, type SandboxInfo } from 'e2b'
 import { validateConfig, type ResolvedConfig } from './index.js'
 import { PanelState, type PanelSandbox } from './panel.js'
-import type { PanelAction, PanelResult } from './panel-wire.js'
+import { validMinutes, type PanelAction, type PanelResult, type Renewal } from './panel-wire.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 interface SessionSandbox {
@@ -18,6 +18,10 @@ interface SessionSandbox {
   connection: string
 }
 
+class SafeSdkError extends Error {
+  constructor(message: string, readonly statusCode?: number) { super(message) }
+}
+
 /**
  * Return an error that cannot expose the API key captured by the SDK client.
  * E2B normally omits authentication headers from error messages, but custom
@@ -26,7 +30,8 @@ interface SessionSandbox {
 function sanitizeError(error: unknown, secret: string): Error {
   const text = (value: unknown) => String(value).split(secret).join('[redacted]')
   if (error instanceof Error) {
-    const safe = new Error(text(error.message))
+    const status = error instanceof SandboxError ? error.statusCode : error instanceof AuthenticationError ? 401 : undefined
+    const safe = new SafeSdkError(text(error.message), status)
     safe.name = text(error.name)
     if (error.stack) safe.stack = text(error.stack)
     return safe
@@ -60,6 +65,25 @@ function isMissingSandbox(error: unknown): boolean {
     || (error instanceof SandboxError && (error.statusCode === 404 || error.statusCode === 410))
 }
 
+class LeaseCheckError extends Error {}
+
+function isNetworkFailure(error: unknown): boolean {
+  return error instanceof Error && (error.name === 'TypeError' || error.name === 'TimeoutError')
+}
+
+/** Only send a bounded category to the panel, never provider error text. */
+function lifecycleError(error: unknown, duration: boolean): PanelResult {
+  if (error instanceof LeaseCheckError) return 'unverified'
+  if (isNetworkFailure(error)) return 'network'
+  if (error instanceof AuthenticationError) return 'denied'
+  if (!(error instanceof SandboxError || error instanceof SafeSdkError)) return 'failed'
+  const status = error.statusCode
+  if (status === 501 || status === 405 || /not enabled|not supported|unsupported|未开通|不支持/iu.test(error.message)) return 'unsupported'
+  if (duration && /timeout|duration|lifetime|时长/iu.test(error.message)) return 'limit'
+  if (status === 401 || status === 403) return 'denied'
+  return 'failed'
+}
+
 /** Keep selection per DSH Session. Authorization is provided by the active Host credential. */
 export class SandboxRuntime extends Service {
   readonly panel = new PanelState()
@@ -68,6 +92,7 @@ export class SandboxRuntime extends Service {
   private readonly disposedSessions = new WeakSet<Agent['session']>()
   /** Serialize panel lifecycle actions per remote sandbox. */
   private readonly management = new Set<string>()
+  private readonly changing = new WeakSet<PanelSandbox>()
   private disposed = false
 
   constructor(ctx: Context, private readonly config: () => ResolvedConfig) {
@@ -137,12 +162,17 @@ export class SandboxRuntime extends Service {
   /** A late lookup cannot overwrite a newer selection or lifecycle change. */
   private refresh(
     connection: string, sandboxId: string, update: Partial<PanelSandbox> | null, previous?: Map<string, PanelSandbox>,
+    handle?: Sandbox,
   ): void {
     for (const [id, selected] of this.sessions) {
       if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue
       if (previous && previous.get(id) !== selected.info) continue
-      if (!update) this.forget(id)
-      else this.publish(id, selected, {
+      if (!update) {
+        this.forget(id)
+        continue
+      }
+      if (handle) selected.sandbox = handle
+      this.publish(id, selected, {
         ...selected.info, ...update, lastState: undefined,
         pausedAt: update.state === 'running' ? undefined : update.pausedAt ?? selected.info.pausedAt,
       })
@@ -182,11 +212,9 @@ export class SandboxRuntime extends Service {
 
   /** Commit the new selection only after the service confirms its public metadata. */
   private async select(
-    agent: Agent, sandbox: Sandbox, connection: string, signal: AbortSignal, previous?: Sandbox,
+    agent: Agent, sandbox: Sandbox, connection: string, signal: AbortSignal,
   ) {
     this.assertActive(signal)
-    // A resume can finish after another session has already changed the shared resource.
-    const beforeResume = previous && new Map(Array.from(this.sessions, ([id, selected]) => [id, selected.info]))
     const raw = await sandbox.getInfo({ signal })
     const result = view(raw)
     const metadata = { ...result, startedAt: timestamp(raw.startedAt) }
@@ -203,14 +231,6 @@ export class SandboxRuntime extends Service {
     if (active.connection !== connection || this.disposedSessions.has(agent.session)) {
       throw new Error(PLUGIN_ID + ': connection changed or session was disposed')
     }
-    if (beforeResume) {
-      const current = this.sessions.get(id)
-      if (current && current.sandbox === previous && current.info === beforeResume.get(id)) {
-        this.sessions.set(id, { ...current, sandbox })
-      }
-      this.refresh(connection, result.sandboxId, metadata, beforeResume)
-      return result
-    }
     const { provider = 'custom', domain } = active.settings
     const info: PanelSandbox = {
       ...metadata, provider, selectionId: randomUUID(),
@@ -218,7 +238,7 @@ export class SandboxRuntime extends Service {
     }
     clearTimeout(this.sessions.get(id)?.timer)
     this.sessions.set(id, { sandbox, connection, info })
-    this.refresh(connection, result.sandboxId, metadata)
+    this.refresh(connection, result.sandboxId, metadata, undefined, sandbox)
     return result
   }
 
@@ -227,9 +247,19 @@ export class SandboxRuntime extends Service {
     const { client, settings, connection, redact } = await this.deployment(signal)
     let sandbox: Sandbox
     try {
-      sandbox = await client.Sandbox.create(template ?? settings.template, { timeoutMs: settings.timeoutMs, signal })
+      sandbox = await client.Sandbox.create(template ?? settings.template, {
+        timeoutMs: settings.timeoutMs, signal,
+        lifecycle: settings.onTimeout === 'pause' ? { onTimeout: 'pause', autoResume: settings.autoResume } : undefined,
+      })
     } catch (error) {
-      throw redact(error)
+      const safe = redact(error)
+      switch (lifecycleError(error, true)) {
+        case 'unsupported': throw new Error('Check service support and enable the requested features for this template. ' + safe.message)
+        case 'denied': throw new Error('Check API key permissions for this template and lifecycle policy. ' + safe.message)
+        case 'limit': throw new Error('Check the template, lifecycle options and provider timeout limits. ' + safe.message)
+        case 'network': throw new Error('Network error during creation. Check the sandbox list before retrying. ' + safe.message)
+      }
+      throw safe
     }
     try {
       return await this.select(agent, sandbox, connection, signal)
@@ -291,7 +321,10 @@ export class SandboxRuntime extends Service {
   }
 
   async getInfo(sandboxId: string, signal: AbortSignal, expectedConnection?: string): Promise<SandboxView> {
-    const previous = new Map(Array.from(this.sessions, ([id, selected]) => [id, selected.info]))
+    const previous = new Map<string, PanelSandbox>()
+    for (const [id, selected] of this.sessions) {
+      if (!this.changing.has(selected.info)) previous.set(id, selected.info)
+    }
     const { client, connection, redact } = await this.deployment(signal)
     if (expectedConnection && expectedConnection !== connection) {
       this.refresh(expectedConnection, sandboxId, null, previous)
@@ -307,6 +340,7 @@ export class SandboxRuntime extends Service {
         return result
       }
       if (result.state !== 'running' && result.state !== 'paused') throw new Error(PLUGIN_ID + ': unrecognized sandbox state')
+      if (expectedConnection && result.state === 'running' && !result.endAt) throw new Error(PLUGIN_ID + ': missing sandbox deadline')
       this.refresh(connection, sandboxId, { ...result, startedAt: timestamp(raw.startedAt) }, previous)
       return result
     } catch (error) {
@@ -318,7 +352,7 @@ export class SandboxRuntime extends Service {
   /** A lost lifecycle response gives no assurance about the remote resource. */
   private lifecycleFailure(error: unknown, signal: AbortSignal, connection: string, id: string): void {
     if (isMissingSandbox(error)) this.refresh(connection, id, null)
-    else if (signal.aborted || error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError')) {
+    else if (signal.aborted || isNetworkFailure(error)) {
       this.refresh(connection, id, { state: 'unknown' })
     }
   }
@@ -330,7 +364,7 @@ export class SandboxRuntime extends Service {
 
   private async changeState(
     { sandbox, connection, redact }: SessionSandbox & { redact: (error: unknown) => Error },
-    action: PanelAction, signal: AbortSignal,
+    action: 'pause' | 'destroy', signal: AbortSignal,
   ): Promise<boolean> {
     try {
       if (action === 'pause') {
@@ -348,16 +382,91 @@ export class SandboxRuntime extends Service {
     }
   }
 
-  /** Connecting a paused sandbox refreshes its data-plane credentials. */
   async resume(agent: Agent, signal: AbortSignal): Promise<SandboxView> {
-    const { sandbox, client, connection, redact } = await this.selection(agent, signal)
+    const target = await this.selection(agent, signal)
     try {
-      const resumed = await client.Sandbox.connect(sandbox.sandboxId, { signal })
-      return await this.select(agent, resumed, connection, signal, sandbox)
+      return await this.updateLease(target, signal)
     } catch (error) {
-      this.lifecycleFailure(error, signal, connection, sandbox.sandboxId)
-      throw redact(error)
+      throw target.redact(error)
     }
+  }
+
+  /** Retire old timer and query generations before writing, including in other sessions. */
+  private beginChange(connection: string, sandboxId: string) {
+    const previous = new Map<string, PanelSandbox>()
+    for (const [id, selected] of this.sessions) {
+      if (selected.connection !== connection || selected.info.sandboxId !== sandboxId) continue
+      clearTimeout(selected.timer)
+      selected.info = { ...selected.info }
+      this.changing.add(selected.info)
+      previous.set(id, selected.info)
+    }
+    return previous
+  }
+
+  /** A connect rotates the data-plane handle. Both operations must re-read the server lease. */
+  private async updateLease(
+    { sandbox, client, connection }: SessionSandbox & { client: E2B }, signal: AbortSignal, timeoutMs?: number,
+  ): Promise<SandboxView> {
+    const id = sandbox.sandboxId
+    const previous = this.beginChange(connection, id)
+    let resumed: Sandbox | undefined
+    let written = false
+    try {
+      if (timeoutMs === undefined) {
+        resumed = await client.Sandbox.connect(id, { signal })
+        if (resumed.sandboxId !== id) throw new Error(PLUGIN_ID + ': unexpected sandbox ID')
+      } else {
+        await sandbox.setTimeout(timeoutMs, { signal })
+      }
+      written = true
+      const raw = await (resumed ?? sandbox).getInfo({ signal })
+      const result = view(raw)
+      if (result.sandboxId !== id) throw new Error(PLUGIN_ID + ': unexpected sandbox ID')
+      if ((await this.deployment(signal)).connection !== connection) {
+        this.refresh(connection, id, null, previous)
+        throw new Error(PLUGIN_ID + ': connection changed during lease update')
+      }
+      if (result.state === 'expired' || result.state === 'deleted') {
+        this.refresh(connection, id, null, previous)
+      } else if (result.state === 'paused' || (result.state === 'running' && Date.parse(result.endAt) > Date.now())) {
+        this.refresh(connection, id, { ...result, startedAt: timestamp(raw.startedAt) }, previous, resumed)
+      } else {
+        throw new Error(PLUGIN_ID + ': unable to verify sandbox deadline')
+      }
+      return result
+    } catch (error) {
+      if (isMissingSandbox(error)) this.refresh(connection, id, null, previous)
+      else if (written || signal.aborted || isNetworkFailure(error)) {
+        // Keep the new handle for retries when only the verification request failed.
+        this.refresh(connection, id, { state: 'unknown' }, previous, written ? resumed : undefined)
+      } else {
+        this.refresh(connection, id, {}, previous)
+      }
+      if (written && lifecycleError(error, false) === 'failed') {
+        throw new LeaseCheckError('Could not verify the new sandbox state. Check sandbox info before retrying.')
+      }
+      throw error
+    }
+  }
+
+  private async renew(
+    sessionId: string, selected: SessionSandbox, action: Renewal, signal: AbortSignal, allowed: () => boolean,
+  ): Promise<PanelResult> {
+    if (!validMinutes(action.minutes)) return 'limit'
+    const { sandboxId } = selected.info
+    const latest = await this.getInfo(sandboxId, signal, selected.connection)
+    const target = await this.resolveSelection(sessionId, signal)
+    if (!allowed() || this.sessions.get(sessionId) !== selected || selected.info.state !== 'running'
+      || latest.state !== 'running' || selected.info.endAt !== latest.endAt) return 'stale'
+    const deadline = Date.parse(latest.endAt)
+    if (!Number.isFinite(deadline)) return 'unverified'
+    const timeoutMs = action.minutes * 60_000
+    if (deadline > Date.now() + timeoutMs && action.shortenFrom !== latest.endAt) return 'shorten'
+    signal.throwIfAborted()
+    const verified = await this.updateLease(target, signal, timeoutMs)
+    if (!allowed() || this.sessions.get(sessionId) !== selected || selected.info.endAt !== verified.endAt) return 'stale'
+    return verified.state === 'running' && selected.info.state === 'running' && verified.endAt !== latest.endAt ? 'ok' : 'unverified'
   }
 
   /** Forget every local selection referring to a deleted resource. */
@@ -382,10 +491,22 @@ export class SandboxRuntime extends Service {
       if (this.sessions.get(sessionId) !== selected || !allowed()) return 'stale'
       if (selected.info.state === 'unknown' || (action === 'pause' && selected.info.state !== 'running')) return 'stale'
       signal.throwIfAborted()
+      if (typeof action === 'object') {
+        if (selected.info.state !== 'running' || action.kind !== 'renew') return 'stale'
+        return await this.renew(sessionId, selected, action, signal, allowed)
+      }
+      if (action === 'resume') {
+        if (selected.info.state !== 'paused') return 'stale'
+        const result = await this.updateLease(target, signal)
+        if (!allowed() || this.sessions.get(sessionId) !== selected) return 'stale'
+        return result.state === 'running' && selected.sandbox !== target.sandbox ? 'ok' : 'failed'
+      }
+      if (action !== 'pause' && action !== 'destroy') return 'stale'
       const changed = await this.changeState(target, action, signal)
       return action === 'destroy' && !changed ? 'stale' : 'ok'
-    } catch {
-      return this.sessions.get(sessionId) === selected ? 'failed' : 'stale'
+    } catch (error) {
+      if (this.sessions.get(sessionId) !== selected || !allowed()) return 'stale'
+      return signal.aborted ? 'network' : lifecycleError(error, typeof action === 'object')
     } finally {
       this.management.delete(lock)
     }

@@ -4,14 +4,18 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { expect, it, vi } from 'vitest'
 import { SandboxRuntime } from '../src/index.js'
+import type { PanelAction } from '../src/panel-wire.js'
 import { registerTools } from '../src/tools.js'
 
 /** Exercise the real SDK and tool wrappers against two independent local sandboxes. */
 async function fixture() {
   const states = new Map([['A', 'running'], ['B', 'running']])
   const service = {
-    denyConnect: false, denyPause: false, key: 'test-only',
+    denyConnect: false, denyPause: false, pauseUnavailable: false, key: 'test-only',
     delayInfo: undefined as Promise<void> | undefined,
+    timeoutStatus: 200,
+    timeoutSeconds: [] as number[],
+    delayTimeout: undefined as Promise<void> | undefined,
     delayPause: undefined as Promise<void> | undefined,
     delayCredentials: undefined as Promise<void> | undefined,
     startedAt: new Date().toISOString() as string | undefined,
@@ -29,9 +33,26 @@ async function fixture() {
       else res.writeHead(service.infoFailure).end(JSON.stringify({ message: 'unavailable' }))
       return
     }
+    if (service.pauseUnavailable && path.endsWith('/pause')) {
+      res.writeHead(400).end(JSON.stringify({ message: 'pauseSession is not enabled for this function' }))
+      return
+    }
     if ((service.denyConnect && path.endsWith('/connect')) || (service.denyPause && path.endsWith('/pause'))) {
       res.writeHead(403).end(JSON.stringify({ code: 403, message: 'rejected' }))
       return
+    }
+    if (path.endsWith('/timeout')) {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      const { timeout } = JSON.parse(body)
+      service.timeoutSeconds.push(timeout)
+      await service.delayTimeout
+      if (service.timeoutStatus !== 200) {
+        res.writeHead(service.timeoutStatus).end(JSON.stringify({ message: 'timeout exceeds plan limit' }))
+        return
+      }
+      // Simulate a provider rounding the lease down rather than echoing the estimate.
+      service.endAt = new Date(Date.now() + timeout * 1000 - 2000).toISOString()
     }
     if (path.endsWith('/pause')) {
       await service.delayPause
@@ -66,7 +87,7 @@ async function fixture() {
     return {
       snapshot: () => runtime.panel.snapshot(id),
       selected: () => runtime.selected(agent, signal),
-      manage(selectionId: string, action: 'pause' | 'destroy', allowed = () => true) {
+      manage(selectionId: string, action: PanelAction, allowed = () => true) {
         return runtime.manage(id, 'A', selectionId, action, signal, allowed)
       },
       call(name: string, args = {}) {
@@ -200,7 +221,7 @@ it('serializes panel actions across sessions and applies a delayed pause only to
     const token = first.snapshot().sandbox!.selectionId!
     const other = second.snapshot().sandbox!.selectionId!
     service.denyPause = true
-    expect(await first.manage(token, 'pause')).toBe('failed')
+    expect(await first.manage(token, 'pause')).toBe('denied')
     expect(first.snapshot().sandbox?.state).toBe('running')
     expect(second.snapshot().sandbox?.state).toBe('running')
     service.denyPause = false
@@ -320,4 +341,143 @@ it('throttles follow-up checks if running is returned with an unchanged, expired
     await advance(30_000, 2)
     expect(first.snapshot().sandbox).toBeNull()
   } finally { dispose() }
+})
+
+const renewal = { kind: 'renew', minutes: 30 } as const
+
+it('binds shortening to the latest deadline, posts seconds from now and reschedules the actual lease', async () => {
+  const { first, service, states, advance, dispose } = await expiryFixture()
+  try {
+    await first.call('create_sandbox')
+    const token = first.snapshot().sandbox!.selectionId!
+    service.endAt = new Date(Date.now() + 45 * 60_000).toISOString()
+    expect(await first.manage(token, renewal)).toBe('shorten')
+    const old = first.snapshot().sandbox!.endAt
+    service.endAt = new Date(Date.now() + 50 * 60_000).toISOString()
+    expect(await first.manage(token, { ...renewal, shortenFrom: old })).toBe('shorten')
+    expect(service.timeoutSeconds).toEqual([])
+    expect(await first.manage(token, { ...renewal, shortenFrom: service.endAt })).toBe('ok')
+    expect(service.timeoutSeconds).toEqual([1800])
+    expect(first.snapshot().sandbox).toMatchObject({ state: 'running', endAt: service.endAt, selectionId: token })
+    states.set('A', 'paused')
+    await advance(5000, 3)
+    expect(first.snapshot().sandbox?.state).toBe('running')
+    await advance(1_793_000, 4)
+    expect(first.snapshot().sandbox?.state).toBe('paused')
+  } finally { dispose() }
+})
+
+it('ignores a late expired response and serializes shared renewal with all panel actions', async () => {
+  const { first, second, runtime, states, service, routes, dispose } = await fixture()
+  const old = Promise.withResolvers<void>()
+  const write = Promise.withResolvers<void>()
+  try {
+    await first.call('create_sandbox')
+    await second.call('connect_sandbox', { sandbox_id: 'A' })
+    const token = first.snapshot().sandbox!.selectionId!
+    const other = second.snapshot().sandbox!.selectionId!
+    service.delayInfo = old.promise
+    states.set('A', 'expired')
+    const expired = runtime.getInfo('A', new AbortController().signal)
+    await vi.waitFor(() => expect(routes.filter(route => route === 'GET /sandboxes/A')).toHaveLength(3))
+    service.delayInfo = undefined
+    states.set('A', 'running')
+    service.delayTimeout = write.promise
+    const pending = first.manage(token, renewal)
+    await vi.waitFor(() => expect(service.timeoutSeconds).toEqual([1800]))
+    for (const action of [renewal, 'resume', 'pause', 'destroy'] as const) {
+      expect(await second.manage(other, action)).toBe('busy')
+    }
+    old.resolve()
+    expect(await expired).toMatchObject({ state: 'expired' })
+    write.resolve()
+    expect(await pending).toBe('ok')
+    expect(routes.at(-1)).toBe('GET /sandboxes/A')
+    expect(first.snapshot().sandbox?.endAt).toBe(service.endAt)
+    expect(second.snapshot().sandbox).toMatchObject({ selectionId: other, endAt: service.endAt })
+  } finally { old.resolve(); write.resolve(); dispose() }
+})
+
+it('checks grants after the renewal preflight and replaces shared handles only on successful resume', async () => {
+  const { first, second, service, routes, dispose } = await fixture()
+  const preflight = Promise.withResolvers<void>()
+  try {
+    await first.call('create_sandbox')
+    await second.call('connect_sandbox', { sandbox_id: 'A' })
+    const token = first.snapshot().sandbox!.selectionId!
+    const previous = await second.selected()
+    let allowed = true
+    service.delayInfo = preflight.promise
+    const pending = first.manage(token, renewal, () => allowed)
+    await vi.waitFor(() => expect(routes.filter(route => route === 'GET /sandboxes/A')).toHaveLength(3))
+    allowed = false
+    preflight.resolve()
+    expect(await pending).toBe('stale')
+    expect(service.timeoutSeconds).toEqual([])
+    expect(await first.manage(token, 'resume')).toBe('stale')
+    service.pauseUnavailable = true
+    expect(await first.manage(token, 'pause')).toBe('unsupported')
+    service.pauseUnavailable = false
+    expect(await first.manage(token, 'pause')).toBe('ok')
+    expect(await first.manage(token, renewal)).toBe('stale')
+    expect(await first.manage(token, 'resume', () => false)).toBe('stale')
+    service.denyConnect = true
+    expect(await first.manage(token, 'resume')).toBe('denied')
+    expect(await second.selected()).toBe(previous)
+    service.denyConnect = false
+    expect(await first.manage(token, 'resume')).toBe('ok')
+    expect(await second.selected()).not.toBe(previous)
+    expect(await second.selected()).toBe(await first.selected())
+    expect(second.snapshot().sandbox).toMatchObject({ state: 'running', pausedAt: undefined })
+    await first.call('connect_sandbox', { sandbox_id: 'A' })
+    expect(await first.manage(token, renewal)).toBe('stale')
+  } finally { preflight.resolve(); dispose() }
+})
+
+it('retains the verified lease on rejection and retries an interrupted renewal check', async () => {
+  const { first, service, dispose } = await fixture()
+  const write = Promise.withResolvers<void>()
+  try {
+    await first.call('create_sandbox')
+    const before = first.snapshot().sandbox!
+    const token = before.selectionId!
+    service.infoFailure = 403
+    expect(await first.manage(token, renewal)).toBe('denied')
+    service.infoFailure = undefined
+    service.timeoutStatus = 400
+    expect(await first.manage(token, renewal)).toBe('limit')
+    expect(first.snapshot().sandbox?.endAt).toBe(before.endAt)
+    service.timeoutStatus = 200
+    service.delayTimeout = write.promise
+    const pending = first.manage(token, renewal)
+    await vi.waitFor(() => expect(service.timeoutSeconds).toHaveLength(2))
+    service.infoFailure = 'disconnect'
+    write.resolve()
+    expect(await pending).toBe('network')
+    expect(first.snapshot().sandbox).toMatchObject({ state: 'unknown', endAt: before.endAt })
+    service.infoFailure = undefined
+    await vi.waitFor(() => expect(first.snapshot().sandbox).toMatchObject({ state: 'running', endAt: service.endAt }), { timeout: 2500 })
+  } finally { write.resolve(); dispose() }
+})
+
+it('keeps a switched panel on B while the other session gets the resumed A connection', async () => {
+  const { first, second, routes, service, dispose } = await fixture()
+  const read = Promise.withResolvers<void>()
+  try {
+    await first.call('create_sandbox')
+    await second.call('connect_sandbox', { sandbox_id: 'A' })
+    const old = await second.selected()
+    const token = first.snapshot().sandbox!.selectionId!
+    expect(await first.manage(token, 'pause')).toBe('ok')
+    service.delayInfo = read.promise
+    const pending = first.manage(token, 'resume')
+    await vi.waitFor(() => expect(routes.filter(route => route === 'GET /sandboxes/A')).toHaveLength(3))
+    expect(await second.manage(second.snapshot().sandbox!.selectionId!, renewal)).toBe('busy')
+    await first.call('connect_sandbox', { sandbox_id: 'B' })
+    read.resolve()
+    expect(await pending).toBe('stale')
+    expect(first.snapshot().sandbox?.sandboxId).toBe('B')
+    expect(second.snapshot().sandbox).toMatchObject({ sandboxId: 'A', state: 'running' })
+    expect(await second.selected()).not.toBe(old)
+  } finally { read.resolve(); dispose() }
 })

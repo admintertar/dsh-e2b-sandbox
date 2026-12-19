@@ -25,6 +25,7 @@ function E2bSettingsCard(props) {
 	}, [props.edit]);
 	const custom = state.provider === "custom";
 	const disabled = !state.writable || state.saving;
+	const pause = state.onTimeout.text === "pause";
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsForm, {
 		state,
 		labels: {
@@ -114,6 +115,49 @@ function E2bSettingsCard(props) {
 						onEdit: editTimeout,
 						onReset: () => props.reset("timeoutMs")
 					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: {
+							display: "grid",
+							gap: 8
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: props.t("onTimeout") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SegmentedControl, {
+								id: "e2b-on-timeout",
+								value: state.onTimeout.text,
+								label: props.t("onTimeout"),
+								disabled,
+								options: [{
+									value: "kill",
+									label: props.t("timeoutKill")
+								}, {
+									value: "pause",
+									label: props.t("timeoutPause")
+								}],
+								onChange: (value) => props.edit("onTimeout", value)
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+								role: "tabpanel",
+								id: "e2b-on-timeout-" + state.onTimeout.text + "-panel",
+								"aria-labelledby": "e2b-on-timeout-" + state.onTimeout.text,
+								style: {
+									display: "grid",
+									gap: 8
+								},
+								children: [
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: props.t("lifecycleHint") }),
+									pause && !custom && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: props.t("pauseGuide") }),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Checkbox, {
+										label: props.t("autoResume"),
+										checked: pause && state.autoResume.text === "true",
+										disabled: disabled || !pause,
+										onChange: (checked) => props.edit("autoResume", String(checked))
+									}),
+									/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: props.t("autoResumeHint") })
+								]
+							})
+						]
+					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsSecretField, {
 						id: "e2b-api-key",
 						label: props.t("apiKey"),
@@ -139,6 +183,37 @@ function E2bSettingsCard(props) {
 // src/client/locales.ts
 const en = {
 	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
+	onTimeout: "On timeout",
+	timeoutKill: "Destroy",
+	timeoutPause: "Pause",
+	autoResume: "Resume on incoming requests",
+	lifecycleHint: "Applies to new sandboxes. Enable pause for your account and template first. Storage fees may apply while paused.",
+	autoResumeHint: "Choose Pause to allow requests to wake the sandbox.",
+	pauseGuide: "Alibaba Cloud defaults to at least 10 minutes idle before auto-pause, up to 24 hours active and 7 days in deep sleep. Check your quota.",
+	"panel.renew": "Renew",
+	"panel.renewing": "Renewing…",
+	"panel.renewed": "Renewed",
+	"panel.confirmRenew": "Confirm renewal",
+	"panel.resuming": "Resuming…",
+	"panel.storage": "Your provider may charge for storage while paused.",
+	"panel.keepFor": "Keep for this long from now",
+	"panel.custom": "Custom",
+	"panel.minutes": "minutes",
+	"panel.estimate": "Estimated expiry",
+	"panel.invalidMinutes": "Enter a positive whole number of minutes.",
+	"panel.shorten": "This will shorten the remaining time to",
+	"panel.confirmShorten": "Confirm shorter time",
+	"panel.keep": "Keep current time",
+	"panel.review": "The deadline has changed. Review the remaining time before confirming.",
+	"panel.limit": "The service rejected this duration. Check the limits for your plan.",
+	"panel.denied": "The service denied this operation. Check your API key and permissions.",
+	"panel.unsupported": "This feature is unavailable. Check service support and enable it for your account and template.",
+	"panel.network": "Connection interrupted. Check the latest status and try again.",
+	"panel.unverified": "Could not confirm the change. Check the last verified expiry before retrying.",
+	"panel.renewFailed": "Renewal failed. Showing the last verified expiry. Try again.",
+	"panel.pauseFailed": "Pause failed. Check pause access for this account and template, then retry.",
+	"panel.resumeFailed": "Resume failed. Check pause access for this template and try again.",
+	"panel.retry": "Retry",
 	title: "E2B Sandbox",
 	provider: "Sandbox service",
 	aliyun: "Alibaba Cloud",
@@ -214,6 +289,37 @@ const en = {
 };
 const zh = {
 	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
+	onTimeout: "到期处理",
+	timeoutKill: "销毁",
+	timeoutPause: "暂停",
+	autoResume: "收到请求时自动恢复",
+	lifecycleHint: "仅对新建沙箱生效。请先在服务商控制台为账号和模板开通暂停，暂停期间可能收取存储费用。",
+	autoResumeHint: "选择到期暂停后，可启用请求唤醒。",
+	pauseGuide: "阿里云默认配额下，自动深休眠至少需空闲 10 分钟，单次活跃最长 24 小时，深休眠最长 7 天。以账号配额为准。",
+	"panel.renew": "续期",
+	"panel.renewing": "正在续期…",
+	"panel.renewed": "已续期",
+	"panel.confirmRenew": "确认续期",
+	"panel.resuming": "恢复中…",
+	"panel.storage": "暂停期间可能按服务商规则收取存储费用。",
+	"panel.keepFor": "从现在起保留",
+	"panel.custom": "自定义",
+	"panel.minutes": "分钟",
+	"panel.estimate": "预计到期",
+	"panel.invalidMinutes": "请输入有效的正整数分钟数。",
+	"panel.shorten": "剩余时间将缩短为从现在起",
+	"panel.confirmShorten": "确认缩短",
+	"panel.keep": "保留当前时长",
+	"panel.review": "到期时间已变化，请核对剩余时间后再确认。",
+	"panel.limit": "服务商拒绝了该时长，请检查套餐的时长限制。",
+	"panel.denied": "服务商拒绝了该操作，请检查 API Key 及账号权限。",
+	"panel.unsupported": "该功能当前不可用，请在服务商控制台检查功能支持情况，并为账号和模板开通。",
+	"panel.network": "网络连接中断，请核对最新状态后重试。",
+	"panel.unverified": "暂时无法确认变更，请核对最近确认的到期时间后重试。",
+	"panel.renewFailed": "续期失败，当前显示最近确认的到期时间，请重试。",
+	"panel.pauseFailed": "暂停失败，请检查账号和模板是否已开通暂停后重试。",
+	"panel.resumeFailed": "恢复失败，请检查模板的暂停权限后重试。",
+	"panel.retry": "重试",
 	title: "E2B 沙箱",
 	provider: "沙箱服务",
 	aliyun: "阿里云极速版",
@@ -324,6 +430,8 @@ const fields = {
 		domain: "domain",
 		template: "template",
 		timeoutMs: "timeoutMs",
+		onTimeout: "onTimeout",
+		autoResume: "autoResume",
 		apiKey: "apiKey"
 	},
 	custom: {
@@ -331,6 +439,8 @@ const fields = {
 		domain: "customDomain",
 		template: "customTemplate",
 		timeoutMs: "customTimeoutMs",
+		onTimeout: "customOnTimeout",
+		autoResume: "customAutoResume",
 		apiKey: "customApiKey"
 	}
 };
@@ -371,6 +481,22 @@ function profileSpecs(provider) {
 					value
 				} : void 0;
 			}
+		},
+		{
+			field: names.onTimeout,
+			format: (value) => value === "pause" ? "pause" : "kill",
+			parse: (text) => text === "kill" || text === "pause" ? {
+				kind: "set",
+				value: text
+			} : void 0
+		},
+		{
+			field: names.autoResume,
+			format: (value) => String(value === true),
+			parse: (text) => text === "true" || text === "false" ? {
+				kind: "set",
+				value: text === "true"
+			} : void 0
 		}
 	];
 }
@@ -427,6 +553,8 @@ var E2bSettingsController = class {
 				const provider = this.provider();
 				this.failed = false;
 				if (field === "apiKey") this.secretRefs.set(provider, this.ref(provider));
+				if (field === "autoResume" && this.form.field(fields[provider].onTimeout).text !== "pause") return;
+				if (field === "onTimeout" && text === "kill") actions.edit(fields[provider].autoResume, "false");
 				actions.edit(fields[provider][field], text);
 			},
 			reset: (field) => actions.resetField(fields[this.provider()][field]),
@@ -567,6 +695,8 @@ var E2bSettingsController = class {
 			},
 			template: this.form.field(names.template),
 			timeoutMs: this.form.field(names.timeoutMs),
+			onTimeout: this.form.field(names.onTimeout),
+			autoResume: this.form.field(names.autoResume),
 			apiKey: this.form.field(names.apiKey).text,
 			credentialConfigured: credential?.configured ?? false,
 			credentialWritable: !duplicateRef && (credential?.writable ?? false),
@@ -580,12 +710,17 @@ function identifier(value) {
 	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
 }
+function validMinutes(minutes) {
+	return Number.isSafeInteger(minutes) && minutes > 0 && Number.isFinite(new Date(Date.now() + minutes * 6e4).getTime());
+}
 function action(value) {
-	if (value !== "pause" && value !== "destroy") throw new TypeError("Invalid E2B panel action");
-	return value;
+	if (value === "pause" || value === "resume" || value === "destroy") return value;
+	const renewal = value;
+	if (renewal?.kind === "renew" && validMinutes(renewal.minutes) && (renewal.shortenFrom === void 0 || typeof renewal.shortenFrom === "string")) return renewal;
+	throw new TypeError("Invalid E2B panel action");
 }
 function panelResult(value) {
-	if (value === "ok" || value === "stale" || value === "failed" || value === "busy") return value;
+	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "shorten" || value === "limit" || value === "denied" || value === "unsupported" || value === "network" || value === "unverified") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
 function parameter(name, typeSymbol, parse = identifier) {
@@ -641,6 +776,220 @@ const panelDescriptors = [{
 		decode: panelResult
 	}
 }];
+// src/client/lifecycle-controls.tsx
+const actions = {
+	display: "flex",
+	gap: 6,
+	flexWrap: "wrap"
+};
+const feedback = {
+	stale: "panel.stale",
+	busy: "panel.busy",
+	shorten: "panel.review",
+	limit: "panel.limit",
+	denied: "panel.denied",
+	unsupported: "panel.unsupported",
+	network: "panel.network",
+	unverified: "panel.unverified"
+};
+function LifecycleControls({ run, sandbox, now, t }) {
+	const lock = (0, react.useRef)(false);
+	const [mode, setMode] = (0, react.useState)();
+	const [pending, setPending] = (0, react.useState)();
+	const [message, setMessage] = (0, react.useState)();
+	const paused = sandbox.state === "paused" || sandbox.state === "unknown" && sandbox.lastState === "paused";
+	(0, react.useEffect)(() => {
+		setMode(void 0);
+		setMessage(void 0);
+	}, [paused]);
+	async function submit(action) {
+		if (lock.current) return;
+		lock.current = true;
+		setPending(action);
+		setMessage(void 0);
+		let result = "network";
+		try {
+			const response = await run(action, AbortSignal.timeout(35e3));
+			result = response.ok ? response.value : "failed";
+		} catch {} finally {
+			lock.current = false;
+			setPending(void 0);
+		}
+		if (result === "ok" || mode === "destroy") setMode(void 0);
+		if (result === "ok") {
+			if (typeof action === "object") setMessage("panel.renewed");
+		} else if (result === "failed") {
+			if (typeof action === "object") setMessage("panel.renewFailed");
+			else if (action === "resume") setMessage("panel.resumeFailed");
+			else if (action === "pause") setMessage("panel.pauseFailed");
+			else setMessage("panel.manageFailed");
+		} else setMessage(feedback[result]);
+	}
+	function show(next) {
+		setMode(next);
+		setMessage(void 0);
+	}
+	const confirm = mode === "destroy";
+	const disabled = !!pending;
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+		paused && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.storage") }),
+		sandbox.state === "running" && mode === "renew" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(RenewalForm, {
+			t,
+			now,
+			sandbox,
+			disabled,
+			cancel: () => show(),
+			submit
+		}),
+		sandbox.state !== "unknown" && mode !== "renew" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			role: "alert",
+			children: [
+				t("panel.destroyWarning"),
+				" ",
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: sandbox.sandboxId })
+			]
+		}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			style: actions,
+			children: [
+				!confirm && !paused && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled,
+					onClick: () => show("renew"),
+					children: t("panel.renew")
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled,
+					onClick: () => void submit("pause"),
+					children: t(pending === "pause" ? "panel.pausing" : "panel.pauseButton")
+				})] }),
+				!confirm && paused && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled,
+					onClick: () => void submit("resume"),
+					children: [t(pending === "resume" ? "panel.resuming" : "panel.resume"), message && !pending && " · " + t("panel.retry")]
+				}),
+				confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					disabled,
+					onClick: () => show(),
+					children: t("panel.cancel")
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled,
+					style: { color: "var(--dsw-alias-state-error-primary)" },
+					onClick: () => confirm ? void submit("destroy") : show("destroy"),
+					children: t(pending === "destroy" ? "panel.destroying" : confirm ? "panel.confirmDestroy" : "panel.destroyButton")
+				})
+			]
+		})] }),
+		message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+			role: "status",
+			children: t(message)
+		})
+	] });
+}
+function RenewalForm({ t, sandbox, now, disabled, cancel, submit }) {
+	const group = (0, react.useId)();
+	const [preset, setPreset] = (0, react.useState)(30);
+	const [custom, setCustom] = (0, react.useState)("45");
+	const minutes = preset === "custom" ? Number(custom) : preset;
+	const valid = validMinutes(minutes);
+	const estimate = now + minutes * 6e4;
+	const shorter = valid && estimate < Date.parse(sandbox.endAt);
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("fieldset", {
+		disabled,
+		style: {
+			display: "grid",
+			gap: 8,
+			minWidth: 0,
+			margin: 0,
+			padding: 0,
+			border: 0
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("legend", { children: t("panel.keepFor") }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				style: actions,
+				children: [
+					10,
+					30,
+					60
+				].map((value) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+					name: group,
+					type: "radio",
+					checked: preset === value,
+					onChange: () => setPreset(value)
+				}), value === 60 ? "1 " + t("panel.hour") : value + " " + t("panel.minutes")] }, value))
+			}),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					...actions,
+					alignItems: "center"
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						name: group,
+						type: "radio",
+						checked: preset === "custom",
+						onChange: () => setPreset("custom")
+					}), t("panel.custom")] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Input, {
+						"aria-label": t("panel.minutes"),
+						type: "number",
+						min: 1,
+						step: 1,
+						value: custom,
+						style: { width: 76 },
+						onFocus: () => setPreset("custom"),
+						onChange: (event) => setCustom(event.target.value)
+					}),
+					t("panel.minutes")
+				]
+			}),
+			valid ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+				t("panel.estimate"),
+				" · ",
+				new Date(estimate).toLocaleString()
+			] }) : /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				role: "alert",
+				children: t("panel.invalidMinutes")
+			}),
+			shorter && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+				role: "alert",
+				children: [
+					t("panel.shorten"),
+					" ",
+					minutes,
+					" ",
+					t("panel.minutes")
+				]
+			}),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: actions,
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					onClick: cancel,
+					children: t(shorter ? "panel.keep" : "panel.cancel")
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "primary",
+					size: "sm",
+					disabled: !valid || disabled,
+					onClick: () => submit({
+						kind: "renew",
+						minutes,
+						shortenFrom: shorter ? sandbox.endAt : void 0
+					}),
+					children: t(disabled ? "panel.renewing" : shorter ? "panel.confirmShorten" : "panel.confirmRenew")
+				})]
+			})
+		]
+	});
+}
 // src/client/panel-details.tsx
 function duration(ms, t) {
 	if (!Number.isFinite(ms)) return "—";
@@ -687,8 +1036,8 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 	];
 	if (sandbox.state === "unknown") {
 		if (sandbox.lastState) rows.push([t("panel.lastState"), t(sandbox.lastState === "running" ? "panel.running" : "panel.paused")]);
-		if (Number.isFinite(expiry)) rows.push([t("panel.endAt"), new Date(expiry).toLocaleString()]);
 	}
+	if (sandbox.state !== "paused" && Number.isFinite(expiry)) rows.push([t("panel.endAt"), new Date(expiry).toLocaleString()]);
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 		style: {
 			display: "grid",
@@ -723,82 +1072,14 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 				" · ",
 				duration(now - item.startedAt, t)
 			] }, item.id))] }),
-			selectionId && sandbox.state !== "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Controls, {
+			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(LifecycleControls, {
 				t,
-				canPause: sandbox.state === "running",
-				id: sandbox.sandboxId,
+				sandbox,
+				now,
 				run: (action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)
 			}, selectionId)
 		]
 	});
-}
-function Controls({ run, canPause, t, id }) {
-	const lock = (0, react.useRef)(false);
-	const [confirm, setConfirm] = (0, react.useState)(false);
-	const [pending, setPending] = (0, react.useState)();
-	const [message, setMessage] = (0, react.useState)();
-	async function submit(action) {
-		if (lock.current) return;
-		lock.current = true;
-		setPending(action);
-		setMessage(void 0);
-		try {
-			const result = await run(action, AbortSignal.timeout(35e3));
-			if (!result.ok || result.value === "failed") setMessage("panel.manageFailed");
-			else if (result.value === "busy") setMessage("panel.busy");
-			else if (result.value === "stale") setMessage("panel.stale");
-		} catch {
-			setMessage("panel.manageFailed");
-		} finally {
-			lock.current = false;
-			setPending(void 0);
-			setConfirm(false);
-		}
-	}
-	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-		confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-			role: "alert",
-			children: [
-				t("panel.destroyWarning"),
-				" ",
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: id })
-			]
-		}),
-		/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-			style: {
-				display: "flex",
-				gap: 6,
-				flexWrap: "wrap"
-			},
-			children: [
-				canPause && !confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-					variant: "outline",
-					size: "sm",
-					disabled: !!pending,
-					onClick: () => void submit("pause"),
-					children: t(pending === "pause" ? "panel.pausing" : "panel.pauseButton")
-				}),
-				confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-					size: "sm",
-					disabled: !!pending,
-					onClick: () => setConfirm(false),
-					children: t("panel.cancel")
-				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-					variant: "outline",
-					size: "sm",
-					disabled: !!pending,
-					style: { color: "var(--dsw-alias-state-error-primary)" },
-					onClick: () => confirm ? void submit("destroy") : setConfirm(true),
-					children: t(pending === "destroy" ? "panel.destroying" : confirm ? "panel.confirmDestroy" : "panel.destroyButton")
-				})
-			]
-		}),
-		message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-			role: "status",
-			children: t(message)
-		})
-	] });
 }
 // src/client/session-panel.ts
 const TOOL_LABELS = {

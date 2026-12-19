@@ -1,6 +1,11 @@
 /** English and Chinese E2B settings copy. */
 
 export type E2bSettingsKey =
+  | 'onTimeout' | 'timeoutKill' | 'timeoutPause' | 'autoResume' | 'autoResumeHint' | 'lifecycleHint' | 'pauseGuide'
+  | 'panel.renew' | 'panel.renewing' | 'panel.renewed' | 'panel.confirmRenew' | 'panel.resuming' | 'panel.storage'
+  | 'panel.keepFor' | 'panel.custom' | 'panel.minutes' | 'panel.estimate' | 'panel.invalidMinutes'
+  | 'panel.shorten' | 'panel.confirmShorten' | 'panel.keep' | 'panel.limit' | 'panel.denied' | 'panel.unsupported' | 'panel.network'
+  | 'panel.unverified' | 'panel.renewFailed' | 'panel.pauseFailed' | 'panel.resumeFailed' | 'panel.retry' | 'panel.review'
   | 'invalidRegion'
   | 'provider' | 'aliyun' | 'custom' | 'invalidOther' | 'customUrlHint' | 'customDomainHint' | 'customTemplateHint' | 'title' | 'apiUrl' | 'apiUrlHint' | 'domain' | 'domainHint' | 'template' | 'templateHint'
   | 'timeoutMs' | 'timeoutHint' | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'clearKey'
@@ -15,6 +20,24 @@ export type E2bSettingsKey =
 
 export const en: Record<E2bSettingsKey, string> = {
   invalidRegion: 'Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.',
+  onTimeout: 'On timeout', timeoutKill: 'Destroy', timeoutPause: 'Pause', autoResume: 'Resume on incoming requests',
+  lifecycleHint: 'Applies to new sandboxes. Enable pause for your account and template first. Storage fees may apply while paused.',
+  autoResumeHint: 'Choose Pause to allow requests to wake the sandbox.',
+  pauseGuide: 'Alibaba Cloud defaults to at least 10 minutes idle before auto-pause, up to 24 hours active and 7 days in deep sleep. Check your quota.',
+  'panel.renew': 'Renew', 'panel.renewing': 'Renewing…', 'panel.renewed': 'Renewed', 'panel.confirmRenew': 'Confirm renewal',
+  'panel.resuming': 'Resuming…', 'panel.storage': 'Your provider may charge for storage while paused.',
+  'panel.keepFor': 'Keep for this long from now', 'panel.custom': 'Custom', 'panel.minutes': 'minutes',
+  'panel.estimate': 'Estimated expiry', 'panel.invalidMinutes': 'Enter a positive whole number of minutes.',
+  'panel.shorten': 'This will shorten the remaining time to', 'panel.confirmShorten': 'Confirm shorter time', 'panel.keep': 'Keep current time',
+  'panel.review': 'The deadline has changed. Review the remaining time before confirming.',
+  'panel.limit': 'The service rejected this duration. Check the limits for your plan.',
+  'panel.denied': 'The service denied this operation. Check your API key and permissions.',
+  'panel.unsupported': 'This feature is unavailable. Check service support and enable it for your account and template.',
+  'panel.network': 'Connection interrupted. Check the latest status and try again.',
+  'panel.unverified': 'Could not confirm the change. Check the last verified expiry before retrying.',
+  'panel.renewFailed': 'Renewal failed. Showing the last verified expiry. Try again.',
+  'panel.pauseFailed': 'Pause failed. Check pause access for this account and template, then retry.',
+  'panel.resumeFailed': 'Resume failed. Check pause access for this template and try again.', 'panel.retry': 'Retry',
   title: 'E2B Sandbox', provider: 'Sandbox service', aliyun: 'Alibaba Cloud', custom: 'Custom E2B',
   invalidOther: 'Check the fields in the other service profile before saving.',
   customUrlHint: 'Control API URL for your E2B service.', customDomainHint: 'Domain used for sandbox hosts, without a scheme.',
@@ -46,6 +69,22 @@ export const en: Record<E2bSettingsKey, string> = {
 
 export const zh: Record<E2bSettingsKey, string> = {
   invalidRegion: '请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。',
+  onTimeout: '到期处理', timeoutKill: '销毁', timeoutPause: '暂停', autoResume: '收到请求时自动恢复',
+  lifecycleHint: '仅对新建沙箱生效。请先在服务商控制台为账号和模板开通暂停，暂停期间可能收取存储费用。',
+  autoResumeHint: '选择到期暂停后，可启用请求唤醒。',
+  pauseGuide: '阿里云默认配额下，自动深休眠至少需空闲 10 分钟，单次活跃最长 24 小时，深休眠最长 7 天。以账号配额为准。',
+  'panel.renew': '续期', 'panel.renewing': '正在续期…', 'panel.renewed': '已续期', 'panel.confirmRenew': '确认续期',
+  'panel.resuming': '恢复中…', 'panel.storage': '暂停期间可能按服务商规则收取存储费用。',
+  'panel.keepFor': '从现在起保留', 'panel.custom': '自定义', 'panel.minutes': '分钟', 'panel.estimate': '预计到期',
+  'panel.invalidMinutes': '请输入有效的正整数分钟数。', 'panel.shorten': '剩余时间将缩短为从现在起',
+  'panel.confirmShorten': '确认缩短', 'panel.keep': '保留当前时长', 'panel.review': '到期时间已变化，请核对剩余时间后再确认。',
+  'panel.limit': '服务商拒绝了该时长，请检查套餐的时长限制。',
+  'panel.denied': '服务商拒绝了该操作，请检查 API Key 及账号权限。',
+  'panel.unsupported': '该功能当前不可用，请在服务商控制台检查功能支持情况，并为账号和模板开通。',
+  'panel.network': '网络连接中断，请核对最新状态后重试。', 'panel.unverified': '暂时无法确认变更，请核对最近确认的到期时间后重试。',
+  'panel.renewFailed': '续期失败，当前显示最近确认的到期时间，请重试。',
+  'panel.pauseFailed': '暂停失败，请检查账号和模板是否已开通暂停后重试。',
+  'panel.resumeFailed': '恢复失败，请检查模板的暂停权限后重试。', 'panel.retry': '重试',
   title: 'E2B 沙箱', provider: '沙箱服务', aliyun: '阿里云极速版', custom: '自定义 E2B',
   invalidOther: '请检查另一组服务配置中的无效字段后再保存。',
   customUrlHint: '填写兼容 E2B 的服务 API 地址。', customDomainHint: '填写沙箱主机域名，省略协议头。',
