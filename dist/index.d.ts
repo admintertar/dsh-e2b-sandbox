@@ -6,7 +6,32 @@ import z from "@deepseek-ai/schemastery";
 import { FileSystem } from "@deepseek-ai/dsh-fs";
 import { WorkingDirectoryService } from "@deepseek-ai/dsh-working-directory";
 import { Agent } from "@deepseek-ai/dsh-agent";
-import { CommandExitError, Sandbox } from "e2b";
+import { Sandbox } from "e2b";
+/** Wire values for a separate, session-authorized subscription. */
+interface CommandChunk {
+  sequence: number;
+  stream: 'stdout' | 'stderr';
+  text: string;
+  at: number;
+}
+interface CommandView {
+  id: string;
+  callId: string;
+  commandPreview?: string;
+  status: 'starting' | 'running' | 'stopping' | 'stopped' | 'done' | 'failed' | 'disconnected' | 'canceled';
+  startedAt: number;
+  endedAt?: number;
+  exitCode?: number;
+  truncated: boolean;
+  chunks: readonly CommandChunk[];
+  stderrTail?: string;
+}
+interface CommandSnapshot {
+  sessionId: string;
+  sandboxId: string;
+  selectionId: string;
+  commands: CommandView[];
+}
 interface UploadProgress {
   phase: 'transfer' | 'merge' | 'verify' | 'commit';
   confirmed: number;
@@ -64,6 +89,8 @@ declare class PanelState {
 type PanelAction = 'pause' | 'destroy';
 type PanelResult = 'ok' | 'stale' | 'failed' | 'busy';
 interface PanelRemote {
+  output(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): AsyncIterable<CommandSnapshot>;
+  stop(sessionId: string, sandboxId: string, selectionId: string, id: string, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
 }
@@ -71,6 +98,24 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceMap {
     e2bSandboxPanel: PanelRemote;
   }
+}
+/** Active calls remain independently addressable, even when DSH reuses a call ID. */
+declare class CommandStore {
+  private readonly tasks;
+  private readonly listeners;
+  private readonly history;
+  closed: boolean;
+  snapshot(): CommandView[];
+  subscribe(listener: () => void): () => void;
+  private notify;
+  run(sandbox: Sandbox, callId: string, command: string, cwd: string | undefined, signal: AbortSignal, preview?: string): Promise<{
+    exitCode: number;
+    stdout: string;
+    stderr: string;
+    truncated: boolean;
+  }>;
+  stop(id: string, sandbox: Sandbox, signal: AbortSignal): Promise<PanelResult>;
+  close(): void;
 }
 /** The only sandbox metadata projected into Agent results. */
 interface SandboxView {
@@ -121,8 +166,16 @@ declare class SandboxRuntime extends Service {
   destroy(agent: Agent, signal: AbortSignal): Promise<boolean>;
   /** Perform a panel lifecycle action only against the exact session selection shown to the user. */
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal, allowed: () => boolean): Promise<PanelResult>;
-  /** The SDK throws on non-zero process exits. Preserve exit status and both output streams. */
-  run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal): Promise<import("e2b").CommandResult | CommandExitError>;
+  commandSelection(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<{
+    commands: CommandStore;
+    sandbox: Sandbox;
+  } | undefined>;
+  run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, callId?: string, preview?: string): Promise<{
+    exitCode: number;
+    stdout: string;
+    stderr: string;
+    truncated: boolean;
+  }>;
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
   dispose(): void;
 }

@@ -17,7 +17,6 @@ const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024
 const WORKSPACE_DIR = '/home/user/workspace'
 const MAX_WORKSPACE_FILES = 10_000
 const MAX_WORKSPACE_BYTES = 256 * 1024 * 1024
-const MAX_COMMAND_OUTPUT_CHARS = 100_000
 
 /** Register all E2B tools for the calling Host plugin fiber. */
 export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
@@ -125,11 +124,8 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
     timeoutMs: 120_000,
     async execute(args, exec) {
       if (args.cwd !== undefined && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(['cwd must be an absolute path inside the sandbox'])
-      const result = await runtime.run(requireAgent(exec), args.command, args.cwd, exec.signal)
-      const stdout = result.stdout.slice(0, MAX_COMMAND_OUTPUT_CHARS)
-      const remaining = Math.max(0, MAX_COMMAND_OUTPUT_CHARS - stdout.length)
-      const stderr = result.stderr.slice(0, remaining)
-      return { exitCode: result.exitCode, stdout, stderr, truncated: stdout.length < result.stdout.length || stderr.length < result.stderr.length }
+      const result = await runtime.run(requireAgent(exec), args.command, args.cwd, exec.signal, exec.callId, safeCommandPreview(args))
+      return { ...result, truncated: result.truncated ?? false }
     },
   }))
 
