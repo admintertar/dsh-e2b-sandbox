@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { FileType } from 'e2b'
 import { registerTools } from '../src/tools.js'
 
-function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<string, Uint8Array>, failWriteAt?: number, failCleanup?: boolean, failAssembly?: boolean, corruptAssembly?: boolean, afterWrite?: (controller: AbortController) => void } = {}) {
+function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<string, Uint8Array>, failWriteAt?: number, failCleanup?: boolean, failAssembly?: boolean, corruptAssembly?: boolean, afterWrite?: (controller: AbortController) => void, switchWorkspaceAfterTargetRead?: number, targetDirectoryBeforeReplace?: boolean } = {}) {
   const local = options.local ?? new Map([
     ['/workspace/same.txt', new TextEncoder().encode('local version')],
     ['/workspace/new.txt', new TextEncoder().encode('new file')],
@@ -14,6 +14,8 @@ function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<
   const toolDefinitions = new Map<string, { execute(args: Record<string, unknown>, exec: unknown): Promise<unknown> }>()
   const controller = new AbortController()
   let writeCount = 0
+  let targetReadCount = 0
+  let currentWorkspace = '/workspace'
   const writeSizes: number[] = []
   let sandbox = {
     sandboxId: 'sandbox-test',
@@ -28,6 +30,10 @@ function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<
       async read(path: string) {
         const content = remote.get(path)
         if (content === undefined) throw new Error(`missing remote file ${path}`)
+        if (path === '/home/user/workspace/same.txt') {
+          targetReadCount += 1
+          if (targetReadCount === options.switchWorkspaceAfterTargetRead) currentWorkspace = '/another-workspace'
+        }
         return new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(content); controller.close() } })
       },
       async write(path: string, data: ArrayBuffer | string) {
@@ -60,10 +66,30 @@ function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<
           return { exitCode: 0 }
         }
         if (command.startsWith(': >')) { remote.set(paths[0], new Uint8Array()); return { exitCode: 0 } }
+        if (command.startsWith('mv -fT --')) {
+          const [source, destination] = paths
+          const content = remote.get(source)
+          if (!content) throw new Error('missing temporary source')
+          if (options.targetDirectoryBeforeReplace) {
+            remote.delete(destination)
+            remoteDirs.add(destination)
+          }
+          if (remoteDirs.has(destination)) throw new Error('destination is a directory')
+          remote.set(destination, content)
+          remote.delete(source)
+          return { exitCode: 0 }
+        }
         if (command.startsWith('mv -f --')) {
           const [source, destination] = paths
           const content = remote.get(source)
           if (!content) throw new Error('missing temporary source')
+          if (options.targetDirectoryBeforeReplace) {
+            remote.delete(destination)
+            remoteDirs.add(destination)
+            remote.set(destination + '/' + source.slice(source.lastIndexOf('/') + 1), content)
+            remote.delete(source)
+            return { exitCode: 0 }
+          }
           remote.set(destination, content)
           remote.delete(source)
           return { exitCode: 0 }
@@ -82,7 +108,7 @@ function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<
     effect() { return () => undefined },
     workingDirectory: {
       async ensure() { return '/workspace' },
-      get() { return '/workspace' },
+      get() { return currentWorkspace },
       host(): { id: string; cwd: string } | undefined { return undefined },
     },
     fs: {
@@ -224,6 +250,40 @@ describe('E2B workspace upload duplicate confirmation', () => {
     expect(result).toMatchObject({ status: 'partial', uploaded: 0, confirmed_bytes: 8 * 1024 * 1024 })
     expect(result.failed_files).toEqual(expect.arrayContaining([expect.objectContaining({ status: 'cleanup_failed' })]))
     expect(harness.remote.get('/home/user/workspace/same.txt')).toEqual(original)
+  })
+
+  it('rechecks the selected workspace after the final remote fingerprint read', async () => {
+    const original = new TextEncoder().encode('old remote')
+    const harness = createHarness({
+      local: new Map([['/workspace/same.txt', new TextEncoder().encode('new local')]]),
+      remote: new Map([['/home/user/workspace/same.txt', original]]),
+      switchWorkspaceAfterTargetRead: 4,
+    })
+    const scan = await harness.upload({})
+
+    const result = await harness.upload({ overwrite_scan_id: scan.scan_id, overwrite_paths: ['same.txt'] })
+
+    expect(result).toMatchObject({ status: 'partial', failed_files: [{ path: 'same.txt', status: 'failed', stage: 'recheck' }] })
+    expect(harness.remote.get('/home/user/workspace/same.txt')).toEqual(original)
+    expect([...harness.remote.keys()].filter(path => path.includes('.dsh-upload-'))).toEqual([])
+  })
+
+  it('does not move an assembled file into a directory created before replacement', async () => {
+    const original = new TextEncoder().encode('old remote')
+    const targetPath = '/home/user/workspace/same.txt'
+    const harness = createHarness({
+      local: new Map([['/workspace/same.txt', new TextEncoder().encode('new local')]]),
+      remote: new Map([[targetPath, original]]),
+      targetDirectoryBeforeReplace: true,
+    })
+    const scan = await harness.upload({})
+
+    const result = await harness.upload({ overwrite_scan_id: scan.scan_id, overwrite_paths: ['same.txt'] })
+
+    expect(result).toMatchObject({ status: 'partial', failed_files: [{ path: 'same.txt', status: 'failed', stage: 'replace' }] })
+    expect(harness.remoteDirs.has(targetPath)).toBe(true)
+    expect([...harness.remote.keys()].some(path => path.startsWith(targetPath + '/'))).toBe(false)
+    expect([...harness.remote.keys()].filter(path => path.includes('.dsh-upload-'))).toEqual([])
   })
 
   it.each(['assembly', 'verification'])('keeps the old target after %s failure', async failure => {

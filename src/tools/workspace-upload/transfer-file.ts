@@ -59,12 +59,15 @@ export async function uploadFileAtomically(
     stage = 'recheck'
     signal.throwIfAborted()
     checkWorkspace()
-    if (!sameFingerprint(expectedRemote, await remoteFingerprint(sandbox, path, signal))) {
+    const currentRemote = await remoteFingerprint(sandbox, path, signal)
+    signal.throwIfAborted()
+    checkWorkspace()
+    if (!sameFingerprint(expectedRemote, currentRemote)) {
       throw new Error('remote target changed during upload')
     }
 
     stage = 'replace'
-    await sandbox.commands.run('mv -f -- ' + shellQuote(assemblyPath) + ' ' + shellQuote(path), { signal, timeoutMs: 115_000 })
+    await sandbox.commands.run('mv -fT -- ' + shellQuote(assemblyPath) + ' ' + shellQuote(path), { signal, timeoutMs: 115_000 })
     status = 'uploaded'
     failure = ''
   } catch (error) {
