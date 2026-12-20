@@ -5,7 +5,7 @@
 - 分支  `codex/issue-12-7f5fed55`
 - Worktree  `../e2b-issue-12-7f5fed55`
 - 执行会话  `执行会话 #12 · 沙箱配置与预设 · 7f5fed55`
-- 文档状态  返修开发中；目标 4 的创建后查询错误脱敏正在重新验证
+- 文档状态  Box 复验中；目标 4 的创建后查询错误脱敏专项已通过，dist 已取回，最终提交复验待完成
 
 ## 需求目标
 
@@ -18,7 +18,7 @@
 | 1 | 创建后核对真实模板、服务公开规格、项目 metadata 和网络范围，升级旧设置仍可用，按能力启用字段 | DSH 设置 / E2B 沙箱预设，Session Panel 创建和 SDK 请求 | 保存旧格式设置后读取有效；创建请求携带经服务确认的模板、timeout、业务 metadata 与支持的网络配置；可选 CPU/内存输入仅对阿里云开放，创建结果显示服务确认值 | 请求或界面出现未确认规格、业务 metadata 未传递或出现在凭据位置、旧设置无法读取 | 旧配置和 SDK 创建模拟测试、完整构建、Box 远端头验证 | 通过，见第 2 轮实测 |
 | 2 | 列表分页、状态和业务标记筛选、手动选择；连接失败/无权保留既有选择；创建超时核实结果不重复创建 | `e2b_list_sandbox_page` 与 Session Panel 的状态/项目筛选、分页和手动连接 | 连续获取页并保留筛选；只有服务确认新目标后才替换选择；创建请求超时后按请求标记查询；命中返回既有结果且不再次 POST；结果未确定时 Host 拒绝下一次创建，直到查询命中 | 只取固定首 50 条、连接失败清空选择、未知创建结果自动重发创建 | 分页/过滤/竞态/超时与无权连接 HTTP mock 测试、全量套件 | 通过，面板与专项联合验证 |
 | 3 | 服务校验允许/拒绝网络清单；策略更新展示完整 diff，保留凭证规则；原规则未知时禁止清空 | `e2b_prepare_network_update` / `e2b_apply_network_update` 两阶段确认工具 | 按服务能力验证格式；确认前显示旧值、新值及凭证规则；旧规则读取失败时保存禁用；Host 的服务适配层提交完整策略 | 清空策略或丢弃凭证规则、无权限和后端不支持被伪装为成功 | 策略单元测试、SDK 模拟、真实阻止写入 | 通过，真实阻止写入与模拟完整策略 |
-| 4 | 区分未开通、缺少授权、后端不支持、临时失败；metadata 只检索；凭据只在 Host | 端点和 capability 状态、列表/创建操作及错误提示 | 每种状态使用独立错误码/文案和重试条件；metadata 是非敏感业务标签，SDK/API key 在 Host 解析，不进入客户端投影或业务 metadata | 错误合并成通用成功/空值、密钥到客户端或 metadata、临时错误触发不可逆变更 | 分类器测试、远端请求断言、dist 投影检查和完整 build | 未验证（返修中）：旧错误分类和不存在 ID 的真实验收保留为历史；创建成功后 getInfo 回显 key 的新回归尚待 Box 与 Desktop 复验 |
+| 4 | 区分未开通、缺少授权、后端不支持、临时失败；metadata 只检索；凭据只在 Host | 端点和 capability 状态、列表/创建操作及错误提示 | 每种状态使用独立错误码/文案和重试条件；metadata 是非敏感业务标签，SDK/API key 在 Host 解析，不进入客户端投影或业务 metadata | 错误合并成通用成功/空值、密钥到客户端或 metadata、临时错误触发不可逆变更 | 分类器测试、远端请求断言、dist 投影检查和完整 build | 未验证（最终 Box 提交复验及 Desktop 最小真实验收待完成）；当前 Box 六个专项已 50/50，通过测试检查虚构 key 的实际错误 message/stack、DELETE 清理与原选择保留 |
 
 ## SDK 与服务契约补充核查
 
@@ -130,14 +130,15 @@ sbx-f6…eea7b    template-3nha    running      [连接沙箱]
 
 | 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
 | --- | --- | --- | --- | --- |
-| 快速检查 | 旧 config/defaults、Host credential environment refs、错误分类、分页 query、创建超时核实、无权连接保留旧选中、网络 diff 与规则保留、session selector | `vitest run test/issue-12-configuration.test.ts test/issue-12-selection.test.ts test/settings-controller.test.ts test/runtime.test.ts test/client-panel.test.ts test/panel-remote.test.ts` | 48 tests passed，生产文件≤400行、测试文件≤600行，`git diff --check` 通过 | 本机 |
-| 专项测试 | SDK 模拟创建、分页与网络更新，HTTP 模拟连接失败；分页/权限/超时/重试/授权泄漏 | 六个指定 Vitest 文件 | 48 tests passed，远端请求断言和失败选择保留通过 | main3 |
-| 全量测试 | 全量单测、typecheck/build，核对 `dist/` 无漂移 | `npm test && npm run typecheck && npm run build && git diff --exit-code -- dist` | 95 tests passed，typecheck/build 成功且 dist 无漂移 | main3 |
+| 快速检查 | 旧 config/defaults、Host credential environment refs、错误分类、分页 query、创建超时核实、无权连接保留旧选中、网络 diff 与规则保留、session selector | `vitest run test/issue-12-configuration.test.ts test/issue-12-selection.test.ts test/settings-controller.test.ts test/runtime.test.ts test/client-panel.test.ts test/panel-remote.test.ts` | 50 tests passed，生产文件≤400行、测试文件≤600行，`git diff --check` 通过 | main3 |
+| 专项测试 | SDK 模拟创建、分页与网络更新，HTTP 模拟连接失败；分页/权限/超时/重试/授权泄漏 | 六个指定 Vitest 文件 | 50 tests passed，远端请求断言和失败选择保留通过 | main3 |
+| 全量测试 | 全量单测、typecheck/build，核对 `dist/` 无漂移 | `npm test && npm run typecheck && npm run build && git diff --exit-code -- dist` | 97 tests passed，typecheck/build 成功且 dist 无漂移 | main3 |
 | Desktop 验收 | 真实 Agent 创建配置沙箱、筛选/连接、拒绝无权操作、核对错误类别与敏感值边界 | DSH Desktop、真实 Agent 消息与设置 UI | 对照两张等宽 UI 草图核查创建、筛选、分页、手动选择和失败状态，metadata 可检索且凭据不出现 | 本机 FIFO 队首 |
 
 ## 云沙箱验证计划
 
 - 在候选分支推送并回读远端后向调度会话申请 main3 或其他空闲 Box，估计 15 分钟，用于依赖安装、Issue 专项、全量测试、typecheck、build 和 dist 核对。
+- PR #32 脱敏返修在 main3 checkout 远端 `d4aa72ebd130e26b0da7cc7a9a6394dad2a8b041`。`npm ci` 成功，六个专项 50/50、`npm test` 97/97、`npm run typecheck` 与 `npm run build` 均通过。build 更新 `dist/index.js`，Box SHA-256 为 `86d5df4c889821c7d8d30a1047b11443194faabc1349f45c40908c67b58a7dfe`，已通过 Box CLI 取回并核对；在新提交 SHA 上复验待执行。
 - main3 已在 `/workspace/e2b/12-7f5fed55` 从 GitHub fetch 专属分支。`npm ci` 已在前一 Box 阶段完成，最终提交复验重新 fetch 了远端头。
 - 最终 Box 复验已运行六个专项（48/48）、`npm test`（95/95）、`npm run typecheck`、`npm run build`，并通过 `git diff --exit-code -- dist`。最终构建后工作树干净。
 - 构建产物四个文件从 Box 取回并在本机按 SHA-256 核对。Box 使用模拟服务，Desktop 使用已配置的深圳服务。
@@ -157,6 +158,7 @@ sbx-f6…eea7b    template-3nha    running      [连接沙箱]
 | 2026-12-20 | 实现和本机轻量验证 | 增加 preset 配置与 Host environment credential refs、分页筛选、创建超时 metadata 核实、network 两阶段 diff/确认、错误分类、Session Panel selector Remote | 6 个专项 Vitest 文件 48 tests passed；无权连接的 HTTP mock 保留原选择 | Box 专项/全量验证 |
 | 2026-12-20 | Box 首轮与修复 | main3 从 GitHub checkout `d4312a0`，`npm ci`、专项 48 tests、`npm test` 95 tests 通过。typecheck 报告 SandboxNetworkInfo 没有 allowInternetAccess 字段，以及工具 JSON schema 接口要求 JsonValue | 首轮 typecheck 完整诊断已保存于 Box `/tmp/issue-12-typecheck.log`；修复改为读取 SandboxInfo 顶层 flag，并从 tool 执行器返回 JSON literal projection。随后在本机重跑 48 个专项通过 | 推送修复头并让 main3 对最新 SHA 重跑专项、typecheck、全量测试、build 与 dist 检查 |
 | 2026-12-20 | Box 最终提交复验 | main3 fetch 并 checkout `c43c4e9b201aa2a1a3a5329987288afe848097d3`；六个专项 48/48、全量 95/95、typecheck、build 全通过，`dist/` 无漂移且工作树干净 | Box shell 完整命令输出；本机回读四个 dist SHA-256 与 Box 一致 | 进入 Desktop FIFO，真实 DSH Agent 与 UI 验收 |
+| 2026-12-20 | PR #32 凭据脱敏返修 Box 首轮 | main3 从 GitHub checkout `d4aa72ebd130e26b0da7cc7a9a6394dad2a8b041`。`npm ci`、六个专项 50/50、全量 97/97、typecheck、build 通过。build 只更新 `dist/index.js` 并已从 main3 下载到 worktree，SHA-256 `86d5df4c889821c7d8d30a1047b11443194faabc1349f45c40908c67b58a7dfe` | `/tmp/issue-12-specialized.log`、`/tmp/issue-12-npm-test.log`、`/tmp/issue-12-typecheck.log`、`/tmp/issue-12-build.log`；Box 目录仍在旧提交，最终 SHA 复验待执行 | 提交 dist 与开发记录，推送后让 Box fetch 最终 SHA 复跑检查 |
 | 2026-12-20 | Desktop 第 2 轮 | 从独立 tgz 安装并回读 desktop profile 四个文件摘要，设置页和会话面板加载成功 | [验收记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/12#issuecomment-7882015862) | 修正连接 404 分类 |
 | 2026-12-20 | 返修 | SDK 抛出未携带状态码的 SandboxNotFoundError。复用 isMissingSandbox，返回脱敏原始错误 | HTTP 404 修复前复现临时故障误报，修复后 403 和 404 均保留 sb-valid，本机专项 48/48 | Box 拉取返修分支并更新 dist，重新申请 FIFO |
 | 2026-12-20 | 返修 Box 复验 | main3 从 GitHub 拉取 c88583d，取回 dist/index.js 单行变化。再次从远端拉取 d510291 | npm ci、六个专项 48/48、全量 95/95、typecheck、build、dist 无漂移和干净工作树通过，已释放并回读空闲 | 待调度安排 Desktop 补验 |

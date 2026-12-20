@@ -28097,7 +28097,7 @@ var SandboxProvisioning = class {
 				} catch {
 					this.hooks.warnCleanup(sandbox.sandboxId);
 				}
-				throw error;
+				throw serviceFailure(error, redact, "selecting a created sandbox");
 			}
 		} finally {
 			this.creating.delete(fence);
