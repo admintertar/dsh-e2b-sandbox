@@ -5,7 +5,7 @@
 - 分支  `codex/issue-12-7f5fed55`
 - Worktree  `../e2b-issue-12-7f5fed55`
 - 执行会话  `执行会话 #12 · 沙箱配置与预设 · 7f5fed55`
-- 文档状态  Desktop 第 2 轮发现连接错误分类问题，原分支返修，待 Box 与 Desktop 复验
+- 文档状态  Desktop 第 2 轮发现连接错误分类问题，原分支返修及 Box 复验通过，待 Desktop 补验
 
 ## 需求目标
 
@@ -97,41 +97,33 @@
 ### 创建预设与网络策略完整变更
 
 ```text
-┌──────────────────────────────────────────────────────────────────────┐
-│ 设置 / E2B 沙箱 / 创建预设                                           │
-│ 服务 [阿里云极速版]   地域 cn-shenzhen     能力 已确认                 │
-│ 项目标记 [project-development                  ]                      │
-│ 模板   [code-interpreter-v1                  ] CPU [2] 内存 MiB [4096]             │
-│ 生命周期 [300000 ms]  [暂停 ▼]  环境变量 [NAME=value / @credential:REF]      │
-│ 网络范围 允许 [api.example.com]  拒绝 [0.0.0.0/0]  规则 [2 条 Host 内]      │
-│ 服务能力  模板✓  metadata✓ 规格✓  网络策略✓  custom: 未验证       │
-│                                                                      │
-│ Agent 操作  e2b_prepare_network_update → 查看完整脱敏 diff         │
-│                  当前                           保存后               │
-│ 公网             允许                           限定                 │
-│ 允许列表         无                             api.example.com      │
-│ 拒绝列表         无                             0.0.0.0/0            │
-│ 凭证规则         2 条                           保留 2 条            │
-│ [取消]  e2b_apply_network_update(confirmation_id, confirmed=true)   │
-└──────────────────────────────────────────────────────────────────────┘
+设置 → E2B 沙箱 → 阿里云极速版 / cn-shenzhen
+模板 [template-3nha]       超时 [600000 ms]  到期 [销毁]
+项目 [issue12-7f5fed55]    环境 [NAME=@credential:REF]
+CPU  [服务默认]            内存 [服务默认]    [保存]
+允许 [api.example.com]      拒绝 [0.0.0.0/0]
+自定义服务 → 隐藏未确认的规格、环境与网络字段
+
+Agent → prepare_network_update（完整策略示例）
+                 当前              确认后
+公网             关闭              关闭
+允许             api.example.com   api.example.com
+拒绝             空                0.0.0.0/0
+凭证规则         1 条              保留 1 条
+代理             无                无
+[取消] / apply_network_update(confirmation_id, confirmed=true)
+缺少完整策略 → 阻止写入（本轮真实服务）
 ```
 
 ### 查找和手动选择已有沙箱
 
 ```text
-┌──────────────────────────────────────────────────────────────────────┐
-│ 选择沙箱                                           [关闭]            │
-│ 状态 [运行中 ▼]  项目标记 [my-project] [查询]                      │
-│                                                                      │
-│ ID          模板                 状态       操作       │
-│ sbx-a8f32b  code-interpreter-v1  当前       [详情]     │
-│ sbx-c7a128  code-interpreter-v1  运行中     [连接]     │
-│ [加载更多] [按当前设置预设创建沙箱]                                  │
-│                                                                      │
-│ 连接中… → 已连接，切换当前目标                                       │
-│ 无权/临时失败 → 保留 sbx-a8f32b [重试]                              │
-│ 创建超时 → 查询请求标记，结果不明时禁止再次创建                     │
-└──────────────────────────────────────────────────────────────────────┘
+会话面板 → E2B 沙箱 → 运行中 → 选择沙箱
+状态 [运行中 ▼]    项目标记 [issue12-7f5fed55]  [查询]
+sbx-f6…eea7b    template-3nha    running      [连接沙箱]
+[加载更多（有下一页时）]    [按已保存预设创建]
+连接失败 → 原选择 sbx-f6…eea7b 仍在运行
+创建超时 → 先按请求标记查询，未决时拦截重复创建
 ```
 
 ## 测试计划
@@ -167,10 +159,11 @@
 
 | 2026-12-20 | Desktop 第 2 轮 | 从独立 tgz 安装并回读 desktop profile 四个文件摘要，设置页和会话面板加载成功 | [验收记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/12#issuecomment-7882015862) | 修正连接 404 分类 |
 | 2026-12-20 | 返修 | SDK 抛出未携带状态码的 SandboxNotFoundError。复用 isMissingSandbox，返回脱敏原始错误 | HTTP 404 修复前复现临时故障误报，修复后 403 和 404 均保留 sb-valid，本机专项 48/48 | Box 拉取返修分支并更新 dist，重新申请 FIFO |
+| 2026-12-20 | 返修 Box 复验 | main3 从 GitHub 拉取 c88583d，取回 dist/index.js 单行变化。再次从远端拉取 d510291 | npm ci、六个专项 48/48、全量 95/95、typecheck、build、dist 无漂移和干净工作树通过，已释放并回读空闲 | 待调度安排 Desktop 补验 |
 
 ## 交接结论
 
-- 分支 `codex/issue-12-7f5fed55`。main3 从远端取回 `3131f06`，六个专项 48/48、全量 95/95、typecheck、build 通过，dist 无漂移，已释放。返修后另行验证。
+- 分支 `codex/issue-12-7f5fed55`。main3 从远端取回 `3131f06`，六个专项 48/48、全量 95/95、typecheck、build 通过，dist 无漂移，已释放。返修代码和产物已在 [d510291](https://github.com/admintertar/dsh-e2b-sandbox/commit/d5102918c6b74b4fe6f737b0962cc13018f38448) 复验。Host 入口 SHA-256 为 95b25ccab51296c52c1597319216da2b458868e10cf0c5ea3ec333878634323d。
 - 首次准备轮误将目标路径登记为一项，安装前已结案。第 2 轮按四行目标登记，14:07 开始，14:35 发起清理查询，14:37 确认进程退出，14:38:57 台账释放。安装使用 dsh plugin --profile desktop add 和独立包，离线缓存缺少依赖后在线安装成功。
 - 真实会话「E2B 沙盒预设验收与网络预览」使用 e2b_create_sandbox、e2b_get_sandbox_info、e2b_list_sandbox_page 和 e2b_prepare_network_update。服务省略了完整规则，未应用策略。用全零 ID 连接失败后，无参 get_info 缺必填 ID，以会话面板中的原完整 ID 确认选择。项目与两项清单恢复初值，到期后项目查询为 0。
 
@@ -180,3 +173,5 @@
 4. 未通过:占位 ID 返回 Paused sandbox … not found，插件却标为 service operation failed temporarily。四类模拟错误断言通过，真实 UI 仅显示凭据已配置，项目标记仅参与筛选。
 
 专项来源为 test/issue-12-configuration.test.ts 和 test/issue-12-selection.test.ts。真实服务只返回单页。分页、超时、授权失败、完整规则写入与四类服务异常采用确定性测试。draft PR 待复验通过后创建。
+
+目标 4 返修后的 Desktop 结果为未验证。下一轮加载 d510291 对应的新包，向 Agent 发送一次连接全零占位 ID 的请求，检查脱敏提示保留 not found 且无临时故障前缀，用会话面板核实选择。
