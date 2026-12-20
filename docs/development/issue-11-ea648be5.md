@@ -4,7 +4,7 @@
 - 基线  origin/main @ 23dd80db918f9462ee0f16ebf4dc624b558d9f76
 - 分支  codex/issue-11-ea648be5
 - 执行会话  执行会话 #11 · 代码解释器 · ea648be5
-- 文档状态  实现中，独立执行和上下文管理初版完成
+- 文档状态  Box 验证通过，等待 FIFO 本机 DSH Desktop 预合并验收
 
 ## 需求目标
 
@@ -170,10 +170,12 @@
 | 2026-12-20 | Box 修复 | main2 首轮全量测试发现 client-panel 注入缺少新增 useCode 钩子，修复后全量测试 86/86 通过。随后 typecheck 揭示 keyedHooks 接线、Remote descriptor 模式及工具输出对象缺少 JsonValue 索引签名。修复后使用 JSON round-trip 产生纯 JsonValue，待复验 | main2 输入 SHA 01ec4e99702261f6dc8666ae6b0dcc6495ecd41d，专项 5/5 与全量 86/86 通过 | 推送 JSON 类型修复并在 main2 从新 SHA 重跑 |
 | 2026-12-20 | Box 构建 | main2 对 10df9f8 的 npm ci、专项 5/5、全量 86/86、typecheck/build 通过。产物检查发现 SDK 动态导入生成未跟踪的分块，四入口直接交付会缺文件。Host 构建关闭 codeSplitting，维持既有 Git 安装入口完整性 | dist/index.js 静态依赖 dist-DxZ__R5k.js，动态依赖 dist-Do7DcUZT.js，二者被现有 .gitignore 排除 | 在 main2 从远端拉取修复，重建后取回四入口并复验最终 SHA |
 | 2026-12-20 | 交接复核 | main2 对 edf40f5 执行 npm ci、代码解释器专项 10/10、全量 91/91、typecheck/build 和 Host 入口 import；最终四个产物哈希与本地回传逐项一致，无未跟踪 bundle chunk | dist/client.d.ts `5b18d74b2a296d47eca067d69788df5dfc5a3f01f5df1f1fe825c1ac31e352b8`；dist/client.js `cdb15dcfca4f426e5374c8a9e08ea0c181cd40b15e2574afe6138ae146a0e06c`；dist/index.d.ts `d2bea19120c34c84a561b79b260b706cc6bfff2c70c6beca651fa06e67107c64`；dist/index.js `c25ea224cee07a3c6a3d3884103da5e8a7435c1206519a8d3b323be9ec8b5ff9` | 提交 dist，Box 从最终远端 SHA 重新完整验证并确认无漂移 |
+| 2026-12-20 | 最终 Box 复验 | main2 从 origin 拉取并 checkout 最终提交 5ddde71d6fa6334a9d5fc79acde8e9ac91a60240；npm ci、代码解释器专项 10/10、npm test 91/91、npm run build（含 typecheck）、Host 入口 import 和 dist 比对全部通过；dist 零漂移，无遗留构建进程，Box 已释放且 #15 回读空闲 | 四个入口 SHA 同上一行，Box 本地 git diff 对 dist 返回 0；验证日志保存在 Box `/workspace/e2b/11-ea648be5-evidence/` | 等调度明确唤醒，在本机独占 DSH Desktop 做真实 Agent 与 UI 验收 |
 
 ## 交接结论
 
-- 原目标一  未验证，待实现与实际上下文验证。
-- 原目标二  未验证，待流式/UI、Python/JS/TS 验证。
-- 原目标三  未验证，文件保存与提示待实现，#8 预览下载待依赖。
-- Box、Desktop、draft PR 均待后续阶段。
+- 原目标一  自动化通过，代码解释器 SDK 2.8.0 接入、显式上下文生命周期、同上下文持久化/重启清空及会话/沙箱/连接隔离有专项证据。真实 DSH 与阿里云上下文 UI 待 Desktop。
+- 原目标二  自动化和构建通过，工具输出包含流式 stdout/stderr、结构化结果与执行错误，上下文管理及结果卡已接线。Python/JavaScript/TypeScript 的真实模板能力、Agent 消息与可见 UI 待 Desktop。
+- 原目标三  SDK PNG 保存至 `/home/user/workspace` 和可操作环境/语言错误提示有专项证据，普通命令回归通过。#8 预览/下载接线等待 #9 → #8，需主线依赖就绪再处理。
+- Box  最终 SHA `5ddde71d6fa6334a9d5fc79acde8e9ac91a60240` 的专项 10/10、全量 91/91、typecheck/build、Host import 与 dist 零漂移通过。main2 已释放。
+- Desktop 和 PR  等待调度 FIFO 明确唤醒及 #8 预览下载依赖。真实验收全部通过后再创建面向 main 的 draft PR（Refs #11）。
