@@ -5,7 +5,7 @@
 - 分支  `codex/issue-12-7f5fed55`
 - Worktree  `../e2b-issue-12-7f5fed55`
 - 执行会话  `执行会话 #12 · 沙箱配置与预设 · 7f5fed55`
-- 文档状态  实现中，轻量专项通过，Box 与 Desktop 待验证
+- 文档状态  Box 自测通过，等待 Desktop FIFO 与真实会话验收
 
 ## 需求目标
 
@@ -15,10 +15,10 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 创建后核对真实模板、服务公开规格、项目 metadata 和网络范围，升级旧设置仍可用，按能力启用字段 | DSH 设置 / E2B 沙箱预设，Session Panel 创建和 SDK 请求 | 保存旧格式设置后读取有效；创建请求携带经服务确认的模板、timeout、业务 metadata 与支持的网络配置；可选 CPU/内存输入仅对阿里云开放，创建结果显示服务确认值 | 请求或界面出现未确认规格、业务 metadata 未传递或出现在凭据位置、旧设置无法读取 | config/controller/runtime 测试、HTTP mock 捕获创建 body、`npm test` / build、Box 服务检查、Desktop 截图/真实会话 | 未验证 |
-| 2 | 列表分页、状态和业务标记筛选、手动选择；连接失败/无权保留既有选择；创建超时核实结果不重复创建 | `e2b_list_sandbox_page` 与 Session Panel 的状态/项目筛选、分页和手动连接 | 连续获取页并保留筛选；只有服务确认新目标后才替换选择；创建请求超时后按请求标记查询；命中返回既有结果且不再次 POST；结果未确定时 Host 拒绝下一次创建，直到查询命中 | 只取固定首 50 条、连接失败清空选择、未知创建结果自动重发创建 | 分页/过滤/竞态与超时测试、Box 服务日志、Desktop 列表和失败状态 | 未验证 |
-| 3 | 服务校验允许/拒绝网络清单；策略更新展示完整 diff，保留凭证规则；原规则未知时禁止清空 | `e2b_prepare_network_update` / `e2b_apply_network_update` 两阶段确认工具 | 按服务能力验证格式；确认前显示旧值、新值及凭证规则；旧规则读取失败时保存禁用；Host 的服务适配层提交完整策略 | 清空策略或丢弃凭证规则、无权限和后端不支持被伪装为成功 | 策略单元测试、HTTP/OpenAPI mock、Desktop diff 确认画面、Box 服务验证 | 未验证 |
-| 4 | 区分未开通、缺少授权、后端不支持、临时失败；metadata 只检索；凭据只在 Host | 端点和 capability 状态、列表/创建操作及错误提示 | 每种状态使用独立错误码/文案和重试条件；metadata 是非敏感业务标签，SDK/API key 在 Host 解析，不进入客户端投影或业务 metadata | 错误合并成通用成功/空值、密钥到客户端或 metadata、临时错误触发不可逆变更 | 分类器测试、远端请求断言、dist 投影检查、Desktop 错误状态 | 未验证 |
+| 1 | 创建后核对真实模板、服务公开规格、项目 metadata 和网络范围，升级旧设置仍可用，按能力启用字段 | DSH 设置 / E2B 沙箱预设，Session Panel 创建和 SDK 请求 | 保存旧格式设置后读取有效；创建请求携带经服务确认的模板、timeout、业务 metadata 与支持的网络配置；可选 CPU/内存输入仅对阿里云开放，创建结果显示服务确认值 | 请求或界面出现未确认规格、业务 metadata 未传递或出现在凭据位置、旧设置无法读取 | 旧配置和 create HTTP mock 测试、完整构建、Box 远端头验证 | 未验证（自动化证据通过；真实服务和 Desktop 未验证） |
+| 2 | 列表分页、状态和业务标记筛选、手动选择；连接失败/无权保留既有选择；创建超时核实结果不重复创建 | `e2b_list_sandbox_page` 与 Session Panel 的状态/项目筛选、分页和手动连接 | 连续获取页并保留筛选；只有服务确认新目标后才替换选择；创建请求超时后按请求标记查询；命中返回既有结果且不再次 POST；结果未确定时 Host 拒绝下一次创建，直到查询命中 | 只取固定首 50 条、连接失败清空选择、未知创建结果自动重发创建 | 分页/过滤/竞态/超时与无权连接 HTTP mock 测试、全量套件 | 未验证（48 个专项测试通过；真实 DSH UI 未验证） |
+| 3 | 服务校验允许/拒绝网络清单；策略更新展示完整 diff，保留凭证规则；原规则未知时禁止清空 | `e2b_prepare_network_update` / `e2b_apply_network_update` 两阶段确认工具 | 按服务能力验证格式；确认前显示旧值、新值及凭证规则；旧规则读取失败时保存禁用；Host 的服务适配层提交完整策略 | 清空策略或丢弃凭证规则、无权限和后端不支持被伪装为成功 | 策略单元测试、HTTP mock、dist build 检查 | 未验证（自动化证据通过；真实服务规则和 Desktop diff 未验证） |
+| 4 | 区分未开通、缺少授权、后端不支持、临时失败；metadata 只检索；凭据只在 Host | 端点和 capability 状态、列表/创建操作及错误提示 | 每种状态使用独立错误码/文案和重试条件；metadata 是非敏感业务标签，SDK/API key 在 Host 解析，不进入客户端投影或业务 metadata | 错误合并成通用成功/空值、密钥到客户端或 metadata、临时错误触发不可逆变更 | 分类器测试、远端请求断言、dist 投影检查和完整 build | 未验证（自动化证据通过；真实服务授权状态和 Desktop UI 未验证） |
 
 ## SDK 与服务契约补充核查
 
@@ -139,16 +139,16 @@
 | 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
 | --- | --- | --- | --- | --- |
 | 快速检查 | 旧 config/defaults、Host credential environment refs、错误分类、分页 query、创建超时核实、无权连接保留旧选中、网络 diff 与规则保留、session selector | `vitest run test/issue-12-configuration.test.ts test/issue-12-selection.test.ts test/settings-controller.test.ts test/runtime.test.ts test/client-panel.test.ts test/panel-remote.test.ts` | 48 tests passed，生产文件≤400行、测试文件≤600行，`git diff --check` 通过 | 本机 |
-| 专项测试 | HTTP mock 捕获 create/list/network 请求；分页/权限/超时/重试/授权泄漏 | `npm test -- <相关测试>` | 请求/响应和一次创建语义符合矩阵 | Box |
-| 全量测试 | 全量单测、typecheck/build，核对 `dist/` 无漂移 | `npm ci && npm test && npm run build && git diff --exit-code -- dist` | 全部通过且构建后 dist 干净 | Box |
+| 专项测试 | HTTP mock 捕获 create/list/network 请求；分页/权限/超时/重试/授权泄漏 | 六个指定 Vitest 文件 | 48 tests passed，远端请求断言和失败选择保留通过 | main3 |
+| 全量测试 | 全量单测、typecheck/build，核对 `dist/` 无漂移 | `npm test && npm run typecheck && npm run build && git diff --exit-code -- dist` | 95 tests passed，typecheck/build 成功且 dist 无漂移 | main3 |
 | Desktop 验收 | 真实 Agent 创建配置沙箱、筛选/连接、拒绝无权操作、核对错误类别与敏感值边界 | DSH Desktop、真实 Agent 消息与设置 UI | 对照两张等宽 UI 草图核查创建、筛选、分页、手动选择和失败状态，metadata 可检索且凭据不出现 | 本机 FIFO 队首 |
 
 ## 云沙箱验证计划
 
 - 在候选分支推送并回读远端后向调度会话申请 main3 或其他空闲 Box，估计 15 分钟，用于依赖安装、Issue 专项、全量测试、typecheck、build 和 dist 核对。
-- Box 只从 GitHub fetch `codex/issue-12-7f5fed55` 最新头，在 `/workspace/e2b/12-7f5fed55` checkout。禁止上传本机源码归档。
-- 运行 `npm ci`、聚焦测试、`npm test`、`npm run build`；把必要 dist 产物取回 worktree、提交推送后，Box 拉取最终 SHA 重跑并核对产物。
-- 若没有目标服务账号或接口能力，记录 Box 的 API/mock 证据并将真实服务项目标为未验证。停止任务并按调度流程 release 后回读空闲。
+- main3 已在 `/workspace/e2b/12-7f5fed55` 从 GitHub fetch 专属分支。`npm ci` 已在前一 Box 阶段完成，最终提交复验重新 fetch 了远端头。
+- 最终 Box 复验已运行六个专项（48/48）、`npm test`（95/95）、`npm run typecheck`、`npm run build`，并通过 `git diff --exit-code -- dist`。最终构建后工作树干净。
+- 构建产物四个文件从 Box 取回并在本机按 SHA-256 核对。目标服务账号不可用，本轮真实服务运行时行为和 Desktop 实际 UI 留待 FIFO 验收。
 
 ## 风险和未验证项
 
@@ -163,13 +163,14 @@
 | 2026-12-20 | 需求梳理、审计、设计 | 对照 #12/#1/#15、源码、测试、dist 与锁定 SDK/阿里云接口。修正网络 readback 设计，确认 getInfo 返回完整 egress rules，但 proxy password 不回传 | `e2b@2.51.0` 类型与阿里出网控制资料，设计 SHA `cead678cb556b69f6f437bd99c1881aa48ce8c2c` | 实现并测试 |
 | 2026-12-20 | 实现和本机轻量验证 | 增加 preset 配置与 Host environment credential refs、分页筛选、创建超时 metadata 核实、network 两阶段 diff/确认、错误分类、Session Panel selector Remote | 6 个专项 Vitest 文件 48 tests passed；无权连接的 HTTP mock 保留原选择 | Box 专项/全量验证 |
 | 2026-12-20 | Box 首轮与修复 | main3 从 GitHub checkout `d4312a0`，`npm ci`、专项 48 tests、`npm test` 95 tests 通过。typecheck 报告 SandboxNetworkInfo 没有 allowInternetAccess 字段，以及工具 JSON schema 接口要求 JsonValue | 首轮 typecheck 完整诊断已保存于 Box `/tmp/issue-12-typecheck.log`；修复改为读取 SandboxInfo 顶层 flag，并从 tool 执行器返回 JSON literal projection。随后在本机重跑 48 个专项通过 | 推送修复头并让 main3 对最新 SHA 重跑专项、typecheck、全量测试、build 与 dist 检查 |
+| 2026-12-20 | Box 最终提交复验 | main3 fetch 并 checkout `a85d78781d2691554945775409a683cb0d48d328`；六个专项 48/48、全量 95/95、typecheck、build 全通过，`dist/` 无漂移且工作树干净 | Box shell 完整命令输出；本机回读四个 dist SHA-256 与 Box 一致 | 进入 Desktop FIFO，真实 DSH Agent 与 UI 验收 |
 
 ## 交接结论
 
-- 最终提交 SHA  `待填写`
+- 最终提交 SHA  `Box 复验 SHA a85d78781d2691554945775409a683cb0d48d328；文档更新后将复核最终 SHA`
 - 远端分支  `codex/issue-12-7f5fed55`
 - Draft PR  `待本机 Desktop 验收后创建`
-- Box 机器和验证 SHA  `待填写`
-- 测试和构建结果  `待填写`
-- 需求矩阵结论  `逐项填写通过 / 未通过 / 未验证`
-- 未验证项和下一步  `待填写`
+- Box 机器和验证 SHA  `main3；a85d78781d2691554945775409a683cb0d48d328`
+- 测试和构建结果  `六个专项 48/48、npm test 95/95、typecheck、build、dist 无漂移均通过`
+- 需求矩阵结论  `目标 1–4 自动化/Box 证据通过；真实服务和 Desktop 观察未验证`
+- 未验证项和下一步  `按 verification.py 进入 Desktop FIFO，完成真实 Agent 会话、两张 UI 草图对应场景与凭据边界检查后再准备 draft PR`
