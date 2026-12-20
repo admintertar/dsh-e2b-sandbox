@@ -111,6 +111,101 @@ function E2bSettingsCard(props) {
 						onEdit: editTemplate,
 						onReset: () => props.reset("template")
 					}),
+					!custom && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
+						id: "e2b-project-id",
+						label: props.t("projectId"),
+						hint: props.t("projectIdHint"),
+						invalidLabel: props.t("invalidProjectId"),
+						overriddenLabel: props.t("overridden"),
+						resetLabel: props.t("reset"),
+						disabled,
+						...state.projectId,
+						onEdit: (value) => props.edit("projectId", value),
+						onReset: () => props.reset("projectId")
+					}),
+					!custom && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+							htmlFor: "e2b-environment",
+							children: props.t("environment")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
+							id: "e2b-environment",
+							rows: 4,
+							value: state.environment.text,
+							disabled,
+							placeholder: props.t("environmentHint"),
+							onChange: (event) => props.edit("environment", event.currentTarget.value)
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
+							id: "e2b-cpu-count",
+							label: props.t("cpuCount"),
+							hint: props.t("sizeHint"),
+							numeric: true,
+							invalidLabel: props.t("invalidSize"),
+							overriddenLabel: props.t("overridden"),
+							resetLabel: props.t("reset"),
+							disabled,
+							...state.cpuCount,
+							onEdit: (value) => props.edit("cpuCount", value),
+							onReset: () => props.reset("cpuCount")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
+							id: "e2b-memory-mb",
+							label: props.t("memoryMB"),
+							hint: props.t("sizeHint"),
+							numeric: true,
+							invalidLabel: props.t("invalidSize"),
+							overriddenLabel: props.t("overridden"),
+							resetLabel: props.t("reset"),
+							disabled,
+							...state.memoryMB,
+							onEdit: (value) => props.edit("memoryMB", value),
+							onReset: () => props.reset("memoryMB")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+							htmlFor: "e2b-internet-access",
+							style: {
+								display: "flex",
+								alignItems: "center",
+								gap: 8
+							},
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								id: "e2b-internet-access",
+								type: "checkbox",
+								checked: state.allowInternetAccess.text === "true",
+								disabled,
+								onChange: (event) => props.edit("allowInternetAccess", String(event.currentTarget.checked))
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: props.t("allowInternetAccess") })]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
+							id: "e2b-allow-out",
+							label: props.t("allowOut"),
+							hint: props.t("networkTargetsHint"),
+							invalidLabel: props.t("networkTargetsHint"),
+							overriddenLabel: props.t("overridden"),
+							resetLabel: props.t("reset"),
+							disabled,
+							...state.allowOut,
+							onEdit: (value) => props.edit("allowOut", value),
+							onReset: () => props.reset("allowOut")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
+							id: "e2b-deny-out",
+							label: props.t("denyOut"),
+							hint: props.t("networkTargetsHint"),
+							invalidLabel: props.t("networkTargetsHint"),
+							overriddenLabel: props.t("overridden"),
+							resetLabel: props.t("reset"),
+							disabled,
+							...state.denyOut,
+							onEdit: (value) => props.edit("denyOut", value),
+							onReset: () => props.reset("denyOut")
+						})
+					] }),
+					custom && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						role: "status",
+						children: props.t("customCapabilitiesUnknown")
+					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
 						id: "e2b-timeout",
 						label: props.t("timeoutMs"),
@@ -198,6 +293,20 @@ const en = {
 	domainHint: "Aliyun default: cn-hangzhou.sandbox.aliyuncs.com. Enter the domain without a scheme.",
 	template: "Template ID",
 	templateHint: "New sandboxes use this template. Aliyun default: code-interpreter-v1.",
+	projectId: "Project marker",
+	projectIdHint: "Non-secret metadata used to find this project’s sandboxes.",
+	invalidProjectId: "Use a project marker no longer than 256 characters.",
+	cpuCount: "CPU count",
+	memoryMB: "Memory (MiB)",
+	sizeHint: "Positive integer. The service validates availability and quota.",
+	invalidSize: "Enter a positive integer.",
+	environment: "Environment variables",
+	environmentHint: "One NAME=value per line. For secrets, use NAME=@credential:DSH_REFERENCE.",
+	allowInternetAccess: "Allow public internet access",
+	allowOut: "Allowed outbound targets",
+	denyOut: "Denied outbound targets",
+	networkTargetsHint: "Comma- or space-separated hostnames, IP addresses or CIDR ranges. The service validates the targets.",
+	customCapabilitiesUnknown: "Capabilities for this custom service are unverified. Template availability is checked when creating a sandbox. Size and network controls are hidden.",
 	timeoutMs: "Timeout (ms)",
 	timeoutHint: "Default sandbox lifetime. Use a positive integer of at least 1000.",
 	timeoutAction: "When the sandbox times out",
@@ -277,6 +386,12 @@ const en = {
 	"panel.write": "Write file",
 	"panel.upload": "Upload workspace",
 	"panel.other": "E2B operation",
+	"panel.selectSandbox": "Choose sandbox",
+	"panel.allStates": "All states",
+	"panel.projectFilter": "Project marker",
+	"panel.search": "Search",
+	"panel.loadMore": "Load more",
+	"panel.createFromPreset": "Create from saved preset",
 	save: "Save",
 	saving: "Saving…",
 	saveFailed: "The settings were not accepted. Review them and retry.",
@@ -302,6 +417,20 @@ const zh = {
 	domainHint: "阿里云默认值为 cn-hangzhou.sandbox.aliyuncs.com，请勿填写协议头。",
 	template: "模板 ID",
 	templateHint: "创建新沙箱时使用此模板，阿里云默认值为 code-interpreter-v1。",
+	projectId: "项目标记",
+	projectIdHint: "仅用于查找项目沙箱的非敏感 metadata。",
+	invalidProjectId: "项目标记不能超过 256 个字符。",
+	cpuCount: "CPU 数量",
+	memoryMB: "内存（MiB）",
+	sizeHint: "填写正整数，可用规格和配额由服务校验。",
+	invalidSize: "请输入正整数。",
+	environment: "环境变量",
+	environmentHint: "每行一个 NAME=value。敏感值使用 NAME=@credential:DSH_REFERENCE 引用 DSH 凭据。",
+	allowInternetAccess: "允许访问公网",
+	allowOut: "允许出站目标",
+	denyOut: "拒绝出站目标",
+	networkTargetsHint: "以逗号或空格分隔主机名、IP 地址或 CIDR 网段，服务将校验目标。",
+	customCapabilitiesUnknown: "自定义服务的能力尚未验证。创建时由服务检查模板可用性，暂不开放规格和网络配置。",
 	timeoutMs: "超时时间（毫秒）",
 	timeoutHint: "新建沙箱的默认生命周期，须为不小于 1000 的正整数。",
 	timeoutAction: "到期处理",
@@ -381,6 +510,12 @@ const zh = {
 	"panel.write": "写入文件",
 	"panel.upload": "上传工作区",
 	"panel.other": "E2B 操作",
+	"panel.selectSandbox": "选择沙箱",
+	"panel.allStates": "所有状态",
+	"panel.projectFilter": "项目标记",
+	"panel.search": "查询",
+	"panel.loadMore": "加载更多",
+	"panel.createFromPreset": "按已保存预设创建",
 	save: "保存",
 	saving: "保存中…",
 	saveFailed: "设置未被接受，请检查后重试。",
@@ -428,6 +563,13 @@ const fields = {
 		timeoutMs: "timeoutMs",
 		timeoutAction: "timeoutAction",
 		autoResume: "autoResume",
+		projectId: "projectId",
+		environment: "environment",
+		cpuCount: "cpuCount",
+		memoryMB: "memoryMB",
+		allowInternetAccess: "allowInternetAccess",
+		allowOut: "allowOut",
+		denyOut: "denyOut",
 		apiKey: "apiKey"
 	},
 	custom: {
@@ -437,6 +579,13 @@ const fields = {
 		timeoutMs: "customTimeoutMs",
 		timeoutAction: "customTimeoutAction",
 		autoResume: "customAutoResume",
+		projectId: "customProjectId",
+		environment: "customEnvironment",
+		cpuCount: "customCpuCount",
+		memoryMB: "customMemoryMB",
+		allowInternetAccess: "customAllowInternetAccess",
+		allowOut: "customAllowOut",
+		denyOut: "customDenyOut",
 		apiKey: "customApiKey"
 	}
 };
@@ -468,6 +617,8 @@ function profileSpecs(provider) {
 		textField(names.apiUrl, validUrl),
 		textField(names.domain, (domain) => domain.length <= 253 && domain.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label))),
 		textField(names.template, () => true),
+		textField(names.projectId, (value) => value.length <= 256),
+		(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.environment),
 		{
 			...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsNumberField)(names.timeoutMs),
 			parse: (text) => {
@@ -492,7 +643,37 @@ function profileSpecs(provider) {
 				kind: "set",
 				value: text === "true"
 			} : void 0
-		}
+		},
+		{
+			...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsNumberField)(names.cpuCount),
+			parse: (text) => {
+				const value = Number(text);
+				return Number.isSafeInteger(value) && value >= 1 ? {
+					kind: "set",
+					value
+				} : void 0;
+			}
+		},
+		{
+			...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsNumberField)(names.memoryMB),
+			parse: (text) => {
+				const value = Number(text);
+				return Number.isSafeInteger(value) && value >= 1 ? {
+					kind: "set",
+					value
+				} : void 0;
+			}
+		},
+		{
+			field: names.allowInternetAccess,
+			format: (value) => typeof value === "boolean" ? String(value) : "",
+			parse: (text) => text === "true" || text === "false" ? {
+				kind: "set",
+				value: text === "true"
+			} : void 0
+		},
+		(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.allowOut),
+		(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.denyOut)
 	];
 }
 /** Keep drafts in DSH's staged form. Only its credential callbacks receive literal keys. */
@@ -698,6 +879,13 @@ var E2bSettingsController = class {
 			},
 			template: this.form.field(names.template),
 			timeoutMs: this.form.field(names.timeoutMs),
+			projectId: this.form.field(names.projectId),
+			cpuCount: this.form.field(names.cpuCount),
+			memoryMB: this.form.field(names.memoryMB),
+			allowInternetAccess: this.form.field(names.allowInternetAccess),
+			allowOut: this.form.field(names.allowOut),
+			denyOut: this.form.field(names.denyOut),
+			environment: this.form.field(names.environment),
 			timeoutAction,
 			autoResume,
 			apiKey: this.form.field(names.apiKey).text,
@@ -726,6 +914,34 @@ function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
+function listFilter(value) {
+	if (!value || typeof value !== "object") throw new TypeError("Invalid E2B sandbox list filter");
+	const filter = value;
+	if (filter.state !== void 0 && filter.state !== "running" && filter.state !== "paused") throw new TypeError("Invalid E2B sandbox state filter");
+	for (const field of [
+		"nextToken",
+		"template",
+		"projectId"
+	]) if (filter[field] !== void 0 && typeof filter[field] !== "string") throw new TypeError("Invalid E2B sandbox filter");
+	return filter;
+}
+function sandboxView(value) {
+	const sandbox = value;
+	if (!sandbox || typeof sandbox.sandboxId !== "string" || typeof sandbox.templateId !== "string" || typeof sandbox.state !== "string" || typeof sandbox.endAt !== "string" || sandbox.cpuCount !== void 0 && typeof sandbox.cpuCount !== "number" || sandbox.memoryMB !== void 0 && typeof sandbox.memoryMB !== "number") throw new TypeError("Invalid E2B sandbox view");
+	if (sandbox.network !== void 0) {
+		const network = sandbox.network;
+		if (!network || !Array.isArray(network.allowOut) || !network.allowOut.every((item) => typeof item === "string") || !Array.isArray(network.denyOut) || !network.denyOut.every((item) => typeof item === "string") || !Array.isArray(network.credentialRuleHosts) || !network.credentialRuleHosts.every((item) => typeof item === "string") || typeof network.credentialRuleCount !== "number" || network.proxy !== null && typeof network.proxy !== "string" || network.allowInternetAccess !== null && typeof network.allowInternetAccess !== "boolean") throw new TypeError("Invalid E2B sandbox network summary");
+	}
+	return sandbox;
+}
+function sandboxListPage(value) {
+	const page = value;
+	if (!page || !Array.isArray(page.items) || page.nextToken !== void 0 && typeof page.nextToken !== "string") throw new TypeError("Invalid E2B sandbox list page");
+	return {
+		...page,
+		items: page.items.map(sandboxView)
+	};
+}
 function parameter$1(name, typeSymbol, parse = identifier$1, acceptsUndefined = false) {
 	return {
 		name,
@@ -746,41 +962,89 @@ function parseSnapshot(value) {
 	identifier$1(frame.sessionId);
 	return frame;
 }
-const panelDescriptors = [{
-	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
-	service: panelService,
-	namespace: panelService,
-	method: "watch",
-	mode: "stream",
-	invocation: { kind: "direct" },
-	parameters: [parameter$1("sessionId", "SessionId")],
-	cancellation: { parameter: "signal" },
-	result: {
-		mode: "strict",
-		typeSymbol: "PanelSnapshot",
-		create: () => ({ parse: parseSnapshot })
+const panelDescriptors = [
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/watch",
+		service: panelService,
+		namespace: panelService,
+		method: "watch",
+		mode: "stream",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId")],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "PanelSnapshot",
+			create: () => ({ parse: parseSnapshot })
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/manage",
+		service: panelService,
+		namespace: panelService,
+		method: "manage",
+		invocation: { kind: "direct" },
+		parameters: [
+			parameter$1("sessionId", "SessionId"),
+			parameter$1("sandboxId", "string"),
+			parameter$1("selectionId", "string"),
+			parameter$1("action", "PanelAction", action),
+			parameter$1("timeoutMs", "number", timeout, true)
+		],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "PanelResult",
+			create: () => ({ parse: panelResult }),
+			decode: panelResult
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/list",
+		service: panelService,
+		namespace: panelService,
+		method: "list",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("filter", "SandboxListFilter", listFilter)],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "SandboxListPage",
+			create: () => ({ parse: sandboxListPage }),
+			decode: sandboxListPage
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/connect",
+		service: panelService,
+		namespace: panelService,
+		method: "connect",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("sandboxId", "string")],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "SandboxView",
+			create: () => ({ parse: sandboxView }),
+			decode: sandboxView
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/create",
+		service: panelService,
+		namespace: panelService,
+		method: "create",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId")],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "SandboxView",
+			create: () => ({ parse: sandboxView }),
+			decode: sandboxView
+		}
 	}
-}, {
-	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
-	service: panelService,
-	namespace: panelService,
-	method: "manage",
-	invocation: { kind: "direct" },
-	parameters: [
-		parameter$1("sessionId", "SessionId"),
-		parameter$1("sandboxId", "string"),
-		parameter$1("selectionId", "string"),
-		parameter$1("action", "PanelAction", action),
-		parameter$1("timeoutMs", "number", timeout, true)
-	],
-	cancellation: { parameter: "signal" },
-	result: {
-		mode: "strict",
-		typeSymbol: "PanelResult",
-		create: () => ({ parse: panelResult }),
-		decode: panelResult
-	}
-}];
+];
 // src/tasks/wire.ts
 const taskService = "e2bSandboxTasks";
 const states = /* @__PURE__ */ new Set([
@@ -1620,6 +1884,183 @@ function TaskOutput({ sessionId, sandboxId, selectionId, taskRef, remote, locale
 		]
 	});
 }
+// src/client/sandbox-selector.tsx
+/** Session sandbox picker with service-filtered pages and safe explicit selection. */
+function failureMessage(error, fallback) {
+	if (error instanceof Error) return error.message;
+	const message = error?.message;
+	return typeof message === "string" ? message : fallback;
+}
+function SandboxSelector({ sessionId, list, connect, create, t }) {
+	const [open, setOpen] = (0, react.useState)(false);
+	const [state, setState] = (0, react.useState)("");
+	const [projectId, setProjectId] = (0, react.useState)("");
+	const [items, setItems] = (0, react.useState)([]);
+	const [nextToken, setNextToken] = (0, react.useState)();
+	const [pending, setPending] = (0, react.useState)(false);
+	const [message, setMessage] = (0, react.useState)("");
+	async function load(append) {
+		if (pending) return;
+		setPending(true);
+		setMessage("");
+		const filter = {
+			...append && nextToken ? { nextToken } : {},
+			...state ? { state } : {},
+			...projectId.trim() ? { projectId: projectId.trim() } : {}
+		};
+		try {
+			const result = await list(sessionId, filter, AbortSignal.timeout(3e4));
+			if (!result.ok) throw new Error(failureMessage(result.error, t("panel.manageOffline")));
+			const page = result.value;
+			setItems((current) => append ? [...current, ...page.items] : page.items);
+			setNextToken(page.nextToken);
+		} catch (error) {
+			setMessage(failureMessage(error, t("panel.manageOffline")));
+		} finally {
+			setPending(false);
+		}
+	}
+	async function choose(sandboxId) {
+		if (pending) return;
+		setPending(true);
+		setMessage("");
+		try {
+			const result = await connect(sessionId, sandboxId, AbortSignal.timeout(6e4));
+			if (!result.ok) throw new Error(failureMessage(result.error, t("panel.manageOffline")));
+			setOpen(false);
+		} catch (error) {
+			setMessage(failureMessage(error, t("panel.manageOffline")));
+		} finally {
+			setPending(false);
+		}
+	}
+	async function createFromPreset() {
+		if (pending) return;
+		setPending(true);
+		setMessage("");
+		try {
+			const result = await create(sessionId, AbortSignal.timeout(18e4));
+			if (!result.ok) throw new Error(failureMessage(result.error, t("panel.manageOffline")));
+			setOpen(false);
+		} catch (error) {
+			setMessage(failureMessage(error, t("panel.manageOffline")));
+		} finally {
+			setPending(false);
+		}
+	}
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			display: "grid",
+			gap: 6
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				variant: "outline",
+				size: "sm",
+				disabled: pending,
+				onClick: () => {
+					const next = !open;
+					setOpen(next);
+					if (next) load(false);
+				},
+				children: t("panel.selectSandbox")
+			}),
+			open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				role: "group",
+				"aria-label": t("panel.selectSandbox"),
+				style: {
+					display: "grid",
+					gap: 6
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+						htmlFor: "e2b-sandbox-state",
+						children: t("panel.status")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+						id: "e2b-sandbox-state",
+						value: state,
+						disabled: pending,
+						onChange: (event) => setState(event.target.value),
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "",
+								children: t("panel.allStates")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "running",
+								children: t("panel.running")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "paused",
+								children: t("panel.paused")
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+						htmlFor: "e2b-project-filter",
+						children: t("panel.projectFilter")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						id: "e2b-project-filter",
+						value: projectId,
+						disabled: pending,
+						onChange: (event) => setProjectId(event.target.value)
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						disabled: pending,
+						onClick: () => void load(false),
+						children: t("panel.search")
+					}),
+					items.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: {
+							display: "flex",
+							gap: 8,
+							alignItems: "center"
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							style: {
+								flex: 1,
+								overflowWrap: "anywhere"
+							},
+							children: [
+								item.sandboxId,
+								" · ",
+								item.templateId,
+								" · ",
+								item.state
+							]
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							variant: "outline",
+							size: "sm",
+							disabled: pending,
+							onClick: () => void choose(item.sandboxId),
+							children: t("panel.connect")
+						})]
+					}, item.sandboxId)),
+					nextToken && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						variant: "outline",
+						size: "sm",
+						disabled: pending,
+						onClick: () => void load(true),
+						children: t("panel.loadMore")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						disabled: pending,
+						onClick: () => void createFromPreset(),
+						children: t("panel.createFromPreset")
+					})
+				]
+			}),
+			message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "alert",
+				children: message
+			})
+		]
+	});
+}
 // src/client/panel-details.tsx
 function SandboxStatus({ panelSessionId, usePanel, status }) {
 	const state = usePanel(panelSessionId, (frame) => frame?.sandbox?.state) ?? status;
@@ -1631,7 +2072,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, taskRemote, taskLocale, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -1641,7 +2082,17 @@ function SandboxDetails({ panelSessionId, usePanel, manage, taskRemote, taskLoca
 		const timer = setInterval(() => tick((value) => value + 1), 1e3);
 		return () => clearInterval(timer);
 	}, [ticking]);
-	if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null;
+	if (!frame || frame.sessionId !== panelSessionId) return null;
+	if (!sandbox) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+		style: { padding: "4px 6px 8px 30px" },
+		children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SandboxSelector, {
+			sessionId: frame.sessionId,
+			list,
+			connect,
+			create,
+			t
+		})
+	});
 	const now = Date.now();
 	const selectionId = sandbox.selectionId;
 	const current = frame.activities.filter((item) => item.status === "running" && item.sandboxId === sandbox.sandboxId);
@@ -1692,6 +2143,13 @@ function SandboxDetails({ panelSessionId, usePanel, manage, taskRemote, taskLoca
 				" · ",
 				duration(now - item.startedAt, t)
 			] }, item.id))] }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SandboxSelector, {
+				sessionId: frame.sessionId,
+				list,
+				connect,
+				create,
+				t
+			}),
 			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Controls, {
 				t,
 				state: sandbox.state,
@@ -1947,6 +2405,9 @@ function registerPanel(ctx, observe) {
 		keyedHooks: { panel: (key) => sources.get(key) },
 		panelSessionId: id,
 		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+		list: (...args) => ctx.remote.e2bSandboxPanel.list(...args),
+		connect: (...args) => ctx.remote.e2bSandboxPanel.connect(...args),
+		create: (...args) => ctx.remote.e2bSandboxPanel.create(...args),
 		taskRemote: {
 			list: (...args) => ctx.remote.e2bSandboxTasks.list(...args),
 			manage: (...args) => ctx.remote.e2bSandboxTasks.manage(...args),
