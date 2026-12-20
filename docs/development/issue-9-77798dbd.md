@@ -2,11 +2,11 @@
 
 - 任务码  `77798dbd`
 - 基线  `origin/main` `81b4d5662a254758494ddf4658f8e91de4ebccd5`
-- 最新主线同步  `origin/main` `c2e1368c06c25423e7609db4082976692884d649`，PR #24 / Issue #4
+- 最新主线同步  `origin/main` `874bc8582fbec69576fb9e2085245be76b86b455`，PR #29 流程技能变更
 - 分支  `codex/issue-9-77798dbd`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-9-77798dbd`
 - 执行会话  `执行会话 #9 · 大文件上传 · 77798dbd`
-- 文档状态  PR #25 已同步 #4 合入的最新主线。同步提交 `1c947f4300fed5f2b87f19a2361eb32c6a533759` 无冲突合并，Box 已在该代码分支头 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 通过专项、全量测试、typecheck/build 和 dist 核对。本提交只追加验证记录
+- 文档状态  PR #25 分支已同步 #4 和 PR #29 的最新主线。#4 代码合入后 Box 验证头 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 通过专项、全量测试、typecheck/build 和 dist 核对。PR #29 仅包含验收流程文件，合并提交 `00a123f0608fe4c865ba8284b1af8cfeeced36e9` 无冲突，当前按新流程准备本机分支验收
 
 ## 需求目标
 
@@ -97,6 +97,12 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 - build 前后 4 个已跟踪 dist 文件没有变化，`git diff --exit-code -- dist` 通过。`dist/index.js` 为 1,158,312 字节，SHA-256 `29a0463a1708b14cf4c9d38bca30f78a5fade3a45aa8a292e30dd12025123f2e`。
 - tsdown 生成了 4 个被 `.gitignore` 忽略的 source map 文件。它们不是跟踪产物，Box 工作树的 `git status` 干净。当前记录作为纯文档提交追加到已验证分支头，按调度要求不另行重复 Box 测试。
 
+### PR #29 验收流程同步
+
+- 最新 `origin/main` 为 `874bc8582fbec69576fb9e2085245be76b86b455`。PR #29 只修改 `issue-development`、`issue-orchestrator` 和两个 `verification` 队列脚本，没有应用源码、测试、dist、锁文件或构建配置改动。
+- 已将最新主线无冲突合入 Issue #9 分支，merge commit `00a123f0608fe4c865ba8284b1af8cfeeced36e9`。该同步提供当前执行会话在远端执行分支上登记并完成预合并 Desktop 验收所需的 `verification.py`。
+- 该合并不改变 Box 已验证的 Issue #9 产品代码和四个 dist 文件。Desktop 验收会从推送后的专属分支构建并安装插件。
+
 ### 未验证
 
 - 阿里云极速版实际地域和模板对请求体上限的行为。静态 Issue/兼容资料提到 32 MiB，但没有本任务目标地域的云端实测。
@@ -178,7 +184,7 @@ Agent 工具：e2b_upload_workspace
 | Box 全量 | 锁文件依赖、完整测试、类型和构建 | `npm ci`、`npm test`、`npm run build` | 8 个文件 68 项通过，typecheck/build 通过 | main1 上 `eeb02d5a5ff3f7ea9b76201cab1884a9f53a6213` 已通过 |
 | Box 产物 | build 更新的追踪文件与构建输入一致 | 比较 Box 产物 SHA 并取回 `dist/index.js` | 取回内容与 Box SHA 相同，大小 1,147,763 字节 | dist 已提交并在 `f40af799b48d96260f924f03c9ca2ac4b23d8e18` 复验通过 |
 | Box 复验 | 包含 #4 合入主线后的专属分支头 | Box 从 GitHub 获取最新分支头，运行 `npm ci`、上传专项、全量测试和 build/typecheck，比较产物 | 上传专项 30 项、全量 96 项、typecheck/build 通过，跟踪产物不漂移 | main2 已在 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 通过；后续仅文档记录提交未重复验证 |
-| Desktop 验收 | 本机 DSH 真实消息与 UI | 调度安排的唯一验收会话 | 不属于本次 draft PR 交付，待合并及主线检查后 | 未启动 |
+| Desktop 验收 | 本机 DSH 真实 Agent 消息，逐项确认支持文件大小的上传结果及失败反馈 | 按 `verification.py` 的远端分支队列入队，当前执行会话启动和登记加载 | 支持范围内数据逐字节一致，超限清晰拒绝，工具结果与上传 UI 反馈符合目标；逐项记录证据 | 当前执行会话在远端执行分支验收，待登记 |
 
 ## 云沙箱验证计划
 
@@ -186,7 +192,7 @@ Agent 工具：e2b_upload_workspace
 - 任务目录 `/workspace/e2b/9-77798dbd`。Box 从 GitHub fetch `codex/issue-9-77798dbd` 并先后 checkout 候选 `b57a345a99d1187edd446bb46187ef0075ac2f65` 和修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3`。
 - 候选 SHA `b57a345a99d1187edd446bb46187ef0075ac2f65` 上的 `npm ci`、28 项上传专项、`npm test` 的 66 项和 `npm run build` 均通过。build 更新了 `dist/index.js`，已核对摘要并取回。
 - 新增 workspace 复核与目标目录竞态保护后，本地专项 30 项通过，typecheck 和 `git diff --check` 通过。修订候选的 30 项专项、68 项全量测试和 build/typecheck 均通过，更新的 `dist/index.js` 已取回。
-- `origin/main` 的 #4 合并提交 `c2e1368c06c25423e7609db4082976692884d649` 已合入专属分支，merge commit `1c947f4300fed5f2b87f19a2361eb32c6a533759`。本机上传专项 `30 passed`、typecheck 与 `git diff --check` 通过。Box main2 随后在远端分支头 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 通过上传专项、全量测试、build/typecheck 和 dist 核对。纯文档验证记录提交沿用该代码结果，不要求另行测试。源码只从远端 Git 拉取，本地未上传源码归档。
+- PR #29 流程变更合并提交 `00a123f0608fe4c865ba8284b1af8cfeeced36e9` 已同步到专属分支，只含验收流程文件，不改变应用源码、测试和 dist。Box main2 在 #4 合入后代码分支头 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 通过上传专项、全量测试、build/typecheck 和 dist 核对。现在使用同步后的 `verification.py` 登记本机分支验收。源码只从远端 Git 拉取，本地未上传源码归档。
 - 验证结束后停止进程、清理本轮临时传输文件、按 #15 release 并回读空闲。draft PR 前记录 Box 别名、最终验证 SHA、命令结果和产物核对结论。
 
 ## 风险和未验证项
@@ -211,13 +217,14 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | 最新主线候选 Box 验证 | main1 精确 checkout `eeb02d5a5ff3f7ea9b76201cab1884a9f53a6213`，执行依赖安装、上传专项、全量测试和 build/typecheck | tree `6edd5ebb8c7496cdce717267b9f08037c8083891`；专项 `30 passed`、全量 `68 passed`、build/typecheck 通过；dist 未漂移 | 提交本验证记录，main1 对最终文档 SHA 精确复验 |
 | 2026-12-20 | #4 合入后主线同步 | 在 PR worktree 将 `origin/main` `c2e1368c06c25423e7609db4082976692884d649` 合入 Issue #9 分支 | 合并提交 `1c947f4300fed5f2b87f19a2361eb32c6a533759` 无冲突；本机上传专项 `30 passed`、typecheck、`git diff --check` 通过 | 推送同步 SHA 并由调度分配 Box 对最新分支头复验 |
 | 2026-12-20 | #4 合入后 Box 复验 | main2 从 GitHub 获取专属分支最新头 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 并运行依赖安装、上传专项、全量测试和 build/typecheck | tree `36f07257b0da30b9b12ee7cce79e442a8aa751da`；专项 `30 passed`、全量 `96 passed`、build/typecheck 通过，4 个已跟踪 dist 文件未漂移 | 发布开发文档纯文档验证记录，等待独立合并会话 |
+| 2026-12-20 | PR #29 流程同步 | 将 `origin/main` `874bc8582fbec69576fb9e2085245be76b86b455` 合入 #9 分支并取用分支 Desktop 队列脚本 | merge commit `00a123f0608fe4c865ba8284b1af8cfeeced36e9` 无冲突；只同步流程文件，无应用代码变更 | 推送分支后在自己的执行会话中登记、加载和完成本机 DSH 验收 |
 
 ## 交接结论
 
-- 最终分支  `#4 主线同步代码头 e8c8db51c688e18ebecadc9bb5138b8081f016c0 已通过 Box；之后提交只追加本文档验证记录`
+- 最终分支  `#4 主线同步代码头 e8c8db51c688e18ebecadc9bb5138b8081f016c0 已通过 Box；PR #29 流程文件 merge commit 00a123f0608fe4c865ba8284b1af8cfeeced36e9，当前分支验收待完成`
 - 远端分支  `codex/issue-9-77798dbd`
 - Draft PR  `#25`
 - Box 机器和验证 head  `main2 / e8c8db51c688e18ebecadc9bb5138b8081f016c0，任务已 release，#15 回读空闲`
 - 测试和构建结果  `上传专项 30/30、npm test 8 个文件 96/96、build/typecheck 通过；dist/index.js 1,158,312 字节，SHA-256 29a0463a1708b14cf4c9d38bca30f78a5fade3a45aa8a292e30dd12025123f2e，4 个已跟踪 dist 文件构建前后未漂移`
 - 需求矩阵结论  `实现相关自动化目标本地和 Box 通过，实际 Aliyun 模板/地域、256 MiB 与 10,000 文件边界直接测试未覆盖`
-- 未验证项和下一步  `阿里云目标地域及本机 Desktop 实际验收待调度流程`
+- 未验证项和下一步  `阿里云目标地域、总量及文件数直接边界仍未实测；按新流程完成本机 DSH 真实会话/UI 验收后再交合并会话`
