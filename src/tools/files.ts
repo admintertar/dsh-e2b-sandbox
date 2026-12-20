@@ -16,12 +16,13 @@ export function registerFileTools(register: ToolRegistrar, runtime: SandboxRunti
     timeoutMs: 30_000,
     async execute(args, exec) {
       const sandboxPath = absoluteSandboxPath(args.path)
-      const sandbox = await runtime.selected(requireAgent(exec), exec.signal)
-      const info = await sandbox.files.getInfo(sandboxPath, { signal: exec.signal })
-      if (info.type !== 'file') throw new ToolArgsError(['path must point to a regular file'])
-      if (info.size > MAX_TEXT_FILE_BYTES) throw new ToolArgsError([`file exceeds the ${MAX_TEXT_FILE_BYTES} byte text limit`])
-      const content = await sandbox.files.read(sandboxPath, { format: 'text', signal: exec.signal })
-      return { content, truncated: false }
+      return runtime.withSelected(requireAgent(exec), exec.signal, async sandbox => {
+        const info = await sandbox.files.getInfo(sandboxPath, { signal: exec.signal })
+        if (info.type !== 'file') throw new ToolArgsError(['path must point to a regular file'])
+        if (info.size > MAX_TEXT_FILE_BYTES) throw new ToolArgsError([`file exceeds the ${MAX_TEXT_FILE_BYTES} byte text limit`])
+        const content = await sandbox.files.read(sandboxPath, { format: 'text', signal: exec.signal })
+        return { content, truncated: false }
+      })
     },
   }))
   register(defineTool({
@@ -37,14 +38,15 @@ export function registerFileTools(register: ToolRegistrar, runtime: SandboxRunti
     timeoutMs: 30_000,
     async execute(args, exec) {
       const sandboxPath = absoluteSandboxPath(args.path)
-      const sandbox = await runtime.selected(requireAgent(exec), exec.signal)
-      return withUploadLock(locks, sandbox.sandboxId, async () => {
-        const exists = await sandbox.files.exists(sandboxPath, { signal: exec.signal })
-        if (exists && args.overwrite !== true) {
-          return { status: 'conflict', path: sandboxPath, message: 'Review the existing file before retrying with overwrite: true.' }
-        }
-        await sandbox.files.write(sandboxPath, args.content, { signal: exec.signal })
-        return exists ? { status: 'updated', path: sandboxPath, message: '' } : { status: 'created', path: sandboxPath, message: '' }
+      return runtime.withSelected(requireAgent(exec), exec.signal, async sandbox => {
+        return withUploadLock(locks, sandbox.sandboxId, async () => {
+          const exists = await sandbox.files.exists(sandboxPath, { signal: exec.signal })
+          if (exists && args.overwrite !== true) {
+            return { status: 'conflict', path: sandboxPath, message: 'Review the existing file before retrying with overwrite: true.' }
+          }
+          await sandbox.files.write(sandboxPath, args.content, { signal: exec.signal })
+          return exists ? { status: 'updated', path: sandboxPath, message: '' } : { status: 'created', path: sandboxPath, message: '' }
+        })
       })
     },
   }))

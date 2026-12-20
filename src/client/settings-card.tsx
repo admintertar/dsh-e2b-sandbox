@@ -14,6 +14,8 @@ export function E2bSettingsCard(props: Props) {
   const editDomain = useCallback((value: string) => { props.edit('domain', value) }, [props.edit])
   const editTemplate = useCallback((value: string) => { props.edit('template', value) }, [props.edit])
   const editTimeout = useCallback((value: string) => { props.edit('timeoutMs', value) }, [props.edit])
+  const editTimeoutAction = useCallback((value: string) => { props.edit('timeoutAction', value) }, [props.edit])
+  const editAutoResume = useCallback((value: string) => { props.edit('autoResume', value) }, [props.edit])
   const editKey = useCallback((value: string) => { props.edit('apiKey', value) }, [props.edit])
   const custom = state.provider === 'custom'
   const disabled = !state.writable || state.saving
@@ -26,6 +28,7 @@ export function E2bSettingsCard(props: Props) {
         options={[{ value: 'aliyun', label: props.t('aliyun') }, { value: 'custom', label: props.t('custom') }]}
         onChange={props.select} />
       {state.invalidOther && <p role="status">{props.t('invalidOther')}</p>}
+      {state.invalidLifecyclePolicy && <p role="alert">{props.t('invalidLifecyclePolicy')}</p>}
       <div key={state.provider} role="tabpanel" aria-labelledby={'e2b-provider-' + state.provider}
         id={'e2b-provider-' + state.provider + '-panel'} style={{ display: 'grid', gap: 16, minWidth: 0 }}>
         <SettingsValueField id="e2b-api-url" label={props.t('apiUrl')} hint={props.t(custom ? 'customUrlHint' : 'apiUrlHint')} invalidLabel={props.t(custom ? 'invalidEndpoint' : 'invalidRegion')}
@@ -36,6 +39,14 @@ export function E2bSettingsCard(props: Props) {
           overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.template} onEdit={editTemplate} onReset={() => props.reset('template')} />
         <SettingsValueField id="e2b-timeout" label={props.t('timeoutMs')} hint={props.t('timeoutHint')} numeric invalidLabel={props.t('invalidTimeout')}
           overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.timeoutMs} onEdit={editTimeout} onReset={() => props.reset('timeoutMs')} />
+        <SegmentedControl id="e2b-timeout-action" value={state.timeoutAction.text || 'kill'} label={props.t('timeoutAction')} disabled={disabled}
+          options={[{ value: 'kill', label: props.t('timeoutKill') }, { value: 'pause', label: props.t('timeoutPause') }]} onChange={editTimeoutAction} />
+        <label htmlFor="e2b-auto-resume" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <input id="e2b-auto-resume" type="checkbox" checked={state.autoResume.text === 'true'}
+            disabled={disabled || state.timeoutAction.text !== 'pause'} onChange={event => editAutoResume(String(event.currentTarget.checked))} />
+          <span>{props.t('autoResume')}</span>
+        </label>
+        <p>{props.t('timeoutActionHint')} {props.t('autoResumeHint')}</p>
         <SettingsSecretField id="e2b-api-key" label={props.t('apiKey')} hint={props.t('apiKeyHint')} text={state.apiKey} disabled={disabled || !state.credentialWritable}
           configured={state.credentialConfigured} stateLabel={props.t(state.credentialConfigured ? 'apiKeySet' : 'apiKeyUnset')} onEdit={editKey} />
         {state.credentialConfigured

@@ -27524,11 +27524,15 @@ const Config = Schema.object({
 	customDomain: Schema.string().default("e2b.app").volatile(),
 	customTemplate: Schema.string().default("base").volatile(),
 	customTimeoutMs: Schema.number().step(1).min(1e3).default(3e5).volatile(),
+	customTimeoutAction: Schema.union(["kill", "pause"]).default("kill").volatile(),
+	customAutoResume: Schema.boolean().default(false).volatile(),
 	customApiKeyRef: Schema.string().role("credential-ref").volatile(),
 	apiUrl: Schema.string().default("https://api.cn-hangzhou.sandbox.aliyuncs.com").volatile(),
 	domain: Schema.string().default("cn-hangzhou.sandbox.aliyuncs.com").volatile(),
 	template: Schema.string().default("code-interpreter-v1").volatile(),
 	timeoutMs: Schema.number().step(1).min(1e3).default(3e5).volatile(),
+	timeoutAction: Schema.union(["kill", "pause"]).default("kill").volatile(),
+	autoResume: Schema.boolean().default(false).volatile(),
 	apiKeyRef: Schema.string().role("credential-ref").volatile()
 });
 function readConfig(config) {
@@ -27543,6 +27547,8 @@ function readConfig(config) {
 		domain: config.customDomain.get(),
 		template: config.customTemplate.get(),
 		timeoutMs: config.customTimeoutMs.get(),
+		timeoutAction: config.customTimeoutAction?.get() ?? "kill",
+		autoResume: config.customAutoResume?.get() ?? false,
 		...credentialRefs("custom", refs)
 	};
 	const domain = config.domain.get().toLowerCase();
@@ -27554,6 +27560,8 @@ function readConfig(config) {
 		domain,
 		template: config.template.get(),
 		timeoutMs: config.timeoutMs.get(),
+		timeoutAction: config.timeoutAction?.get() ?? "kill",
+		autoResume: config.autoResume?.get() ?? false,
 		...credentialRefs("aliyun", refs)
 	};
 }
@@ -27568,9 +27576,16 @@ function validateConfig(config) {
 	if (config.domain.length > 253 || config.domain.split(".").some((label) => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) throw new Error(`${PLUGIN_ID}: domain must be a hostname without scheme or path`);
 	if (config.template.trim().length === 0) throw new Error(`${PLUGIN_ID}: template must not be empty`);
 	if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 1e3) throw new Error(`${PLUGIN_ID}: timeoutMs must be an integer of at least 1000`);
+	const timeoutAction = config.timeoutAction === void 0 ? "kill" : config.timeoutAction;
+	const autoResume = config.autoResume === void 0 ? false : config.autoResume;
+	if (timeoutAction !== "kill" && timeoutAction !== "pause") throw new Error(`${PLUGIN_ID}: timeoutAction must be kill or pause`);
+	if (typeof autoResume !== "boolean") throw new Error(`${PLUGIN_ID}: autoResume must be a boolean`);
+	if (timeoutAction === "kill" && autoResume) throw new Error(`${PLUGIN_ID}: autoResume requires timeoutAction pause`);
 	credentialRef(config.apiKeyRef);
 	return {
 		...config,
+		timeoutAction,
+		autoResume,
 		apiUrl: apiUrl.href.replace(/\/$/u, "")
 	};
 }
@@ -27637,6 +27652,7 @@ var SandboxSelections = class {
 	panel;
 	check;
 	sessions = /* @__PURE__ */ new Map();
+	lifecycle = /* @__PURE__ */ new Set();
 	constructor(panel, check) {
 		this.panel = panel;
 		this.check = check;
@@ -27650,15 +27666,35 @@ var SandboxSelections = class {
 	snapshot() {
 		return new Map(this.sessions);
 	}
+	infoSnapshot() {
+		return new Map(Array.from(this.sessions, ([id, selected]) => [id, selected.info]));
+	}
+	isLifecycleActive(connection, sandboxId) {
+		return this.lifecycle.has(connection + ":" + sandboxId);
+	}
+	beginLifecycle(connection, sandboxId) {
+		this.lifecycle.add(connection + ":" + sandboxId);
+		for (const selected of this.sessions.values()) {
+			if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue;
+			clearTimeout(selected.timer);
+			selected.timer = void 0;
+			selected.info = { ...selected.info };
+		}
+	}
+	endLifecycle(connection, sandboxId) {
+		this.lifecycle.delete(connection + ":" + sandboxId);
+		for (const [id, selected] of this.sessions) if (selected.connection === connection && selected.sandbox.sandboxId === sandboxId) this.publish(id, selected, selected.info);
+	}
 	select(id, selected) {
 		clearTimeout(this.sessions.get(id)?.timer);
 		this.sessions.set(id, selected);
 	}
-	replaceHandle(id, selected, sandbox) {
-		this.sessions.set(id, {
-			...selected,
-			sandbox
-		});
+	replaceHandles(connection, sandboxId, previous, sandbox) {
+		for (const [id, selected] of this.sessions) {
+			if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue;
+			if (previous.get(id) !== selected) continue;
+			selected.sandbox = sandbox;
+		}
 	}
 	forget(id) {
 		clearTimeout(this.sessions.get(id)?.timer);
@@ -27681,6 +27717,7 @@ var SandboxSelections = class {
 	dispose() {
 		for (const selected of this.sessions.values()) clearTimeout(selected.timer);
 		this.sessions.clear();
+		this.lifecycle.clear();
 	}
 	publish(id, selected, info) {
 		clearTimeout(selected.timer);
@@ -27697,7 +27734,7 @@ var SandboxSelections = class {
 		} else if (!expired) selected.retryDelay = void 0;
 		selected.info = info;
 		this.panel.select(id, info);
-		if (info.state === "paused") return;
+		if (info.state === "paused" || this.lifecycle.has(selected.connection + ":" + info.sandboxId)) return;
 		const delay = expired || info.state === "unknown" ? selected.retryDelay ?? 0 : Math.min(remaining, 2147483647);
 		if (!Number.isFinite(delay)) return;
 		selected.timer = setTimeout(() => {
@@ -27722,13 +27759,172 @@ var SandboxSelections = class {
 		}, delay).unref();
 	}
 };
+// src/runtime/lifecycle.ts
+function lifecycleResult(error, signal) {
+	const name = error instanceof Error ? error.name : "";
+	if (signal.aborted || name === "TypeError" || name === "TimeoutError" || name === "AbortError") return "offline";
+	const message = error instanceof Error ? error.message : String(error);
+	const status = /(?:^|\b)(400|401|403|409|422|429)(?=\s*:|\s|$)/u.exec(message)?.[1];
+	if (status === "401" || status === "403" || name === "AuthenticationError") return "denied";
+	if (status || name === "InvalidArgumentError" || name === "RateLimitError") return "rejected";
+	return "failed";
+}
+var SandboxLifecycle = class {
+	selections;
+	hooks;
+	locks = /* @__PURE__ */ new Set();
+	constructor(selections, hooks) {
+		this.selections = selections;
+		this.hooks = hooks;
+	}
+	acquire(connection, sandboxId) {
+		const key = connection + ":" + sandboxId;
+		if (this.locks.has(key)) return;
+		this.locks.add(key);
+		this.selections.beginLifecycle(connection, sandboxId);
+		return () => {
+			this.selections.endLifecycle(connection, sandboxId);
+			this.locks.delete(key);
+		};
+	}
+	async agent(agent, signal, action) {
+		const id = String(agent.session.id);
+		const selected = await this.hooks.resolve(id, signal);
+		const release = this.acquire(selected.connection, selected.sandbox.sandboxId);
+		if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`);
+		try {
+			const active = await this.hooks.resolve(id, signal);
+			if (active.selection !== selected.selection) throw new Error(`${PLUGIN_ID}: sandbox selection changed; retry`);
+			return await action(active);
+		} finally {
+			release();
+		}
+	}
+	pause(agent, signal) {
+		return this.agent(agent, signal, (selected) => this.change(selected, "pause", signal));
+	}
+	destroy(agent, signal) {
+		return this.agent(agent, signal, (selected) => this.change(selected, "destroy", signal));
+	}
+	resume(agent, signal) {
+		return this.agent(agent, signal, (selected) => this.resumeSelected(agent, String(agent.session.id), selected, signal));
+	}
+	renew(agent, timeoutMs, signal) {
+		return this.agent(agent, signal, (selected) => this.renewSelected(selected, timeoutMs, signal));
+	}
+	failure(error, signal, selected, previous) {
+		const { connection, sandbox } = selected;
+		if (isMissingSandbox(error)) this.selections.refresh(connection, sandbox.sandboxId, null, previous);
+		else if (lifecycleResult(error, signal) === "offline") this.selections.refresh(connection, sandbox.sandboxId, { state: "unknown" }, previous);
+	}
+	async change(selected, action, signal) {
+		const { sandbox, connection, redact } = selected;
+		const previous = this.selections.infoSnapshot();
+		try {
+			if (action === "pause") {
+				const paused = await sandbox.pause({
+					keepMemory: true,
+					signal
+				});
+				signal.throwIfAborted();
+				this.selections.refresh(connection, sandbox.sandboxId, {
+					state: "paused",
+					pausedAt: paused ? (/* @__PURE__ */ new Date()).toISOString() : void 0
+				}, previous);
+				return paused;
+			}
+			const destroyed = await sandbox.kill({ signal });
+			signal.throwIfAborted();
+			this.selections.refresh(connection, sandbox.sandboxId, null, previous);
+			return destroyed;
+		} catch (error) {
+			this.failure(error, signal, selected, previous);
+			throw redact(error);
+		}
+	}
+	async resumeSelected(agent, id, selected, signal) {
+		const { sandbox, client, connection, redact } = selected;
+		const previous = this.selections.infoSnapshot();
+		const previousSelections = this.selections.snapshot();
+		try {
+			const resumed = await client.Sandbox.connect(sandbox.sandboxId, { signal });
+			const result = await this.hooks.select(agent, resumed, connection, signal, previous, id);
+			this.selections.replaceHandles(connection, sandbox.sandboxId, previousSelections, resumed);
+			return result;
+		} catch (error) {
+			this.failure(error, signal, selected, previous);
+			throw redact(error);
+		}
+	}
+	async renewSelected(selected, timeoutMs, signal) {
+		if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1e3) throw new Error(`${PLUGIN_ID}: timeoutMs must be an integer of at least 1000`);
+		const { sandbox, connection, redact } = selected;
+		const previous = this.selections.infoSnapshot();
+		let updated = false;
+		try {
+			await sandbox.setTimeout(timeoutMs, { signal });
+			updated = true;
+			const result = await this.hooks.info(sandbox.sandboxId, signal, connection, true);
+			if (result.state !== "running" && result.state !== "paused") throw new Error(`${PLUGIN_ID}: sandbox is unavailable`);
+			return result;
+		} catch (error) {
+			this.failure(error, signal, selected, previous);
+			if (updated) this.selections.refresh(connection, sandbox.sandboxId, { state: "unknown" }, previous);
+			throw redact(error);
+		}
+	}
+	async manage(id, sandboxId, selectionId, action, timeoutMs, signal, allowed) {
+		if (!allowed()) return "stale";
+		const selected = this.selections.get(id);
+		if (!selected || selected.info.sandboxId !== sandboxId || selected.info.selectionId !== selectionId) return "stale";
+		const release = this.acquire(selected.connection, sandboxId);
+		if (!release) return "busy";
+		try {
+			const target = await this.hooks.resolve(id, signal);
+			if (target.selection !== selected || !allowed()) return "stale";
+			if (selected.info.state === "unknown" || action === "pause" && selected.info.state !== "running" || action === "resume" && selected.info.state !== "paused") return "stale";
+			if (action === "renew" && (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1e3)) return "rejected";
+			signal.throwIfAborted();
+			if (action === "resume") await this.resumeSelected(void 0, id, target, signal);
+			else if (action === "renew") await this.renewSelected(target, timeoutMs, signal);
+			else if (action === "pause" || action === "destroy") {
+				const changed = await this.change(target, action, signal);
+				if (action === "destroy" && !changed) return "stale";
+			} else return "rejected";
+			if (!allowed()) return "stale";
+			const current = this.selections.get(id);
+			return current === selected || action === "destroy" && !current ? "ok" : "stale";
+		} catch (error) {
+			if (this.selections.get(id) !== selected || !allowed()) return "stale";
+			return lifecycleResult(error, signal);
+		} finally {
+			release();
+		}
+	}
+	async checkWake(id, selected, signal) {
+		if (this.selections.get(id) !== selected.selection) return;
+		try {
+			if ((await this.hooks.resolve(id, signal)).selection !== selected.selection || this.locks.has(selected.connection + ":" + selected.sandbox.sandboxId)) return;
+			await this.hooks.info(selected.sandbox.sandboxId, signal, selected.connection);
+		} catch (error) {
+			if (this.selections.get(id) === selected.selection) this.failure(error, signal, selected, this.selections.infoSnapshot());
+		}
+	}
+	dispose() {
+		this.locks.clear();
+	}
+};
 // src/runtime.ts
 var SandboxRuntime = class extends Service {
 	config;
 	panel = new PanelState();
 	selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args));
 	disposedSessions = /* @__PURE__ */ new WeakSet();
-	management = /* @__PURE__ */ new Set();
+	lifecycle = new SandboxLifecycle(this.selections, {
+		resolve: (id, signal) => this.resolveSelection(id, signal),
+		info: (id, signal, connection, allowDuringLifecycle) => this.getInfo(id, signal, connection, allowDuringLifecycle),
+		select: (...args) => this.select(...args)
+	});
 	disposed = false;
 	constructor(ctx, config) {
 		super(ctx, "e2bSandbox");
@@ -27761,9 +27957,8 @@ var SandboxRuntime = class extends Service {
 	deployment(signal) {
 		return resolveDeployment(this.ctx, this.config, signal, () => this.assertActive(signal));
 	}
-	async select(agent, sandbox, connection, signal, previous) {
+	async select(agent, sandbox, connection, signal, previousInfo, sessionId) {
 		this.assertActive(signal);
-		const beforeResume = previous && new Map(Array.from(this.selections.snapshot(), ([id, selected]) => [id, selected.info]));
 		const raw = await sandbox.getInfo({ signal });
 		const result = view(raw);
 		const metadata = {
@@ -27771,16 +27966,15 @@ var SandboxRuntime = class extends Service {
 			startedAt: timestamp(raw.startedAt)
 		};
 		this.assertActive(signal);
-		const id = String(agent.session.id);
-		if (this.disposedSessions.has(agent.session)) throw new Error(`${PLUGIN_ID}: session was disposed while connecting to the sandbox`);
+		const id = sessionId ?? (agent && String(agent.session.id));
+		if (!id) throw new Error(`${PLUGIN_ID}: missing session while selecting a sandbox`);
+		if (agent && this.disposedSessions.has(agent.session)) throw new Error(`${PLUGIN_ID}: session was disposed while connecting to the sandbox`);
 		if (result.sandboxId !== sandbox.sandboxId) throw new Error(`${PLUGIN_ID}: unexpected sandbox ID`);
 		if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": sandbox is unavailable");
 		const active = await this.deployment(signal);
-		if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
-		if (beforeResume) {
-			const current = this.selections.get(id);
-			if (current && current.sandbox === previous && current.info === beforeResume.get(id)) this.selections.replaceHandle(id, current, sandbox);
-			this.selections.refresh(connection, result.sandboxId, metadata, beforeResume);
+		if (active.connection !== connection || agent && this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
+		if (previousInfo) {
+			this.selections.refresh(connection, result.sandboxId, metadata, previousInfo);
 			return result;
 		}
 		const { provider = "custom", domain } = active.settings;
@@ -27802,8 +27996,16 @@ var SandboxRuntime = class extends Service {
 		const { client, settings, connection, redact } = await this.deployment(signal);
 		let sandbox;
 		try {
+			const lifecycle = settings.timeoutAction === "pause" ? {
+				onTimeout: {
+					action: "pause",
+					keepMemory: true
+				},
+				autoResume: settings.autoResume ?? false
+			} : void 0;
 			sandbox = await client.Sandbox.create(template ?? settings.template, {
 				timeoutMs: settings.timeoutMs,
+				...lifecycle ? { lifecycle } : {},
 				signal
 			});
 		} catch (error) {
@@ -27835,12 +28037,24 @@ var SandboxRuntime = class extends Service {
 		}
 	}
 	async connect(agent, sandboxId, signal) {
-		const { client, connection, redact } = await this.deployment(signal);
+		const initial = await this.deployment(signal);
+		const { connection } = initial;
+		const release = this.lifecycle.acquire(connection, sandboxId);
+		if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`);
+		let redact = initial.redact;
 		try {
-			const sandbox = await client.Sandbox.connect(sandboxId, { signal });
-			return await this.select(agent, sandbox, connection, signal);
+			const active = await this.deployment(signal);
+			redact = active.redact;
+			if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(`${PLUGIN_ID}: connection changed or session was disposed`);
+			const before = this.selections.snapshot();
+			const sandbox = await active.client.Sandbox.connect(sandboxId, { signal });
+			const result = await this.select(agent, sandbox, connection, signal);
+			this.selections.replaceHandles(connection, sandboxId, before, sandbox);
+			return result;
 		} catch (error) {
 			throw redact(error);
+		} finally {
+			release();
 		}
 	}
 	async selection(agent, signal) {
@@ -27859,6 +28073,7 @@ var SandboxRuntime = class extends Service {
 		}
 		return {
 			...selected,
+			selection: selected,
 			client: active.client,
 			redact: active.redact
 		};
@@ -27866,113 +28081,84 @@ var SandboxRuntime = class extends Service {
 	async selected(agent, signal) {
 		return (await this.selection(agent, signal)).sandbox;
 	}
-	async getInfo(sandboxId, signal, expectedConnection) {
-		const previous = new Map(Array.from(this.selections.snapshot(), ([id, selected]) => [id, selected.info]));
+	async afterRequest(id, selected, signal, request) {
+		const waking = selected.info.state === "paused" || selected.info.state === "unknown" && selected.info.lastState === "paused";
+		try {
+			return await request();
+		} finally {
+			if (waking) await this.lifecycle.checkWake(id, selected, signal);
+		}
+	}
+	async withSelected(agent, signal, request) {
+		const selected = await this.selection(agent, signal);
+		return this.afterRequest(String(agent.session.id), selected, signal, () => request(selected.sandbox));
+	}
+	async getInfo(sandboxId, signal, expectedConnection, allowDuringLifecycle = false) {
+		const previous = this.selections.infoSnapshot();
 		const { client, connection, redact } = await this.deployment(signal);
 		if (expectedConnection && expectedConnection !== connection) {
 			this.selections.refresh(expectedConnection, sandboxId, null, previous);
 			throw new Error(PLUGIN_ID + ": deployment changed during expiry check");
 		}
+		const lifecycleAtRequest = this.selections.isLifecycleActive(connection, sandboxId);
 		try {
 			const raw = await client.Sandbox.getInfo(sandboxId, { signal });
 			const result = view(raw);
 			this.assertActive(signal);
 			if (result.sandboxId !== sandboxId) throw new Error(PLUGIN_ID + ": unexpected sandbox ID");
 			if (result.state === "expired" || result.state === "deleted") {
-				this.selections.refresh(connection, sandboxId, null, previous);
+				if (allowDuringLifecycle || !lifecycleAtRequest && !this.selections.isLifecycleActive(connection, sandboxId)) this.selections.refresh(connection, sandboxId, null, previous);
 				return result;
 			}
 			if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": unrecognized sandbox state");
-			this.selections.refresh(connection, sandboxId, {
+			if (allowDuringLifecycle || !lifecycleAtRequest && !this.selections.isLifecycleActive(connection, sandboxId)) this.selections.refresh(connection, sandboxId, {
 				...result,
 				startedAt: timestamp(raw.startedAt)
 			}, previous);
 			return result;
 		} catch (error) {
-			if (isMissingSandbox(error)) this.selections.refresh(connection, sandboxId, null, previous);
+			if (isMissingSandbox(error) && (allowDuringLifecycle || !lifecycleAtRequest && !this.selections.isLifecycleActive(connection, sandboxId))) this.selections.refresh(connection, sandboxId, null, previous);
 			throw redact(error);
 		}
 	}
-	lifecycleFailure(error, signal, connection, id) {
-		if (isMissingSandbox(error)) this.selections.refresh(connection, id, null);
-		else if (signal.aborted || error instanceof TypeError || error instanceof Error && error.name === "TimeoutError") this.selections.refresh(connection, id, { state: "unknown" });
+	pause(agent, signal) {
+		return this.lifecycle.pause(agent, signal);
 	}
-	async pause(agent, signal) {
-		const selected = await this.selection(agent, signal);
-		return this.changeState(selected, "pause", signal);
+	resume(agent, signal) {
+		return this.lifecycle.resume(agent, signal);
 	}
-	async changeState({ sandbox, connection, redact }, action, signal) {
-		try {
-			if (action === "pause") {
-				const paused = await sandbox.pause({
-					keepMemory: true,
-					signal
-				});
-				this.selections.refresh(connection, sandbox.sandboxId, {
-					state: "paused",
-					pausedAt: paused ? (/* @__PURE__ */ new Date()).toISOString() : void 0
-				});
-				return paused;
-			}
-			const destroyed = await sandbox.kill({ signal });
-			this.selections.refresh(connection, sandbox.sandboxId, null);
-			return destroyed;
-		} catch (error) {
-			this.lifecycleFailure(error, signal, connection, sandbox.sandboxId);
-			throw redact(error);
-		}
+	renew(agent, timeoutMs, signal) {
+		return this.lifecycle.renew(agent, timeoutMs, signal);
 	}
-	async resume(agent, signal) {
-		const { sandbox, client, connection, redact } = await this.selection(agent, signal);
-		try {
-			const resumed = await client.Sandbox.connect(sandbox.sandboxId, { signal });
-			return await this.select(agent, resumed, connection, signal, sandbox);
-		} catch (error) {
-			this.lifecycleFailure(error, signal, connection, sandbox.sandboxId);
-			throw redact(error);
-		}
+	destroy(agent, signal) {
+		return this.lifecycle.destroy(agent, signal);
 	}
-	async destroy(agent, signal) {
-		const selected = await this.selection(agent, signal);
-		return this.changeState(selected, "destroy", signal);
-	}
-	async manage(sessionId, sandboxId, selectionId, action, signal, allowed) {
-		if (!allowed()) return "stale";
-		const selected = this.selections.get(sessionId);
-		if (!selected || selected.info.sandboxId !== sandboxId || selected.info.selectionId !== selectionId) return "stale";
-		const lock = selected.connection + ":" + sandboxId;
-		if (this.management.has(lock)) return "busy";
-		this.management.add(lock);
-		try {
-			const target = await this.resolveSelection(sessionId, signal);
-			if (this.selections.get(sessionId) !== selected || !allowed()) return "stale";
-			if (selected.info.state === "unknown" || action === "pause" && selected.info.state !== "running") return "stale";
-			signal.throwIfAborted();
-			const changed = await this.changeState(target, action, signal);
-			return action === "destroy" && !changed ? "stale" : "ok";
-		} catch {
-			return this.selections.get(sessionId) === selected ? "failed" : "stale";
-		} finally {
-			this.management.delete(lock);
-		}
+	manage(sessionId, sandboxId, selectionId, action, timeoutOrSignal, signalOrAllowed, maybeAllowed) {
+		const timeoutMs = typeof timeoutOrSignal === "number" ? timeoutOrSignal : 0;
+		const signal = typeof timeoutOrSignal === "number" ? signalOrAllowed : timeoutOrSignal;
+		const allowed = typeof timeoutOrSignal === "number" ? maybeAllowed : signalOrAllowed;
+		return this.lifecycle.manage(sessionId, sandboxId, selectionId, action, timeoutMs, signal, allowed);
 	}
 	async run(agent, command, cwd, signal) {
-		const { sandbox, redact } = await this.selection(agent, signal);
-		try {
-			return await sandbox.commands.run(command, {
-				cwd,
-				signal,
-				timeoutMs: 115e3
-			});
-		} catch (error) {
-			if (error instanceof import_dist.CommandExitError) return error;
-			throw redact(error);
-		}
+		const selected = await this.selection(agent, signal);
+		const { sandbox, redact } = selected;
+		return this.afterRequest(String(agent.session.id), selected, signal, async () => {
+			try {
+				return await sandbox.commands.run(command, {
+					cwd,
+					signal,
+					timeoutMs: 115e3
+				});
+			} catch (error) {
+				if (error instanceof import_dist.CommandExitError) return error;
+				throw redact(error);
+			}
+		});
 	}
 	dispose() {
 		this.disposed = true;
 		this.selections.dispose();
-		this.management.clear();
+		this.lifecycle.dispose();
 		this.panel.dispose();
 	}
 };
@@ -28118,6 +28304,27 @@ function registerSandboxTools(register, runtime) {
 		}
 	}));
 	register(defineTool({
+		name: "e2b_renew_sandbox",
+		description: "Extend the selected sandbox lifetime from now and return the service-confirmed expiry. Check the current expiry before choosing a duration because a shorter duration can shorten the remaining lifetime.",
+		parameters: { timeout_ms: {
+			type: "number",
+			required: true,
+			description: "Total lifetime from now in milliseconds, as an integer of at least 1000. This may shorten the current remaining lifetime. Service account limits apply."
+		} },
+		output: {
+			schema: RESULT_OBJECT,
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		host: "independent",
+		timeoutMs: 6e4,
+		async execute(args, exec) {
+			return sandboxView(await runtime.renew(requireAgent(exec), args.timeout_ms, exec.signal));
+		}
+	}));
+	register(defineTool({
 		name: "e2b_destroy_sandbox",
 		description: "Permanently destroy the sandbox selected in this session.",
 		parameters: {},
@@ -28246,17 +28453,18 @@ function registerFileTools(register, runtime, locks) {
 		timeoutMs: 3e4,
 		async execute(args, exec) {
 			const sandboxPath = absoluteSandboxPath(args.path);
-			const sandbox = await runtime.selected(requireAgent(exec), exec.signal);
-			const info = await sandbox.files.getInfo(sandboxPath, { signal: exec.signal });
-			if (info.type !== "file") throw new ToolArgsError(["path must point to a regular file"]);
-			if (info.size > 2097152) throw new ToolArgsError([`file exceeds the ${MAX_TEXT_FILE_BYTES} byte text limit`]);
-			return {
-				content: await sandbox.files.read(sandboxPath, {
-					format: "text",
-					signal: exec.signal
-				}),
-				truncated: false
-			};
+			return runtime.withSelected(requireAgent(exec), exec.signal, async (sandbox) => {
+				const info = await sandbox.files.getInfo(sandboxPath, { signal: exec.signal });
+				if (info.type !== "file") throw new ToolArgsError(["path must point to a regular file"]);
+				if (info.size > 2097152) throw new ToolArgsError([`file exceeds the ${MAX_TEXT_FILE_BYTES} byte text limit`]);
+				return {
+					content: await sandbox.files.read(sandboxPath, {
+						format: "text",
+						signal: exec.signal
+					}),
+					truncated: false
+				};
+			});
 		}
 	}));
 	register(defineTool({
@@ -28289,24 +28497,25 @@ function registerFileTools(register, runtime, locks) {
 		timeoutMs: 3e4,
 		async execute(args, exec) {
 			const sandboxPath = absoluteSandboxPath(args.path);
-			const sandbox = await runtime.selected(requireAgent(exec), exec.signal);
-			return withUploadLock(locks, sandbox.sandboxId, async () => {
-				const exists = await sandbox.files.exists(sandboxPath, { signal: exec.signal });
-				if (exists && args.overwrite !== true) return {
-					status: "conflict",
-					path: sandboxPath,
-					message: "Review the existing file before retrying with overwrite: true."
-				};
-				await sandbox.files.write(sandboxPath, args.content, { signal: exec.signal });
-				return exists ? {
-					status: "updated",
-					path: sandboxPath,
-					message: ""
-				} : {
-					status: "created",
-					path: sandboxPath,
-					message: ""
-				};
+			return runtime.withSelected(requireAgent(exec), exec.signal, async (sandbox) => {
+				return withUploadLock(locks, sandbox.sandboxId, async () => {
+					const exists = await sandbox.files.exists(sandboxPath, { signal: exec.signal });
+					if (exists && args.overwrite !== true) return {
+						status: "conflict",
+						path: sandboxPath,
+						message: "Review the existing file before retrying with overwrite: true."
+					};
+					await sandbox.files.write(sandboxPath, args.content, { signal: exec.signal });
+					return exists ? {
+						status: "updated",
+						path: sandboxPath,
+						message: ""
+					} : {
+						status: "created",
+						path: sandboxPath,
+						message: ""
+					};
+				});
 			});
 		}
 	}));
@@ -28492,11 +28701,12 @@ function sameRemoteManifest(before, after) {
 // src/tools/workspace-upload/upload.ts
 async function uploadWorkspace(ctx, runtime, state, scanId, overwritePaths, exec) {
 	const agent = requireAgent(exec);
-	const sandbox = await runtime.selected(agent, exec.signal);
-	return withUploadLock(state.uploadLocks, sandbox.sandboxId, async () => {
-		if (ctx.workingDirectory.host(agent.session)) throw new ToolArgsError(["select a local DSH workspace before uploading"]);
-		if (await runtime.selected(agent, exec.signal) !== sandbox) throw new ToolArgsError(["the selected sandbox changed while waiting to upload. Scan again"]);
-		return uploadWorkspaceLocked(ctx, sandbox, state.pendingScans, scanId, overwritePaths, agent, exec);
+	return runtime.withSelected(agent, exec.signal, async (sandbox) => {
+		return withUploadLock(state.uploadLocks, sandbox.sandboxId, async () => {
+			if (ctx.workingDirectory.host(agent.session)) throw new ToolArgsError(["select a local DSH workspace before uploading"]);
+			if (await runtime.selected(agent, exec.signal) !== sandbox) throw new ToolArgsError(["the selected sandbox changed while waiting to upload. Scan again"]);
+			return uploadWorkspaceLocked(ctx, sandbox, state.pendingScans, scanId, overwritePaths, agent, exec);
+		});
 	});
 }
 async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwritePaths, agent, exec) {
@@ -28792,18 +29002,24 @@ function identifier(value) {
 	return value;
 }
 function action(value) {
-	if (value !== "pause" && value !== "destroy") throw new TypeError("Invalid E2B panel action");
+	if (value !== "pause" && value !== "resume" && value !== "renew" && value !== "destroy") throw new TypeError("Invalid E2B panel action");
+	return value;
+}
+function timeout(value) {
+	if (value === void 0) return 0;
+	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new TypeError("Invalid E2B lifecycle timeout");
 	return value;
 }
 function panelResult(value) {
-	if (value === "ok" || value === "stale" || value === "failed" || value === "busy") return value;
+	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
-function parameter(name, typeSymbol, parse = identifier) {
+function parameter(name, typeSymbol, parse = identifier, acceptsUndefined = false) {
 	return {
 		name,
 		wire: name,
 		source: "json",
+		...acceptsUndefined ? { acceptsUndefined: true } : {},
 		codec: {
 			mode: "strict",
 			typeSymbol,
@@ -28841,7 +29057,8 @@ const panelDescriptors = [{
 		parameter("sessionId", "SessionId"),
 		parameter("sandboxId", "string"),
 		parameter("selectionId", "string"),
-		parameter("action", "PanelAction", action)
+		parameter("action", "PanelAction", action),
+		parameter("timeoutMs", "number", timeout, true)
 	],
 	cancellation: { parameter: "signal" },
 	result: {
@@ -28976,7 +29193,7 @@ let PanelController = (() => {
 				yield frame;
 			}
 		}
-		async manage(sessionId, sandboxId, selectionId, action, signal) {
+		async manage(sessionId, sandboxId, selectionId, action, timeoutMs, signal) {
 			const allowed = () => this.ctx.remoteAccess.allows({
 				kind: "session",
 				id: sessionId
@@ -28986,7 +29203,7 @@ let PanelController = (() => {
 				this.lifetime.signal,
 				AbortSignal.timeout(3e4)
 			]);
-			return this.runtime.manage(sessionId, sandboxId, selectionId, action, lifetime, allowed);
+			return this.runtime.manage(sessionId, sandboxId, selectionId, action, timeoutMs ?? 0, lifetime, allowed);
 		}
 	};
 })();
