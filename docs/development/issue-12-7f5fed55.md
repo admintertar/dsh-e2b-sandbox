@@ -180,3 +180,44 @@ sbx-f6…eea7b    template-3nha    running      [连接沙箱]
 4. **通过**　第 3 轮真实连接全零 ID 返回 `Error: Paused sandbox sbx-00000000-0000-0000-0000-000000000000 not found`。原临时故障前缀已消失，错误未显示凭据。会话面板仅有原选择 sbx-b1…7a5fd，状态为运行中。专项区分 403 未开通、403 缺授权、501 不支持、503 临时失败，并验证业务标记用于筛选、Host 解析凭据和错误脱敏。
 
 深圳端点实测只返回单页，未提供可还原的完整规则。分页、超时、403、完整策略更新及四类服务异常以 test/issue-12-configuration.test.ts、test/issue-12-selection.test.ts 和 test/runtime.test.ts 的确定性测试为证。真实验收未写入网络策略。[Box 验证记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/12#issuecomment-7882198086)
+
+
+## PR #32 脱敏返修与第 4 轮验收
+
+- Box 最终复验代码头为 `c479149d5e04484e68bbf7a43bd088d5d602b278`，六个专项 50/50、`npm test` 97/97、typecheck、build、`git diff --exit-code -- dist` 均通过。最终分支文档头为 `07a67f162224adb49b685a94ad5294d4a00bd223`，仅增加开发记录。
+- 第 4 轮 `v7f5fed55r4` 在 DSH Desktop 真实 Agent session 中对本机 127.0.0.1 E2B mock 发送消息，创建成功后让 getInfo 返回含虚构 API key 的 403。Agent 可见错误经过 `[redacted]` 脱敏，不含虚构值。mock 访问日志确认新建实例收到 DELETE，Panel 继续显示先前基准选择。临时预设、DSH 配置和 mock 服务均已恢复或停止，Desktop 已退出。
+- 本轮完整验收评论为 [#7885447480](https://github.com/admintertar/dsh-e2b-sandbox/issues/12#issuecomment-7885447480)。台账 `b39824026c4bb0ed` 已结案 passed，四项目标逐项通过。目标 1–3 沿用 [第 2 轮真实 UI 记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/12#issuecomment-7882015862) 与 [Box 专项证据](https://github.com/admintertar/dsh-e2b-sandbox/issues/12#issuecomment-7883278894)。本轮 Agent 和 Panel 凭据脱敏回归由真实会话与最终 Box 确定性测试共同覆盖。
+
+### 第 4 轮验收矩阵
+
+| 目标 | 结果 | 观察证据 | 来源 |
+| --- | --- | --- | --- |
+| 创建入口使用真实模板、规格、项目 metadata、网络范围，兼容旧设置，按服务能力显示选项 | 通过 | 深圳模板 `template-3nha`、600000 ms、配置、实际规格/网络范围通过真实会话核对，自定义服务隐藏未确认字段 | #7882015862，Box #7883278894 |
+| 列表支持分页、状态/业务标记筛选、手动选择；失败保留选择；创建超时核实且避免重复创建 | 通过 | 真实面板筛选并手动连接；专项断言 cursor 翻页、403/404 旧选择保留与超时单次创建 | #7882015862，Box #7883278894 |
+| 校验网络清单、显示完整差异、保留凭证规则，不完整时阻止写入 | 通过 | 真实服务不完整策略阻止写入；专项覆盖 allow/deny、完整 diff、凭证规则与未知规则拒绝 | #7882015862，Box #7883278894 |
+| 错误分类，metadata 仅检索，凭据仅 Host | 通过 | Agent 403 错误中虚构 key 已脱敏，失败实例执行 DELETE，Panel 保留原选择；回归断言 Agent/Panel message 与 stack | #7885447480，Box #7883278894 |
+
+### UI 草图
+
+```text
+创建与网络策略
+设置 → E2B 沙箱 → 阿里云极速版 / cn-shenzhen
+模板 [template-3nha]       超时 [600000 ms]  到期 [销毁]
+项目 [issue12-7f5fed55]    环境 [NAME=@credential:REF]
+CPU  [服务默认]            内存 [服务默认]    [保存]
+允许 [api.example.com]      拒绝 [0.0.0.0/0]
+自定义服务 → 隐藏未确认字段
+
+Agent → prepare_network_update
+公网 / 允许 / 拒绝 / 凭证规则 / 代理  当前 → 确认后
+[取消] / apply_network_update(confirmation_id, confirmed=true)
+不完整规则 → 阻止写入
+
+筛选与选择
+会话面板 → E2B 沙箱 → 运行中 → 选择沙箱
+状态 [运行中 ▼]    项目标记 [issue12-7f5fed55]  [查询]
+sbx-f6…eea7b    template-3nha    running      [连接沙箱]
+[加载更多]    [按已保存预设创建]
+连接失败 → 原选择继续显示
+创建超时 → 查询请求标记，未决时阻止重复创建
+```
