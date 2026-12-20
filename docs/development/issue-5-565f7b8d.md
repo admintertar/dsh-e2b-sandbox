@@ -5,7 +5,7 @@
 - 分支  `codex/issue-5-565f7b8d`
 - Worktree  `e2b-issue-5-565f7b8d`
 - 执行会话  执行会话 #5 · 后台任务与进程管理 · 565f7b8d
-- 文档状态  Box 自测通过，等待 FIFO Desktop
+- 文档状态  Desktop FIFO 第 1 轮未通过，需在原分支修复后重新 Box 和 Desktop 验收
 
 ## 需求目标与授权
 
@@ -17,14 +17,14 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| B1 | 超过 120 秒的后台命令 | e2b_run_command background=true | 启动后返回会话任务引用，Agent 可继续工作 | 等待命令完成或受前台 115 秒期限限制 | 工具/manager 专项，Box 与真实长命令 | Box 专项通过，真实长命令未验证 |
-| B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | manager、UI 和真实会话 | Box 专项通过，真实 E2B 未验证 |
-| B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | manager、registry、Remote 专项 | Box 专项通过，共享沙箱未验证 |
-| B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | manager、工具和 UI 专项 | Box 专项通过，真实交互未验证 |
-| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | Box 专项通过，真实 Host/PID 场景未验证 |
-| B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | Box 专项通过，真实持续流未验证 |
-| B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | Box 专项通过，真实端口/清理未验证 |
-| B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 组件专项通过，Desktop 未验证 |
+| B1 | 超过 120 秒的后台命令 | e2b_run_command background=true | 启动后返回会话任务引用，Agent 可继续工作 | 等待命令完成或受前台 115 秒期限限制 | 工具/manager 专项，Box 与真实长命令 | Desktop FIFO 未通过：background=true 长命令没有返回 taskRef，身份核验失败 |
+| B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | manager、UI 和真实会话 | 未验证：wait 超时和任务期限未能在有效任务上区分 |
+| B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | manager、registry、Remote 专项 | 未验证：list/connect 仅得到失效记录，有效任务结果不可用 |
+| B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | manager、工具和 UI 专项 | 未验证：stdin 开关和实际输入未测 |
+| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | 未验证：Host 重启、PID 重用和共享沙箱未测；身份不明时拒绝控制已观察 |
+| B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | 未验证：historyGap=true 已观察，未验证持续日志上限和可恢复输出 |
+| B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | 未验证：未执行受控 kill、端口回读和其它任务状态核实 |
+| B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 未验证：真实会话只观察到 E2B 沙箱计数，任务列表和详情控件未能到达 |
 | B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | Box typecheck/build/dist 通过 |
 
 ## 当前实现审计
@@ -41,17 +41,17 @@
 
 ### 部分实现
 
-- `dist/index.js`、`dist/client.js` 和声明仍是文档推送前的 main 产物，待 Box 构建后同步。
-- 真实 E2B 进程生命周期、流和恢复场景尚未在本机或 Box 运行。
+- dist/index.js、dist/client.js 和声明已由 main3 Box 最终构建取回，与源码同提交，Box 对最终代码提交复验无漂移。
+- Desktop 第 1 轮真实 E2B 长命令复现启动身份失效，后续 wait/connect 无法获得结果，见 Desktop 验收记录。
 - #2 分支已确认稳定的 `output-store.ts` 与 `types.ts` 接口。本分支只复制 `CommandOutputStore` 和类型，后台任务使用独立实例和四元身份，不复用 #2 `CommandManager`。
 
 ### 缺失
 
-- 真实 E2B 长命令、Host 重启、共享沙箱、PID 重用、端口和 Desktop 证据。
+- B1 真实后台任务启动未通过；有效任务生命周期、Host 重启、共享沙箱、PID 重用、输入、持续输出和停止清理仍需修复后验证。
 
 ### 未验证
 
-- 当前分支尚未在 Box 执行 `npm ci`、全量 `npm test`、`npm run typecheck`、`npm run build` 或 dist 无漂移检查。真实 E2B 和 Desktop 证据待后续阶段取得。
+- Box 对代码提交 05b4cb8 的 npm ci、Issue #5 专项、完整 npm test、typecheck、build 和 dist 无漂移检查已通过。Desktop 真实长命令启动失败，其余真实 E2B 场景尚未完成。
 - E2B 2.51 SDK commands.list 同时返回普通进程和 PTY，公开 CommandHandle 会持续累积 stdout/stderr，SDK 的流 timeoutMs 与进程期限需要分开实现。
 
 ## 修改范围
@@ -143,11 +143,21 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - `npm run typecheck` 退出 0，`npm run build` 退出 0。构建后 `git status --short --untracked-files=all` 为空，`git diff --exit-code` 通过。
 - 四个 dist SHA-256 为 `index.js bf788964f2482d6000358b8b8fba72b21d73442abd3db2572d2c387be58569eb`、`index.d.ts 142488f3edde0c3e9fdcffa1bed29fd81ce2231e53edb10898e6fd037201121c`、`client.js 235b9c1df617d766884aadc924e2c3344e43538d6b3fab3d9fbf530533fff2d2`、`client.d.ts 4cf09dba552be48d7505bc307400344904e997c1d2f111dadb203ad993dc3d0b`。本地取回文件摘要一致。
 
+## Desktop FIFO 验收（第 1 轮）
+
+- 2026-12-20 04:16 UTC 开始，最长时限 30 分钟。远端分支 codex/issue-5-565f7b8d 的代码基线为 be1aa7b91b877b34d952e24b83ece267c5ad762b。
+- 从 Box 验证产物构建 tarball 并安装到 DSH Desktop 的 desktop profile，SHA-256 为 0e4fe4d1f2f21e00d72fe9be8588ee5182552263b75a912308d2130213d36cc9。重启 Desktop 后，安装目录的 dist/index.js 和 dist/client.js 与任务工作树逐字节一致，台账登记 loaded。
+- 在 DSH Desktop 新建真实会话 E2B 后台任务验收测试。e2b_create_sandbox 返回 running 沙箱 sbx-7ec03b7c-01c6-4255-b495-4a79781fb5e4，endAt 为 2026-12-20T04:36:14.091Z。
+- B1 未通过。Agent 使用 e2b_run_command 执行 sleep 125; printf 'issue5-long-task-ok\n'，设置 background=true、task_timeout_ms=180000 且未开启 stdin。工具没有在命令结束前返回 taskRef，而是报 Error: task result is unavailable。随后 e2b_background_task action=list 才返回 taskRef 11d4971a-e77f-471c-b708-bac594cb73b5，status=invalid、historyGap=true、message=identity_unconfirmed，首次 list 的 elapsedMs 为 6527，后续观测到 151649，未返回 pid、exitCode 或 stdout。action=wait、wait_timeout_ms=1000 立即返回同一失效记录且没有 waitTimedOut；后续 wait 和 connect 仍为 invalid。Agent 额外等待 95 秒后记录仍无退出结果。此记录说明后台启动与身份核验失败，不能据此认定任务已得到控制或读取到命令结果。
+- 前台 e2b_run_command 在同一会话返回 exitCode=0、stdout=agent-continued-while-background-running，前台契约的真实调用路径正常。session panel 显示 E2B 沙箱 1。由于后台任务身份不可用，没有打开任务详情进行输入、停止或重连 UI 验收。
+- B2–B8 均为未验证。等待超时与任务期限未能在有效任务上区分；未验证 stdin、PTY、Host 重启、PID 重用、共享沙箱、持续输出上限、有效重连、停止后的端口及其它任务状态。identity_unconfirmed 记录带 historyGap=true 且控制被拒绝，符合失效时 fail-closed 的单一观察。
+- 本轮仅在确认性清理阶段销毁本会话创建的测试沙箱，e2b_destroy_sandbox 返回 Destroyed: true；随后 e2b_get_sandbox_info 返回 Sandbox not found。未向其它任务发送控制操作。DSH Desktop 已正常退出，应用主进程和 Host 子进程查询均无匹配项。Desktop 本轮功能验收未通过，待台账结案释放名额。
+
 ## 风险和未验证项
 
 - #2 公共输出接口已由调度会话确认并在本分支以独立实例接线，未修改 #2 分支。
-- Linux procfs、Python 和 Unix socket 需要目标模板支持。能力缺失时给出失效或不支持原因并拒绝控制。
-- 真实 E2B、Host 重启、共享沙箱、端口和 Desktop 尚待取得测试证据。
+- Desktop 真实长命令启动在身份核验阶段返回 identity_unconfirmed，任务输出和退出结果不可用。需在原分支诊断 runner 与 Host 的启动身份握手。Linux procfs、Python 和 Unix socket 仍需目标模板支持。
+- B1 Desktop 真实场景未通过。Host 重启、共享沙箱、PID 重用、stdin、持续输出、端口与完整 UI 尚未取得证据。
 
 ## 开发记录
 
@@ -159,11 +169,13 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | 本机验证 | Issue #5 专项 7 文件 57 项、全量 15 文件 138 项、typecheck 和 diff-check 通过，Mac runner 无 `/proc` 分支 fail-closed | `vitest run --maxWorkers=1 --no-cache`，`tsc --noEmit -p tsconfig.json` | 推送分支并申请 Box |
 | 2026-12-20 | Box 自测 | main3 上 npm ci、Issue #5 专项 57 项、全量 138 项、typecheck、build 和 dist 无漂移通过，取回四个入口并推送最终 SHA | #15 main3 记录，最终分支头 `05b4cb8` | 申请 FIFO Desktop，完成逐项目标验收 |
 
+| 2026-12-20 | Desktop FIFO 第 1 轮 | DSH Desktop 加载 Box 产物后，真实 Agent 的 background=true 长命令未返回 taskRef，list/connect 得到 identity_unconfirmed 失效记录；测试沙箱已销毁 | Agent 工具结果、taskRef 11d4971a-e77f-471c-b708-bac594cb73b5、sandbox 清理确认 | 修复启动身份核验，重新跑轻量检查和 Box 后再申请 FIFO Desktop |
+
 ## 交接结论
 
-- 最终远端分支  `codex/issue-5-565f7b8d`，待验收
-- Draft PR  待分支 Desktop 验收通过后创建
+- 最终远端分支  codex/issue-5-565f7b8d，Desktop 第 1 轮未通过，等待同分支修复
+- Draft PR  本轮验收未通过，修复并重新验收前不创建
 - Box  main3 已自测并释放，最终 SHA `05b4cb897350e771e1dc13c3e92729ac21e56515`
-- Desktop  尚未申请和启动
-- 需求矩阵结论  B1–B7 Box 专项通过但真实 E2B 场景未验证，B8 组件专项通过且 Desktop 未验证，B9 Box typecheck/build/dist 通过
-- 下一步  申请 FIFO Desktop，按 B1–B9 逐项执行真实 Agent 会话和 UI 验收，完成后创建 draft PR
+- Desktop  测试沙箱已销毁并核实为 not found，DSH Desktop 主进程和 Host 子进程均已退出；待台账结案释放名额
+- 需求矩阵结论  B1 Desktop 未通过，B2–B8 未验证，B9 Box typecheck/build/dist 通过
+- 下一步  修复真实任务启动身份核验，重新进行轻量检查、Box 自测和 FIFO Desktop 验收
