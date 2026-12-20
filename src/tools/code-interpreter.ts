@@ -1,4 +1,5 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import { randomUUID } from 'node:crypto'
 import type { SandboxRuntime } from '../runtime.js'
 import type { ToolRegistrar } from './types.js'
@@ -6,6 +7,9 @@ import { CODE_LANGUAGES, CODE_WORKSPACE, type CodeAction } from '../code-interpr
 import type { CodeInterpreterService } from '../code-interpreter/service.js'
 
 function stringify(value: unknown): string { return JSON.stringify(value, null, 2) }
+function toJsonValue(value: unknown): JsonValue {
+  return JSON.parse(JSON.stringify(value) ?? 'null') as JsonValue
+}
 
 export function registerCodeTools(register: ToolRegistrar, runtime: SandboxRuntime, service: CodeInterpreterService): void {
   register(defineTool({
@@ -27,7 +31,7 @@ export function registerCodeTools(register: ToolRegistrar, runtime: SandboxRunti
         action: args.action as CodeAction, sandboxId: target.sandboxId, selectionId: target.selectionId,
         contextId: args.context_id, name: args.name, language: args.language,
       }, exec.signal)
-      return { snapshot: result }
+      return toJsonValue({ snapshot: result })
     },
   }))
 
@@ -59,7 +63,7 @@ export function registerCodeTools(register: ToolRegistrar, runtime: SandboxRunti
       for (const path of paths) {
         if (!path.startsWith(CODE_WORKSPACE + '/')) throw new Error('Artifact paths must be under ' + CODE_WORKSPACE)
       }
-      return { execution: await service.run(String(agent.session.id), target, args.context_id, args.code, id, paths, exec.signal) }
+      return toJsonValue({ execution: await service.run(String(agent.session.id), target, args.context_id, args.code, id, paths, exec.signal) })
     },
   }))
 }
