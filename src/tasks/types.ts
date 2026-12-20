@@ -28,6 +28,8 @@ export interface TaskSpec {
 }
 
 export interface TaskRecord extends TaskSpec {
+  /** PID acknowledged by the SDK, even if the runner's first frame is delayed. */
+  launchPid?: number
   cwd?: string
   identity?: ProcessIdentity
   sdkCommandDigest?: string

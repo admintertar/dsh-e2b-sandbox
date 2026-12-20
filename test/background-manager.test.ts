@@ -71,7 +71,7 @@ async function fixture() {
     }
     states.set(spec.taskId, snapshot)
     if (loseAcknowledgement) throw new Error('connection lost after start')
-    return { snapshot: structuredClone(snapshot), identity: snapshot.identity, cwd: snapshot.cwd, sdkCommandDigest: snapshot.sdkCommandDigest }
+    return { snapshot: structuredClone(snapshot), launchPid: snapshot.identity.pid, sdkCommandDigest: snapshot.sdkCommandDigest }
   })
   process.inspect.mockImplementation(async (record: TaskRecord, action: string) => {
     const state = states.get(record.taskId)!
@@ -111,6 +111,29 @@ describe('durable background task manager', () => {
     await manager.manage('one', enabled.task.taskRef, 'sendStdin', '数据\n', 0, signal)
     expect(process.inspect).toHaveBeenLastCalledWith(expect.objectContaining({ stdinEnabled: true }), 'stdin', '数据\n', signal, expect.any(Function))
     expect(process.inspect.mock.calls.filter(([, action]) => action === 'stdin')).toHaveLength(1)
+  })
+
+  it.each([
+    ['kill', 'kill', 'completed', 0],
+    ['sendStdin', 'stdin', 'failed', 7],
+  ] as const)('retains a natural exit before %s reaches the runner', async (action, inspectAction, status, exitCode) => {
+    const { manager, registry, start, signal, states } = await fixture()
+    const { task } = await start('sleep 180', true)
+    const state = states.get(task.taskRef)!
+    const endedAt = Date.now()
+    process.inspect
+      .mockImplementationOnce(async () => structuredClone(state))
+      .mockImplementationOnce(async () => {
+        Object.assign(state, { status, exitCode, endedAt })
+        delete state.sdkCommandDigest
+        return structuredClone(state)
+      })
+
+    const result = await manager.manage('one', task.taskRef, action, 'late input\n', 0, signal)
+    expect(process.inspect.mock.calls.map(([, operation]) => operation)).toEqual(['snapshot', inspectAction])
+    expect(result).toMatchObject({ task: { taskRef: task.taskRef, status, exitCode, endedAt }, output: { ended: true } })
+    expect(result.task.message).toBeUndefined()
+    expect(await registry.read(task.taskRef, 'one')).toMatchObject({ status, exitCode, endedAt })
   })
 
   it('rejects task references from another session, connection and PTY records in a shared sandbox', async () => {
@@ -161,6 +184,30 @@ describe('durable background task manager', () => {
     expect(record.exitCode).toBeUndefined()
     const recovered = await manager.manage('one', record.taskId, 'connect', '', 0, signal)
     expect(recovered.task).toMatchObject({ status: 'running', historyGap: true })
+  })
+
+  it('returns the same task reference through a late first snapshot and refuses unverified control', async () => {
+    const { manager, registry, start, signal, states } = await fixture()
+    const original = process.start.getMockImplementation()!
+    process.start.mockImplementationOnce(async (spec: TaskSpec) => {
+      const { launchPid, sdkCommandDigest } = await original(spec)
+      return { launchPid, sdkCommandDigest }
+    })
+    const { task } = await start('sleep 125', true)
+    expect(task).toMatchObject({ status: 'starting', historyGap: true })
+    expect(task.pid).toBeUndefined()
+    const state = states.get(task.taskRef)!
+    const pending = (await registry.read(task.taskRef, 'one'))!
+    expect(pending.launchPid).toBe(state.identity.pid)
+    await expect(registry.save({ ...pending, launchPid: pending.launchPid! + 1 })).rejects.toThrow(/launch/)
+
+    process.inspect.mockRejectedValueOnce(new Error('Runner has not published its first snapshot yet'))
+    const denied = await manager.manage('one', task.taskRef, 'sendStdin', 'input', 0, signal)
+    expect(denied.task).toMatchObject({ status: 'disconnected', historyGap: true })
+    expect(process.inspect.mock.calls.map(([, action]) => action)).toEqual(['snapshot'])
+    const recovered = await manager.manage('one', task.taskRef, 'connect', '', 0, signal)
+    expect(recovered.task).toMatchObject({ taskRef: task.taskRef, status: 'running', pid: state.identity.pid })
+    expect((await manager.list('one', signal)).tasks).toEqual([expect.objectContaining({ taskRef: task.taskRef })])
   })
 
   it('checks ports and peer states when stopping two tasks concurrently', async () => {

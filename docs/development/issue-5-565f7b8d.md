@@ -5,7 +5,7 @@
 - 分支  `codex/issue-5-565f7b8d`
 - Worktree  `e2b-issue-5-565f7b8d`
 - 执行会话  执行会话 #5 · 后台任务与进程管理 · 565f7b8d
-- 文档状态  Desktop FIFO 第 1 轮未通过；正在修复启动时 runner 身份握手与任务引用交接
+- 文档状态  Desktop FIFO 第 1 轮未通过；启动交接返修的本机轻量专项通过，待 Box 和 Desktop 复验
 
 ## 需求目标与授权
 
@@ -17,15 +17,15 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| B1 | 超过 120 秒的后台命令 | e2b_run_command background=true | 启动后返回会话任务引用，Agent 可继续工作 | 等待命令完成或受前台 115 秒期限限制 | 工具/manager 专项，Box 与真实长命令 | Desktop FIFO 未通过：background=true 长命令没有返回 taskRef，身份核验失败 |
-| B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | manager、UI 和真实会话 | 未验证：wait 超时和任务期限未能在有效任务上区分 |
-| B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | manager、registry、Remote 专项 | 未验证：list/connect 仅得到失效记录，有效任务结果不可用 |
-| B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | manager、工具和 UI 专项 | 未验证：stdin 开关和实际输入未测 |
-| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | 未验证：Host 重启、PID 重用和共享沙箱未测；已观察到身份不明状态，写入和停止拒绝未实测 |
-| B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | 未验证：historyGap=true 已观察，未验证持续日志上限和可恢复输出 |
-| B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | 未验证：未执行受控 kill、端口回读和其它任务状态核实 |
-| B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 未验证：真实会话只观察到 E2B 沙箱计数，任务列表和详情控件未能到达 |
-| B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | Box typecheck/build/dist 通过 |
+| B1 | 超过 120 秒的后台命令 | e2b_run_command background=true | 启动后返回会话任务引用，Agent 可继续工作 | 等待命令完成或受前台 115 秒期限限制 | 工具/manager 专项，Box 与真实长命令 | 未验证。返修的延迟首帧及稳定 taskRef 专项通过，Linux 与 Desktop 待复验；首轮 Desktop 未通过 |
+| B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | manager、UI 和真实会话 | 未验证。manager/UI 轻量专项通过，真实任务期限与 wait 待复验 |
+| B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | manager、registry、Remote 专项 | 未验证。晚到快照恢复及控制前自然退出专项通过，Linux 真实 runner 和 Desktop 待复验 |
+| B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | manager、工具和 UI 专项 | 未验证。输入开关和未核实身份拒绝专项通过，真实中文输入待复验 |
+| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | 未验证。清单不可替换与身份不符拒绝专项通过，Linux/真实 Host 恢复、PID 重用及共享沙箱待复验 |
+| B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | 未验证。Host 输出及缺口专项通过，Linux 远端双流上限与 Desktop 待复验 |
+| B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | 未验证。manager/Remote 清理专项通过，真实端口及其它任务状态待复验 |
+| B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 未验证。组件和会话面板专项通过，真实 Desktop 任务详情待复验 |
+| B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | 部分通过。本轮 typecheck、diff-check 和行数通过，返修后的 Box 全量/build/dist 待执行 |
 
 ## 当前实现审计
 
@@ -160,6 +160,17 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - 只为该启动交接补回归测试，覆盖 background=true 启动立即返回引用、身份握手不完整时不留下可误控的任务记录，以及有效任务可 list/connect/wait 并取得结果。保持前台命令契约和 #2 输出模块边界。
 - 调度已恢复任务码 565f7b8d。当前在原分支仅修复启动时 runner 身份握手与稳定任务引用交接，并补齐身份失败清理、有效任务 list/connect/wait/sendStdin/kill 及有界输出专项证据。继续保持 fail-closed、historyGap、前台命令契约和 #2 输出模块边界。完成轻量专项、typecheck 和 diff-check 后推送，再申请 Box 与 FIFO Desktop 复验。
 
+## 启动交接返修实现与轻量证据
+
+- 旧启动路径在 SDK 返回句柄后立即断开，再用最长 3 秒的 probe 等待 state.json，首轮 Desktop 的错误落在此交接。现在 runner 先原子保存初始身份快照，再只向 SDK stdout 写一个有界回执。首个快照发布不再依赖 TCP listener 表读取。端口扫描仍在运行及停止清理时执行。
+- Host 最长等待首帧 1 秒，收到后核对完整任务绑定及 SDK 启动 PID，再解除 SDK 订阅。回执延迟时仍返回同一 taskRef，私有清单保留 launchPid 与 SDK 命令摘要，公共状态为 starting 并带 historyGap。启动 PID 单独不授予控制权。
+- 首帧、SDK 列表和持久快照同时晚到时，已有启动绑定的条目进入可重试 disconnected。后续 connect/list 可在同一 taskRef 上补齐完整身份。owner、nonce、UUID、connection、sandbox、cwd、命令摘要和进程身份不符仍进入 invalid，sendStdin/kill 在完整核实前拒绝。
+- refresh 与控制之间自然退出时，无 SDK row 的请求降为只读终态读取。probe 遇到退出竞态也只重读匹配终态，不重放输入或停止。已确认终态继续保存状态、耗时、退出码和尾部输出。
+- 修改限于 src/tasks 的启动、身份和清单交接，以及对应 background 专项。前台命令、#2 分支、#2 核心及 UI 接口沿用既有边界。
+- 新增 background-handshake.test.ts 使用真实 bash、Python runner/probe、registry、manager 和输出适配，模拟 SDK 传输层。Linux /proc 场景覆盖 sleep 125 提前返回、wait=0、stdin 关闭拒绝、两任务精确停止、Host 重建、同 PID 不同 startTicks 拒绝、中文输入、exitCode=7、远端和 Host 双流限量及历史缺口。该项在本机 macOS 跳过，待 Box 执行。
+- 本机命令为 node node_modules/vitest/vitest.mjs run test/background-handshake.test.ts test/background-manager.test.ts test/background-output.test.ts test/background-process.test.ts test/background-registry.test.ts test/background-remote.test.ts test/background-tools.test.ts test/client-background-tasks.test.ts test/client-panel.test.ts --maxWorkers=1 --no-cache，结果 82 项通过、2 项 Linux 专项跳过，耗时 4.35 秒。npm run typecheck 和 git diff --check 退出 0。生产文件最多 360 行，测试文件最多 334 行，均满足本轮模块行数上限。
+- 以上为本机轻量证据。返修的 Linux /proc 握手、完整 npm test、build、dist 同步及真实 Desktop 尚待本轮 Box 和 FIFO 验收。首轮失败记录保留供对照。
+
 ## 风险和未验证项
 
 - #2 公共输出接口已由调度会话确认并在本分支以独立实例接线，未修改 #2 分支。
@@ -177,6 +188,7 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | Box 自测 | main3 上 npm ci、Issue #5 专项 57 项、全量 138 项、typecheck、build 和 dist 无漂移通过，取回四个入口并推送最终 SHA | #15 main3 记录，最终分支头 `05b4cb8` | 申请 FIFO Desktop，完成逐项目标验收 |
 | 2026-12-20 | Desktop FIFO 第 1 轮 | DSH Desktop 加载 Box 产物后，真实 Agent 的 background=true 长命令未返回 taskRef，list/connect 得到 identity_unconfirmed 失效记录；测试沙箱已销毁 | Agent 工具结果、taskRef 11d4971a-e77f-471c-b708-bac594cb73b5、Sandbox not found、Desktop 进程退出 | 等待调度安排返修名额；本轮不改源码、不申请 Box |
 | 2026-12-20 | 返修恢复 | 按调度恢复同一任务码和分支，开始诊断 TaskProcess.start 的 runner/SDK 身份握手与 taskRef 交接；计划新增集成专项覆盖状态清单/SDK 可见性顺序 | 首轮真实 Agent 错误 task result is unavailable；manager 测试此前 mock 掉 process adapter | 完成最小实现和专项，本机轻量验证后推送 |
+| 2026-12-20 | 启动交接返修 | 初始原子快照与 SDK 回执、持久启动绑定、双延迟恢复、自然退出只读恢复完成；未核实控制继续拒绝，新增真实 runner 集成专项 | 本机 82 项通过、2 项 Linux 专项跳过，typecheck/diff-check 通过 | 推送本分支，申请约 20 分钟 Box 执行 Linux 专项、全量、build 和 dist 核对 |
 
 ## 交接结论
 
@@ -185,4 +197,4 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - Box  main3 已自测并释放，最终 SHA `05b4cb897350e771e1dc13c3e92729ac21e56515`
 - Desktop  测试沙箱已销毁并核实为 not found，DSH Desktop 主进程和 Host 子进程均已退出；已在 04:41 UTC 按 repair_required 结案并释放名额
 - 需求矩阵结论  B1 Desktop 未通过，B2–B8 未验证，B9 Box typecheck/build/dist 通过
-- 下一步  修复 runner/Host 身份握手和稳定 taskRef 交接，补充启动、控制结果及有界输出专项后执行轻量验证
+- 下一步  返修轻量检查通过后推送原分支并申请 Box，Linux 专项及完整测试/构建通过后进入本人的 FIFO Desktop 复验

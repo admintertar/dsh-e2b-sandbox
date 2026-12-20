@@ -115,7 +115,7 @@ def main():
         if child.stdin is not None:
             os.set_blocking(child.stdin.fileno(), False)
         deadline = time.monotonic() + spec['taskTimeoutMs'] / 1000 if spec['taskTimeoutMs'] else None
-        baseline_ports, stop_reason, known_ports, ports_ok = set(tcp_listeners().values()), None, set(), True
+        stop_reason, known_ports, ports_ok = None, set(), True
         ended, last_save = None, 0
 
         def publish():
@@ -139,7 +139,6 @@ def main():
                 return
             stop_reason, state['status'] = reason, 'stopping'
             try:
-                known_ports.update(set(tcp_listeners().values()) - baseline_ports)
                 known_ports.update(task_ports(child.pid))
             except OSError:
                 ports_ok = False
@@ -156,8 +155,6 @@ def main():
             state.update({'status': status, 'exitCode': code, 'endedAt': int(time.time() * 1000)})
             try:
                 listening = set(tcp_listeners().values())
-                known_ports.update(set(tcp_listeners().values()) - baseline_ports)
-                known_ports.update(task_ports(child.pid))
             except OSError:
                 ports_ok, listening = False, set()
             state['ports'] = [{'port': port, 'state': ('listening' if port in listening else 'closed') if ports_ok else 'unverified'}
@@ -166,6 +163,12 @@ def main():
             publish()
 
         publish()
+        # The SDK stream carries just this receipt. A slow start may outlive
+        # the subscriber, in which case the durable file is still authoritative.
+        try:
+            os.write(1, json.dumps(state, separators=(',', ':')).encode() + b'\n')
+        except BrokenPipeError:
+            pass
         while True:
             now = time.monotonic()
             if deadline is not None and now >= deadline and child.poll() is None:
@@ -256,18 +259,7 @@ def main():
                 # Drain pipes briefly even if a detached descendant keeps its inherited fd open.
                 active = any(key.data in ('stdout', 'stderr') for key in selector.get_map().values())
                 if not active or time.monotonic() - ended > 0.5:
-                    state.update({'status': stop_reason or ('completed' if code == 0 else 'failed'),
-                                  'exitCode': code, 'endedAt': int(time.time() * 1000)})
-                    try:
-                        listening = set(tcp_listeners().values())
-                        known_ports.update(set(tcp_listeners().values()) - baseline_ports)
-                        known_ports.update(task_ports(child.pid))
-                    except OSError:
-                        ports_ok, listening = False, set()
-                    state['ports'] = [{'port': port, 'state': ('listening' if port in listening else 'closed') if ports_ok else 'unverified'}
-                                      for port in sorted(known_ports)]
-                    state['portsVerified'] = ports_ok
-                    publish()
+                    finish(stop_reason or ('completed' if code == 0 else 'failed'), code)
                     break
             if now - last_save >= 0.1:
                 try:

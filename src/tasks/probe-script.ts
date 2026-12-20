@@ -79,13 +79,15 @@ def main():
     if action not in ('snapshot', 'stdin', 'kill') or str(uuid.UUID(spec['taskId'])) != spec['taskId']:
         raise RuntimeError('identity: invalid task control operation or UUID')
     task_fd, state = None, None
-    limit = time.monotonic() + (3 if request.get('starting') else 0.3)
+    limit = time.monotonic() + 0.3
     while True:
         try:
             task_fd, state = read_state(spec['taskId'])
             break
         except FileNotFoundError:
             if time.monotonic() >= limit:
+                if request.get('starting'):
+                    raise RuntimeError('Runner has not published its first snapshot yet')
                 raise RuntimeError('identity: task result is unavailable')
             time.sleep(0.03)
     try:
@@ -93,7 +95,8 @@ def main():
             print(json.dumps(state, separators=(',', ':'), ensure_ascii=False), flush=True)
             return
         if not request.get('allowLive'):
-            raise RuntimeError('identity: live task has no matching SDK identity')
+            # A delayed SDK listing grants no access. A later read can retry the binding.
+            raise RuntimeError('Live task has no matching SDK process yet')
         if identity(state['identity']['pid']) != state['identity']:
             raise RuntimeError('identity: runner PID was reused or process identity changed')
         if state['identity']['uid'] != os.geteuid() or state['identity']['executable'] != os.path.realpath(sys.executable):
@@ -146,6 +149,14 @@ def main():
             print(json.dumps(value, separators=(',', ':'), ensure_ascii=False), flush=True)
         finally:
             client.close()
+    except (FileNotFoundError, ProcessLookupError, ConnectionRefusedError, ConnectionResetError, BrokenPipeError):
+        # An exit may replace the live snapshot and remove the socket between
+        # read_state and connect. Re-read the result once, never replay input.
+        newer_fd, newer = read_state(spec['taskId'])
+        os.close(newer_fd)
+        if not check_binding(newer, request) or newer['identity'] != state['identity']:
+            raise
+        print(json.dumps(newer, separators=(',', ':'), ensure_ascii=False), flush=True)
     finally:
         os.close(task_fd)
 

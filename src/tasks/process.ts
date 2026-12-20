@@ -1,16 +1,24 @@
 /** Host adapter for a remotely supervised ordinary process. */
 import { createHash } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { CommandExitError, type ProcessInfo, type Sandbox } from 'e2b'
-import { TaskIdentityError, validateRecord, verifySnapshot } from './identity.js'
+import { TaskIdentityError, validatePid, validateRecord, verifySnapshot } from './identity.js'
 import { probeScript } from './probe-script.js'
 import { runnerScript } from './runner-script.js'
-import type { ProcessIdentity, RunnerSnapshot, TaskRecord, TaskSpec } from './types.js'
+import type { RunnerSnapshot, TaskRecord, TaskSpec } from './types.js'
 
 export { TaskIdentityError } from './identity.js'
 const MARKERS = { owner: 'DSH_E2B_TASK_OWNER', sessionId: 'DSH_E2B_TASK_SESSION', taskId: 'DSH_E2B_TASK_ID',
   nonce: 'DSH_E2B_TASK_NONCE', connection: 'DSH_E2B_TASK_CONNECTION', sandboxId: 'DSH_E2B_TASK_SANDBOX',
   commandDigest: 'DSH_E2B_TASK_COMMAND' } as const
 const MAX_FRAME = 196608
+const START_RECEIPT_MS = 1000
+
+interface TaskLaunch {
+  launchPid: number
+  sdkCommandDigest: string
+  snapshot?: RunnerSnapshot
+}
 
 function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex')
@@ -113,7 +121,7 @@ function parseResponse(text: string): unknown {
 export class TaskProcess {
   constructor(private readonly sandbox: Sandbox) {}
 
-  async start(specValue: TaskSpec, signal: AbortSignal, guard: () => boolean = () => true): Promise<{ cwd: string, identity: ProcessIdentity, sdkCommandDigest: string, snapshot: RunnerSnapshot }> {
+  async start(specValue: TaskSpec, signal: AbortSignal, guard: () => boolean = () => true): Promise<TaskLaunch> {
     const spec = taskSpec(specValue)
     const record = validateRecord({ ...spec, startedAt: Date.now(), status: 'starting', historyGap: true })
     if (record.sandboxId !== this.sandbox.sandboxId) throw new TaskIdentityError('Task sandbox does not match the selected sandbox')
@@ -124,23 +132,39 @@ export class TaskProcess {
       background: true, stdin: false, timeoutMs: 0, requestTimeoutMs: 10_000,
       signal, envs: markers(spec), cwd: spec.requestedCwd,
     })
-    // Detach promptly, including cancellation after an accepted start. The durable spec permits recovery.
-    await handle.disconnect()
-    signal.throwIfAborted()
-    if (!guard()) throw new Error('authorization changed')
-    const sdkCommandDigest = sdkDigest(command)
-    const snapshot = await this.inspectRecord({ ...record, sdkCommandDigest }, 'snapshot', undefined, signal, handle.pid, guard)
-    return { cwd: snapshot.cwd, identity: snapshot.identity, sdkCommandDigest, snapshot }
+    try {
+      validatePid(handle.pid)
+      const launch = { launchPid: handle.pid, sdkCommandDigest: sdkDigest(command) }
+      // Only the supervisor writes to the SDK stream. Its first line acknowledges
+      // the atomic state file, independently of when commands.list sees the PID.
+      const deadline = performance.now() + START_RECEIPT_MS
+      while (!handle.stdout.includes('\n') && handle.exitCode === undefined && performance.now() < deadline) {
+        if (!guard()) throw new Error('authorization changed')
+        await delay(20, undefined, { signal })
+      }
+      signal.throwIfAborted()
+      if (!guard()) throw new Error('authorization changed')
+      const end = handle.stdout.indexOf('\n')
+      if (end < 0) {
+        if (handle.exitCode !== undefined) throw new TaskIdentityError('Runner exited before publishing its identity')
+        return launch
+      }
+      const snapshot = parseSnapshot(parseResponse(handle.stdout.slice(0, end)))
+      snapshot.sdkCommandDigest = launch.sdkCommandDigest
+      verifySnapshot({ ...record, ...launch }, snapshot)
+      return { ...launch, snapshot }
+    } finally {
+      await handle.disconnect()
+    }
   }
 
-  inspect(record: TaskRecord, operation: 'snapshot' | 'stdin' | 'kill', data: string | undefined, signal: AbortSignal, guard: () => boolean = () => true): Promise<RunnerSnapshot> {
-    return this.inspectRecord(record, operation, data, signal, undefined, guard)
-  }
-
-  private async inspectRecord(value: TaskRecord, operation: 'snapshot' | 'stdin' | 'kill', data: string | undefined,
-    signal: AbortSignal, initialPid?: number, guard: () => boolean = () => true): Promise<RunnerSnapshot> {
+  async inspect(value: TaskRecord, operation: 'snapshot' | 'stdin' | 'kill', data: string | undefined,
+    signal: AbortSignal, guard: () => boolean = () => true): Promise<RunnerSnapshot> {
     const record = validateRecord(value)
     if (record.sandboxId !== this.sandbox.sandboxId) throw new TaskIdentityError('Task sandbox selection changed')
+    if (operation !== 'snapshot' && (!record.identity || !record.sdkCommandDigest || record.status !== 'running')) {
+      throw new TaskIdentityError('Task control requires a verified running process')
+    }
     if (operation === 'stdin' && (!record.stdinEnabled || data === undefined || Buffer.byteLength(data) > 16384)) {
       throw new TaskIdentityError('Task stdin is disabled or the input exceeds 16 KiB')
     }
@@ -154,31 +178,31 @@ export class TaskProcess {
     const process = candidates[0]
     const digest = record.sdkCommandDigest ?? sdkDigest(pythonCommand(runnerScript, taskSpec(record)))
     if (process) verifySdkProcess(process, record, digest)
-    if (initialPid !== undefined && process && process.pid !== initialPid) {
-      throw new TaskIdentityError('Started runner PID does not match its SDK handle')
-    }
-    if (record.identity && process && record.identity.pid !== process.pid) {
+    const pid = record.launchPid ?? record.identity?.pid
+    if (pid !== undefined && process && pid !== process.pid) {
       throw new TaskIdentityError('SDK PID does not match the persisted runner identity')
     }
-    const matchingPid = initialPid ?? process?.pid ?? record.identity?.pid
+    const matchingPid = pid ?? process?.pid
     signal.throwIfAborted()
     const request = { spec: taskSpec(record), identity: record.identity, cwd: record.cwd,
       startedAt: record.identity ? record.startedAt : undefined, pid: matchingPid,
-      allowLive: process !== undefined || initialPid !== undefined, starting: record.identity === undefined, action: operation,
+      allowLive: process !== undefined,
+      starting: record.identity === undefined && (record.launchPid !== undefined || process !== undefined),
+      // A process may exit after the manager refresh. Missing SDK rows allow only a terminal read.
+      action: process ? operation : 'snapshot',
       ...(data === undefined ? {} : { data }) }
     if (!guard()) throw new Error('authorization changed')
     const result = await this.runHelper(pythonCommand(probeScript, request), signal)
     signal.throwIfAborted()
     if (!guard()) throw new Error('authorization changed')
     const snapshot = parseSnapshot(parseResponse(result.stdout))
-    if (record.sdkCommandDigest !== undefined) snapshot.sdkCommandDigest = digest
+    snapshot.sdkCommandDigest = digest
     verifySnapshot(record, snapshot)
-    if (record.sdkCommandDigest === undefined) snapshot.sdkCommandDigest = digest
     if (matchingPid !== undefined && snapshot.identity.pid !== matchingPid) {
       throw new TaskIdentityError('SDK process PID does not match runner identity')
     }
     const live = snapshot.status === 'running' || snapshot.status === 'stopping'
-    if (live && !process && initialPid === undefined) throw new TaskIdentityError('Live runner has no matching SDK process record')
+    if (live && !process) throw new TaskIdentityError('Live runner has no matching SDK process record')
     return snapshot
   }
 

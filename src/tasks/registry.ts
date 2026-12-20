@@ -152,6 +152,10 @@ export class TaskRegistry {
         const bindings: (keyof TaskRecord)[] = ['owner', 'sessionId', 'taskId', 'nonce', 'connection', 'sandboxId',
           'command', 'commandDigest', 'requestedCwd', 'stdinEnabled', 'taskTimeoutMs', 'kind']
         if (bindings.some(key => existing[key] !== record[key])) throw new TaskIdentityError('Task binding cannot be replaced')
+        if (existing.launchPid !== undefined && (existing.launchPid !== record.launchPid
+          || existing.sdkCommandDigest !== record.sdkCommandDigest)) {
+          throw new TaskIdentityError('SDK launch identity cannot be replaced')
+        }
         if (existing.identity && (existing.cwd !== record.cwd || existing.startedAt !== record.startedAt
           || Object.entries(existing.identity).some(([field, value]) => record.identity?.[field as keyof ProcessIdentity] !== value)
           || existing.sdkCommandDigest !== record.sdkCommandDigest)) {

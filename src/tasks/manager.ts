@@ -81,12 +81,16 @@ export class BackgroundTaskManager {
         try {
           this.assertCurrent(context, signal)
           const started = await createProcess(context.sandbox).start(record, signal, context.isCurrent)
-          verifySnapshot(record, started.snapshot)
-          Object.assign(record, {
-            cwd: started.cwd, identity: started.identity, sdkCommandDigest: started.sdkCommandDigest,
-            startedAt: started.snapshot.startedAt,
-          })
-          await this.accept(record, context, started.snapshot, true, signal)
+          record.launchPid = started.launchPid
+          record.sdkCommandDigest = started.sdkCommandDigest
+          if (started.snapshot) {
+            await this.accept(record, context, started.snapshot, true, signal)
+          } else {
+            // A delayed receipt is recoverable. The launch PID alone never grants control.
+            record.historyGap = true
+            await this.registry.save(record)
+            this.assertCurrent(context, signal)
+          }
           return { task: projectTask(record, context.endAt) }
         } catch (error) {
           // A lost acknowledgement may leave a running supervisor. Keep its nonce for verified recovery.
@@ -266,8 +270,8 @@ export class BackgroundTaskManager {
       return { task: this.view(record, context), ...(output ? { output } : {}) }
     }
     let cleanup: TaskResult['cleanup']
-    if (!TERMINAL_TASK_STATES.has(record.status) && (action === 'kill' || action === 'sendStdin')) {
-      if (action === 'sendStdin' && (!record.stdinEnabled || record.status !== 'running')) {
+    if (record.status === 'running' && (action === 'kill' || action === 'sendStdin')) {
+      if (action === 'sendStdin' && !record.stdinEnabled) {
         throw new Error('This task is not accepting stdin')
       }
       this.assertCurrent(context, signal)

@@ -8,7 +8,7 @@ const NONCE = /^[A-Za-z0-9_-]{43}$/u
 const RECORD_FIELDS = new Set([
   'version', 'owner', 'sessionId', 'taskId', 'nonce', 'connection', 'sandboxId', 'command',
   'commandDigest', 'requestedCwd', 'stdinEnabled', 'taskTimeoutMs', 'kind', 'cwd', 'identity',
-  'sdkCommandDigest', 'startedAt', 'endedAt', 'status', 'exitCode', 'historyGap',
+  'launchPid', 'sdkCommandDigest', 'startedAt', 'endedAt', 'status', 'exitCode', 'historyGap',
 ])
 const TASK_STATES = new Set<TaskRecord['status']>([
   'starting', 'running', 'stopping', 'completed', 'failed', 'timed_out', 'stopped',
@@ -76,11 +76,15 @@ function timestamp(value: unknown, label: string): asserts value is number {
   if (!Number.isSafeInteger(value) || (value as number) < 0) throw new TaskIdentityError(`Invalid task ${label}`)
 }
 
-function processIdentity(value: unknown): asserts value is ProcessIdentity {
-  if (!object(value) || !onlyFields(value, IDENTITY_FIELDS)) throw new TaskIdentityError('Invalid process identity')
-  if (!Number.isSafeInteger(value.pid) || (value.pid as number) <= 0 || (value.pid as number) > 2_147_483_647) {
+export function validatePid(pid: unknown): asserts pid is number {
+  if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 0 || pid > 2_147_483_647) {
     throw new TaskIdentityError('Invalid process identity')
   }
+}
+
+function processIdentity(value: unknown): asserts value is ProcessIdentity {
+  if (!object(value) || !onlyFields(value, IDENTITY_FIELDS)) throw new TaskIdentityError('Invalid process identity')
+  validatePid(value.pid)
   uuid(value.bootId, 'boot identifier')
   if (typeof value.startTicks !== 'string' || !/^[1-9][0-9]{0,19}$/u.test(value.startTicks)) {
     throw new TaskIdentityError('Invalid process start time')
@@ -113,6 +117,12 @@ export function validateRecord(value: unknown): TaskRecord {
   if (value.cwd !== undefined) absoluteCwd(value.cwd, 'cwd')
   if (value.identity !== undefined) processIdentity(value.identity)
   if (value.sdkCommandDigest !== undefined) digest(value.sdkCommandDigest, 'SDK command digest')
+  if (value.launchPid !== undefined) {
+    validatePid(value.launchPid)
+    if (!value.sdkCommandDigest || (value.identity && value.identity.pid !== value.launchPid)) {
+      throw new TaskIdentityError('Inconsistent SDK launch identity')
+    }
+  }
   timestamp(value.startedAt, 'start time')
   if (value.endedAt !== undefined) {
     timestamp(value.endedAt, 'end time')
@@ -134,6 +144,7 @@ export function validateRecord(value: unknown): TaskRecord {
     ...(value.requestedCwd === undefined ? {} : { requestedCwd: value.requestedCwd }),
     stdinEnabled: value.stdinEnabled, taskTimeoutMs: value.taskTimeoutMs, kind: 'command',
     ...(value.cwd === undefined ? {} : { cwd: value.cwd }),
+    ...(value.launchPid === undefined ? {} : { launchPid: value.launchPid }),
     ...(value.identity === undefined ? {} : { identity: { ...value.identity } }),
     ...(value.sdkCommandDigest === undefined ? {} : { sdkCommandDigest: value.sdkCommandDigest }),
     startedAt: value.startedAt, ...(value.endedAt === undefined ? {} : { endedAt: value.endedAt }),
@@ -209,21 +220,20 @@ export function verifySnapshot(recordValue: TaskRecord, snapshotValue: RunnerSna
   if (record.requestedCwd !== undefined && posix.resolve(record.requestedCwd) !== posix.resolve(snapshot.cwd)) {
     throw new TaskIdentityError('Runner cwd does not match the requested cwd')
   }
-  if (record.cwd === undefined && record.identity === undefined) return
-  if (record.cwd !== snapshot.cwd || !record.identity || record.startedAt !== snapshot.startedAt
+  if (record.launchPid !== undefined && record.launchPid !== snapshot.identity.pid) {
+    throw new TaskIdentityError('Runner PID does not match its SDK launch')
+  }
+  if (record.sdkCommandDigest !== undefined && record.sdkCommandDigest !== snapshot.sdkCommandDigest
+    && (snapshot.sdkCommandDigest !== undefined || snapshot.status === 'running' || snapshot.status === 'stopping')) {
+    throw new TaskIdentityError('Runner SDK command identity does not match the host record')
+  }
+  if (record.identity === undefined) return
+  if (record.cwd !== snapshot.cwd || record.startedAt !== snapshot.startedAt
     || record.identity.pid !== snapshot.identity.pid || record.identity.bootId !== snapshot.identity.bootId
     || record.identity.startTicks !== snapshot.identity.startTicks || record.identity.uid !== snapshot.identity.uid
     || record.identity.executable !== snapshot.identity.executable
     || record.identity.cmdlineDigest !== snapshot.identity.cmdlineDigest) {
     throw new TaskIdentityError('Runner process identity does not match the host record')
-  }
-  if (record.sdkCommandDigest !== undefined && snapshot.sdkCommandDigest !== undefined
-    && record.sdkCommandDigest !== snapshot.sdkCommandDigest) {
-    throw new TaskIdentityError('Runner SDK command identity does not match the host record')
-  }
-  if (record.sdkCommandDigest !== undefined && snapshot.sdkCommandDigest === undefined
-    && (snapshot.status === 'running' || snapshot.status === 'stopping')) {
-    throw new TaskIdentityError('Runner omitted the SDK command identity')
   }
 }
 
