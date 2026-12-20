@@ -150,10 +150,10 @@ E2B 沙箱                                                    ①
 
 ## 云沙箱验证计划
 
-- 源码和 dist 在 `a7fb8f62086065cff19709cc505327575b3c1e49` 已通过专项、全量测试、typecheck/build 与 dist 无漂移。该文档的交接信息刚完成对齐，需对本修订的最终提交 SHA 复跑同一套 Box 检查。
-- 用途为安装冻结依赖、运行命令流/Remote 专项、`npm test`、`npm run build`（含 typecheck），预计约 10–15 分钟。先在 issue 评论给调度 Issue、任务码、会话标题、用途、时长、远端分支和完整候选 SHA。
-- Box 从 GitHub fetch 分支并 checkout 指定 SHA，确认 HEAD 和 tree SHA 后执行 `npm ci`、`npm test`、`npm run build`，记录 SDK 2.51 缓冲上界专项结果。
-- 若 build 改变受跟踪 `dist/`，取回生成产物，在本 worktree 与源码/测试同一提交推送；让 Box fetch 最终 SHA 重跑相关测试、全量 test 和 build，核对 dist 无漂移。
+- 源码和 dist 在 `a7fb8f62086065cff19709cc505327575b3c1e49` 已通过专项、全量测试、typecheck/build 与 dist 无漂移。本轮后续分支提交仅修改文档和进度说明，没有改变源码、测试、dist 或行为，因此沿用该 Box 证据。源码、测试、dist 或行为变化时，由 Box fetch 专属分支的最新远端头并按需复验。
+- 用途为安装冻结依赖、运行命令流/Remote 专项、`npm test`、`npm run build`（含 typecheck），预计约 10–15 分钟。调度在 #15 按需分配 Box，执行会话在调用前回读归属。
+- Box 从 GitHub fetch 专属分支最新远端头，回读 HEAD 和 tree SHA 后执行 `npm ci`、Issue #2 专项、`npm test`、`npm run typecheck`、`npm run build` 并检查 dist。
+- 若 build 改变受跟踪 `dist/`，取回生成产物，在本 worktree 与源码/测试同一提交推送；之后由 Box fetch 分支最新远端头并复验。只修改开发文档或进度说明时不另行登记或启动 Box。
 - 完成后停止进程，按技能释放 Box 并回读空闲。DeskTop 验收不属于本任务会话的权限。
 
 ## 风险和未验证项
@@ -183,9 +183,9 @@ E2B 沙箱                                                    ①
 ## 交接结论
 
 - 代码和 `dist/` 的已验证提交  `a7fb8f62086065cff19709cc505327575b3c1e49`
-- 最终文档提交及精确 Box 复验 SHA  将在本次修订对应的最终 Issue 进度评论中记录
+- 最终分支头为文档/进度说明提交；Box 已验证源码、测试和 dist 的 SHA 为 `a7fb8f62086065cff19709cc505327575b3c1e49`
 - 远端分支  `codex/issue-2-2ada14b1`
 - Draft PR  [#26](https://github.com/admintertar/dsh-e2b-sandbox/pull/26)，面向 `main`，当前为 draft
-- 当前已运行测试和构建  `main1 专项 49/49、npm test 76/76、typecheck、build 通过；build 后 dist 无漂移`
+- 当前已运行测试和构建  `main1 在 a7fb8f6 上专项 49/49、npm test 76/76、typecheck、build 通过；build 后 dist 无漂移。后续仅文档/进度提交未改变这些被测内容`
 - 需求矩阵结论  `自动化测试、缓存上限和构建通过；四个用户目标的真实服务验收未验证，矩阵按项列出证据范围`
 - 未验证项和下一步  `缺少 E2B API key，未测真实 A/B 服务端并行、kill 与 shell 子进程；未实例化 SDK 2.51 CommandHandle 验证字节级 UTF-8；真实 Remote/Host/UI 及本机 Desktop 验收待后续验收`
