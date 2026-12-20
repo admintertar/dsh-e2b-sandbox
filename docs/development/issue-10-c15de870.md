@@ -5,7 +5,7 @@
 - 分支  `codex/issue-10-c15de870`
 - Worktree  `/Users/ping/.codex/worktrees/9be9/e2b-issue-10-c15de870`
 - 执行会话  `执行会话 #10 · 快照与副本 · c15de870`
-- 文档状态  设计完成
+- 文档状态  实现中
 
 ## 需求目标
 
@@ -72,7 +72,7 @@
 - Runtime 负责将快照操作限制在当前已授权的 connection 和源 sandbox ID，操作前核实实例状态为 running。快照写入和副本创建在同实例生命周期锁范围内执行。
 - 快照列表使用 SDK paginator 逐页读取并投影名称、snapshotId 和服务端可用的保留期限。SDK 未提供字段时省略期限。删除结果核实目标 ID 与用户确认值相同。
 - 保存请求采用至少 300 秒的服务请求超时。超时或连接中断后查询快照列表，按名称及可用源标识核实结果，显示“结果待核实”直到用户刷新或服务响应确定状态。重名、过期、忙碌映射为可理解的独立结果。
-- 副本创建数量为 2，返回结果逐项映射为成功实例 ID 或经过脱敏的错误。新实例由调用用户选择后再执行现有 connect/select 路径，初次创建不会覆盖当前选择。
+- 副本创建数量为 2，调用两次 SDK Sandbox.create(snapshotId)，逐项回报成功 ID 或脱敏错误。仅当前会话创建的副本 ID 可由该会话选择，用户点击切换后才走现有 connect/select 路径。
 - UI 通过新的面板快照数据及受控 Remote 操作显示保存进度、刷新列表、删除确认和每个副本结果。面板源流中断后重新订阅，失败时提示重新打开面板。
 
 ## 保留行为
@@ -128,8 +128,8 @@
 
 | 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
 | --- | --- | --- | --- | --- |
-| 快速检查 | 新增 Runtime/Remote/工具/UI 单测及目标文件行数 | 对应 vitest 文件；静态行数脚本 | 关键状态与授权边界正确，生产文件 ≤400 行、测试文件 ≤600 行 | 本机 |
-| 专项测试 | running gate、锁 busy、名称冲突、分页、300 秒超时参数、超时后列表核实、fork 部分成功、不同 ID、选择授权 | Issue #10 专项 vitest | 每条验收对应结果 | Box |
+| 快速检查 | 两副本不同 ID、逐项部分失败；Runtime、面板回归；typecheck 与 diff whitespace | npx vitest run test/snapshot-copies.test.ts test/runtime.test.ts test/panel-lifecycle.test.ts test/client-panel.test.ts、npm run typecheck、git diff --check | 关键状态与授权边界正确，生产文件 ≤400 行、测试文件 ≤600 行 | 本机，已通过轻量检查 |
+| 专项测试 | running gate、锁 busy、名称冲突、分页、300 秒超时参数、超时后列表核实、两个不同 ID、部分成功、选择授权 | Issue #10 专项测试与真实云端 smoke | 每条验收对应结果 | Box |
 | 全量测试 | npm ci、npm test、npm run build（包含 typecheck） | 仓库脚本 | 全量通过；取回 dist 后最终 SHA 重跑且无产物漂移 | Box |
 | Desktop 验收 | DSH 真实 Agent 会话执行快照保存/两个副本/删除确认并查看面板 | 按 `.agents/skills/issue-development/scripts/verification.py` FIFO | 实际 UI 状态和显式切换符合本图 | 本机 Desktop FIFO 队首 |
 
@@ -152,10 +152,12 @@
 
 | 时间 | 阶段 | 变化 | 证据 | 下一步 |
 | --- | --- | --- | --- | --- |
-| 2026-12-20 | 需求梳理、现状审计、设计 | 从 `caa13f1` 建立专属 worktree；确认插件层未接入 SDK 快照与 fork API，且面板没有对应 UI | Issue #10、#1、#15；`src/runtime/lifecycle.ts`、`src/tools/sandbox.ts`、`src/panel-wire.ts`、`src/client/session-panel.ts`、`dist/index.js` | 推送文档后实现 Runtime、工具、Remote 和 UI |
+| 2026-12-20 | 需求梳理、现状审计、设计 | 从 caa13f1 建立专属 worktree；确认插件层缺少 SDK 快照 API 接线和面板入口；已推送初版文档、登记执行会话 | Issue #10、#1、#15；SDK 2.51.0 声明 | 完成实现并运行轻量检查 |
+| 2026-12-20 | 实现与本机轻量检查 | 增加 Runtime 授权与锁、Agent 工具、Remote、面板快照/副本/删除/显式切换 UI、断流提示；副本专项和 Runtime/面板回归及 typecheck 通过 | snapshot-copies 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过 | 更新文档并推送，然后申请空闲 Box |
 
 ## 交接结论
 
+- 本机轻量检查  专项 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过
 - 最终提交 SHA  `待填写`
 - 远端分支  `codex/issue-10-c15de870`
 - Draft PR  `待填写`

@@ -6,9 +6,17 @@ import { PLUGIN_ID } from './plugin-id.js'
 export const panelService = 'e2bSandboxPanel'
 export type PanelAction = 'pause' | 'resume' | 'renew' | 'destroy'
 export type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 'offline'
+export interface PanelSnapshotInfo { snapshotId: string; names: string[] }
+export interface PanelSnapshotCopy { sandboxId?: string; error?: string }
+export type PanelSnapshotResult = { status: string; snapshot?: PanelSnapshotInfo; copies?: PanelSnapshotCopy[]; message?: string }
 export interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
+  snapshots(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<PanelSnapshotInfo[]>
+  createSnapshot(sessionId: string, sandboxId: string, selectionId: string, name: string, signal: AbortSignal): Promise<PanelSnapshotResult>
+  createSnapshotCopies(sessionId: string, snapshotId: string, signal: AbortSignal): Promise<PanelSnapshotResult>
+  deleteSnapshot(sessionId: string, snapshotId: string, name: string, signal: AbortSignal): Promise<PanelSnapshotResult>
+  selectSnapshotCopy(sessionId: string, sandboxId: string, signal: AbortSignal): Promise<PanelSnapshotResult>
 }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -78,4 +86,38 @@ export const manageDescriptor: InvocationDescriptor = {
   result: { mode: 'strict', typeSymbol: 'PanelResult', create: () => ({ parse: panelResult }), decode: panelResult },
 }
 
-export const panelDescriptors = [panelDescriptor, manageDescriptor]
+function parseSnapshotList(value: unknown): PanelSnapshotInfo[] {
+  if (!Array.isArray(value) || value.some(item => !item || typeof item.snapshotId !== 'string' || !Array.isArray(item.names))) {
+    throw new TypeError('Invalid E2B snapshot list')
+  }
+  return value as PanelSnapshotInfo[]
+}
+
+function parseSnapshotResult(value: unknown): PanelSnapshotResult {
+  const result = value as PanelSnapshotResult
+  if (!result || typeof result.status !== 'string') throw new TypeError('Invalid E2B snapshot result')
+  return result
+}
+
+function snapshotInvocation(method: string, parameters: InvocationDescriptor['parameters']): InvocationDescriptor {
+  return {
+    id: `${PLUGIN_ID}#e2bSandboxPanel/${method}`, service: panelService, namespace: panelService, method,
+    invocation: { kind: 'direct' }, parameters, cancellation: { parameter: 'signal' },
+    result: { mode: 'strict', typeSymbol: method === 'snapshots' ? 'PanelSnapshotInfo[]' : 'PanelSnapshotResult',
+      create: () => ({ parse: method === 'snapshots' ? parseSnapshotList : parseSnapshotResult }) },
+  }
+}
+
+const sessionParameter = parameter('sessionId', 'SessionId')
+const sandboxParameter = parameter('sandboxId', 'string')
+const selectionParameter = parameter('selectionId', 'string')
+const snapshotIdParameter = parameter('snapshotId', 'string')
+const signalParameters = (items: InvocationDescriptor['parameters']): InvocationDescriptor['parameters'] => items
+
+export const panelDescriptors = [panelDescriptor, manageDescriptor,
+  snapshotInvocation('snapshots', signalParameters([sessionParameter, sandboxParameter, selectionParameter])),
+  snapshotInvocation('createSnapshot', signalParameters([sessionParameter, sandboxParameter, selectionParameter, parameter('name', 'string')])),
+  snapshotInvocation('createSnapshotCopies', signalParameters([sessionParameter, snapshotIdParameter])),
+  snapshotInvocation('deleteSnapshot', signalParameters([sessionParameter, snapshotIdParameter, parameter('name', 'string')])),
+  snapshotInvocation('selectSnapshotCopy', signalParameters([sessionParameter, sandboxParameter])),
+]

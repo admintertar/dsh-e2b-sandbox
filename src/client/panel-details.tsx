@@ -5,6 +5,7 @@ import { Button, StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-clie
 import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
 import type { E2bSettingsKey } from './locales.ts'
+import { SnapshotControls } from './snapshot-controls.tsx'
 import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
 
 export { duration } from './panel-projection.js'
@@ -13,6 +14,7 @@ export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
+  snapshots: Pick<PanelRemote, 'snapshots' | 'createSnapshot' | 'createSnapshotCopies' | 'deleteSnapshot' | 'selectSnapshotCopy'>
 }
 
 type StatusProps = PropsRuntime<'conversation.session.panel.activity.item.status'> & InjectFace<PanelFace>
@@ -25,7 +27,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, snapshots, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -85,6 +87,11 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
         <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
           run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
       )}
+      {selectionId && <details>
+        <summary>{t('panel.snapshotsTitle')}</summary>
+        <SnapshotControls remote={snapshots} sessionId={panelSessionId} sandboxId={sandbox.sandboxId}
+          selectionId={selectionId} running={sandbox.state === 'running'} t={t} />
+      </details>}
     </div>
   )
 }

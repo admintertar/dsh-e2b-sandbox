@@ -26,6 +26,13 @@ export function registerPanel(
     keyedHooks: { panel: key => sources.get(key) },
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+    snapshots: {
+      snapshots: (...args) => ctx.remote.e2bSandboxPanel.snapshots(...args),
+      createSnapshot: (...args) => ctx.remote.e2bSandboxPanel.createSnapshot(...args),
+      createSnapshotCopies: (...args) => ctx.remote.e2bSandboxPanel.createSnapshotCopies(...args),
+      deleteSnapshot: (...args) => ctx.remote.e2bSandboxPanel.deleteSnapshot(...args),
+      selectSnapshotCopy: (...args) => ctx.remote.e2bSandboxPanel.selectSnapshotCopy(...args),
+    },
   })
   ctx.slots.inject('conversation.session.panel.activity.item.status', () => ctx.slots.register({
     name: 'conversation.session.panel.activity.item.status', key: 'e2b-sandbox', inject,

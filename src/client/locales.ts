@@ -13,6 +13,7 @@ export type E2bSettingsKey =
   | 'panel.manageFailed' | 'panel.manageDenied' | 'panel.manageRejected' | 'panel.manageOffline' | 'panel.busy' | 'panel.stale' | 'panel.pausing' | 'panel.destroying'
   | 'panel.pausedStorage' | 'panel.autoResumeHint' | 'panel.resumed'
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
+  | 'panel.snapshotsTitle' | 'panel.snapshotRefresh' | 'panel.snapshotLoading' | 'panel.snapshotName' | 'panel.snapshotSave' | 'panel.snapshotSaving' | 'panel.snapshotCreated' | 'panel.snapshotFailed' | 'panel.snapshotRefreshFailed' | 'panel.snapshotRunningOnly' | 'panel.snapshotId' | 'panel.snapshotCreateCopies' | 'panel.snapshotCopying' | 'panel.snapshotCopy' | 'panel.snapshotCopyFailed' | 'panel.snapshotSelect' | 'panel.snapshotSelected' | 'panel.snapshotDelete' | 'panel.snapshotDeleteConfirm' | 'panel.snapshotDeleted' | 'panel.snapshotReconnectHint'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.renew' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
 
@@ -53,6 +54,7 @@ export const en: Record<E2bSettingsKey, string> = {
   'panel.target': 'Target', 'panel.region': 'Region', 'panel.endAt': 'Expires',
   'panel.running': 'Running', 'panel.done': 'Completed', 'panel.failed': 'Failed', 'panel.canceled': 'Canceled',
   'panel.duplicates': 'Duplicate files found', 'panel.create': 'Create sandbox',
+  'panel.snapshotsTitle': 'Snapshots and copies', 'panel.snapshotRefresh': 'Refresh', 'panel.snapshotLoading': 'Loading…', 'panel.snapshotName': 'Snapshot name', 'panel.snapshotSave': 'Save snapshot', 'panel.snapshotSaving': 'Saving…', 'panel.snapshotCreated': 'Snapshot created.', 'panel.snapshotFailed': 'Snapshot operation failed.', 'panel.snapshotRefreshFailed': 'Unable to load snapshots.', 'panel.snapshotRunningOnly': 'Save is available for a running sandbox.', 'panel.snapshotId': 'Snapshot ID', 'panel.snapshotCreateCopies': 'Create two copies', 'panel.snapshotCopying': 'Creating copies…', 'panel.snapshotCopy': 'Copy', 'panel.snapshotCopyFailed': 'Copy failed:', 'panel.snapshotSelect': 'Switch to this sandbox', 'panel.snapshotSelected': 'Current sandbox switched.', 'panel.snapshotDelete': 'Delete snapshot', 'panel.snapshotDeleteConfirm': 'Confirm deletion of', 'panel.snapshotDeleted': 'Snapshot deleted.', 'panel.snapshotReconnectHint': 'The panel reconnects after an operation. Reopen it if the stream does not return.',
   'panel.connect': 'Connect sandbox', 'panel.list': 'List sandboxes', 'panel.info': 'Check sandbox',
   'panel.pause': 'Pause sandbox', 'panel.resume': 'Resume sandbox', 'panel.renew': 'Renew sandbox', 'panel.destroy': 'Destroy sandbox',
   'panel.run': 'Run command', 'panel.read': 'Read file',
@@ -98,6 +100,7 @@ export const zh: Record<E2bSettingsKey, string> = {
   'panel.target': '操作目标', 'panel.region': '地域', 'panel.endAt': '到期时间',
   'panel.running': '运行中', 'panel.done': '已完成', 'panel.failed': '失败', 'panel.canceled': '已取消',
   'panel.duplicates': '发现重复文件', 'panel.create': '创建沙箱',
+  'panel.snapshotsTitle': '快照与副本', 'panel.snapshotRefresh': '刷新', 'panel.snapshotLoading': '正在加载…', 'panel.snapshotName': '快照名称', 'panel.snapshotSave': '保存快照', 'panel.snapshotSaving': '正在保存…', 'panel.snapshotCreated': '快照已创建。', 'panel.snapshotFailed': '快照操作失败。', 'panel.snapshotRefreshFailed': '无法加载快照。', 'panel.snapshotRunningOnly': '仅运行中的沙箱可保存快照。', 'panel.snapshotId': '快照 ID', 'panel.snapshotCreateCopies': '创建两个副本', 'panel.snapshotCopying': '正在创建副本…', 'panel.snapshotCopy': '副本', 'panel.snapshotCopyFailed': '副本创建失败：', 'panel.snapshotSelect': '切换到此沙箱', 'panel.snapshotSelected': '当前沙箱已切换。', 'panel.snapshotDelete': '删除快照', 'panel.snapshotDeleteConfirm': '确认删除', 'panel.snapshotDeleted': '快照已删除。', 'panel.snapshotReconnectHint': '操作后面板会重新连接。若数据流未恢复，请重新打开面板。',
   'panel.connect': '连接沙箱', 'panel.list': '列出沙箱', 'panel.info': '查询沙箱',
   'panel.pause': '暂停沙箱', 'panel.resume': '恢复沙箱', 'panel.renew': '续期沙箱', 'panel.destroy': '销毁沙箱',
   'panel.run': '执行命令', 'panel.read': '读取文件',

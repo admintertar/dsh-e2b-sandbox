@@ -5,7 +5,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import type { PanelSnapshot, PanelState } from './panel.js'
-import { panelDescriptors, panelService, type PanelAction, type PanelResult } from './panel-wire.js'
+import { panelDescriptors, panelService, type PanelAction, type PanelResult, type PanelSnapshotInfo, type PanelSnapshotResult } from './panel-wire.js'
 import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
@@ -38,7 +38,8 @@ export async function* panelStream(panel: PanelState, sessionId: string, signal:
 class PanelController extends TypertRemoteService {
   private readonly lifetime = new AbortController()
 
-  constructor(ctx: Context, private readonly runtime: Pick<SandboxRuntime, 'panel' | 'manage'>) {
+  constructor(ctx: Context, private readonly runtime: Pick<SandboxRuntime,
+    'panel' | 'manage' | 'listSnapshots' | 'createSnapshot' | 'createSnapshotCopies' | 'deleteSnapshot' | 'selectSnapshotCopy'>) {
     super(ctx, panelService)
     ctx.effect(() => () => this.lifetime.abort(), 'E2B panel streams')
   }
@@ -59,10 +60,55 @@ class PanelController extends TypertRemoteService {
     const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(30_000)])
     return this.runtime.manage(sessionId, sandboxId, selectionId, action, timeoutMs ?? 0, lifetime, allowed)
   }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async snapshots(sessionId: SessionId, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<PanelSnapshotInfo[]> {
+    if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return []
+    return this.runtime.listSnapshots(sessionId, sandboxId, selectionId, signal)
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async createSnapshot(sessionId: SessionId, sandboxId: string, selectionId: string, name: string, signal: AbortSignal): Promise<PanelSnapshotResult> {
+    if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return { status: 'denied' }
+    try {
+      const snapshot = await this.runtime.createSnapshot(sessionId, sandboxId, selectionId, name,
+        AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(330_000)]))
+      return { status: 'created', snapshot }
+    } catch (error) { return { status: 'failed', message: error instanceof Error ? error.message : String(error) } }
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async createSnapshotCopies(sessionId: SessionId, snapshotId: string, signal: AbortSignal): Promise<PanelSnapshotResult> {
+    if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return { status: 'denied' }
+    try {
+      const copies = await this.runtime.createSnapshotCopies(sessionId, snapshotId,
+        AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(660_000)]))
+      return { status: 'completed', copies }
+    } catch (error) { return { status: 'failed', message: error instanceof Error ? error.message : String(error) } }
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async deleteSnapshot(sessionId: SessionId, snapshotId: string, name: string, signal: AbortSignal): Promise<PanelSnapshotResult> {
+    if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return { status: 'denied' }
+    try {
+      const deleted = await this.runtime.deleteSnapshot(snapshotId, signal)
+      return { status: deleted ? 'deleted' : 'missing', snapshot: { snapshotId, names: [name] } }
+    } catch (error) { return { status: 'failed', message: error instanceof Error ? error.message : String(error) } }
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async selectSnapshotCopy(sessionId: SessionId, sandboxId: string, signal: AbortSignal): Promise<PanelSnapshotResult> {
+    if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return { status: 'denied' }
+    try {
+      await this.runtime.selectSnapshotCopy(sessionId, sandboxId, signal)
+      return { status: 'selected' }
+    } catch (error) { return { status: 'failed', message: error instanceof Error ? error.message : String(error) } }
+  }
 }
 
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */
-export function servePanel(ctx: Context, runtime: Pick<SandboxRuntime, 'panel' | 'manage'>): void {
+export function servePanel(ctx: Context, runtime: Pick<SandboxRuntime,
+  'panel' | 'manage' | 'listSnapshots' | 'createSnapshot' | 'createSnapshotCopies' | 'deleteSnapshot' | 'selectSnapshotCopy'>): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PanelController(scope, runtime)
     scope.typert.register({

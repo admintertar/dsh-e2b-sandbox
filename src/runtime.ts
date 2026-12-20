@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { CommandExitError, type Sandbox } from 'e2b'
+import { CommandExitError, type Sandbox, type SnapshotInfo } from 'e2b'
 import type { ResolvedConfig } from './config.js'
 import { PanelState, type PanelSandbox } from './panel.js'
 import type { PanelAction, PanelResult } from './panel-wire.js'
@@ -11,6 +11,7 @@ import { resolveDeployment } from './runtime/deployment.js'
 import { isMissingSandbox, timestamp, view, type SandboxView } from './runtime/metadata.js'
 import { SandboxSelections } from './runtime/selection-store.js'
 import { SandboxLifecycle, type AuthorizedSelection } from './runtime/lifecycle.js'
+import { createSnapshotCopies as runSnapshotCopies } from './runtime/snapshot-copies.js'
 
 export type { SandboxView } from './runtime/metadata.js'
 
@@ -25,6 +26,7 @@ export class SandboxRuntime extends Service {
     info: (id, signal, connection, allowDuringLifecycle) => this.getInfo(id, signal, connection, allowDuringLifecycle),
     select: (...args) => this.select(...args),
   })
+  private readonly snapshotCopies = new Map<string, Map<string, string>>()
   private disposed = false
 
   constructor(ctx: Context, private readonly config: () => ResolvedConfig) {
@@ -182,6 +184,114 @@ export class SandboxRuntime extends Service {
 
   async selected(agent: Agent, signal: AbortSignal): Promise<Sandbox> {
     return (await this.selection(agent, signal)).sandbox
+  }
+
+  private async snapshotSelection<T>(
+    sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal,
+    action: (selected: AuthorizedSelection) => Promise<T>,
+  ): Promise<T> {
+    const before = this.selections.get(sessionId)
+    if (!before || before.info.sandboxId !== sandboxId || before.info.selectionId !== selectionId) {
+      throw new Error(`${PLUGIN_ID}: sandbox selection changed; retry`)
+    }
+    const release = this.lifecycle.acquire(before.connection, sandboxId)
+    if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`)
+    try {
+      const selected = await this.resolveSelection(sessionId, signal)
+      if (selected.selection !== before) throw new Error(`${PLUGIN_ID}: sandbox selection changed; retry`)
+      return await action(selected)
+    } finally { release() }
+  }
+
+  async listSnapshots(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<SnapshotInfo[]> {
+    return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async selected => {
+      const pages = selected.sandbox.listSnapshots({ limit: 100 })
+      const snapshots: SnapshotInfo[] = []
+      while (pages.hasNext) snapshots.push(...await pages.nextItems({ signal }))
+      this.assertActive(signal)
+      return snapshots
+    })
+  }
+
+  async createSnapshot(
+    sessionId: string, sandboxId: string, selectionId: string, name: string, signal: AbortSignal,
+  ): Promise<SnapshotInfo> {
+    return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async selected => {
+      const info = await this.getInfo(sandboxId, signal, selected.connection, true)
+      if (info.state !== 'running') throw new Error(`${PLUGIN_ID}: snapshots require a running sandbox`)
+      const existing = selected.sandbox.listSnapshots({ name, limit: 100 })
+      while (existing.hasNext) {
+        const page = await existing.nextItems({ signal })
+        if (page.some(item => item.names.includes(name) || item.snapshotId === name)) {
+          throw new Error(`${PLUGIN_ID}: snapshot name already exists`)
+        }
+      }
+      try {
+        const snapshot = await selected.sandbox.createSnapshot({ name, requestTimeoutMs: 300_000, signal })
+        signal.throwIfAborted()
+        const after = await this.getInfo(sandboxId, signal, selected.connection, true)
+        if (after.state === 'running' || after.state === 'paused') {
+          this.selections.refresh(selected.connection, sandboxId, { ...after, startedAt: selected.info.startedAt })
+        }
+        return snapshot
+      } catch (error) {
+        if (error instanceof Error && /timeout|timed out/iu.test(error.message)) {
+          try {
+            const verification = selected.sandbox.listSnapshots({ name, limit: 100 })
+            while (verification.hasNext) {
+              const page = await verification.nextItems({ signal })
+              const found = page.find(item => item.names.includes(name) || item.snapshotId === name)
+              if (found) return found
+            }
+          } catch { /* Preserve an explicit uncertain result when the service cannot verify the timed-out request. */ }
+          throw new Error(`${PLUGIN_ID}: snapshot result unknown after timeout; refresh snapshots before retrying`)
+        }
+        throw selected.redact(error)
+      }
+    })
+  }
+
+  async deleteSnapshot(snapshotId: string, signal: AbortSignal): Promise<boolean> {
+    const { client, redact } = await this.deployment(signal)
+    try {
+      return await client.Sandbox.deleteSnapshot(snapshotId, { requestTimeoutMs: 300_000, signal })
+    } catch (error) { throw redact(error) }
+  }
+
+  async createSnapshotCopies(sessionId: string, snapshotId: string, signal: AbortSignal): Promise<Array<{
+    sandboxId?: string
+    error?: string
+  }>> {
+    const { client, connection, redact } = await this.deployment(signal)
+    const results = await runSnapshotCopies(
+      async () => {
+        const sandbox = await client.Sandbox.create(snapshotId, { requestTimeoutMs: 300_000, signal })
+        signal.throwIfAborted()
+        return sandbox
+      },
+      redact,
+    )
+    const copies = this.snapshotCopies.get(sessionId) ?? new Map<string, string>()
+    for (const result of results) if (result.sandboxId) copies.set(result.sandboxId, connection)
+    this.snapshotCopies.set(sessionId, copies)
+    return results
+  }
+
+  async selectSnapshotCopy(sessionId: string, sandboxId: string, signal: AbortSignal): Promise<SandboxView> {
+    const connection = this.snapshotCopies.get(sessionId)?.get(sandboxId)
+    const active = await this.deployment(signal)
+    if (!connection || active.connection !== connection) throw new Error(`${PLUGIN_ID}: sandbox copy is not available to this session`)
+    const release = this.lifecycle.acquire(connection, sandboxId)
+    if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`)
+    try {
+      const before = this.selections.snapshot()
+      const sandbox = await active.client.Sandbox.connect(sandboxId, { signal })
+      const result = await this.select(undefined, sandbox, connection, signal, undefined, sessionId)
+      this.selections.replaceHandles(connection, sandboxId, before, sandbox)
+      this.snapshotCopies.get(sessionId)?.delete(sandboxId)
+      return result
+    } catch (error) { throw active.redact(error) }
+    finally { release() }
   }
 
   private async afterRequest<T>(
