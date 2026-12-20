@@ -45,3 +45,5 @@ export function apply(ctx: Context): void {
     name: 'settings.section', id: PLUGIN_ID, order: 21, label: () => t('title'), locale: NS, inject: () => controller.inject(),
   }, E2bSettingsCard))), `${PLUGIN_ID}: settings page`)
 }
+
+export { VolumeMountPanel, type VolumeMountPanelProps } from './volume-panel.tsx'

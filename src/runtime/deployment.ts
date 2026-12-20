@@ -5,6 +5,7 @@ import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { E2B } from 'e2b'
 import { validateConfig, type ResolvedConfig } from '../config.js'
 import { PLUGIN_ID } from '../plugin-id.js'
+import type { VolumeHttpRequest } from '../volumes/types.js'
 
 /**
  * Return an error that cannot expose the API key captured by the SDK client.
@@ -43,6 +44,17 @@ export async function resolveDeployment(
     connection,
     settings,
     client: new E2B({ apiKey: key.value, apiUrl, domain }),
+    request: (input: Parameters<VolumeHttpRequest>[0]): ReturnType<VolumeHttpRequest> => {
+      const base = apiUrl.endsWith('/') ? apiUrl : apiUrl + '/'
+      return fetch(new URL(input.path.replace(/^\//u, ''), base), {
+        method: input.method, signal: input.signal,
+        headers: { 'X-API-Key': key.value, 'Content-Type': 'application/json' },
+        body: JSON.stringify(input.body),
+      }).then(async response => ({
+        status: response.status,
+        body: (await response.text()).split(key.value).join('[redacted]'),
+      }))
+    },
     redact: (error: unknown) => {
       signal.throwIfAborted()
       return sanitizeError(error, key.value)

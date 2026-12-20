@@ -1,0 +1,33 @@
+import { describe, expect, it, vi } from 'vitest'
+import { AliyunVolumeAdapter, VolumeMountError, classifyVolumeResponse } from '../src/volumes/aliyun.js'
+
+const mount = { provider: 'aliyun' as const, name: 'team-workspace', path: '/mnt/workspace', accessMode: 'readWrite' as const }
+
+describe('Alibaba volume adapter', () => {
+  it('sends the documented append request and accepts only 204', async () => {
+    const request = vi.fn(async input => {
+      expect(input).toMatchObject({ method: 'POST', path: '/sandboxes/sbx%2Fone/fc-volume-mounts', body: { namedVolumeMounts: [{ name: mount.name, path: mount.path }] } })
+      return { status: 204 }
+    })
+    await expect(new AliyunVolumeAdapter({ request }).append('sbx/one', mount, new AbortController().signal))
+      .resolves.toMatchObject({ status: 204, mount })
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('classifies provider failures without returning response secrets', () => {
+    expect(classifyVolumeResponse({ status: 403, body: 'Function role missing for Team project' })).toMatchObject({ code: 'cross-team' })
+    expect(classifyVolumeResponse({ status: 400, body: 'duplicate mount path /mnt/workspace' })).toMatchObject({ code: 'duplicate' })
+    expect(classifyVolumeResponse({ status: 500, body: 'ossfs2 client is missing' })).toMatchObject({ code: 'missing-client' })
+    const error = classifyVolumeResponse({ status: 504, body: 'VPC network timeout and x-api-key secret' })
+    expect(error).toMatchObject({ code: 'network-unreachable' })
+    expect(error.message).not.toContain('secret')
+  })
+
+  it('does not call the service for invalid or custom mounts', async () => {
+    const request = vi.fn()
+    const adapter = new AliyunVolumeAdapter({ request })
+    await expect(adapter.append('sbx', { ...mount, path: '/mnt/../bad' }, new AbortController().signal)).rejects.toBeInstanceOf(VolumeMountError)
+    expect(request).not.toHaveBeenCalled()
+    expect(() => adapter.createPayload({ ...mount, provider: 'custom' })).toThrow()
+  })
+})

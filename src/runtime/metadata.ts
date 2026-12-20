@@ -1,5 +1,6 @@
 /** Public sandbox metadata and service error classification. */
 import { SandboxError, SandboxNotFoundError, type SandboxInfo } from 'e2b'
+import type { VolumeMountRecord } from '../volumes/types.js'
 
 /** The only sandbox metadata projected into Agent results. */
 export interface SandboxView {
@@ -7,6 +8,7 @@ export interface SandboxView {
   templateId: string
   state: string
   endAt: string
+  volumeMounts?: readonly VolumeMountRecord[]
 }
 
 export function view(info: SandboxInfo): SandboxView {
@@ -15,6 +17,7 @@ export function view(info: SandboxInfo): SandboxView {
     templateId: info.templateId,
     state: info.state,
     endAt: timestamp(info.endAt) ?? '',
+    ...(info.volumeMounts?.length ? { volumeMounts: info.volumeMounts.map(mount => ({ name: mount.name, path: mount.path })) } : {}),
   }
 }
 

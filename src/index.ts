@@ -47,3 +47,6 @@ declare module '@deepseek-ai/cordis' {
 }
 
 export { SandboxRuntime } from './runtime.js'
+export { AliyunVolumeAdapter, VolumeMountError, classifyVolumeResponse } from './volumes/aliyun.js'
+export { buildCreateVolumeMounts, isPathOverlap, validateVolumeMount, validateVolumeName, validateVolumePath } from './volumes/validation.js'
+export type { VolumeAccessMode, VolumeMountConflict, VolumeMountPreset, VolumeMountRecord, VolumeMountState, VolumeMountStatus } from './volumes/types.js'

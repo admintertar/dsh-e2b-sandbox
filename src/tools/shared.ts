@@ -23,5 +23,8 @@ export function absoluteSandboxPath(path: string): string {
 }
 
 export function sandboxView(value: SandboxView) {
-  return { sandboxId: value.sandboxId, templateId: value.templateId, state: value.state, endAt: value.endAt }
+  return {
+    sandboxId: value.sandboxId, templateId: value.templateId, state: value.state, endAt: value.endAt,
+    ...(value.volumeMounts ? { volumeMounts: value.volumeMounts } : {}),
+  }
 }
