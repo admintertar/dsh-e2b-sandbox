@@ -191,10 +191,10 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 - Box 最终分支头 `fcae270db6b531061aa6e7234b70eb25e4002bac` 已完成专项、完整套件、typecheck、build 和 dist 无漂移复验
 - 远端分支 `codex/issue-3-85bff044`
 - Draft PR [#28](https://github.com/admintertar/dsh-e2b-sandbox/pull/28) 面向 main，保持 draft
-- Box main1 已复验最终分支头，当前仍按调度台账登记为使用中，等待调度释放，不自行释放或切换机器
+- Box main1 已复验最终代码 SHA，调度已核实无遗留进程并释放；`sandbox.py status` 回读为空闲
 - 最终分支头测试、构建与 dist 无漂移全部通过
 - 需求矩阵结论 R2、R6 通过；R1 的命令展示、复制成功、全选和 Shell 选择曾在 pre-merge 分支包的真实 DSH 中观察，但本轮最新合并分支包尚未重新加载，故最终 R1 UI 未验证。R3、R4 自动化通过，Clipboard 拒绝和不可用状态真实面板未验证；R5 CLI 文件往返未验证；R7 以本轮最终 Box、PR 和文档链接回填后完成。
-- 下一步 向调度交回最终 Box 证据、最小真实验收缺口和 main1 释放请求，PR #28 保持 draft。
+- 下一步 状态为待验收，PR #28 保持 draft。等既有 FIFO 项 #6、#2、#14、#9 完成主线集成并轮到 #3 前，由调度唤醒原执行会话同步最新 origin/main；有代码变化时按需申请 Box 复验，再安排真实 Desktop。#3 当前不新增 FIFO 项。
 
 ## 最新主线同步与最终 Box 验证
 
@@ -204,4 +204,6 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 - `npm ci` 报告锁定依赖有 2 项 moderate 和 3 项 high 漏洞。本轮未修改依赖或锁文件。
 - PR #28 head 与 Box 最终验证 SHA 一致。实际 DSH 已验证完整详情命令展示、复制成功反馈、全选和 sh/zsh 选择。Clipboard 拒绝的真实错误 UI、真实 paused/expired/unknown/缺失信息面板及 CLI 文件往返仍未验证，原因和自动化证据见上文。本机 Desktop 未启动。
 - 上一轮真实 DSH 观察使用的是 pre-merge 分支包。本轮纳入最新 main 后没有重新加载最终合并分支到 DSH，因此本轮结果不将旧包观察升级为最新 SHA 的 R1/R3 UI 证据。
-- Box main1 仍由 #15 登记为 #3 / 85bff044 使用中，执行会话已报告验证完成并请求调度释放。
+- Box main1 已由调度释放，`sandbox.py status` 回读空闲。
+- PR #28 描述与本 Issue 最近一次评论已将 R1 更正为未验证。本轮最终合并分支没有重新加载到 DSH。R3/R4 的最终分支真实 UI 未验证，R5 真实 CLI 文件往返缺同 Team 凭据。
+- Issue 状态校准为待验收。调度确认既有 FIFO 为 #6 → #2 → #14 → #9，#3 暂不入队；前序主线集成后由原执行会话按需同步与复验。
