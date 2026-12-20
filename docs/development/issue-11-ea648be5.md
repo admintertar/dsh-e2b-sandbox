@@ -167,7 +167,7 @@
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | 需求梳理 | 已核对 #1/#11/#15、#8/#9 正文与评论、调度本地登记、源码/测试/dist 与 SDK 2.8.0 声明 | 无其他 #11 活动认领，分支与 origin/main 相同 | 推送文档并公开认领 |
 | 2026-12-20 | 实现中 | 锁定 SDK，添加隔离上下文服务、执行/图表记录、Agent 工具、Host Remote、上下文面板和工具卡接线 | 本机相关 Vitest 5/5，通过 TS 语法和 git diff --check；实际类型检查、dist 和真实后端待 Box | 推送候选 SHA，申请 Box 做全量验证 |
-| 2026-12-20 | Box 修复 | main2 首轮全量测试发现 client-panel 注入缺少新增 useCode 钩子，修复后全量测试 86/86 通过。随后 typecheck 揭示 keyedHooks 接线、Remote descriptor 模式和工具 JSON 输出类型问题，已按 DSH 注入约定与显式 JsonValue 字段修复，待复验 | main2 输入 SHA 662a57c54963e27dc85aaecec51165b64b168778，专项 5/5 通过 | 推送测试夹具修复并在 main2 从新 SHA 重跑 |
+| 2026-12-20 | Box 修复 | main2 首轮全量测试发现 client-panel 注入缺少新增 useCode 钩子，修复后全量测试 86/86 通过。随后 typecheck 揭示 keyedHooks 接线、Remote descriptor 模式及工具输出对象缺少 JsonValue 索引签名。修复后使用 JSON round-trip 产生纯 JsonValue，待复验 | main2 输入 SHA 01ec4e99702261f6dc8666ae6b0dcc6495ecd41d，专项 5/5 与全量 86/86 通过 | 推送 JSON 类型修复并在 main2 从新 SHA 重跑 |
 
 ## 交接结论
 
