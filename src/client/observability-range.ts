@@ -11,4 +11,3 @@ export function observationRange(kind: Kind, duration: number, start: string, en
     || endTime > Math.floor(now / 3_600_000) * 3_600_000)) return undefined
   return { start: startTime, end: endTime }
 }
-
