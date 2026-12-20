@@ -11,13 +11,27 @@ import { resolveDeployment } from './runtime/deployment.js'
 import { isMissingSandbox, timestamp, view, type SandboxView } from './runtime/metadata.js'
 import { SandboxSelections } from './runtime/selection-store.js'
 import { SandboxLifecycle, type AuthorizedSelection } from './runtime/lifecycle.js'
+import { BackgroundTaskManager } from './tasks/manager.js'
 
 export type { SandboxView } from './runtime/metadata.js'
 
 /** Keep selection per DSH Session. Authorization is provided by the active Host credential. */
 export class SandboxRuntime extends Service {
   readonly panel = new PanelState()
-  private readonly selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args))
+  private taskAuthorization = 0
+  readonly tasks = new BackgroundTaskManager(async (id, signal) => {
+    const authorization = this.taskAuthorization
+    const selected = await this.resolveSelection(id, signal)
+    const { selectionId, endAt, state } = selected.info
+    if (!selectionId || state !== 'running') throw new Error('Select a running sandbox to manage background tasks')
+    return {
+      sandbox: selected.sandbox, connection: selected.connection, selectionId, endAt, redact: selected.redact,
+      isCurrent: () => !this.disposed && authorization === this.taskAuthorization && this.selections.get(id) === selected.selection
+        && selected.selection.info.state === 'running' && selected.selection.sandbox === selected.sandbox
+        && !this.selections.isLifecycleActive(selected.connection, selected.sandbox.sandboxId),
+    }
+  })
+  private readonly selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args), id => this.tasks.releaseSession(id))
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions = new WeakSet<Agent['session']>()
   private readonly lifecycle = new SandboxLifecycle(this.selections, {
@@ -34,9 +48,17 @@ export class SandboxRuntime extends Service {
       this.selections.forget(id)
       this.disposedSessions.add(session)
     })
-    ctx.on('credentials/reference-updated', () => { void this.revalidate() })
+    ctx.on('credentials/reference-updated', () => {
+      this.taskAuthorization++
+      this.tasks.releaseAll()
+      void this.revalidate()
+    })
     ctx.on('settings/document-updated', ns => {
-      if (String(ns) === PLUGIN_ID) void this.revalidate()
+      if (String(ns) === PLUGIN_ID) {
+        this.taskAuthorization++
+        this.tasks.releaseAll()
+        void this.revalidate()
+      }
     })
   }
 
@@ -281,6 +303,7 @@ export class SandboxRuntime extends Service {
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
   dispose(): void {
     this.disposed = true
+    this.tasks.dispose()
     this.selections.dispose()
     this.lifecycle.dispose()
     this.panel.dispose()

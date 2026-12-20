@@ -5,7 +5,7 @@
 - 分支  `codex/issue-5-565f7b8d`
 - Worktree  `e2b-issue-5-565f7b8d`
 - 执行会话  执行会话 #5 · 后台任务与进程管理 · 565f7b8d
-- 文档状态  审计完成，模块设计中
+- 文档状态  实现完成，本机轻量验证通过，等待 Box
 
 ## 需求目标与授权
 
@@ -17,15 +17,15 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| B1 | 超过 120 秒的后台命令 | e2b_run_command background=true | 启动后返回会话任务引用，Agent 可继续工作 | 等待命令完成或受前台 115 秒期限限制 | SDK 适配专项、真实长命令 | 缺失 |
-| B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | 假时钟专项、UI 和真实会话 | 部分实现 |
-| B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | 共享沙箱、引用作用域与恢复专项 | 缺失 |
-| B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | 输入门禁与真实交互任务 | 缺失 |
-| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | 文件恢复、篡改、PID 重用、失效场景专项 | 缺失 |
-| B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | 有界日志、断流和恢复专项 | 缺失 |
-| B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | 两任务与服务端口专项、Desktop | 缺失 |
-| B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 缺失 |
-| B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | 部分实现 |
+| B1 | 超过 120 秒的后台命令 | e2b_run_command background=true | 启动后返回会话任务引用，Agent 可继续工作 | 等待命令完成或受前台 115 秒期限限制 | 工具/manager 专项，Box 与真实长命令 | 本机专项通过，真实未验证 |
+| B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | manager、UI 和真实会话 | 本机专项通过，真实未验证 |
+| B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | manager、registry、Remote 专项 | 本机专项通过，真实未验证 |
+| B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | manager、工具和 UI 专项 | 本机专项通过，真实未验证 |
+| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | 本机专项通过，真实未验证 |
+| B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | 本机专项通过，真实未验证 |
+| B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | 本机专项通过，真实未验证 |
+| B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 本机专项通过，Desktop 未验证 |
+| B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | 本机测试、typecheck 和行数通过，Box 待验证 |
 
 ## 当前实现审计
 
@@ -35,23 +35,23 @@
 - `src/runtime.ts` 的 run 使用 SDK 115000 毫秒 deadline，保留 CommandExitError 的退出码和双流。连接签名包含 API endpoint、domain、credential ref 和实际凭据摘要，每次 resolveSelection 重新核对。
 - `src/runtime/selection-store.ts` 按 DSH session 保存选中沙箱和 selectionId，凭据变化、失效、销毁和 session disposal 会清理选择。
 - `src/panel-remote.ts` 与 `src/panel-wire.ts` 已有 session 资源授权、取消和显式 wire descriptor。`test/panel-remote.test.ts` 覆盖 Gateway 拒绝和断流。
+- `src/tasks/` 现在提供私有 registry、identity、runner/probe、普通进程 adapter、manager、输出适配和 Remote wire。`e2b_run_command` 的 background 分支只返回公共任务快照，`e2b_background_task` 提供 list/connect/wait/sendStdin/kill。
+- 选中沙箱、凭据或设置变化会递增任务授权 epoch 并取消订阅。旧 connection 记录在列表中以历史缺口和待核实状态呈现，控制路径拒绝越权。
+- `src/client/background-tasks.tsx` 和 `src/client/task-menu.tsx` 已接入会话面板，显示任务/订阅/沙箱期限、输出、输入、停止后的端口及其它任务状态。
 
 ### 部分实现
 
-- 面板可显示当前工具、运行时间和 sandbox endAt，尚无持久后台任务和任务 deadline。
-- 既有 test/runtime.test.ts 保留前台失败退出结果，panel lifecycle 测试覆盖选择和凭据变更。后台进程生命周期与流未覆盖。
-- `dist/index.js` 和声明仍只有前台 run 契约，与 main 源码一致。`dist/client.js` 没有后台任务入口。
-- #2 分支已有独立 CommandOutputStore、CommandTarget/CommandSnapshot 和 CommandManager。该分支尚未集成，本轮先审计接口，等待原执行会话确认公共接入点。
+- `dist/index.js`、`dist/client.js` 和声明仍是文档推送前的 main 产物，待 Box 构建后同步。
+- 真实 E2B 进程生命周期、流和恢复场景尚未在本机或 Box 运行。
+- #2 分支已确认稳定的 `output-store.ts` 与 `types.ts` 接口。本分支只复制 `CommandOutputStore` 和类型，后台任务使用独立实例和四元身份，不复用 #2 `CommandManager`。
 
 ### 缺失
 
-- 受会话约束的后台任务引用、Host 持久清单、普通进程控制与三种期限模型。
-- 重启恢复、进程身份核验、受控 stdin、远端限量日志及停止后的服务端口核验。
-- 后台任务 Remote 和 UI。
+- 真实 E2B 长命令、Host 重启、共享沙箱、PID 重用、端口和 Desktop 证据。
 
 ### 未验证
 
-- 当前源码、测试和 dist 已进行静态审计，本轮尚未运行专项。Box 完整测试和构建、真实 E2B 与 Desktop 证据待后续阶段取得。
+- 当前分支尚未在 Box 执行 `npm ci`、全量 `npm test`、`npm run typecheck`、`npm run build` 或 dist 无漂移检查。真实 E2B 和 Desktop 证据待后续阶段取得。
 - E2B 2.51 SDK commands.list 同时返回普通进程和 PTY，公开 CommandHandle 会持续累积 stdout/stderr，SDK 的流 timeoutMs 与进程期限需要分开实现。
 
 ## 修改范围
@@ -66,7 +66,7 @@
 ### 共享入口接线
 
 - 原前台 e2b_run_command 默认参数和结果契约保持稳定，background 选项需要与 #2 的命令核心接口协调。
-- 输出展示和停止结果复用 #2 的公共输出/停止模块。原执行会话尚未提供最小公共接口，当前设计保留适配层，先开发独立模块。
+- 输出展示复用 #2 已确认的 `begin`、`append`、`status`、`snapshot`、`watch` 公共接口，后台 manager 保持自己的生命周期和停止边界。
 - SandboxRuntime 提供授权选择上下文，任务控制重新核实会话、连接、沙箱和 selection generation。关闭详情只释放订阅，后台进程持续到显式停止、任务 deadline 或沙箱寿命。
 
 ### 范围边界
@@ -138,7 +138,7 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 
 ## 风险和未验证项
 
-- #2 公共输出/停止接口尚待原执行会话确认。当前先开发独立后台 manager、身份与持久清单模块，UI 设计已记录。
+- #2 公共输出接口已由调度会话确认并在本分支以独立实例接线，未修改 #2 分支。
 - Linux procfs、Python 和 Unix socket 需要目标模板支持。能力缺失时给出失效或不支持原因并拒绝控制。
 - 真实 E2B、Host 重启、共享沙箱、端口和 Desktop 尚待取得测试证据。
 
@@ -148,12 +148,14 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | 需求梳理 | 读取 #5、#1、#15、AGENTS 和 issue-development，核对最新 main 与独立分支，登记 goals | main caa13f1，#5 无历史认领 | 推送本文档，追加首次进度评论 |
 | 2026-12-20 | 现状审计 | 审查前台 run、连接作用域、Remote、面板、测试与 dist，记录 SDK stdout/stderr 累积及流 deadline 边界 | 上述源码与 SDK 2.51 声明和实现 | 独立模块实现与 #2 最小接口协调 |
+| 2026-12-20 | 实现 | 完成任务 registry、身份核验、runner/probe、manager、Remote、工具和面板 UI，补充旧 connection 历史缺口与输出 markGap 兼容 | `src/tasks/`、`src/tools/background-tasks.ts`、`src/client/background-tasks.tsx`，生产文件均 ≤400 行 | 本机专项和静态检查 |
+| 2026-12-20 | 本机验证 | Issue #5 专项 15 文件 139 项、typecheck 和 diff-check 通过，Mac runner 无 `/proc` 分支 fail-closed | `vitest run --maxWorkers=1 --no-cache`，`tsc --noEmit -p tsconfig.json` | 推送分支并申请 Box |
 
 ## 交接结论
 
-- 最终远端分支  `codex/issue-5-565f7b8d`，开发中
+- 最终远端分支  `codex/issue-5-565f7b8d`，验证中
 - Draft PR  待分支 Desktop 验收通过后创建
 - Box  尚未申请
 - Desktop  尚未申请和启动
-- 需求矩阵结论  B1–B8 未验证，B9 已完成静态审计，回归待运行
-- 下一步  文档推送和认领同步后实现独立模块，接入 #2 公共接口并完成验证
+- 需求矩阵结论  B1–B8 已实现并通过本机专项，真实 E2B/Box/Desktop 未验证，B9 本机契约、typecheck 和行数通过
+- 下一步  提交并推送源码候选，向调度申请 Box，完成全量检查和 dist 核对后申请 FIFO Desktop
