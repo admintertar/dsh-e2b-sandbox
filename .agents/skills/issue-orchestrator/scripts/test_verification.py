@@ -47,6 +47,16 @@ class VerificationTest(unittest.TestCase):
                                code="vtestone", owner="scheduler-thread")
         return verification.enqueue(self.state, self.dispatch_state, args)
 
+    def enqueue_issue(self, issue, run, code):
+        self.dispatch_state["runs"].append({
+            "number": issue, "run": run, "thread": "next-execution", "phase": "ready",
+        })
+        return verification.enqueue(
+            self.state, self.dispatch_state,
+            SimpleNamespace(issue=issue, run=run, commit=COMMIT,
+                             code=code, owner="scheduler-thread"),
+        )
+
     def args(self, command, **overrides):
         values = {
             "command": command, "issue": 2, "run": RUN, "code": "vtestone",
@@ -139,21 +149,41 @@ class VerificationTest(unittest.TestCase):
             self.enqueue()
         self.assertEqual(self.state["items"], [])
 
-    def test_new_merge_waits_until_previous_acceptance_releases_desktop(self):
+    def test_merge_gate_distinguishes_desktop_occupancy_from_other_queue(self):
         item = self.enqueue()
-        args = SimpleNamespace(phase="merging", number=3)
-        for status in ("queued", "active", "blocked"):
+        current = self.enqueue_issue(3, "abcd5678", "vtesttwo")
+        current["status"] = "passed"
+        args = SimpleNamespace(phase="merging", number=3, run="abcd5678")
+        for status in ("active", "blocked"):
             with self.subTest(status=status):
                 item["status"] = status
                 with self.assertRaises(ValueError):
                     verification.dispatch.check_acceptance_before_merge(self.state, args)
-        for status in ("passed", "inconclusive", "repair_required", "cancelled"):
+        for status in ("queued", "passed", "inconclusive", "repair_required", "cancelled"):
             with self.subTest(status=status):
                 item["status"] = status
                 verification.dispatch.check_acceptance_before_merge(self.state, args)
 
-    def test_dispatch_checks_acceptance_under_shared_lock(self):
+    def test_current_merge_requires_passed_acceptance(self):
+        item = self.enqueue()
+        args = SimpleNamespace(phase="merging", number=2, run=RUN)
+        for status in ("queued", "active", "blocked", "repair_required", "inconclusive", "cancelled"):
+            with self.subTest(status=status):
+                item["status"] = status
+                with self.assertRaises(ValueError):
+                    verification.dispatch.check_acceptance_before_merge(self.state, args)
+        item["status"] = "passed"
+        verification.dispatch.check_acceptance_before_merge(self.state, args)
+
+    def test_merge_requires_a_matching_acceptance_record(self):
         self.enqueue()
+        args = SimpleNamespace(phase="merging", number=3, run="abcd5678")
+        with self.assertRaisesRegex(ValueError, "通过"):
+            verification.dispatch.check_acceptance_before_merge(self.state, args)
+
+    def test_dispatch_checks_acceptance_under_shared_lock(self):
+        self.start()
+        self.enqueue_issue(3, "abcd5678", "vtesttwo")["status"] = "passed"
         verification.save(self.path, self.state)
         dispatch_state = {"limit": 3, "runs": [
             {"number": 3, "run": "abcd5678", "phase": "ready"},
@@ -167,6 +197,22 @@ class VerificationTest(unittest.TestCase):
                 verification.dispatch.main()
         self.assertEqual(verification.dispatch.read_state(dispatch_path), dispatch_state)
         self.assertTrue((self.directory / "issue-orchestrator.lock").exists())
+
+    def test_dispatch_allows_merging_with_other_queued_acceptance(self):
+        self.enqueue()
+        self.enqueue_issue(3, "abcd5678", "vtesttwo")["status"] = "passed"
+        verification.save(self.path, self.state)
+        dispatch_state = {"limit": 3, "runs": [
+            {"number": 3, "run": "abcd5678", "phase": "ready"},
+        ]}
+        dispatch_path = self.directory / "issue-orchestrator.json"
+        verification.dispatch.save_state(dispatch_path, dispatch_state)
+        command = ["dispatch.py", "record", "3", "--run", "abcd5678",
+                   "--phase", "merging"]
+        output = io.StringIO()
+        with patch.object(sys, "argv", command), redirect_stdout(output):
+            verification.dispatch.main()
+        self.assertEqual(verification.dispatch.read_state(dispatch_path)["runs"][0]["phase"], "merging")
 
     def test_main_advancing_blocks_loaded_and_pass_but_allows_closeout(self):
         self.start()

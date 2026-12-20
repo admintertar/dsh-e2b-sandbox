@@ -77,8 +77,15 @@ def check_acceptance_before_merge(state, args):
     for item in state["items"]:
         if item["status"] in {"active", "blocked"}:
             raise ValueError("本机验收尚未释放 Desktop，请先完成本轮验收再合并")
-        if item["status"] == "queued":
-            raise ValueError("已有合并项等待本机验收，请先完成该项再合并下一项")
+
+    current = next(
+        (item for item in reversed(state["items"])
+         if item.get("issue") == args.number
+         and item.get("run") == getattr(args, "run", None)),
+        None,
+    )
+    if not current or current["status"] != "passed":
+        raise ValueError("当前任务必须已有通过的 Desktop 验收记录后再合并")
 
 
 def update(state, args):
