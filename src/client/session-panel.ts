@@ -28,8 +28,7 @@ export function registerPanel(
   const sources = new Map<string, ObservableSnapshot<PanelSnapshot | undefined>>()
   const codeSources = new Map<string, ObservableSnapshot<CodeSnapshot | undefined>>()
   const inject = (id: string): PanelFace => ({
-    keyedHooks: { panel: key => sources.get(key) },
-    keyedCode: { panel: key => codeSources.get(key) },
+    keyedHooks: { panel: key => sources.get(key), code: key => codeSources.get(key) },
     code,
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),

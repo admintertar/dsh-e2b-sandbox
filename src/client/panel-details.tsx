@@ -13,8 +13,10 @@ import { CodeContexts } from './code-contexts.tsx'
 export { duration } from './panel-projection.js'
 
 export interface PanelFace {
-  keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
-  keyedCode: { panel: (id: string) => ObservableSnapshot<CodeSnapshot | undefined> | undefined }
+  keyedHooks: {
+    panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined
+    code: (id: string) => ObservableSnapshot<CodeSnapshot | undefined> | undefined
+  }
   panelSessionId: string
   manage: PanelRemote['manage']
   code: CodeRemote

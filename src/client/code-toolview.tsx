@@ -5,7 +5,7 @@ import type { CodeSnapshot } from '../code-interpreter/types.js'
 import { CodeExecutionCard } from './execution-card.tsx'
 
 export interface CodeToolFace {
-  keyedCode: { code: (id: string) => { getSnapshot(): CodeSnapshot | undefined; subscribe(listener: () => void): () => void } | undefined }
+  keyedHooks: { code: (id: string) => { getSnapshot(): CodeSnapshot | undefined; subscribe(listener: () => void): () => void } | undefined }
 }
 
 type Props = ToolCallViewProps & PropsLocale<'settings.e2bSandbox'> & InjectFace<CodeToolFace>

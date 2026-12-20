@@ -21,10 +21,10 @@ function codec(typeSymbol: string, parse: (value: unknown) => unknown = value =>
 function parameter(name: string, acceptsUndefined = false) {
   return { name, wire: name, source: 'json' as const, ...(acceptsUndefined ? { acceptsUndefined: true as const } : {}), codec: codec('string') }
 }
-function descriptor(name: string, parameters: InvocationDescriptor['parameters'], mode: 'stream' | 'direct'): InvocationDescriptor {
+function descriptor(name: string, parameters: InvocationDescriptor['parameters'], streaming = false): InvocationDescriptor {
   return {
     id: PLUGIN_ID + '#' + codeService + '/' + name, service: codeService, namespace: codeService,
-    method: name, mode, invocation: { kind: 'direct' }, parameters,
+    method: name, ...(streaming ? { mode: 'stream' as const } : {}), invocation: { kind: 'direct' }, parameters,
     cancellation: { parameter: 'signal' },
     result: {
       mode: 'strict', typeSymbol: name === 'run' ? 'CodeExecution' : 'CodeSnapshot',
@@ -41,18 +41,18 @@ const session = { ...parameter('sessionId'), codec: codec('SessionId', value => 
 }) }
 const target = [parameter('sandboxId'), parameter('selectionId')]
 export const codeDescriptors = [
-  descriptor('watch', [session], 'stream'),
+  descriptor('watch', [session], true),
   descriptor('manage', [session, ...target,
     { ...parameter('action'), codec: codec('CodeAction', value => {
       if (value !== 'create' && value !== 'restart' && value !== 'release' && value !== 'refresh') throw new TypeError('Invalid context operation')
       return value
     }) }, parameter('contextId', true), parameter('name', true), parameter('language', true),
-  ], 'direct'),
+  ]),
   descriptor('run', [session, ...target,
     parameter('contextId'), parameter('code'), parameter('executionId'),
     { name: 'artifacts', wire: 'artifacts', source: 'json', codec: { mode: 'strict', typeSymbol: 'string[]', create: () => ({ parse: (value: unknown) => {
       if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) throw new TypeError('Invalid artifact paths')
       return value
     } }) } },
-  ], 'direct'),
+  ]),
 ] as const

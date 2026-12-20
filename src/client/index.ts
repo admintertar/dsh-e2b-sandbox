@@ -51,7 +51,7 @@ export function apply(ctx: Context): void {
               source = codeSource(codeClient.remote.e2bCodeInterpreter, String(sessionId))
               sources.set(String(sessionId), source)
             }
-            return { keyedCode: { code: (_id: string) => source } }
+            return { keyedHooks: { code: (_id: string) => source } }
           },
         }, CodeToolview))
       })
