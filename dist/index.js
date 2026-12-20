@@ -28199,9 +28199,9 @@ var PtyCore = class {
 			code: "invalid-state",
 			reason: "Cannot move PTY from " + this.currentState + " to " + next
 		};
+		if (next !== this.currentState) this.finalFrame = void 0;
 		this.currentState = next;
 		this.currentReason = reason;
-		if (next !== "exited" && next !== "expired" && next !== "invalid") this.finalFrame = void 0;
 		if (next !== "connected") this.revokeLease();
 		return {
 			ok: true,
@@ -29027,7 +29027,6 @@ var PtyPool = class {
 	}
 	invalidateEntry(entry, reason, message) {
 		entry.connectionAttempt += 1;
-		if (entry.core.closedFrame) return [entry.core.closedFrame];
 		const changed = reason === "sandbox-paused" ? entry.core.markPaused(message) : reason === "sandbox-expired" ? entry.core.markExpired(message) : entry.core.markInvalid(message);
 		const status = changed.ok ? changed.value : entry.core.emitSnapshot();
 		const closed = entry.core.close(message ?? reason);

@@ -15361,7 +15361,7 @@ function apply(ctx) {
 			package: PLUGIN_ID,
 			descriptors: [...panelDescriptors, ...ptyDescriptors]
 		});
-		scope.inject(["remote.e2bSandboxPanel"], (client) => {
+		scope.inject(["remote.e2bSandboxPanel", "remote.e2bSandboxPty"], (client) => {
 			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id));
 		});
 	});
