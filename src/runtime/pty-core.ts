@@ -150,9 +150,9 @@ export class PtyCore {
     if (next !== this.currentState && !transitions[this.currentState].includes(next)) {
       return { ok: false, code: 'invalid-state', reason: 'Cannot move PTY from ' + this.currentState + ' to ' + next }
     }
+    if (next !== this.currentState) this.finalFrame = undefined
     this.currentState = next
     this.currentReason = reason
-    if (next !== 'exited' && next !== 'expired' && next !== 'invalid') this.finalFrame = undefined
     if (next !== 'connected') this.revokeLease()
     return { ok: true, value: this.publish('status', undefined, next, reason) }
   }

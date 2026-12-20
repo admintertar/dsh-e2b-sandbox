@@ -35,7 +35,7 @@ export function apply(ctx: Context): void {
   // Let the panel own its Remote mount and subscriptions in Web profiles.
   ctx.inject(['sessionPanelActivities'], async scope => {
     await scope.remote.$mount({ package: PLUGIN_ID, descriptors: [...panelDescriptors, ...ptyDescriptors] })
-    scope.inject(['remote.e2bSandboxPanel'], client => {
+    scope.inject(['remote.e2bSandboxPanel', 'remote.e2bSandboxPty'], client => {
       registerPanel(client, id => panelSource(client.remote.e2bSandboxPanel, id))
     })
   })

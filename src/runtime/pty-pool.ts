@@ -326,7 +326,6 @@ export class PtyPool {
   }
   private invalidateEntry(entry: PtyEntry, reason: PtyResult, message?: string): CoreFrame[] {
     entry.connectionAttempt += 1
-    if (entry.core.closedFrame) return [entry.core.closedFrame]
     const changed = reason === 'sandbox-paused' ? entry.core.markPaused(message)
       : reason === 'sandbox-expired' ? entry.core.markExpired(message) : entry.core.markInvalid(message)
     const status = changed.ok ? changed.value : entry.core.emitSnapshot()

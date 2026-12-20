@@ -155,11 +155,13 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 ## 最新验证记录
 
 - 2026-12-20：拆分 watch 与 xterm surface，补 source disconnect、最后 observer 清理 lease、终端退出码传递和高频输出授权缓存；修复 reconnect lifecycle 时序用例。
+- 2026-12-20：Desktop cycle 1 真实 Agent 成功创建 running sandbox，但展开 Session Panel 后详情槽为空。根因为 client slot 注入只声明 `remote.e2bSandboxPanel`，而 `SandboxDetails` 读取 `remote.e2bSandboxPty`，Cordis 抛出 `cannot get property "remote.e2bSandboxPty" without inject`，错误边界保留活动行并渲染空 anchor。修复为同一注入声明两个 Remote，并新增真实 Cordis/Gateway/TypertRegistry 回归。
+- 2026-12-20：补齐 PtyPool lifecycle 专项直接断言，发现 `invalidateEntry` 遇到已有 paused `closedFrame` 时早退，导致后续 `expired` 或 `invalid` 无法升级，旧恢复路径可能继续。移除早退并让 PtyCore 在状态变更时替换 closed frame，paused → expired/invalid 现在保留终态与失效原因。
 - main2 对远端头 0ef08e7 曾完成 npm ci、PTY 专项 12 个文件 85 项、全量测试 17 个文件 129 项、typecheck 与 build。构建更新四个受跟踪 dist 文件。
 - 首轮产物审查发现客户端仍引用外部 xterm 包。客户端打包增加覆盖 @xterm 包及 CSS 子路径的 alwaysBundle 规则，构建产物已确认 JS/CSS 内联。
 - 客户端补齐暂停后的显式重连、终态和退出码保留、旧 lease generation 回放拒绝、迟到 acquire/release 回复保护，以及输入 RPC 串行发送与失效队列取消。PTY source 专项 18 项通过。
 - 本机重新运行 PTY/Remote/lifecycle 专项 12 个文件、97 项通过，npm run typecheck 与 git diff --check 通过。
-- 生产源码最大 370 行，测试文件最大 496 行。最终 Box 复验通过并确认 dist 无漂移。Desktop 真实验收待 FIFO。
+- 生产源码最大 370 行，测试文件最大 496 行。最终 Box 复验通过并确认 dist 无漂移。Desktop cycle 1 已执行并因详情槽空白失败，修复后待重新入 FIFO。
 
 ### main2 产物验证
 
@@ -179,11 +181,11 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 
 | 目标 | 结论 | 已有证据 | 待验收内容 |
 | --- | --- | --- | --- |
-| 1 多 PTY 与终端交互 | 未验证 | provider/core/wire/surface 专项通过，xterm 已内联 | Desktop 多标签、中文/粘贴/ANSI/Ctrl+C/resize、超过 60 秒真实交互 |
-| 2 断线与身份恢复 | 未验证 | 同 PID 连接、身份拒绝、paused/expired/invalid 与客户端重连专项通过 | 真实断线后目录和交互程序状态、凭据撤销与过期反馈 |
-| 3 独占输入租约 | 未验证 | 第二写入者拒绝、代际、迟到 acquire/release/send、串行字节与只读取消专项通过 | Desktop 接管/交还、只读观察、关闭页面保留 PTY |
-| 4 生命周期清理 | 未验证 | pause/resume/destroy/dispose、selection/credential fencing 与既有命令回归通过 | 真实暂停/恢复及切换后旧连接失效 |
-| 5 Remote 与 UI | 未验证 | 字节序、heartbeat、close、重连、全部 UI 状态 harness 通过 | Desktop 状态可见性与真实 Remote 传输 |
+| 1 多 PTY 与终端交互 | 未验证 | provider/core/wire/surface 专项通过，xterm 已内联。Desktop cycle 1 因详情槽空白未进入终端 | Desktop 多标签、中文/粘贴/ANSI/Ctrl+C/resize、超过 60 秒真实交互 |
+| 2 断线与身份恢复 | 未验证 | 同 PID 连接、身份拒绝与客户端重连专项通过，证据来自伪 SDK/本地 harness | 真实断线后目录和交互程序状态、凭据撤销与过期反馈 |
+| 3 独占输入租约 | 未验证 | 第二写入者拒绝、代际、迟到 acquire/release/send、串行字节与只读取消专项通过，证据来自伪 Remote/内存状态 | Desktop 接管/交还、只读观察、关闭页面保留 PTY |
+| 4 生命周期清理 | 未验证 | 新增 PtyPool invalidateResource/invalidateSession/dispose、paused → expired/invalid 断言通过，runtime/panel 回归仍主要验证 sandbox/selection 元数据 | 真实暂停/恢复及切换后旧连接失效、真实凭据撤销后的 PTY 输入拒绝 |
+| 5 Remote 与 UI | 未通过（cycle 1） | 真实 Session Panel 活动行可见，详情槽因未声明 Remote 依赖为空。修复后需重新 Desktop 验收 | Desktop 状态可见性、PTY tabs、故障反馈与真实 Remote 传输 |
 | 6 模块边界与兼容 | 通过 | 生产最大 370 行、测试最大 496 行，typecheck/build、141 项回归通过，最终 dist 无漂移 | Desktop 真实会话仍待验收 |
 
 ### 早期装饰器 SyntaxError 证据
@@ -192,6 +194,7 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 - Git 历史可核实当时 `decorators.ts:9` 的转换器只匹配 `panel-remote.ts`，没有处理新加入的 `pty-remote.ts`。该模块首个 `@Remote` 位于 `src/pty-remote.ts:34`。直接测试导入点为 `test/pty-remote.test.ts:10`。
 - `test/runtime.test.ts:6`、`test/panel-lifecycle.test.ts:6` 与 `test/credential-refs.test.ts:3` 通过 `src/index.ts` 间接加载 `pty-remote.ts`。它们是可能受同一 decorator transform 缺口影响的导入入口，现有日志没有证明它们就是那三个报错测试。
 - 该根因已通过让 `decorators.ts` 同时转换 `pty-remote.ts` 修复；当前上述 4 个 Remote/runtime/lifecycle/credential 套件及 17 个文件全量测试均通过。
+- Desktop cycle 1 已失败并释放，公开证据为 [验收失败评论](https://github.com/admintertar/dsh-e2b-sandbox/issues/6#issuecomment-7882388739)。测试会话创建的 sandbox 只记录脱敏 ID `sbx-68fa…a1915`，未在本轮发送销毁命令，下一轮 Desktop 先核实已过期或销毁，仍存活时只清理这一只。
 
 ## 交接结论
 
