@@ -5,7 +5,7 @@
 - 分支 `codex/issue-3-85bff044`
 - Worktree 为调度分配的 Issue #3 专属 worktree
 - 执行会话 `执行会话 #3 · 复制 CLI 连接命令 · 85bff044`
-- 文档状态 待 Box 验证
+- 文档状态 待 Box 最终分支复验
 
 ## 需求目标
 
@@ -156,12 +156,21 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 +- R1–R4 的自动化专项已通过，实际 DSH 入口交互和 UI 布局仍未验证。R5 CLI 服务联调、R6 Box 验证及 R7 draft PR 尚待执行。
 +- UI 专项使用真实组件回调和轻量 hook store，无 DOM 依赖。实际浏览器/原生面板观察单独在 Box 记录。
 
+### Box 首轮验证
+
+- main1 在 `/workspace/e2b/3-85bff044` 从 GitHub fetch 分支并 checkout `810ce73cfbbccc6f646ae54a0cefe46ab57c97a5`。HEAD 和 `origin/codex/issue-3-85bff044` tree 一致，工作树初始干净。
+- `npm ci` 通过。npm 报告当前锁定依赖含 2 项 moderate、3 项 high 漏洞。本任务未运行修复或变更锁文件。
+- Box 装 zsh 后运行 Issue 专项 59 项通过、完整 `npm test` 98 项通过、`npm run typecheck` 和 `npm run build` 通过。
+- Box build 更新四个跟踪产物，均已通过压缩 Git 二进制差异取回。`dist/client.js` 增加 CLI 面板，index 和声明包含公开端点字段。待提交后由 Box 拉取最终分支复验 `git diff --exit-code -- dist`。
+- 隔离 DSH profile 的 `dsh web --dump-config` 能识别插件包。仅安装 CLI/preset 的试验 profile 缺少基础 settings/credentials 等 Host 服务，插件无法进入可用状态，未显示详情面板。该 Box 环境无法据此完成实际面板布局、复制反馈和 paused/expired 的 UI 人工观察。组件入口与交互回调自动化专项通过。
+- R1–R4、R6 的代码及自动化/构建证据已通过；实际完整 DSH 面板观察和 R5 云沙箱 CLI 文件往返仍未验证，原因是隔离 profile 缺 Host 服务且 Box 未配置同 Team 的 E2B API Key。Desktop 最终验收按调度独立会话安排。
+
 ## 交接结论
 
-- 最终提交 SHA 待验证后填写
+- Box 首轮输入 SHA `810ce73cfbbccc6f646ae54a0cefe46ab57c97a5`，最终分支 SHA 待 dist 与文档提交后复验
 - 远端分支 `codex/issue-3-85bff044`
 - Draft PR 待 Box 通过后创建
-- Box 机器和验证 SHA 待调度分配
-- 测试和构建结果 未验证
-- 需求矩阵结论 当前见矩阵，交接时逐项更新
+- Box main1 首轮测试通过，最终分支复验待执行
+- 首轮测试和构建通过，最终提交 dist 无漂移待验证
+- 需求矩阵结论 R1–R4、R6 自动化/构建已通过，实际 DSH UI 与 R5 CLI 联调未验证
 - 下一步 推送源码候选提交后申请 Box，执行完整验证并取回 dist

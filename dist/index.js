@@ -27783,10 +27783,12 @@ var SandboxRuntime = class extends Service {
 			this.selections.refresh(connection, result.sandboxId, metadata, beforeResume);
 			return result;
 		}
-		const { provider = "custom", domain } = active.settings;
+		const { provider = "custom", apiUrl, domain } = active.settings;
 		const info = {
 			...metadata,
 			provider,
+			apiUrl,
+			domain,
 			selectionId: randomUUID(),
 			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
