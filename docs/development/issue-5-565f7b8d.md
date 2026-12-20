@@ -195,7 +195,8 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 
 - #2 公共输出接口已由调度会话确认并在本分支以独立实例接线，未修改 #2 分支。
 - 第一轮 Desktop 曾在启动身份核验阶段失败。cycle 2 已真实通过长任务及时返回、状态和 stdin、重连三项目标，并观察任务面板输出与结果。端口清理目标未通过，完整结果见上方第二轮记录。
-- Box 已通过启动恢复、Host 重启、同 PID 不同 startTicks 拒绝、共享沙箱授权隔离、stdin、终态和有界日志。真实服务端口清理仍未通过实机验收，必须修复并再次 Box 验证，之后重新申请 Desktop FIFO。
+- Box 已通过启动恢复、Host 重启、同 PID 不同 startTicks 拒绝、共享沙箱授权隔离、stdin、终态和有界日志。端口清理返修已在 main3 最终头通过 Linux 专项和完整测试，真实 HTTP 服务停止后的端口核验仍待下一轮 Desktop FIFO 实测。
+- 端口回归在 runner 中为无关 `sleep` 进程的 `/proc/PID/stat` 注入 `PermissionError`，并用 marker 确认 runner 检查 PID 所属进程组后跳过该进程，未尝试读取其 `stat`。该断言证明无关进程不会阻断扫描，不代表捕获了目标进程组的 `PermissionError`。代码路径审查确认目标组的 stat/fd 读取错误和必需 `/proc/net/tcp` 读取错误仍使 `portsVerified=false`，缺失 `/proc/net/tcp6` 可选处理。
 
 ## 开发记录
 
@@ -212,12 +213,27 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | Box 返修自测 | main2 对最终代码与 dist 头复跑 npm ci、Linux 专项、全量测试、typecheck/build 和产物核对，随后检查临时文件/runner 并释放 | 84/84 专项、149/149 全量、typecheck/build/dist 无漂移通过，main2 已空闲 | 按当前 FIFO 自行入队，若非队首则等待调度唤醒 |
 | 2026-12-20 | Desktop FIFO 第 2 轮 | 目标一至三通过，端口清理目标未通过；单独停止实际 HTTP 服务器后端口结果仍未核实，沙箱和 Desktop 已安全清理，验收名额已释放 | verification.py fail 逐项记录；Issue #5 cycle 2 验收评论 https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340 | 修复 runner 端口扫描异常边界，完成轻量检查和 Box 复验后重新申请 FIFO |
 | 2026-12-20 | 端口清理返修 | 分开检查 proc 目录 owner 和 stat/fd，缺失 TCP6 表可选处理，并新增无关 UID PermissionError 回归 | Node TS 语法检查、Python runner compile、git diff --check 通过；Vitest 与 typecheck 因本机未安装 node_modules 未运行 | 推送候选分支并申请 Box 运行 Linux 专项、npm test、typecheck/build 和 dist 核对 |
+| 2026-12-20 | 端口清理返修 Box 复验 | main3 对 `93bc6e9cc40eddafe47c254af45b468bd9e2710d` 重跑 Issue #5 专项、全量测试、typecheck/build，并检查 dist 无漂移与无残留 runner | 专项 8 文件 69 项通过，全量 16 文件 150 项通过，dist/index.js SHA-256 `381cdfb2a10a284c04539f8d769b36d416b48944039a26a77aba1e57010518aa`，main3 已释放 | 等调度登记下一轮 Desktop FIFO，届时只复验 Issue #5 四项目标 |
+
+## Box 验证结果（端口清理返修）
+
+- main3 在 `/workspace/e2b/5-565f7b8d` 从 GitHub 拉取 `codex/issue-5-565f7b8d`。首轮依赖安装和 build 输入头为 `e8aebefc9ccc013e84c67e6362bb06dd0380b095`，`npm ci` 退出 0。生成的 `dist/index.js` 取回本地并提交后，main3 对最终代码/dist 提交 `93bc6e9cc40eddafe47c254af45b468bd9e2710d` 重跑检查。`package-lock.json` 在两头之间未变化，最终头复用已安装依赖。
+- 最终头 Issue #5 专项命令 `npm exec vitest run test/background-manager.test.ts test/background-handshake.test.ts test/background-process.test.ts test/background-registry.test.ts test/background-output.test.ts test/background-remote.test.ts test/background-tools.test.ts test/client-background-tasks.test.ts` 退出 0，8 个文件、69 项通过。Linux `/proc` 专项确认无关 PID 在读取 `stat` 前被进程组筛选。
+- 最终头 `npm test` 退出 0，16 个文件、150 项通过。`npm run typecheck` 和 `npm run build` 均退出 0。build 后 `git diff --exit-code -- dist`、`git diff --check` 均通过，Box worktree 干净。`dist/index.js` SHA-256 为 `381cdfb2a10a284c04539f8d769b36d416b48944039a26a77aba1e57010518aa`。
+- 收尾检查未发现测试 runner、任务 runner 或端口测试进程；`/tmp/dsh-e2b-tasks` 存在但为空。main3 按 #15 释放并回读空闲。
+- `npm ci` 输出 npm audit 提示 5 项依赖漏洞，其中 2 项 moderate、3 项 high。
+
+## 当前目标状态
+
+| Issue #5 目标 | 状态 | 证据 |
+| --- | --- | --- |
+| 超过 120 秒的 `background=true` 命令立即返回稳定 taskRef，并区分等待超时、任务期限和沙箱期限 | 通过 | cycle 2 Desktop FIFO 的真实 Agent 消息记录了 125 秒任务即时返回、`waitTimedOut=true`、任务 `timed_out` 和沙箱期限；Issue 评论 [cycle 2 结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340) |
+| 受控 list/connect/wait/sendStdin/kill、状态/输出/退出码、stdin 限制、单独停止与其它任务状态 | 通过 | cycle 2 Desktop FIFO 的真实 Agent 测试覆盖任务状态、中文 stdin、list/connect/wait、单独停止和其它任务继续运行；同一 Issue 评论 |
+| Host 重启、PID 重用、共享沙箱与无法确认身份时 fail-closed/historyGap | 通过 | Box 最终头 69 项专项含 Host 重建、同 PID 不同 startTicks 拒绝、旧 connection/共享 session 控制隔离及 historyGap；cycle 2 Desktop 覆盖重连 |
+| 停止后核实服务端口与其余任务状态，限量日志并清理订阅和权限资源 | 未验证 | cycle 2 实际停止 HTTP server 后返回 `portsVerified=false`。main3 最终头通过进程组预筛专项和完整套件，尚未在 Desktop 对真实服务端口停止路径复验 |
 
 ## 交接结论
 
-- 最终远端分支  codex/issue-5-565f7b8d，Box 已验证代码/dist 头 bc62156bb4f116dd9d48631480e4a865fe6e4b3e；cycle 2 Desktop 已按 repair_required 结案，返修仍在原分支进行
-- Draft PR  本轮验收未通过，修复并重新验收前不创建
-- Box  main2 自测通过并释放，最终代码/dist SHA bc62156bb4f116dd9d48631480e4a865fe6e4b3e
-- Desktop  本轮沙箱已销毁并核实为 not found，DSH Desktop 主进程和 Host 子进程经进程复查均已退出；cycle 2 以 repair_required 结案并释放名额
-- 目标结论  目标一、二、三通过，目标四未通过。端口停止后的 cleanup.ports 为空且 portsVerified=false
-- 下一步  在原分支修复端口扫描边界并补回归，进行本机轻量检查、Box 复验和新的 FIFO Desktop 验收。完成前不创建 draft PR
+- 任务分支 `codex/issue-5-565f7b8d` 的端口返修代码/dist 已在 main3 对提交 `93bc6e9cc40eddafe47c254af45b468bd9e2710d` 完成 Box 复验并释放。此次只增加开发文档后续会形成文档提交，不改变已通过 Box 的代码。
+- 目标一、二、三通过。目标四在 runner 修复后通过 Linux 专项与 Box 全量测试，但真实 HTTP 服务停止后的端口反馈仍未在 Desktop 复验。
+- 按当前调度指令等待下一轮 Desktop FIFO 登记，不启动 Desktop，也不创建 draft PR。获取名额后由本执行会话在原分支按四项目标实测。
