@@ -21,7 +21,7 @@ export function CodeToolview({ phase, block, toolName, callId, useDisclosure, us
     <section style={{ display: 'grid', gap: 8, borderInlineStart: '2px solid var(--dsw-alias-line-tertiary, #8884)', padding: '8px 12px' }}>
       <button type="button" onClick={toggle} aria-expanded={expanded} style={{ textAlign: 'start', border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer' }}>{title} · {toolName}</button>
       {expanded && <>
-        {execution ? <CodeExecutionCard execution={execution} t={t} /> : phase === 'result' && block.content.map((item, index) => item.type === 'text' ? <pre key={index} style={{ whiteSpace: 'pre-wrap' }}>{item.text}</pre> : null)}
+        {execution ? <CodeExecutionCard execution={execution} t={t} /> : phase === 'result' && block.content.map((item: { type: string; text?: string }, index: number) => item.type === 'text' ? <pre key={index} style={{ whiteSpace: 'pre-wrap' }}>{item.text}</pre> : null)}
       </>}
     </section>
   )
