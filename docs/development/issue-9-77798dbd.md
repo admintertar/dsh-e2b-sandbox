@@ -6,7 +6,7 @@
 - 分支  `codex/issue-9-77798dbd`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-9-77798dbd`
 - 执行会话  `执行会话 #9 · 大文件上传 · 77798dbd`
-- 文档状态  原分支已实现返修并通过局部测试；受执行名额限制暂停 Box 和 Desktop。下一步先申请 Box 复验，再按原 FIFO 项复验。[首轮验收证据](https://github.com/admintertar/dsh-e2b-sandbox/issues/9#issuecomment-7879944589)
+- 文档状态  原分支已实现返修并通过局部测试；按调度指示暂不启动 Box 或 Desktop。#2 已以 inconclusive 结束，dispatch 为 blocked；本轮仅回填文档和 Issue 进度。[首轮验收证据](https://github.com/admintertar/dsh-e2b-sandbox/issues/9#issuecomment-7879944589)
 
 ## 需求目标
 
@@ -116,7 +116,7 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 - transfer-file.ts 在每次 SDK 分块写入应答成功后更新确认字节，并发送组装、校验、目标复核、替换和清理阶段。新文件和确认覆盖共用同一进度通道与结果汇总。tracking.ts 对上传取消先记停止请求，等待工具完成在途应答和临时清理后再生成终态。partial 现在映射为现有失败状态。
 - 面板双语详情显示当前阶段、文件和累计确认字节、完成数，以及失败、取消和清理失败的终态计数。迟到的停止请求保留实际完成状态。失败和取消摘要保留 30 秒，selection generation 切换仍沿用面板删除旧活动的既有行为。
 - 本地上传、PanelState、Panel Remote 和客户端面板专项共 4 个测试文件、60 项通过。tsc --noEmit -p tsconfig.json 与 git diff --check 通过。未运行全量测试或构建。
-- 调度确认 #2、#5、#6 占满三个执行名额。本候选尚未 Box 复验，当前按指示暂停；无 Box 和 Desktop 操作。
+- 本候选尚未 Box 复验。最新调度回填要求只更新文档和 Issue 进度，并确认 dispatch/#15 状态一致，不启动 Box 或 Desktop。
 
 ## 修改范围
 
@@ -225,7 +225,7 @@ Agent 工具：e2b_upload_workspace
 
 ## 风险和未验证项
 
-- 返修候选尚未经过 Box 构建或 Desktop 实测。等待一个执行名额释放后申请 Box，再沿用 b84d270872d4c4d8 与 v77798dbd 按 FIFO 复验。
+- 返修候选尚未经过 Box 构建或 Desktop 实测。本轮停止于文档和 Issue 进度回填。后续由调度重新唤醒后，先申请 Box 验证，再沿用 b84d270872d4c4d8 与 v77798dbd 按 FIFO 复验。
 - sandbox selection generation 切换仍按现有 PanelState 规则删除旧沙箱活动。停止或进度更新后若同时切换选择，面板不保留旧沙箱摘要。该行为不纳入本轮返修。
 - 阿里云限制描述为 HTTP 单请求请求体约 32 MiB。SDK `files.write` 还有 multipart 封装，因此每次 8 MiB 是为请求体余量选择的实现阈值，不等同于后端保证的最大单文件。深圳实测验证了支持范围内文件的分块上传。
 - 沙箱内 `commands.run`、`cat`、`mv -fT` 的可用性及同目录替换语义经内存 mock 验证，深圳模板已实测通过。命令只接收由 Host 生成并 shell 引用的路径。
@@ -249,11 +249,12 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | #4 合入后 Box 复验 | main2 从 GitHub 获取专属分支最新头 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 并运行依赖安装、上传专项、全量测试和 build/typecheck | tree `36f07257b0da30b9b12ee7cce79e442a8aa751da`；专项 `30 passed`、全量 `96 passed`、build/typecheck 通过，4 个已跟踪 dist 文件未漂移 | 发布开发文档纯文档验证记录，等待独立合并会话 |
 | 2026-12-20 | PR #29 流程同步 | 将 `origin/main` `874bc8582fbec69576fb9e2085245be76b86b455` 合入 #9 分支并取用分支 Desktop 队列脚本 | merge commit `00a123f0608fe4c865ba8284b1af8cfeeced36e9` 无冲突；只同步流程文件，无应用代码变更 | 推送分支后在自己的执行会话中登记、加载和完成本机 DSH 验收 |
 | 2026-12-20 | Desktop 首轮与返修审计 | 原分支同步 PR #30，范围限于上传停止和面板进度、失败反馈 | 首轮验收未通过，已释放 Desktop，#15 登记待修复 | 修订文档后实现并申请 Box |
-| 2026-12-20 | 取消与面板返修候选 | 增加逐块确认字节、阶段和安全计数摘要，取消后等待临时清理再显示终态，partial 显示失败 | 上传、PanelState、Panel Remote、客户端专项 60/60；本地 tsc 和 git diff --check 通过。Box 和 Desktop 未运行，当前执行名额满员 | 推送候选后暂停，名额释放时申请 Box，再沿原 FIFO 复验 |
+| 2026-12-20 | 取消与面板返修候选 | 增加逐块确认字节、阶段和安全计数摘要，取消后等待临时清理再显示终态，partial 显示失败 | 上传、PanelState、Panel Remote、客户端专项 60/60；本地 tsc 和 git diff --check 通过。Box 和 Desktop 未运行，当时执行名额满员 | 推送候选后暂停，名额释放时申请 Box，再沿原 FIFO 复验 |
+| 2026-12-20 | 受阻状态回填 | 核对 #9 dispatch blocked、Issue 标签受阻、#15 执行行受阻及 Desktop 待修复/已释放 | #2 验收以 inconclusive 结束，其 Box 和 Desktop 已释放；dispatch 与 #15 当前开发状态一致。按调度指示仅同步文档和 Issue，不启动 Box/Desktop | 等调度会话后续唤醒 |
 
 ## 交接结论
 
 - 远端分支 codex/issue-9-77798dbd，Draft PR [#25](https://github.com/admintertar/dsh-e2b-sandbox/pull/25) 开发中。
 - 首轮 Box main2 上传专项 30/30、全量 96/96、build/typecheck 通过，四份追踪产物无漂移，已释放。
-- 当前本机局部测试 60/60、TypeScript 检查和差异检查通过。返修候选尚未 Box 或 Desktop 验证，由于调度执行名额满员暂停。
+- 当前本机局部测试 60/60、TypeScript 检查和差异检查通过。返修候选尚未 Box 或 Desktop 验证；本轮仅完成文档与 Issue 进度回填并暂停。
 - 首轮 Desktop 目标一通过，目标二真实取消未验证，目标三进度 UI 未通过。名额释放后先 Box 复验，再由原会话按原 FIFO 排队。
