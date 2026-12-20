@@ -40,6 +40,35 @@ it('reports an empty metrics window explicitly', async () => {
   expect(result).toMatchObject({ status: 'empty', samples: [], message: expect.any(String) })
 })
 
+it('preserves partial metrics samples and identifies exactly which fields are missing', async () => {
+  const sandbox = {
+    getMetrics: vi.fn(async () => [{ timestamp: new Date('2026-12-20T10:00:00Z'), cpuUsedPct: 5 }]),
+    getInfo: vi.fn(async () => ({ sandboxId: 'sb-current', cpuCount: 1 })),
+  } as unknown as Sandbox
+  const result = await queryMetrics(sandbox, 'sb-current', { start: 1000, end: 2000 }, new AbortController().signal)
+  expect(result).toMatchObject({
+    status: 'ready', allocationUnavailable: true, samples: [{ cpuPercent: 5 }],
+    missingFields: ['memoryUsedBytes', 'memoryTotalBytes', 'diskUsedBytes', 'diskTotalBytes'],
+  })
+})
+
+it('maps metric authorization failures separately from service failures', async () => {
+  const deniedSandbox = {
+    getMetrics: vi.fn(async () => { throw { statusCode: 403 } }),
+    getInfo: vi.fn(async () => ({ sandboxId: 'sb-current' })),
+  } as unknown as Sandbox
+  const failedSandbox = {
+    getMetrics: vi.fn(async () => { throw { statusCode: 503 } }),
+    getInfo: vi.fn(async () => ({ sandboxId: 'sb-current' })),
+  } as unknown as Sandbox
+  const range = { start: 1000, end: 2000 }
+  await expect(queryMetrics(deniedSandbox, 'sb-current', range, new AbortController().signal))
+    .resolves.toMatchObject({ status: 'permission-denied', requiredCapability: 'E2B metrics read access' })
+  const failed = await queryMetrics(failedSandbox, 'sb-current', range, new AbortController().signal)
+  expect(failed.status).toBe('failed')
+  expect(failed).not.toHaveProperty('requiredCapability')
+})
+
 it('queries only the selected sandbox logs and filters the explicit end time', async () => {
   const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ logs: [
     { timestamp: '2026-12-20T10:00:00.000Z', level: 'info', message: 'build started' },
@@ -60,6 +89,16 @@ it('separates log permission denial from an empty result', async () => {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('forbidden', { status: 403 }))
   const denied = await queryLogs('https://api.e2b.app', 'secret', 'sb-current', { start: 1, end: 2 }, '', new AbortController().signal)
   expect(denied).toMatchObject({ status: 'permission-denied', logs: [], requiredCapability: 'E2B sandbox logs read access' })
+})
+
+it('treats a valid empty log response differently from an invalid response shape', async () => {
+  const range = { start: 1000, end: 2000 }
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ logs: [] }), { status: 200 }))
+  const empty = await queryLogs('https://api.e2b.app', 'test-key', 'sb-current', range, '', new AbortController().signal)
+  expect(empty).toMatchObject({ status: 'empty', logs: [] })
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ entries: [] }), { status: 200 }))
+  const invalid = await queryLogs('https://api.e2b.app', 'test-key', 'sb-current', range, '', new AbortController().signal)
+  expect(invalid).toMatchObject({ status: 'failed', logs: [] })
 })
 
 it('never sends official logs credentials to a custom E2B-compatible endpoint', async () => {
