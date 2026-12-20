@@ -23,7 +23,11 @@ describe('session-authorized E2B panel stream', () => {
     const manage = vi.fn(async (_session, _sandbox, _selection, _action, _timeoutMs, _signal, allowed) => {
       return allowed() ? 'ok' as const : 'stale' as const
     })
-    const owner = ctx.plugin(scope => { servePanel(scope, { panel, manage }) })
+    const observe = vi.fn(async () => ({
+      kind: 'metrics' as const, status: 'empty' as const, source: 'E2B Sandbox API', sandboxId: 'A',
+      queriedAt: new Date().toISOString(), range: { start: 1000, end: 2000 }, samples: [],
+    }))
+    const owner = ctx.plugin(scope => { servePanel(scope, { panel, manage, observe }) })
     await owner
     await vi.waitFor(() => expect(ctx.typert.local.get('e2bSandboxPanel/watch')).toBeDefined())
     const remote = ctx.get('e2bSandboxPanel') as PanelRemote
@@ -33,6 +37,13 @@ describe('session-authorized E2B panel stream', () => {
     const denied = ctx.typertGateway.stream({ ...request, peer: { principal: { kind: 'guest' }, signal } })
     await expect(denied).rejects.toMatchObject({ code: 'remote-access/denied' })
     const args = { sessionId: 'one', sandboxId: 'A', selectionId: 'choice', action: 'destroy', timeoutMs: 0 }
+    const query = { kind: 'metrics' as const, range: { start: 1000, end: 2000 }, keyword: '' }
+    const lookup = { ...request, method: 'observe', args: { sessionId: 'one', sandboxId: 'A', selectionId: 'choice', request: query } }
+    await expect(ctx.typertGateway.invoke({ ...lookup, peer: { principal: { kind: 'guest' }, signal } }))
+      .rejects.toMatchObject({ code: 'remote-access/denied' })
+    await expect(ctx.typertGateway.invoke({ ...lookup, args: { ...lookup.args, request: { ...query, teamID: 'other' } },
+      peer: { principal: { kind: 'owner' }, signal } })).rejects.toThrow()
+    expect(observe).not.toHaveBeenCalled()
     const mutation = { ...request, method: 'manage', args }
     await expect(ctx.typertGateway.invoke({ ...mutation, peer: { principal: { kind: 'guest' }, signal } }))
       .rejects.toMatchObject({ code: 'remote-access/denied' })
@@ -72,6 +83,9 @@ describe('session-authorized E2B panel stream', () => {
     const unmount = await client.remote.$mount({ package: 'dsh-e2b-sandbox', descriptors: panelDescriptors })
     await expect(client.remote.e2bSandboxPanel.manage('one', 'A', 'choice', 'pause', 0, signal)).resolves.toEqual({ ok: true, value: 'ok' })
     expect(manage).toHaveBeenCalledWith('one', 'A', 'choice', 'pause', 0, expect.any(AbortSignal), expect.any(Function))
+    await expect(client.remote.e2bSandboxPanel.observe('one', 'A', 'choice', query, signal))
+      .resolves.toMatchObject({ ok: true, value: { status: 'empty', sandboxId: 'A' } })
+    expect(observe).toHaveBeenCalledWith('one', 'A', 'choice', query, expect.any(AbortSignal), expect.any(Function), true)
     const stream = client.remote.e2bSandboxPanel.watch('one', signal)
     const frames = stream[Symbol.asyncIterator]()
     expect((await frames.next()).value).toEqual(panel.snapshot('one'))

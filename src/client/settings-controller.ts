@@ -154,8 +154,9 @@ export class E2bSettingsController {
         return scope.mutate(ops, pin && revision === pin.before ? pin.after : revision)
       },
     }
-    this.form = new SettingsFormModel(formScope, [settingsTextField('provider'), ...providers.flatMap(profileSpecs), ...observationFields.map(name => settingsTextField(name))],
-    [
+    this.form = new SettingsFormModel(formScope, [
+      settingsTextField('provider'), ...providers.flatMap(profileSpecs), ...observationFields.map(name => settingsTextField(name)),
+    ], [
       ...providers.map(provider => ({
         field: fields[provider].apiKey,
         write: async (secret: string) => {

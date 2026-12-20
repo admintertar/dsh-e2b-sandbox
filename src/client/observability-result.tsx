@@ -41,7 +41,7 @@ function MetricsView({ result, t }: { result: Extract<ObservationResult, { kind:
   ].join(' │ ')).join('\n')
   return <div style={{ display: 'grid', gap: 6 }}>
     <div>{t('obs.allocation')}　{result.allocation?.cpuCount ?? '—'} vCPU　{result.allocation?.memoryMB === undefined
-      ? '—' : result.allocation.memoryMB.toLocaleString() + ' MB (memoryMB)'}
+      ? '—' : result.allocation.memoryMB.toLocaleString() + ' MiB'}
       {result.allocationUnavailable ? ' · ' + t('obs.allocationUnavailable') : ''}</div>
     <div>{t('obs.current')}　{latest ? formatUtc(latest.timestamp) : t('obs.noSample')}</div>
     {native && <div>{t('obs.period')}　{result.periodSeconds}</div>}

@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import type { SettingsFormScope } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { E2bSettingsController, type E2bConfigView } from '../src/client/settings-controller.ts'
+import { aliyunManagementRefs } from '../src/observability/refs.js'
+import { resolvePresetEnvironment } from '../src/runtime/environment.js'
 import { Config, readConfig, validateConfig } from '../src/config.ts'
 
 // Use DSH's revision-fenced form model without loading browser-only controls.
@@ -148,4 +150,54 @@ it('can clear and replace an implicit key while switching presets, without reviv
     expect(keys.get('DSH_E2B_CUSTOM_API_KEY')).toBe('older')
     expect(value).not.toHaveProperty('customApiKey')
   } finally { controller.dispose() }
+})
+
+it('keeps management fields in the Alibaba profile and writes secrets only via fixed DSH references', async () => {
+  const value: E2bConfigView = {
+    provider: 'aliyun', apiUrl: 'https://api.cn-hangzhou.sandbox.aliyuncs.com', domain: 'cn-hangzhou.sandbox.aliyuncs.com',
+  }
+  const keys = new Map([['ali_e2b_api_key', 'sandbox-secret']])
+  const credentials = {
+    describe: async (refs: string[]) => ({ ok: true, value: Object.fromEntries(refs.map(ref => [ref, { configured: keys.has(ref), writable: true }])) }),
+    set: async (ref: string, secret: string) => { keys.set(ref, secret); return { ok: true } },
+    unset: async (ref: string) => { keys.delete(ref); return { ok: true } },
+  }
+  const scope: SettingsFormScope<E2bConfigView> = {
+    getSnapshot: () => ({ status: 'ready', revision: 1, writable: true, value, user: value, base: {} }),
+    subscribe: () => () => {},
+    mutate: async ops => {
+      for (const op of ops) if (op.op === 'set') Object.assign(value, { [op.path[0]]: op.value })
+      return true
+    },
+  }
+  const controller = new E2bSettingsController({ remote: { credentials }, effect: vi.fn() } as never, scope)
+  const form = controller.inject()
+  const state = () => form.hooks.e2bSettings.getSnapshot()
+  try {
+    await vi.waitFor(() => expect(state().managementAccessKeyIdWritable).toBe(true))
+    form.editObservation('monitoringTeamId', 'team-test')
+    form.editObservation('slsProject', 'my-project')
+    form.editObservation('slsLogstore', 'runtime')
+    form.editObservation('slsSandboxIdField', 'sandboxID')
+    form.editManagement('accessKeyId', 'test-id')
+    form.editManagement('accessKeySecret', 'test-secret')
+    form.save()
+    await vi.waitFor(() => expect(state()).toMatchObject({ dirty: false, managementAccessKeySecretConfigured: true }))
+    expect(keys.get(aliyunManagementRefs.accessKeyId)).toBe('test-id')
+    expect(keys.get(aliyunManagementRefs.accessKeySecret)).toBe('test-secret')
+    expect(JSON.stringify([value, state()])).not.toContain('test-secret')
+    expect(readConfig(Config(value))).toMatchObject({ monitoringTeamId: 'team-test', slsProject: 'my-project', slsSandboxIdField: 'sandboxID' })
+    expect(readConfig(Config({ ...value, provider: 'custom' }))).not.toHaveProperty('slsProject')
+    form.clearManagement('accessKeySecret')
+    await vi.waitFor(() => expect(state().managementAccessKeySecretConfigured).toBe(false))
+    expect(keys.get('ali_e2b_api_key')).toBe('sandbox-secret')
+  } finally { controller.dispose() }
+})
+
+it.each(Object.values(aliyunManagementRefs))('reserves management reference %s outside Sandbox credentials and presets', async ref => {
+  const config = readConfig(Config({ provider: 'custom', customApiKeyRef: ref }))
+  expect(() => validateConfig(config)).toThrow(/reserved/)
+  const resolve = vi.fn()
+  await expect(resolvePresetEnvironment({ resolve } as never, 'KEY=@credential:' + ref, new AbortController().signal)).rejects.toThrow(/management/)
+  expect(resolve).not.toHaveBeenCalled()
 })

@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TaskRemote } from '../tasks/wire.js'
 import type { TaskOutputFrame } from '../tasks/types.js'
 import { BackgroundTasks } from './background-tasks.tsx'
 
 interface MenuProps {
+  children?: ReactNode
+  tasksEnabled?: boolean
   sessionId: string
   sandboxId: string
   selectionId: string
@@ -16,15 +18,16 @@ interface MenuProps {
 export function TaskMenu(props: MenuProps) {
   const [view, setView] = useState<'closed' | 'more' | 'tasks'>('closed')
   const chinese = props.locale === 'zh'
-  if (view === 'tasks') return <BackgroundTasks {...props} onClose={() => setView('closed')}
+  if (view === 'tasks' && props.tasksEnabled !== false) return <BackgroundTasks {...props} onClose={() => setView('closed')}
     renderOutput={taskRef => <TaskOutput key={taskRef} {...props} taskRef={taskRef} />} />
   return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
     <Button variant="outline" size="sm" onClick={() => setView(view === 'closed' ? 'more' : 'closed')}>
       {chinese ? '更多 ⋯' : 'More ⋯'}
     </Button>
-    {view === 'more' && <Button variant="outline" size="sm" onClick={() => setView('tasks')}>
+    {view === 'more' && props.tasksEnabled !== false && <Button variant="outline" size="sm" onClick={() => setView('tasks')}>
       {chinese ? '后台任务' : 'Background tasks'}
     </Button>}
+    {view === 'more' && props.children}
   </div>
 }
 

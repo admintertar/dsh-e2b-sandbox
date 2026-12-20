@@ -65,7 +65,7 @@ class PanelController extends TypertRemoteService {
     const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
     if (!allowed() || !this.runtime.observe) throw new Error('Observation unavailable')
     const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(30_000)])
-    const owner = this.ctx.invocation?.principal.kind === 'owner'
+    const owner = this.ctx.invocation?.peer.principal.kind === 'owner'
     return this.runtime.observe(sessionId, sandboxId, selectionId, request, lifetime, allowed, owner)
   }
 

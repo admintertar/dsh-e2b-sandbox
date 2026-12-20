@@ -64,6 +64,12 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
       startedAt: '2026-01-01T00:00:00.000Z',
     })
     expect(selected()?.selectionId).toEqual(expect.any(String))
+    const query = { kind: 'metrics' as const, range: { start: 1000, end: 2000 }, keyword: '' }
+    const observe = (selection: string, allowed = true) => runtime.observe('test', 'sb-test', selection, query, signal, () => allowed)
+    await expect(observe('stale')).rejects.toThrow(/selection changed/)
+    await expect(observe(selected()!.selectionId!, false)).rejects.toThrow(/access/)
+    await expect(observe(selected()!.selectionId!)).resolves.toMatchObject({ status: 'unsupported', sandboxId: 'sb-test' })
+    expect(calls.some(route => route.includes('metrics'))).toBe(false)
     expect(createBody).toMatchObject({
       templateID: 'base', timeout: 300, autoPause: true, autoPauseMemory: true, autoResume: { enabled: true },
     })

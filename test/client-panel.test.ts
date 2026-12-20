@@ -79,6 +79,7 @@ function renderDetails(read: () => PanelSnapshot, manage: Function, actions: Rec
       const create = actions.create ?? vi.fn(async () => ({ ok: true, value: {} }))
       visit(createElement(SandboxDetails, {
         panelSessionId: 's1', usePanel: read, manage, list, connect, create, t,
+        observe: actions.observe, taskRemote: actions.observe ? {} : undefined, taskLocale: () => 'zh',
       } as never), 'root')
       frames.forEach(frame => frame.effects.forEach(effect => {
         if (!effect.run) return
@@ -416,4 +417,33 @@ describe('E2B session activity', () => {
     off()
     expect(unsubscribe).toHaveBeenCalledTimes(2)
   })
+})
+
+it('places monitoring beside background tasks and discards pending results when switching tabs', async () => {
+  const frame = { ...snapshot, sandbox: { ...snapshot.sandbox!, selectionId: 'choice' } }
+  const pending = Promise.withResolvers<unknown>()
+  const observe = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValueOnce({ ok: true, value: {
+    kind: 'logs', sandboxId: 'sbx-A', source: 'Aliyun SLS', range: { start: 0, end: 1000 }, queriedAt: new Date().toISOString(),
+    status: 'not-configured', logs: [], truncated: false, keyword: '', requiredCapability: 'log:GetLogStoreLogs',
+  } })
+  const view = renderDetails(() => frame, vi.fn(), { observe })
+  try {
+    view.click('更多 ⋯')
+    expect(view.hasButton('后台任务')).toBe(true)
+    expect(observe).not.toHaveBeenCalled()
+    view.click(t('obs.query'))
+    expect(observe).toHaveBeenCalledWith('s1', 'sbx-A', 'choice', expect.objectContaining({ kind: 'metrics' }), expect.any(AbortSignal))
+    view.click(t('obs.logs'))
+    expect(observe.mock.calls[0][4].aborted).toBe(true)
+    view.click(t('obs.query'))
+    await Promise.resolve()
+    pending.resolve({ ok: false })
+    await Promise.resolve()
+    view.render()
+    expect(view.content()).toContain('log:GetLogStoreLogs')
+    expect(view.content()).not.toContain(t('obs.remoteFailed'))
+    view.click(t('obs.usage'))
+    expect(view.content()).toContain(t('obs.usageRange'))
+    expect(view.content()).not.toContain('log:GetLogStoreLogs')
+  } finally { view.dispose() }
 })
