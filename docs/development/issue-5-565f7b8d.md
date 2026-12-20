@@ -193,10 +193,10 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 
 ## 风险和未验证项
 
-- #2 公共输出接口已由调度会话确认并在本分支以独立实例接线，未修改 #2 分支。
-- 第一轮 Desktop 曾在启动身份核验阶段失败。cycle 2 已真实通过长任务及时返回、状态和 stdin、重连三项目标，并观察任务面板输出与结果。端口清理目标未通过，完整结果见上方第二轮记录。
-- Box 已通过启动恢复、Host 重启、同 PID 不同 startTicks 拒绝、共享沙箱授权隔离、stdin、终态和有界日志。端口清理返修已在 main3 代码头和 main1 最新分支头通过 Linux 专项与完整测试，真实 HTTP 服务停止后的端口核验仍待下一轮 Desktop FIFO 实测。
-- 端口回归在 runner 中为无关 `sleep` 进程的 `/proc/PID/stat` 注入 `PermissionError`，并用 marker 确认 runner 检查 PID 所属进程组后跳过该进程，未尝试读取其 `stat`。该断言证明无关进程不会阻断扫描，不代表捕获了目标进程组的 `PermissionError`。代码路径审查确认目标组的 stat/fd 读取错误和必需 `/proc/net/tcp` 读取错误仍使 `portsVerified=false`，缺失 `/proc/net/tcp6` 可选处理。
+- #2 公共输出接口已按调度确认在本分支以独立实例接线，未修改 #2 分支。
+- Issue #5 四项目标在 cycle 3 后均已通过。长任务期限、受控输入和重连由 cycle 2 真实 DSH Agent 消息覆盖。Host 恢复、PID startTicks 校验、共享 session/旧连接拒绝控制、有界日志和权限清理有最终 Box 专项证据。端口关闭由 cycle 3 真实 HTTP server 补验。
+- cycle 3 的测试操作和临时沙箱销毁在登记的 12:25:27 UTC deadline 前完成。验收评论和 verification.py pass 于 12:26:46 UTC 写入，比 deadline 晚 79 秒。deadline 后未继续测试，延迟发生在状态回填阶段。
+- Box 执行 npm ci 曾报告 5 项依赖漏洞，其中 2 项 moderate、3 项 high。本次 Issue #5 没有修改依赖。
 
 ## 开发记录
 
@@ -219,7 +219,7 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | 同步 PR #32 合并后的主线 | 合入 `origin/main` 的 `ab75885bfdbb2bbe507702c9485921a2a4cafd75`，在 #5 原分支解决面板/Remote/runtime 七处源码与 dist 文本冲突，推送候选合并提交 `0e8cca65d01a47dbf40a671b290d19775bf0668a` | 保留 #12 sandbox selector、列表/连接/创建与 #5 task menu；Panel Controller 同时注册两组接口，runtime 同时保留 provisioning/network policy 与 BackgroundTaskManager | 主线含运行时代码和面板源码变化，申请 Box 对合并后分支做完整复验并刷新 dist；FIFO cycle 3 保持原码和队列位置 |
 | 2026-12-20 | main1 同步主线后 Box 复验 | main1 对源码合并头 `98cd60d0e46a1f38fd7573c16b2eec7e2238f1ce` 和含 Box 产物的最终头 `601e6cd3870bdb7ff3266057a9775dbf9cc1fa2d` 分别重跑检查 | 两次均专项 8 文件 69 项、全量 18 文件 166 项、typecheck/build 通过；最终 dist 无漂移、clean，main1 已按 #15 释放 | 更新 Box 证据和 FIFO 测试提交，保留 cycle 3 验收码和队列位置 |
 | 2026-12-20 | main1 释放及 Desktop FIFO 队首复核 | 回读 #15 和 verification.py，沿用 cycle 3 `v9f367ffa` | 三台 Box 按 #15 回填空闲；Desktop active 为空，#5 已为 FIFO 队首，后续为 #10、#6、#11、#2 | 推送本文档后以原验证码刷新同一队列项，再次核对队首并由本执行会话启动验收 |
-| 2026-12-20 | Desktop 插件替换待确认 | 按 FIFO 启动 cycle 3 并打开现有 DSH Desktop 插件管理器；发现 E2B Sandbox v0.2.0 已启用，添加分支目录提示需先卸载旧版 | Desktop 内现有插件来源为先前本地 tarball；未卸载、禁用或改动配置，未创建验收沙箱。Computer Use 确认规则要求在本机删除操作前取得用户确认 | 保留 cycle 3 Desktop 占用并等待用户决定是否卸载旧插件；获准后在同一记录安装本分支、执行真实会话与 UI 验收 |
+| 2026-12-20 | Desktop FIFO cycle 3 通过 | 沿用 cycle 2 的前三项真实 Agent 证据，补验 HTTP 服务端口停止、其它任务状态和任务面板 UI；确认销毁临时沙箱 | [cycle 3 验收评论](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886666690)，verification.py pass 逐项目标记录通过。功能检查与沙箱清理在 12:25:27 UTC 前完成，状态回填于 12:26:46 UTC | 更新文档、推送并创建 draft PR |
 
 ## Box 验证结果（端口清理返修）
 
@@ -245,14 +245,22 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 
 | Issue #5 目标 | 状态 | 证据 |
 | --- | --- | --- |
-| 超过 120 秒的 `background=true` 命令立即返回稳定 taskRef，并区分等待超时、任务期限和沙箱期限 | 通过 | cycle 2 Desktop FIFO 的真实 Agent 消息记录了 125 秒任务即时返回、`waitTimedOut=true`、任务 `timed_out` 和沙箱期限；Issue 评论 [cycle 2 结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340) |
-| 受控 list/connect/wait/sendStdin/kill、状态/输出/退出码、stdin 限制、单独停止与其它任务状态 | 通过 | cycle 2 Desktop FIFO 的真实 Agent 测试覆盖任务状态、中文 stdin、list/connect/wait、单独停止和其它任务继续运行；同一 Issue 评论 |
-| Host 重启、PID 重用、共享沙箱与无法确认身份时 fail-closed/historyGap | 通过 | Box 最终头 69 项专项含 Host 重建、同 PID 不同 startTicks 拒绝、旧 connection/共享 session 控制隔离及 historyGap；cycle 2 Desktop 覆盖重连 |
-| 停止后核实服务端口与其余任务状态，限量日志并清理订阅和权限资源 | 未验证 | cycle 2 实际停止 HTTP server 后返回 `portsVerified=false`。同步 main 后 main1 专项和完整测试通过，Box build 后四个 dist 与最终提交一致，真实服务端口停止路径仍待 Desktop 复验 |
+| 超过 120 秒的后台命令立即返回稳定 taskRef，并区分等待超时、任务期限和沙箱期限 | 通过 | cycle 2 真实 DSH Agent 启动 125 秒任务时立即返回 taskRef。wait timeout、任务 timeout 与沙箱 endAt 独立观察，见 [cycle 2 验收评论](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340) |
+| 受控 list/connect/wait/sendStdin/kill、状态/输出/退出码、stdin 限制、单独停止与其它任务状态，普通进程与 PTY 分开处理 | 通过 | cycle 2 真实 Agent 覆盖 enabled stdin 中文输入、状态/耗时/输出/退出码、list/connect/wait、单任务 kill 和其它任务继续运行。cycle 3 面板显示普通进程详情及 disabled stdin，PTY 通过独立终端入口处理 |
+| Host 重启、PID 重用、共享沙箱与无法确认身份时 fail-closed/historyGap | 通过 | cycle 2 真实 reconnect 复用 taskRef 并显示 historyGap。最终 Box 专项覆盖 Host/manager 重建、同 PID 不同 startTicks、共享 session 和旧 connection 拒绝控制，见 [Box 与加载产物记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886541940) |
+| 停止后核实服务端口与其它任务状态，限量日志并清理订阅和权限资源 | 通过 | cycle 3 HTTP server 的 task-only kill 确认 port 18767 closed 和 portsVerified=true，sibling sleep 仍运行后以 exit 0 完成，端口复查返回 exit 7/HTTP 000。最终 Box 专项通过有界日志和资源清理 |
+
+## Desktop FIFO cycle 3 验收
+
+- 本轮安装产物 SHA-256 为 480dc080694094f25b0c8b8aefd470d1a5c4496c9bcc22c42c7dc66a1497b9d0。远端测试头 495450a525146be8f21f119f76eb1ddda31e3379 相较 Box 代码头 601e6cd3870bdb7ff3266057a9775dbf9cc1fa2d 仅有开发文档变化。Box 的 Issue #5 专项 69/69、全量 npm test 166/166、typecheck/build 和 dist 无漂移通过。
+- cycle 2 的前三项目标真实验收证据沿用 [cycle 2 验收评论](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340)。该轮第四项目标曾失败，因为实际 HTTP server 停止后 portsVerified=false，所以 cycle 3 仅补该目标的真实服务端口停止反馈、其它任务状态和面板可达性。
+- DSH Agent 在沙箱 sbx-5595bc67-d4a6-4a13-972b-329e0be0da41 启动 python3 -m http.server 18767 --bind 0.0.0.0 和 sleep 20。两个后台命令各自立即返回 taskRef。HTTP 检查返回 200。仅停止 HTTP task 返回 status=stopped、exitCode=-9、cleanup.ports 中 port 18767 的 state=closed、portsVerified=true，并报告 sleep task 仍运行。停止后 curl 返回 HTTP 000 和 exit code 7。sleep 随后以 exit code 0、elapsedMs 20009 完成。
+- 会话面板“更多 → 后台任务”列出两个普通命令。停止任务详情展示命令、PID、状态、耗时、退出码、任务/等待/沙箱期限、输出、history-gap 提示和 stdin disabled。PTY 通过独立终端入口展示。
+- 收尾确认销毁临时沙箱。环境面板中沙箱条目消失，server 已停止、sleep 已完成，无存活沙箱任务。验收评论为 [cycle 3 结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886666690)。
+- cycle 3 登记的 deadline 是 12:25:27 UTC。真实任务检查和沙箱清理于 deadline 前完成。verification.py pass 与 Issue 结果评论记录于 12:26:46 UTC，状态回填晚 79 秒。
 
 ## 交接结论
 
-- 同步 main 后的最终分支头 `601e6cd3870bdb7ff3266057a9775dbf9cc1fa2d` 已由 main1 复验通过，专项 69/69、全量 166/166、typecheck/build 和 dist 无漂移均通过，main1 已释放。
-- 目标一、二、三通过。目标四在 runner 修复后通过 Linux 专项与 Box 全量测试，但真实 HTTP 服务停止后的端口反馈仍未在 Desktop 复验。
-- PR #32 合入后 main 完整复验通过，原分支已同步 main；源码合并的最终提交 `601e6cd3870bdb7ff3266057a9775dbf9cc1fa2d` 已在 Box 对专项、完整测试、typecheck/build 和 dist 无漂移复验通过。
-- Desktop FIFO cycle 3 保留验证码 `v9f367ffa` 和原位置，当前等待确认替换 DSH Desktop 已安装的 E2B Sandbox v0.2.0。DSH Desktop 已启动，未卸载或禁用插件、未更改配置、未创建沙箱；本轮四项目标未新增验收结论。确认后在同一验收记录继续执行。目标四真实 HTTP 服务停止路径仍未验收，未创建 draft PR。
+- Issue #5 四项目标均通过，逐项证据见上表、[cycle 2 真实会话结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340)、[最终 Box 与产物回读](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886541940) 和 [cycle 3 Desktop 验收](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886666690)。
+- main1 对同步 PR #32 后的最终代码/dist 分支头完成 Issue #5 专项 69/69、完整测试 166/166、typecheck/build、dist 无漂移复验。cycle 3 安装包与 Box 核对一致，验收结束后 Desktop FIFO 名额已释放。
+- 本轮仅在验收结束后更新本开发文档。下一步推送该文档并创建面向 main 的 draft PR，交合并会话处理集成。
