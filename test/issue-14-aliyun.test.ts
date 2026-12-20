@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { createHash, createHmac } from 'node:crypto'
 import { queryAliyunUsage } from '../src/observability/aliyun-usage.js'
 import { queryAliyunLogs, type SlsCollection } from '../src/observability/aliyun-logs.js'
 import { aliyunRegion } from '../src/observability/aliyun-request.js'
@@ -22,6 +23,36 @@ const log = (extra: Record<string, unknown> = {}) => ({
 })
 function respond(body: unknown, status = 200, headers: Record<string, string> = {}) {
   return vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify(body), { status, headers }))
+}
+
+function encoded(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, character => '%' + character.charCodeAt(0).toString(16).toUpperCase())
+}
+
+function queryString(url: URL, encodeValues: boolean): string {
+  return Array.from(url.searchParams.entries()).sort(([left], [right]) => left.localeCompare(right))
+    .map(([key, value]) => key + '=' + (encodeValues ? encoded(value) : value)).join('&')
+}
+
+function sha256(value: string): string {
+  return createHash('sha256').update(value).digest('hex')
+}
+
+function aliyunSignature(url: URL, headers: Record<string, string>): string {
+  const names = Object.keys(headers).map(key => key.toLowerCase())
+    .filter(key => key === 'host' || key.startsWith('x-acs-')).sort()
+  const canonicalHeaders = names.map(name => name + ':' + headers[name].trim() + '\n').join('')
+  const payload = headers['x-acs-content-sha256']
+  const canonical = ['GET', url.pathname, queryString(url, true), canonicalHeaders, names.join(';'), payload].join('\n')
+  return createHmac('sha256', credentials.accessKeySecret).update('ACS3-HMAC-SHA256\n' + sha256(canonical)).digest('hex')
+}
+
+function slsSignature(url: URL, headers: Record<string, string>): string {
+  const names = Object.keys(headers).filter(key => key.startsWith('x-log-')).sort()
+  const canonicalHeaders = names.map(name => name + ':' + headers[name] + '\n').join('')
+  const canonical = 'GET\n\n\n' + headers.Date + '\n' + canonicalHeaders
+    + url.pathname + '?' + queryString(url, false)
+  return createHmac('sha256', credentials.accessKeySecret).update(canonical).digest('base64')
 }
 
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
@@ -58,6 +89,8 @@ it('queries only the configured Team with documented units, preserving zero and 
   expect(url.searchParams.has('sandboxID')).toBe(false)
   expect(init?.redirect).toBe('error')
   expect((init?.headers as Record<string, string>).Authorization).toMatch(/^ACS3-HMAC-SHA256 Credential=test-ak-id,/)
+  const aliyunHeaders = init?.headers as Record<string, string>
+  expect(aliyunHeaders.Authorization).toContain('Signature=' + aliyunSignature(url, aliyunHeaders))
   expect(String(input)).not.toContain(credentials.accessKeySecret)
   expect(JSON.stringify(result)).not.toContain(credentials.accessKeyId)
   expect(JSON.stringify(result)).not.toContain(credentials.accessKeySecret)
@@ -113,6 +146,8 @@ it('SLS uses an indexed sandbox filter, clips exact time, filters keywords and r
   expect(url.searchParams.get('query')).toBe('sandboxID: "sb-current" and message: "build"')
   expect(url.searchParams.get('from')).toBe(String(range.start / 1000))
   expect((init?.headers as Record<string, string>).Authorization).toMatch(/^LOG test-ak-id:/)
+  const slsHeaders = init?.headers as Record<string, string>
+  expect(slsHeaders.Authorization).toBe('LOG test-ak-id:' + slsSignature(url, slsHeaders))
   expect(init?.redirect).toBe('error')
   expect(JSON.stringify(result)).not.toContain(credentials.accessKeySecret)
 })
