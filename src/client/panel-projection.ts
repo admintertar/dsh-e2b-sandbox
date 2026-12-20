@@ -17,6 +17,21 @@ export function duration(ms: number, t: PanelTranslate): string {
   return seconds + t('panel.second')
 }
 
+export function renewalEstimate(minutesText: string, endAt: string, now = Date.now()) {
+  const minutes = Number(minutesText)
+  const timeoutMs = minutes * 60_000
+  const estimatedEnd = now + timeoutMs
+  const currentExpiry = Date.parse(endAt)
+  const expiryUnknown = !Number.isFinite(currentExpiry)
+  const valid = Number.isSafeInteger(minutes) && minutes >= 1 && Number.isSafeInteger(timeoutMs)
+    && Number.isFinite(new Date(estimatedEnd).getTime())
+  const shortening = valid && !expiryUnknown && estimatedEnd < currentExpiry
+  return {
+    timeoutMs, estimatedEnd, currentExpiry, valid, shortening,
+    confirmationRequired: valid && (expiryUnknown || shortening), expiryUnknown,
+  }
+}
+
 const TOOL_LABELS: Record<string, E2bSettingsKey> = {
   e2b_create_sandbox: 'panel.create',
   e2b_connect_sandbox: 'panel.connect',
@@ -24,8 +39,10 @@ const TOOL_LABELS: Record<string, E2bSettingsKey> = {
   e2b_get_sandbox_info: 'panel.info',
   e2b_pause_sandbox: 'panel.pause',
   e2b_resume_sandbox: 'panel.resume',
+  e2b_renew_sandbox: 'panel.renew',
   e2b_destroy_sandbox: 'panel.destroy',
   e2b_run_command: 'panel.run',
+  e2b_background_task: 'panel.background',
   e2b_read_file: 'panel.read',
   e2b_write_file: 'panel.write',
   e2b_upload_workspace: 'panel.upload',
@@ -67,6 +84,7 @@ export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslat
     description.push(t(sandbox.provider === 'aliyun' ? 'aliyun' : 'custom'))
     if (sandbox.region) description.push(t('panel.region') + ': ' + sandbox.region)
     if (sandbox.templateId) description.push(t('template') + ': ' + sandbox.templateId)
+    if (sandbox.state === 'paused') description.push(t('panel.pausedStorage'), t('panel.autoResumeHint'))
     // Render the Host timestamp in the viewer's time zone, keeping seconds for short leases.
     const expiry = new Date(sandbox.endAt)
     if (Number.isFinite(expiry.getTime())) {

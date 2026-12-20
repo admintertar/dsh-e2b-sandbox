@@ -14,6 +14,8 @@ export function E2bSettingsCard(props: Props) {
   const editDomain = useCallback((value: string) => { props.edit('domain', value) }, [props.edit])
   const editTemplate = useCallback((value: string) => { props.edit('template', value) }, [props.edit])
   const editTimeout = useCallback((value: string) => { props.edit('timeoutMs', value) }, [props.edit])
+  const editTimeoutAction = useCallback((value: string) => { props.edit('timeoutAction', value) }, [props.edit])
+  const editAutoResume = useCallback((value: string) => { props.edit('autoResume', value) }, [props.edit])
   const editKey = useCallback((value: string) => { props.edit('apiKey', value) }, [props.edit])
   const custom = state.provider === 'custom'
   const disabled = !state.writable || state.saving
@@ -26,6 +28,7 @@ export function E2bSettingsCard(props: Props) {
         options={[{ value: 'aliyun', label: props.t('aliyun') }, { value: 'custom', label: props.t('custom') }]}
         onChange={props.select} />
       {state.invalidOther && <p role="status">{props.t('invalidOther')}</p>}
+      {state.invalidLifecyclePolicy && <p role="alert">{props.t('invalidLifecyclePolicy')}</p>}
       <div key={state.provider} role="tabpanel" aria-labelledby={'e2b-provider-' + state.provider}
         id={'e2b-provider-' + state.provider + '-panel'} style={{ display: 'grid', gap: 16, minWidth: 0 }}>
         <SettingsValueField id="e2b-api-url" label={props.t('apiUrl')} hint={props.t(custom ? 'customUrlHint' : 'apiUrlHint')} invalidLabel={props.t(custom ? 'invalidEndpoint' : 'invalidRegion')}
@@ -34,8 +37,37 @@ export function E2bSettingsCard(props: Props) {
           overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.domain} onEdit={editDomain} onReset={() => props.reset('domain')} />
         <SettingsValueField id="e2b-template" label={props.t('template')} hint={props.t(custom ? 'customTemplateHint' : 'templateHint')} invalidLabel={props.t(custom ? 'customTemplateHint' : 'templateHint')}
           overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.template} onEdit={editTemplate} onReset={() => props.reset('template')} />
+        {!custom && <SettingsValueField id="e2b-project-id" label={props.t('projectId')} hint={props.t('projectIdHint')} invalidLabel={props.t('invalidProjectId')}
+          overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.projectId} onEdit={value => props.edit('projectId', value)} onReset={() => props.reset('projectId')} />}
+        {!custom && <>
+          <label htmlFor="e2b-environment">{props.t('environment')}</label>
+          <textarea id="e2b-environment" rows={4} value={state.environment.text} disabled={disabled}
+            placeholder={props.t('environmentHint')} onChange={event => props.edit('environment', event.currentTarget.value)} />
+          <SettingsValueField id="e2b-cpu-count" label={props.t('cpuCount')} hint={props.t('sizeHint')} numeric invalidLabel={props.t('invalidSize')}
+            overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.cpuCount} onEdit={value => props.edit('cpuCount', value)} onReset={() => props.reset('cpuCount')} />
+          <SettingsValueField id="e2b-memory-mb" label={props.t('memoryMB')} hint={props.t('sizeHint')} numeric invalidLabel={props.t('invalidSize')}
+            overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.memoryMB} onEdit={value => props.edit('memoryMB', value)} onReset={() => props.reset('memoryMB')} />
+          <label htmlFor="e2b-internet-access" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input id="e2b-internet-access" type="checkbox" checked={state.allowInternetAccess.text === 'true'} disabled={disabled}
+              onChange={event => props.edit('allowInternetAccess', String(event.currentTarget.checked))} />
+            <span>{props.t('allowInternetAccess')}</span>
+          </label>
+          <SettingsValueField id="e2b-allow-out" label={props.t('allowOut')} hint={props.t('networkTargetsHint')} invalidLabel={props.t('networkTargetsHint')}
+            overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.allowOut} onEdit={value => props.edit('allowOut', value)} onReset={() => props.reset('allowOut')} />
+          <SettingsValueField id="e2b-deny-out" label={props.t('denyOut')} hint={props.t('networkTargetsHint')} invalidLabel={props.t('networkTargetsHint')}
+            overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.denyOut} onEdit={value => props.edit('denyOut', value)} onReset={() => props.reset('denyOut')} />
+        </>}
+        {custom && <p role="status">{props.t('customCapabilitiesUnknown')}</p>}
         <SettingsValueField id="e2b-timeout" label={props.t('timeoutMs')} hint={props.t('timeoutHint')} numeric invalidLabel={props.t('invalidTimeout')}
           overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.timeoutMs} onEdit={editTimeout} onReset={() => props.reset('timeoutMs')} />
+        <SegmentedControl id="e2b-timeout-action" value={state.timeoutAction.text || 'kill'} label={props.t('timeoutAction')} disabled={disabled}
+          options={[{ value: 'kill', label: props.t('timeoutKill') }, { value: 'pause', label: props.t('timeoutPause') }]} onChange={editTimeoutAction} />
+        <label htmlFor="e2b-auto-resume" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <input id="e2b-auto-resume" type="checkbox" checked={state.autoResume.text === 'true'}
+            disabled={disabled || state.timeoutAction.text !== 'pause'} onChange={event => editAutoResume(String(event.currentTarget.checked))} />
+          <span>{props.t('autoResume')}</span>
+        </label>
+        <p>{props.t('timeoutActionHint')} {props.t('autoResumeHint')}</p>
         <SettingsSecretField id="e2b-api-key" label={props.t('apiKey')} hint={props.t('apiKeyHint')} text={state.apiKey} disabled={disabled || !state.credentialWritable}
           configured={state.credentialConfigured} stateLabel={props.t(state.credentialConfigured ? 'apiKeySet' : 'apiKeyUnset')} onEdit={editKey} />
         {state.credentialConfigured

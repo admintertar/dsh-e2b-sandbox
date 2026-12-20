@@ -16,8 +16,12 @@ type CheckSandbox = (sandboxId: string, signal: AbortSignal, expectedConnection:
 /** Keep each selection, its timer and stale-response identity checks together. */
 export class SandboxSelections {
   private readonly sessions = new Map<string, SessionSandbox>()
+  private readonly lifecycle = new Set<string>()
 
-  constructor(private readonly panel: PanelState, private readonly check: CheckSandbox) {}
+  constructor(
+    private readonly panel: PanelState, private readonly check: CheckSandbox,
+    private readonly releaseSession?: (sessionId: string) => void,
+  ) {}
 
   get size(): number {
     return this.sessions.size
@@ -31,17 +35,50 @@ export class SandboxSelections {
     return new Map(this.sessions)
   }
 
+  infoSnapshot(): Map<string, PanelSandbox> {
+    return new Map(Array.from(this.sessions, ([id, selected]) => [id, selected.info]))
+  }
+
+  isLifecycleActive(connection: string, sandboxId: string): boolean {
+    return this.lifecycle.has(connection + ':' + sandboxId)
+  }
+
+  /** Fence already-running expiry lookups and suspend timers until the write settles. */
+  beginLifecycle(connection: string, sandboxId: string): void {
+    this.lifecycle.add(connection + ':' + sandboxId)
+    for (const selected of this.sessions.values()) {
+      if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue
+      clearTimeout(selected.timer)
+      selected.timer = undefined
+      selected.info = { ...selected.info }
+    }
+  }
+
+  endLifecycle(connection: string, sandboxId: string): void {
+    this.lifecycle.delete(connection + ':' + sandboxId)
+    for (const [id, selected] of this.sessions) {
+      if (selected.connection === connection && selected.sandbox.sandboxId === sandboxId) this.publish(id, selected, selected.info)
+    }
+  }
+
   select(id: string, selected: SessionSandbox): void {
     clearTimeout(this.sessions.get(id)?.timer)
+    if (this.sessions.has(id)) this.releaseSession?.(id)
     this.sessions.set(id, selected)
   }
 
-  replaceHandle(id: string, selected: SessionSandbox, sandbox: Sandbox): void {
-    this.sessions.set(id, { ...selected, sandbox })
+  /** Replace a resumed SDK handle for every unchanged selection of the resource. */
+  replaceHandles(connection: string, sandboxId: string, previous: Map<string, SessionSandbox>, sandbox: Sandbox): void {
+    for (const [id, selected] of this.sessions) {
+      if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue
+      if (previous.get(id) !== selected) continue
+      selected.sandbox = sandbox
+    }
   }
 
   forget(id: string): void {
     clearTimeout(this.sessions.get(id)?.timer)
+    this.releaseSession?.(id)
     this.sessions.delete(id)
     this.panel.clear(id)
   }
@@ -64,6 +101,7 @@ export class SandboxSelections {
   dispose(): void {
     for (const selected of this.sessions.values()) clearTimeout(selected.timer)
     this.sessions.clear()
+    this.lifecycle.clear()
   }
 
   /** Use the lease deadline for the first check and back off on failures or stale deadlines. */
@@ -80,7 +118,7 @@ export class SandboxSelections {
     }
     selected.info = info
     this.panel.select(id, info)
-    if (info.state === 'paused') return
+    if (info.state === 'paused' || this.lifecycle.has(selected.connection + ':' + info.sandboxId)) return
     const delay = expired || info.state === 'unknown' ? selected.retryDelay ?? 0 : Math.min(remaining, 2_147_483_647)
     if (!Number.isFinite(delay)) return
     selected.timer = setTimeout(() => {

@@ -183,6 +183,7 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 - 本轮纳入 #12 的服务感知 selector、双配置设置、端点/网络生命周期契约，以及 #5 的 TaskMenu、后台任务面板、命令输出和资源生命周期接线。保留各模块当前行为，仅恢复 CLI 详情组件和公开端点投影的最小交集。
 - 冲突策略 `panel-details.tsx` 保留主线生命周期/后台任务详情及其控件，并恢复 `SandboxCli` 在当前沙箱详情中的单处挂载。`locales.ts` 合并两类功能完整 locale key。跟踪的 `dist` 由最终 Box build 生成并核对，不手工拼接打包产物。
 - 本轮先执行与合并冲突相关的快速专项和静态检查，推送原分支；随后按调度分配请求 Box 重跑 Issue #3 专项、`npm ci`、`npm test`、typecheck、build 和 dist 无漂移。Desktop 验收仍由后续 FIFO 事件分配。
+- 合并接线复核确认详情入口同时保留 #12 selector、续期控件和 #5 TaskMenu，并挂载 `SandboxCli`；CLI 使用选择快照投影的公开 `apiUrl`/`domain`。`src/` 与 `test/` 文件行数、冲突标记和 `git diff --check` 检查通过。本次恢复会话时 worktree 没有 `node_modules`，按本机轻量检查边界未执行 Vitest，待 Box 从远端分支安装依赖后覆盖专项与完整套件。
 - 约束保持生产单文件 ≤400 行、测试单文件 ≤600 行，保留完整 Issue #3 shell quoting、复制回退及状态门控契约。
 
 ## 交接结论

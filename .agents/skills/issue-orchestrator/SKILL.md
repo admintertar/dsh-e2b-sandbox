@@ -1,11 +1,11 @@
 ---
 name: issue-orchestrator
-description: 作为调度会话，按 GitHub Issue 的依赖和并发上限派单、协调 Box 资源、转交异常并巡查调度看板。执行会话负责开发与进度记录，后续已获授权的对应独立会话承接 PR 合并、主线复验和本机验收。
+description: 作为调度会话，按 GitHub Issue 的依赖和并发上限派单、协调 Box 资源、转交异常并巡查调度看板。执行会话负责开发、预合并本机验收与进度记录，合并会话负责 PR 合并和 main 完整测试。
 ---
 
 # 调度会话 · GitHub Issue 开发
 
-**调度会话**负责派单、依赖与并发协调、Box 等资源分配、异常转交和状态台账巡查。**执行会话**负责一个 Issue 的需求审计、开发文档、实现、测试、提交、GitHub 进度与问题评论、验收回填。PR 合并、主线复验和本机验收交由已获授权的对应独立会话承接，后续阶段可由同一独立会话顺序完成，沿用既有会话与交接安排。每项任务用同一个公开任务码关联侧栏标题、Issue 评论和本地记录。实际线程 ID 只保存在本地。
+**调度会话**负责派单、依赖与并发协调、Box 等资源分配、异常转交和状态台账巡查。**执行会话**负责一个 Issue 的需求审计、开发文档、实现、测试、Box 自测、本机 DSH 功能与 UI 验收、GitHub 进度与问题评论。PR 合并和 main 完整测试由已获授权的合并会话承接。每项任务用同一个公开任务码关联侧栏标题、Issue 评论和本地记录。实际线程 ID 只保存在本地。
 
 ## 选择本轮操作
 
@@ -29,8 +29,8 @@ description: 作为调度会话，按 GitHub Issue 的依赖和并发上限派�
 2. 区分硬依赖与文件重叠。依赖已合并验证或前置契约已具备后再发下游。共享关键接口、生成文件或迁移时明确先后顺序。互相独立的工作可并行。本仓库同时最多安排三个活跃执行会话，派发、恢复和返工均计入该上限，用户指定更低上限时取较低值。循环依赖报告具体路径和可独立的第一步。
 3. 对有界面需求的 Issue 检查正文中的等宽字符示意图，涉及交互变更时要求执行会话同步补图。单个 Issue 大到需要多阶段交付时，先按原验收清单分步实施，保持一个负责的执行会话。
 4. **派单明确目标。** 派发前读取 Issue 全文，把每一条验收条件改写为可观察的检查点，保留原范围和例外。对代码、测试、构建、界面、服务商联调及交接分别注明预期证据。目标要说明通过标准和实际入口，不能只写“实现此功能”或只复述标题。列出必要前置和必须保留的既有行为。给执行会话提供完整清单，并要求在新增进度评论和交接报告中逐项标记“通过 / 未通过 / 未验证”，附测试、构建或联调证据。未完成时给原因、阻塞和下一步。缺少真实端点、凭据、服务能力或 UI 条件时准确标为未验证，不改写为通过，也不以非必要云验证扩大范围。
-5. 用户要求给执行会话设置目标时，把该要求和实际交付终点写入派单。执行会话在自己的线程使用可用的 goals 工具登记持续目标，目标正文包含 Issue、逐项验收清单和交付终点，续做时沿用原目标。执行和验收会话对照目标与证据检查遗漏，调度根据阶段交接报告协调修复或登记具体阻塞。
-6. **锁定范围与验收时限。** 每项执行、修复和验收都只服务当前 Issue 已列目标。执行或验收会话开始前记录目标清单、必需证据、环境约束和结束条件。验收按原目标所需的最小可复现测试集执行，保留目标明确要求的输入范围和多场景检查，完成后按证据标记通过、未通过或未验证。首轮证据有缺口、依赖外部条件、设备或采样窗口时，记录缺口与原因并结束本轮。验收会话按既定目标登记单轮时间预算，默认 30 分钟，用户指定的时限优先。达到预算时提交现有结论并安全释放唯一验收名额。原目标内的明确失败由原执行会话返修，新增范围、资源或顺序问题交调度协调。
+5. 用户要求给执行会话设置目标时，把该要求和实际交付终点写入派单。执行会话在自己的线程使用可用的 goals 工具登记持续目标，目标正文包含 Issue、逐项验收清单和交付终点，续做时沿用原目标。执行会话在开发和本机验收阶段对照目标与证据检查遗漏，调度根据阶段交接报告协调修复或登记具体阻塞。
+6. **锁定范围与验收时限。** 每项执行、修复和验收都只服务当前 Issue 已列目标。执行会话在本机验收开始前记录目标清单、必需证据、环境约束和结束条件。验收按原目标所需的最小可复现测试集执行，保留目标明确要求的输入范围和多场景检查，完成后按证据标记通过、未通过或未验证。首轮证据有缺口、依赖外部条件、设备或采样窗口时，记录缺口与原因并结束本轮。执行会话按既定目标登记单轮时间预算，默认 30 分钟，用户指定的时限优先。达到预算时提交现有结论并安全释放唯一验收名额。原目标内的明确失败由原执行会话返修，新增范围、资源或顺序问题交调度协调。
 
 ## 同一 Issue 的单一负责人
 
@@ -47,12 +47,18 @@ description: 作为调度会话，按 GitHub Issue 的依赖和并发上限派�
 python3 "$dispatch" status
 python3 "$dispatch" reserve 42 --limit 3
 python3 "$dispatch" record 42 --run "$run" --phase running --thread "$thread" --branch "$branch" --worktree "$worktree"
-python3 "$dispatch" record 42 --run "$run" --phase ready --commit "$sha" --note '工作树验证已通过，等待集成'
+python3 "$dispatch" record 42 --run "$run" --phase ready --note '专属远端分支自测已通过，等待集成'
 ```
+
+### 以分支为任务身份
+
+任务身份由任务码、专属远端分支、worktree 和执行会话组成。分支是执行会话（含其本机验收阶段）、Box 和合并会话共同读取的版本入口，调度台账不要求人工登记或反复确认提交 SHA。执行会话把最新代码推送到自己的分支，Box 每次开始重型检查前 fetch 该分支并使用最新远端头。提交 SHA 可以作为日志、开发文档或验收报告中的可选证据，不能作为普通文档更新、进度评论或资源分配的触发条件。
+
+只有源码、测试、dist、锁文件、运行时配置或实际行为发生变化时，执行会话才需要在同一分支重新运行受影响的检查。仅开发文档、Issue 评论、PR 说明或调度元数据变化时，沿用同一分支上已经通过的代码检查。分支在验收或合并前有新提交时，相关会话直接 fetch 分支最新头重新核对，不为台账补录一串 SHA。
 
 - 每次启动、恢复、名额调整和收到交接事件时，先 `status`，交叉核对任务码、远端 Issue、实际会话、工作树、分支与提交。记录包含历史任务，按编号查最新一条。恢复同一任务继续使用 `record` 和原任务码。若状态为 `reserved` 且缺少线程 ID，先按标题中的任务码找回正在创建或已经创建的会话。
 - `reserve` 返回的 `run` 用作任务码。`reserved/running` 占用执行名额。`blocked` 代表确认停下来等待处理，`ready` 代表已交接。二者保留任务归属。所有派单、续做与回填写入本轮统一上限 `--limit 3`，用户指定更低上限时使用该值。唤醒前先记录 `running` 再发送指令。调低上限时让已有任务完成，等有空位再补派。每个独立需求分配自己的执行会话和专属分支，不将多个执行分支合并到一个 worktree 开发。
-- `merging/verifying` 共享唯一集成名额，从 PR 合并到主线复验、本机验收结束并释放 Desktop 持续占用。调度依据对应会话的交接回执维护阶段台账，实际合并、主线复验与本机验收由已获授权的对应独立会话完成。`done` 用于达到约定交付终点且已核实回填，`canceled` 用于已确认撤销的派单。用 `--note` 记录基线、待办、恢复位置或失败原因。主线验证失败时，依据验证会话报告协调原执行会话修复，后续集成等待主线复验通过。
+- `merging/verifying` 共享唯一集成名额。执行会话在预合并验收结束后释放 Desktop，再由合并会话负责 PR 合并和 main 完整测试，主线复验按交接安排执行。调度依据对应会话的交接回执维护阶段台账。`done` 用于达到约定交付终点且已核实回填，`canceled` 用于已确认撤销的派单。用 `--note` 记录基线、待办、恢复位置或失败原因。主线验证失败时，依据验证报告协调原执行会话修复，后续集成等待主线复验通过。
 
 ## 分配云沙箱
 
@@ -71,37 +77,37 @@ python3 "$sandbox" assign "$box" --issue "$issue" --run "$run" --session "$sessi
 
 ## 本机 DSH Desktop 串行验收
 
-本机 DSH Desktop profile 与插件安装是共享资源。所有需求的真实会话和 UI 验收共用一个 FIFO 队列和唯一 Desktop 占用，一次只启动一个 Issue。其余 draft PR 可排队准备。前一项验收结束并释放 Desktop 后，下一项由原执行会话同步最新 origin/main、处理冲突、提交推送并在 Box 重验最终 SHA，再交已获授权的对应独立会话完成合并、主线复验与本机验收。调度只协调顺序、名额、资源和异常转交。验收会话仅在该提交已合入 main、主线测试与构建通过后操作 Desktop。主线全量测试和构建在按需申请的 Box 上针对精确合并 SHA 运行，本机使用对应已验证产物安装并启动 dsh-desktop 与插件。验收会话通过 DSH 真实会话发送消息触发功能，逐项检查功能及 UI。执行会话可继续独立开发或使用 Box，本机 Desktop profile 由当前验收会话独占。
+本机 DSH Desktop profile 与插件安装是共享资源。所有需求的真实会话和 UI 验收共用一个 FIFO 队列和唯一 Desktop 占用，一次只验收一个执行分支。执行会话在自己的远端分支完成实现、轻量检查和 Box 自测后，进入队列并由同一个执行会话取得 Desktop 名额。执行会话从自己的远端分支构建并安装插件，在本机 dsh-desktop 里完成真实 Agent 会话和 UI 检查。验收通过后才创建或更新 draft PR，交由合并会话审查并合入 main。合并会话随后按仓库 AGENTS.md 在 main 上运行完整测试和 build。验收失败由同一执行会话在同一分支修复后重新入队。
 
-验收范围由原 Issue 的逐项目标、用户已确认的目标和本轮台账记录共同限定。验收会话按每项目标编排最小可复现的真实会话和 UI 检查，目标要求多场景或指定输入范围时照单覆盖。预估总时长并写入验收启动记录。单轮时间预算默认 30 分钟，由验收会话按目标需要预先登记，用户指定的时限优先。目标都已有结论或时限到达时立即停止新增测试，整理通过、未通过、未验证及证据，安全释放 Desktop 并结束本轮。缺少证据时明确记录缺口、原因和所需的最小后续条件。目标内失败由原执行会话按验收证据返修，需要资源、顺序或范围决定时再交调度协调。
+验收范围由原 Issue 的逐项目标、用户已确认的目标和本轮台账记录共同限定。执行会话在本机验收阶段按每项目标编排最小可复现的真实会话和 UI 检查，目标要求多场景或指定输入范围时照单覆盖。预估总时长并写入验收启动记录。单轮时间预算默认 30 分钟，由执行会话按目标需要预先登记，用户指定的时限优先。目标都已有结论或时限到达时立即停止新增测试，整理通过、未通过、未验证及证据，安全释放 Desktop 并结束本轮。缺少证据时明确记录缺口、原因和所需的最小后续条件。目标内失败由原执行会话按验收证据返修，需要资源、顺序或范围决定时再交调度协调。
 
-队列台账位于 Git common-dir 的 issue-verification.json，由同一克隆所有 worktree 共享，并使用 dispatch.py 的文件锁。调度会话登记待验收任务，验收会话登记 Desktop 占用、实际插件版本和结果。#15 的验收信息须放在明确独立的验收队列表中，不能与同编号的执行会话表行混淆。写入 #15 前后均使用 issue-development/scripts/progress.py 的 sync_lock()，按原格式读回并追加验收行。验收会话 ID 只记录在本机台账，Issue 评论和公开验证码不写真实线程 ID。
+队列台账位于 Git common-dir 的 issue-verification.json，由同一克隆所有 worktree 共享，并使用 dispatch.py 的文件锁。调度会话登记待验收任务，执行会话登记 Desktop 占用、实际插件版本和结果。#15 的验收信息须放在明确独立的验收队列表中，不能与同编号的执行会话表行混淆。写入 #15 前后均使用 issue-development/scripts/progress.py 的 sync_lock()，按原格式读回并追加验收行。本机验收记录 ID 只记录在本机台账，Issue 评论和公开验证码不写真实线程 ID。
 
-以下命令用于未来获准的验收任务。enqueue 由调度会话协调登记，start、loaded 与结案命令由持有该项 Desktop 名额的验收会话执行。变量取自本轮已核实的 Issue、任务码、合并 SHA、验收线程及公开验证码。
+以下命令用于未来获准的执行会话本机验收任务。enqueue 由调度会话登记执行分支，start、loaded 与结案命令由原执行会话执行。台账内部可以保存当时观察到的提交用于回溯，但执行会话、Box 和调度不以手工登记 SHA 作为任务身份。
 
     verification=.agents/skills/issue-orchestrator/scripts/verification.py
     python3 "$verification" status
-    python3 "$verification" enqueue "$issue" --run "$run" --commit "$merged_sha" --code "$code" --owner "$owner"
-    python3 "$verification" start "$issue" --run "$run" --code "$code" --thread "$validator" --host local --session "$session" --worktree "$worktree" --tested-main "$tested_main" --goals "$goals" --max-minutes 30
-    python3 "$verification" loaded "$issue" --run "$run" --code "$code" --thread "$validator" --loaded-plugin "$loaded_plugin" --installed-artifact "$artifact_sha256"
-    python3 "$verification" pass "$issue" --run "$run" --code "$code" --thread "$validator" --goal-result '通过:评论中列明的实际证据' --report "$acceptance_comment_url" --desktop-released
-    python3 "$verification" fail "$issue" --run "$run" --code "$code" --thread "$validator" --goal-result '未通过:评论中列明的复现证据' --report "$acceptance_comment_url" --desktop-released
-    python3 "$verification" inconclusive "$issue" --run "$run" --code "$code" --thread "$validator" --goal-result '未验证:评论中列明的环境或证据缺口' --report "$acceptance_comment_url" --desktop-released
+    python3 "$verification" enqueue "$issue" --run "$run" --branch "$branch" --code "$code" --owner "$owner"
+    python3 "$verification" start "$issue" --run "$run" --code "$code" --thread "$execution_thread" --host local --session "$session" --worktree "$worktree" --tested-branch "$branch" --goals "$goals" --max-minutes 30
+    python3 "$verification" loaded "$issue" --run "$run" --code "$code" --thread "$execution_thread" --loaded-plugin "$branch" --installed-artifact "$artifact_sha256"
+    python3 "$verification" pass "$issue" --run "$run" --code "$code" --thread "$execution_thread" --goal-result '通过:评论中列明的实际证据' --report "$acceptance_comment_url" --desktop-released
+    python3 "$verification" fail "$issue" --run "$run" --code "$code" --thread "$execution_thread" --goal-result '未通过:评论中列明的复现证据' --report "$acceptance_comment_url" --desktop-released
+    python3 "$verification" inconclusive "$issue" --run "$run" --code "$code" --thread "$execution_thread" --goal-result '未验证:评论中列明的环境或证据缺口' --report "$acceptance_comment_url" --desktop-released
 
 上述三种结案命令分别展示单项目标的结果。多项目标时，按 start 登记的清单顺序为每项重复一次 `--goal-result`，三种结案方式按实际结论选择一个。
 
-- 入队前 fetch `origin/main`，确认本地 `main` 与远端 SHA 一致，并核对 #15 执行行、需求 Issue 最新进度评论、该 Issue 最新调度任务码和主线 SHA，只登记已合并且主线检查通过的提交。使用刚核实的完整合并 SHA、当前任务码和本轮验证码。其后项目依实际提交排在队尾，每个验收周期使用新验证码。相同任务码已有 queued、active 或 blocked 项时复用原条目，不重复登记。
-- 只有 FIFO 队首可启动。验收会话用 start 登记验收线程、主机、DSH session、worktree、逐项目标、最长时限和计划测试的 main SHA，并立即取得 Desktop 唯一占用，进入 preparing。目标每行一项，来自原 Issue 或用户确认的范围。重复 start 只有参数与台账完全相同才幂等返回。计划有变时先结束本轮，再向调度请求协调重新登记。超时由 `status` 标记 `timed_out` 并显示时长，实际占用保留至验收会话确认测试进程已结束、安全清理并运行 pass/fail/inconclusive。启动命令成功并回读后，才允许安装或重启 Desktop、切换 profile 和安装插件。完成安装与加载后运行 loaded，记录安装包不可变摘要与实际加载完整 SHA。加载 SHA 必须等于本轮测试 main SHA。pass 需要 testing 阶段及有效加载证据。adopt 只用于迁移开始登记前已存在的验收现场，并记录采用原因。
-- 上一项验收结束并释放 Desktop 后，调度通知下一项原执行会话重新 fetch origin/main，在专属 PR worktree 纳入最新主线、解决冲突、提交推送，再申请 Box 对最终 SHA 重跑专项、全量测试和 build/typecheck。负责合并的对应会话在合并前核对最新 origin/main 为分支祖先、远端 PR head 等于 Box 验证 SHA，并回读原执行会话新增的复验评论。任一 SHA 变化时，由原执行会话重新同步与复验。对应独立会话完成 PR 合并和精确合并 SHA 的主线检查后，通知调度登记本机验收。验收项的 commit 与 main_at_enqueue 都绑定当时最新 main，排队后主线前进时需先完成相同的同步和复验流程，再用实际通过主线检查的新 SHA 更新原队列项及其历史。
-- dispatch.py 在共享锁内检查验收台账。queued、active 或 blocked 尚未结束时，下一项进入 merging 会被拒绝。verification.py 维护 Desktop 唯一占用和 FIFO，enqueue 校验提交等于最新 origin/main，start/adopt 核对入队主线与最新 main。loaded/pass 再次核对主线，发现变化时由验收会话按实际证据以 fail 或 inconclusive 安全收尾并释放 Desktop，同时通知调度协调后续。
+- 入队前核对执行会话的任务码、远端专属分支、Issue 进度和 #15 执行行。只登记 Box 自测已通过且已推送的分支。项目按分支进入队尾，每个验收周期使用新验证码。相同任务码已有 queued、active 或 blocked 项时复用原条目，不重复登记。
+- 只有 FIFO 队首可启动。执行会话必须使用自己的任务码和线程，不另建验收线程。执行会话用 start 登记自己的线程、主机、DSH session、worktree、执行分支、逐项目标和最长时限，并立即取得 Desktop 唯一占用，进入 preparing。目标每行一项，来自原 Issue 或用户确认的范围。重复 start 只有参数与台账完全相同才幂等返回。计划有变时先结束本轮，再向调度请求协调重新登记。超时由 `status` 标记 `timed_out` 并显示时长，实际占用保留至执行会话确认测试进程已结束、安全清理并运行 pass/fail/inconclusive。启动命令成功并回读后，才允许安装或重启 Desktop、切换 profile 和安装插件。完成安装与加载后运行 loaded，记录分支和安装包不可变摘要。pass 需要 testing 阶段及有效加载证据。adopt 只用于迁移开始登记前已存在的验收现场，并记录采用原因。
+- 上一项验收结束并释放 Desktop 后，下一项直接按自己的远端分支进入验收。验收期间分支应保持稳定，若执行会话推送了源码、测试、dist、锁文件或运行时配置变化，先结束当前验收并由原执行会话在同一分支重新跑 Box，再重新入队。仅文档或进度提交变化时沿用原代码验收结果。验收通过后才创建或更新 PR，合并会话从远端 PR 分支读取最新内容并合入 main。
+- dispatch.py 在共享锁内检查验收台账。queued、active 或 blocked 尚未结束时，下一项进入 merging 会被拒绝。verification.py 维护 Desktop 唯一占用和 FIFO，enqueue/start 以远端分支为准并在开始前重新 fetch。分支头发生源码级变化时结束本轮并回到原执行会话重新自测，文档-only 变化不打断验收。
 - pass/fail/inconclusive 必须为每个 start 登记的目标各传一次 `--goal-result '通过|未通过|未验证:证据'`，顺序与清单一致。`pass` 只接受全数通过。`fail` 至少含一项目标未通过，调度据此安排原执行会话返修。`inconclusive` 仅用于无目标失败、至少一项目标未验证的情况，释放 Desktop 并结束本轮，记录留在历史中但不进入 repair_required，也不自动开启复验；调度核实缺口后决定是否补条件或另排一轮。若仍在 preparing 且插件未能加载，凭据、安装或环境缺口使用 inconclusive，只有目标范围内明确复现的功能失败才用 fail。评论需写入同样的逐项目标结论，台账结果与评论链接共同用于阶段交接核验。
-- 每个验收会话维护自己 Issue 的独立新增评论，记录逐项真实会话功能检查、UI 检查、截图或可复现证据、失败与未验证原因，以及本轮用时。每个 Issue 目标只做满足通过标准的最小验证。出现明确目标失败时用 fail 记录并释放 Desktop，再将评论链接、失败条件和复现步骤直接交给原执行会话，并同步调度。原执行会话返修后，由对应会话完成合并和主线检查，调度根据交接回执协调新提交 SHA、新验证码重新入队，优先续做原验收线程。仅因证据不全、观测窗口错过或缺少环境时，用 inconclusive 逐项记未验证并释放名额，明确最小后续条件后再请求安排。
-- blocked 仅用于必须等待用户、凭据或外部系统恢复且 Desktop 必须保留时，记录阻塞原因与复查条件。可用现有证据给出结论时优先结束本轮，不以 blocked 延长探索。未到期且开始时间可核实时，由同一验收线程 resume 并沿原清单继续；时限到达或开始时间未知时，由验收会话核实实际现场并按 pass、fail 或 inconclusive 安全收尾，再将回执交调度协调。终结前先停止验收进程并确认 Desktop 已安全释放，再传 --desktop-released。排队或返修项取消由调度会话登记并提供原因。排队、active、blocked、repair_required 均是未完成工作。inconclusive 是已结束且已释放的历史记录，验收与原执行会话根据逐项缺口说明交付影响和最小后续条件，调度据回执协调资源或后续安排。收到用户明确暂停整批的指令时才用 watchdog.py pause --explicit，普通 pause 不会跳过未完成验收。台账损坏、锁不可用或机器状态不明时保留现场并通知调度会话。
+- 执行会话维护自己 Issue 的独立新增评论，记录逐项真实会话功能检查、UI 检查、截图或可复现证据、失败与未验证原因，以及本轮用时。每个 Issue 目标只做满足通过标准的最小验证。出现明确目标失败时用 fail 记录并释放 Desktop，再将评论链接、失败条件和复现步骤直接交给原执行会话，并同步调度。原执行会话返修后，在同一远端分支重新跑 Box 并由执行会话本人重新入队，优先续做原执行线程。仅因证据不全、观测窗口错过或缺少环境时，用 inconclusive 逐项记未验证并释放名额，明确最小后续条件后再请求安排。
+- blocked 仅用于必须等待用户、凭据或外部系统恢复且 Desktop 必须保留时，记录阻塞原因与复查条件。可用现有证据给出结论时优先结束本轮，不以 blocked 延长探索。未到期且开始时间可核实时，由同一执行线程 resume 并沿原清单继续；时限到达或开始时间未知时，由执行会话核实实际现场并按 pass、fail 或 inconclusive 安全收尾，再将回执交调度协调。终结前先停止验收进程并确认 Desktop 已安全释放，再传 --desktop-released。排队或返修项取消由调度会话登记并提供原因。排队、active、blocked、repair_required 均是未完成工作。inconclusive 是已结束且已释放的历史记录，执行会话根据逐项缺口说明交付影响和最小后续条件，调度据回执协调资源或后续安排。收到用户明确暂停整批的指令时才用 watchdog.py pause --explicit，普通 pause 不会跳过未完成验收。台账损坏、锁不可用或机器状态不明时保留现场并通知调度会话。
 
 ## 派发与跟进
 
-1. 用 Codex 桌面端 `list_projects` 定位真实项目，`list_threads`、`read_thread` 核对现有执行会话。所需工具不可用时保留可直接执行的派单计划与具体缺口。检查 `git fetch origin main` 后的 `origin/main` SHA、项目根目录、是否已有认领、授权与剩余名额。为每个要派发的 Issue 先 `reserve`，成功后才发起创建。
-2. 先 fetch 并核实最新 `origin/main` SHA。用 `git worktree add -b codex/issue-编号-任务码 <专属路径> <origin/main-SHA>` 创建专属分支和 worktree，再使用 `create_thread` 为该 worktree 创建独立侧栏会话。标题为 `执行会话 #编号 · 需求简称 · 任务码`。选择实际项目 ID，优先使用 `target.type=project` 和该既有 worktree 环境。记录基线、真实路径和标题。若异步返回，先在 `reserved` 记录 clientThreadId 或操作 ID，待可读取时补齐线程 ID 与实际路径。请求超时、服务错误或响应丢失时先按任务码查重，核实原调用确实未创建后才重试。
+1. 用 Codex 桌面端 `list_projects` 定位真实项目，`list_threads`、`read_thread` 核对现有执行会话。所需工具不可用时保留可直接执行的派单计划与具体缺口。检查 `git fetch origin main` 后的最新主线分支、项目根目录、是否已有认领、授权与剩余名额。为每个要派发的 Issue 先 `reserve`，成功后才发起创建。
+2. 先 fetch 最新 `origin/main`。用 `git worktree add -b codex/issue-编号-任务码 <专属路径> origin/main` 创建专属分支和 worktree，再使用 `create_thread` 为该 worktree 创建独立侧栏会话。标题为 `执行会话 #编号 · 需求简称 · 任务码`。选择实际项目 ID，优先使用 `target.type=project` 和该既有 worktree 环境。记录基线、真实路径和标题。若异步返回，先在 `reserved` 记录 clientThreadId 或操作 ID，待可读取时补齐线程 ID 与实际路径。请求超时、服务错误或响应丢失时先按任务码查重，核实原调用确实未创建后才重试。
 3. 初始提示使用下方模板，逐项替换为真实值。确保执行会话能找到同版本 `$issue-development`，必要时传入当前仓库中该技能的可读路径。未授权的操作从提示中删掉。
 
 ```text
@@ -110,13 +116,13 @@ python3 "$sandbox" assign "$box" --issue "$issue" --run "$run" --session "$sessi
 请核对交付范围、总览、依赖、Issue 正文、评论、示意图和仓库 AGENTS.md。
 本任务的目标和逐项验收清单：〔将 Issue 每条验收条件改写成带可观察通过标准、所需证据、入口/环境限制的清单，不得只写一句实现功能〕。完整矩阵和设计放在开发文档中。Issue 评论只需发布关键状态、简短证据、阻塞、待决问题和下一步，不必复制文档。逐项记录通过、未通过或未验证，交接时附证据和未通过/未验证原因。
 用户要求给执行会话设置目标。请先查询本线程现有目标，使用可用的 goals 工具创建或沿用包含上述清单及交付终点的目标，不自行设置 token 预算。目标交付终点为〔按用户授权填写〕。
-工作树由 Codex 分配。基线为最新 origin/main（完整 SHA：〔SHA〕）。核实后在专属分支 codex/issue-编号-任务码 上工作。
+工作树由 Codex 分配。基线为创建时的最新 origin/main 分支。核实后在专属分支 codex/issue-编号-任务码 上工作。
 本任务模块与接口边界为〔路径、可改入口及已具备的依赖契约〕。按独立功能点拆分，生产源码单文件最多 400 行，测试单文件最多 600 行。
 用户授权范围为〔在此写明实际范围，包括 GitHub 进度和问题评论权限〕。
 你负责同步需求 Issue 标签、在关键节点追加进度评论和 #15 中自己的行，保留历史。普通实现步骤写入开发文档，不逐条评论。评论可以直接记录简短证据、Box 分配/释放、阻塞、待决问题和下一步。每次 progress.py 都传 --board 15，使看板链接指向最新评论。有问题时在需求 Issue 单独评论并报告链接。
 需要云沙箱时向我申请，用已分配的机器。每次操作前查 #15 核对归属并告知用户机器名。登记使用、完成后释放并报告结果。
-完成本地实现与轻量检查，提交推送专属分支后汇报完整 SHA 与远端 ref，再按需申请 Box 拉取该精确 SHA 完成自测和构建。dist 更新在自己的工作树提交推送后，用 Box 拉最终 SHA 复验。通过后创建面向 main 的 draft PR，以“待合并”交接。前一项验收结束后，收到调度通知时重新同步最新 origin/main、处理冲突、提交推送，申请 Box 重验最终 SHA 并更新 PR 证据。PR 合并和主线检查由已获授权的对应独立会话承接，主线检查通过后更新“待验收”，由独立验收会话串行进行本机真实 DSH 会话和 UI 验收。失败仍由你负责原 Issue 的修复。
-调度会话只协调后续会话、顺序、资源和异常转交。PR 合并、主线复验和本机验收沿用已获授权的独立会话与交接安排，可以由同一独立会话顺序完成。主线重型检查按需申请 Box，针对精确合并 SHA 执行。收到本机验收结论后由你核对并完成获准的回填与关闭。
+完成本地实现与轻量检查，提交并推送专属远端分支，再按需申请 Box。Box fetch 该分支的最新远端头完成自测和构建。dist 更新在自己的工作树提交推送后，继续从同一分支复验。Box 自测通过后更新为“待验收”，由执行会话本人按 FIFO 在该分支上进行本机真实 DSH 会话和 UI 验收。验收通过后由执行会话创建面向 main 的 draft PR，以“待合并”交接。PR 合并和 main 完整测试/build 由已获授权的合并会话承接。验收失败仍由你负责原 Issue 的同一分支修复。
+调度会话只协调后续会话、顺序、资源和异常转交。预合并本机验收由执行会话完成，PR 合并和 main 测试由已获授权的合并会话完成。主线重型检查按需申请 Box，针对合并后的 main 分支执行。收到合并和测试结论后由你核对并完成获准的回填与关闭。
 ```
 
 4. 按事件处理执行会话的开发文档完成、资源申请、失败、阻塞和 draft PR 交接通知。只读取处理当前请求所需的信息，将具体开发、代码审查、合并、主线复验和验收工作交给对应会话。用户要求汇总时再集中读取任务状态。确认意外中断时按巡查技能处理原会话恢复，保留任务码、分支、工作树和资源归属。缺少必要决定时汇总问题评论链接与待决事项。
@@ -124,8 +130,8 @@ python3 "$sandbox" assign "$box" --issue "$issue" --run "$run" --session "$sessi
 
 ## 串行集成与验收回填
 
-- 执行会话交接任务码、远端分支、draft PR、最终提交 SHA、Box 输入 SHA、完整测试/build 结果和未验证项。负责合并的对应独立会话审查实际差异、PR 检查及证据。执行会话先推送分支，Box 直接 fetch 并严格 checkout 给出的完整 SHA，自测通过后再建立 draft PR。源码通过远端 Git 分支拉取，执行会话在自己的分支维护 dist 产物及其验证证据。调度只依据交接状态协调责任与顺序。
+- 执行会话交接任务码、远端分支、draft PR（如已创建）、完整测试/build 结果和未验证项。提交 SHA 只作为可选证据，不作为台账必填字段。负责合并的对应独立会话审查实际差异、PR 检查及证据。执行会话先推送分支，Box 直接 fetch 并 checkout 该远端分支最新头。自测通过后进入预合并本机验收，验收通过后再建立 draft PR。源码通过远端 Git 分支拉取，执行会话在自己的分支维护 dist 产物及其验证证据。调度只依据交接状态协调责任与顺序。
 - 调度核对主线整合顺序和 Issue 依赖，负责合并的对应会话通过 PR base 与最新 `main` 比较、变更路径审查和 `git merge-tree` 预检确认集成条件。需要更新基线时，由原执行会话在自己的 PR worktree 同步最新 `main`、解决冲突并推送，再由 Box 拉精确 SHA 重新测试构建、更新 PR 证据。每个 PR 及工作树保持单项任务范围。
-- Box 自测、必要的 PR 检查及代码审查通过后，由负责合并的对应独立会话取得 `merging` 唯一名额，按仓库规则将 draft PR 转为可合并并合入 `main`，报告准确合并 SHA。负责主线复验的对应独立会话按需申请 Box，在独立目录中的 main 对齐该 SHA，运行主线完整 `npm test` 和 `npm run build`，核对 dist 及状态，报告 `verifying` 结果。调度根据这些回执维护台账并协调本机验收入队。验收会话按 FIFO 持有唯一 Desktop 名额。该项验收结束并释放 Desktop 后，下一 draft PR 由原执行会话同步最新 main、处理冲突、推送并在 Box 重验最终 SHA，更新 PR。负责合并的对应会话核对主线祖先关系、远端 head 与 Box 输入 SHA 后合并，由对应会话完成主线检查，随后开始本机验收。主线检查或验收失败时交回原执行责任，按最新 main 建立修复分支和 worktree，重新走推送、Box、draft PR、合并、主线检查与验收流程。后续阶段沿用已获授权的会话安排。
-- 对应独立会话核实实际主线提交、复验与验收证据后发回原执行会话。**由执行会话更新 #15、状态标签，新增进度评论与问题解决结论，并按授权关闭 Issue。** 调度依据回执更新本地阶段，遇到执行会话不可达或回填失败时协调原会话续做。已验证合并但待回填时用 `blocked` 和明确备注记录交接，名额释放以实际流程和 Desktop 状态为准。
-- 最终汇总每项执行会话、Issue 链接、进度评论、分支或合并 SHA、主线测试、验证缺口与后续处理。
+- Box 自测和本机预合并验收通过后，由负责合并的对应独立会话取得 `merging` 唯一名额，按仓库规则将 draft PR 转为可合并并合入 `main`。合并会话随后按仓库 AGENTS.md 在 main 上运行完整 `npm test` 和 `npm run build`，通过后回填任务完成。执行会话按 FIFO 持有唯一 Desktop 名额。若合并冲突改变功能代码，回到原执行会话同一分支修复并重新进行最小必要验收。主线检查失败时交回原执行责任，在同一分支修复、重新自测、验收和合并。
+- 合并会话核实 PR 合并和 main 完整测试/build 证据后发回原执行会话。**由执行会话更新 #15、状态标签，新增进度评论与问题解决结论，并按授权关闭 Issue。** 调度依据回执更新本地阶段，遇到执行会话不可达或回填失败时协调原会话续做。预合并验收已完成且 Desktop 名额已释放，但 PR 合并或 main 检查尚未完成时，用 `merging` 和明确备注记录交接。
+- 最终汇总每项执行会话、Issue 链接、进度评论、远端分支、主线测试、验收结论和后续处理。

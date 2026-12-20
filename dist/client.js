@@ -20,6 +20,12 @@ function E2bSettingsCard(props) {
 	const editTimeout = (0, react.useCallback)((value) => {
 		props.edit("timeoutMs", value);
 	}, [props.edit]);
+	const editTimeoutAction = (0, react.useCallback)((value) => {
+		props.edit("timeoutAction", value);
+	}, [props.edit]);
+	const editAutoResume = (0, react.useCallback)((value) => {
+		props.edit("autoResume", value);
+	}, [props.edit]);
 	const editKey = (0, react.useCallback)((value) => {
 		props.edit("apiKey", value);
 	}, [props.edit]);
@@ -54,6 +60,10 @@ function E2bSettingsCard(props) {
 			state.invalidOther && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
 				role: "status",
 				children: props.t("invalidOther")
+			}),
+			state.invalidLifecyclePolicy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				role: "alert",
+				children: props.t("invalidLifecyclePolicy")
 			}),
 			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 				role: "tabpanel",
@@ -101,6 +111,101 @@ function E2bSettingsCard(props) {
 						onEdit: editTemplate,
 						onReset: () => props.reset("template")
 					}),
+					!custom && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
+						id: "e2b-project-id",
+						label: props.t("projectId"),
+						hint: props.t("projectIdHint"),
+						invalidLabel: props.t("invalidProjectId"),
+						overriddenLabel: props.t("overridden"),
+						resetLabel: props.t("reset"),
+						disabled,
+						...state.projectId,
+						onEdit: (value) => props.edit("projectId", value),
+						onReset: () => props.reset("projectId")
+					}),
+					!custom && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+							htmlFor: "e2b-environment",
+							children: props.t("environment")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
+							id: "e2b-environment",
+							rows: 4,
+							value: state.environment.text,
+							disabled,
+							placeholder: props.t("environmentHint"),
+							onChange: (event) => props.edit("environment", event.currentTarget.value)
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
+							id: "e2b-cpu-count",
+							label: props.t("cpuCount"),
+							hint: props.t("sizeHint"),
+							numeric: true,
+							invalidLabel: props.t("invalidSize"),
+							overriddenLabel: props.t("overridden"),
+							resetLabel: props.t("reset"),
+							disabled,
+							...state.cpuCount,
+							onEdit: (value) => props.edit("cpuCount", value),
+							onReset: () => props.reset("cpuCount")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
+							id: "e2b-memory-mb",
+							label: props.t("memoryMB"),
+							hint: props.t("sizeHint"),
+							numeric: true,
+							invalidLabel: props.t("invalidSize"),
+							overriddenLabel: props.t("overridden"),
+							resetLabel: props.t("reset"),
+							disabled,
+							...state.memoryMB,
+							onEdit: (value) => props.edit("memoryMB", value),
+							onReset: () => props.reset("memoryMB")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+							htmlFor: "e2b-internet-access",
+							style: {
+								display: "flex",
+								alignItems: "center",
+								gap: 8
+							},
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								id: "e2b-internet-access",
+								type: "checkbox",
+								checked: state.allowInternetAccess.text === "true",
+								disabled,
+								onChange: (event) => props.edit("allowInternetAccess", String(event.currentTarget.checked))
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: props.t("allowInternetAccess") })]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
+							id: "e2b-allow-out",
+							label: props.t("allowOut"),
+							hint: props.t("networkTargetsHint"),
+							invalidLabel: props.t("networkTargetsHint"),
+							overriddenLabel: props.t("overridden"),
+							resetLabel: props.t("reset"),
+							disabled,
+							...state.allowOut,
+							onEdit: (value) => props.edit("allowOut", value),
+							onReset: () => props.reset("allowOut")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
+							id: "e2b-deny-out",
+							label: props.t("denyOut"),
+							hint: props.t("networkTargetsHint"),
+							invalidLabel: props.t("networkTargetsHint"),
+							overriddenLabel: props.t("overridden"),
+							resetLabel: props.t("reset"),
+							disabled,
+							...state.denyOut,
+							onEdit: (value) => props.edit("denyOut", value),
+							onReset: () => props.reset("denyOut")
+						})
+					] }),
+					custom && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+						role: "status",
+						children: props.t("customCapabilitiesUnknown")
+					}),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsValueField, {
 						id: "e2b-timeout",
 						label: props.t("timeoutMs"),
@@ -114,6 +219,40 @@ function E2bSettingsCard(props) {
 						onEdit: editTimeout,
 						onReset: () => props.reset("timeoutMs")
 					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SegmentedControl, {
+						id: "e2b-timeout-action",
+						value: state.timeoutAction.text || "kill",
+						label: props.t("timeoutAction"),
+						disabled,
+						options: [{
+							value: "kill",
+							label: props.t("timeoutKill")
+						}, {
+							value: "pause",
+							label: props.t("timeoutPause")
+						}],
+						onChange: editTimeoutAction
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						htmlFor: "e2b-auto-resume",
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							id: "e2b-auto-resume",
+							type: "checkbox",
+							checked: state.autoResume.text === "true",
+							disabled: disabled || state.timeoutAction.text !== "pause",
+							onChange: (event) => editAutoResume(String(event.currentTarget.checked))
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: props.t("autoResume") })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", { children: [
+						props.t("timeoutActionHint"),
+						" ",
+						props.t("autoResumeHint")
+					] }),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsSecretField, {
 						id: "e2b-api-key",
 						label: props.t("apiKey"),
@@ -138,20 +277,7 @@ function E2bSettingsCard(props) {
 }
 // src/client/locales.ts
 const en = {
-	"cli.title": "Local command-line connection",
-	"cli.command": "Sandbox connection command",
-	"cli.copy": "Copy connection command",
-	"cli.copying": "Copying…",
-	"cli.copied": "Connection command copied.",
-	"cli.copyFailed": "Clipboard unavailable. Select the entire command and copy it manually.",
-	"cli.select": "Select all",
-	"cli.paused": "This sandbox is paused. Resume it before connecting.",
-	"cli.expired": "This sandbox has expired or been deleted and cannot be connected.",
-	"cli.deadline": "The expected expiry time has passed. Wait for the sandbox state to be verified.",
-	"cli.unknown": "Wait for the sandbox state and expiry time to be verified.",
-	"cli.missing": "Connection information is incomplete. Reconnect the sandbox.",
-	"cli.keyHint": "Configure E2B_API_KEY for the same Team in your local terminal first. After connecting, exit closes the local session and the sandbox keeps running.",
-	"cli.aliyunHint": "Alibaba Cloud CLI example version. Install with npm install -g @e2b/cli@2.20.0.",
+	"panel.background": "Manage background tasks",
 	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
 	title: "E2B Sandbox",
 	provider: "Sandbox service",
@@ -167,8 +293,29 @@ const en = {
 	domainHint: "Aliyun default: cn-hangzhou.sandbox.aliyuncs.com. Enter the domain without a scheme.",
 	template: "Template ID",
 	templateHint: "New sandboxes use this template. Aliyun default: code-interpreter-v1.",
+	projectId: "Project marker",
+	projectIdHint: "Non-secret metadata used to find this project’s sandboxes.",
+	invalidProjectId: "Use a project marker no longer than 256 characters.",
+	cpuCount: "CPU count",
+	memoryMB: "Memory (MiB)",
+	sizeHint: "Positive integer. The service validates availability and quota.",
+	invalidSize: "Enter a positive integer.",
+	environment: "Environment variables",
+	environmentHint: "One NAME=value per line. For secrets, use NAME=@credential:DSH_REFERENCE.",
+	allowInternetAccess: "Allow public internet access",
+	allowOut: "Allowed outbound targets",
+	denyOut: "Denied outbound targets",
+	networkTargetsHint: "Comma- or space-separated hostnames, IP addresses or CIDR ranges. The service validates the targets.",
+	customCapabilitiesUnknown: "Capabilities for this custom service are unverified. Template availability is checked when creating a sandbox. Size and network controls are hidden.",
 	timeoutMs: "Timeout (ms)",
 	timeoutHint: "Default sandbox lifetime. Use a positive integer of at least 1000.",
+	timeoutAction: "When the sandbox times out",
+	timeoutActionHint: "Timeout pause depends on service support and may still incur storage charges.",
+	timeoutKill: "Destroy",
+	timeoutPause: "Pause",
+	autoResume: "Resume when a request arrives",
+	autoResumeHint: "Available only with pause policy and service support.",
+	invalidLifecyclePolicy: "Automatic resume requires the pause timeout policy.",
 	apiKey: "API key",
 	apiKeyHint: "Stored by DSH credentials. This value is never returned to the browser after saving.",
 	apiKeySet: "Configured",
@@ -189,12 +336,32 @@ const en = {
 	"panel.minute": "m",
 	"panel.second": "s",
 	"panel.pauseButton": "Pause",
-	"panel.destroyButton": "Destroy",
+	"panel.resumeButton": "Resume sandbox",
+	"panel.renewButton": "Renew",
 	"panel.confirmDestroy": "Confirm destroy",
 	"panel.cancel": "Cancel",
+	"panel.destroyButton": "Destroy sandbox",
 	"panel.destroyWarning": "Permanently destroy this sandbox?",
+	"panel.resuming": "Resuming…",
+	"panel.renewTitle": "Renew sandbox",
+	"panel.renewForMinutes": "Keep for (minutes)",
+	"panel.renewCustomMinutes": "Custom minutes",
+	"panel.renewEstimated": "Estimated expiry",
+	"panel.renewShortens": "This shortens remaining time",
+	"panel.renewExpiryUnknown": "Current expiry cannot be confirmed. Confirm renewal to continue.",
+	"panel.confirmShorten": "Confirm shorten",
+	"panel.keepCurrent": "Keep current duration",
+	"panel.renewConfirm": "Confirm renewal",
+	"panel.renewing": "Renewing…",
+	"panel.renewed": "Renewed",
 	"panel.manageFailed": "The operation failed. Try again later.",
 	"panel.busy": "Another operation is in progress.",
+	"panel.manageDenied": "The service denied this operation. Check account permissions and whether pause/resume is enabled.",
+	"panel.manageRejected": "The service rejected this lifecycle setting. Check the allowed duration, policy and account limits.",
+	"panel.manageOffline": "The connection was interrupted. The last confirmed expiry is shown while the sandbox is checked again.",
+	"panel.pausedStorage": "Paused sandboxes may incur storage charges under the service provider’s rules.",
+	"panel.autoResumeHint": "With automatic resume enabled, a request can wake this sandbox.",
+	"panel.resumed": "The sandbox has resumed.",
 	"panel.stale": "Sandbox selection has changed.",
 	"panel.pausing": "Pausing…",
 	"panel.destroying": "Destroying…",
@@ -212,12 +379,19 @@ const en = {
 	"panel.info": "Check sandbox",
 	"panel.pause": "Pause sandbox",
 	"panel.resume": "Resume sandbox",
+	"panel.renew": "Renew sandbox",
 	"panel.destroy": "Destroy sandbox",
 	"panel.run": "Run command",
 	"panel.read": "Read file",
 	"panel.write": "Write file",
 	"panel.upload": "Upload workspace",
 	"panel.other": "E2B operation",
+	"panel.selectSandbox": "Choose sandbox",
+	"panel.allStates": "All states",
+	"panel.projectFilter": "Project marker",
+	"panel.search": "Search",
+	"panel.loadMore": "Load more",
+	"panel.createFromPreset": "Create from saved preset",
 	save: "Save",
 	saving: "Saving…",
 	saveFailed: "The settings were not accepted. Review them and retry.",
@@ -227,20 +401,7 @@ const en = {
 	invalidTimeout: "Enter a positive integer of at least 1000."
 };
 const zh = {
-	"cli.title": "本机命令行连接",
-	"cli.command": "沙箱连接命令",
-	"cli.copy": "复制连接命令",
-	"cli.copying": "复制中…",
-	"cli.copied": "已复制连接命令。",
-	"cli.copyFailed": "剪贴板不可用，请全选命令并手动复制。",
-	"cli.select": "全选",
-	"cli.paused": "沙箱已暂停，请先恢复沙箱再连接。",
-	"cli.expired": "沙箱已过期或被删除，无法连接。",
-	"cli.deadline": "已达预计到期时间，正在等待确认沙箱状态。",
-	"cli.unknown": "请等待确认沙箱状态和到期时间。",
-	"cli.missing": "连接信息不完整，请重新连接沙箱。",
-	"cli.keyHint": "请先在本机终端配置同 Team 的 E2B_API_KEY。连接后输入 exit 退出本地会话，沙箱继续运行。",
-	"cli.aliyunHint": "阿里云 CLI 示例版本，可运行 npm install -g @e2b/cli@2.20.0 安装。",
+	"panel.background": "管理后台任务",
 	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
 	title: "E2B 沙箱",
 	provider: "沙箱服务",
@@ -256,8 +417,29 @@ const zh = {
 	domainHint: "阿里云默认值为 cn-hangzhou.sandbox.aliyuncs.com，请勿填写协议头。",
 	template: "模板 ID",
 	templateHint: "创建新沙箱时使用此模板，阿里云默认值为 code-interpreter-v1。",
+	projectId: "项目标记",
+	projectIdHint: "仅用于查找项目沙箱的非敏感 metadata。",
+	invalidProjectId: "项目标记不能超过 256 个字符。",
+	cpuCount: "CPU 数量",
+	memoryMB: "内存（MiB）",
+	sizeHint: "填写正整数，可用规格和配额由服务校验。",
+	invalidSize: "请输入正整数。",
+	environment: "环境变量",
+	environmentHint: "每行一个 NAME=value。敏感值使用 NAME=@credential:DSH_REFERENCE 引用 DSH 凭据。",
+	allowInternetAccess: "允许访问公网",
+	allowOut: "允许出站目标",
+	denyOut: "拒绝出站目标",
+	networkTargetsHint: "以逗号或空格分隔主机名、IP 地址或 CIDR 网段，服务将校验目标。",
+	customCapabilitiesUnknown: "自定义服务的能力尚未验证。创建时由服务检查模板可用性，暂不开放规格和网络配置。",
 	timeoutMs: "超时时间（毫秒）",
 	timeoutHint: "新建沙箱的默认生命周期，须为不小于 1000 的正整数。",
+	timeoutAction: "到期处理",
+	timeoutActionHint: "到期暂停取决于服务商支持，暂停期间可能仍产生存储费用。",
+	timeoutKill: "销毁",
+	timeoutPause: "暂停",
+	autoResume: "收到请求时自动恢复",
+	autoResumeHint: "需同时选择暂停策略，并由服务商支持。",
+	invalidLifecyclePolicy: "自动恢复必须与到期暂停策略同时启用。",
 	apiKey: "API Key",
 	apiKeyHint: "通过 DSH 凭据服务保存。保存后不会向浏览器返回密钥值。",
 	apiKeySet: "已配置",
@@ -278,12 +460,32 @@ const zh = {
 	"panel.minute": "分",
 	"panel.second": "秒",
 	"panel.pauseButton": "暂停",
-	"panel.destroyButton": "销毁",
+	"panel.resumeButton": "恢复沙箱",
+	"panel.renewButton": "续期",
 	"panel.confirmDestroy": "确认销毁",
 	"panel.cancel": "取消",
+	"panel.destroyButton": "销毁沙箱",
 	"panel.destroyWarning": "确定永久销毁以下沙箱吗？",
+	"panel.resuming": "正在恢复…",
+	"panel.renewTitle": "续期沙箱",
+	"panel.renewForMinutes": "从现在起保留（分钟）",
+	"panel.renewCustomMinutes": "自定义分钟",
+	"panel.renewEstimated": "预计到期",
+	"panel.renewShortens": "当前剩余时间将缩短",
+	"panel.renewExpiryUnknown": "当前到期时间无法确认，请再次确认后续期。",
+	"panel.confirmShorten": "确认缩短",
+	"panel.keepCurrent": "保留当前时长",
+	"panel.renewConfirm": "确认续期",
+	"panel.renewing": "正在续期…",
+	"panel.renewed": "已续期",
 	"panel.manageFailed": "操作失败，请稍后重试。",
 	"panel.busy": "已有操作正在进行。",
+	"panel.manageDenied": "服务商拒绝此操作，请检查账号权限和暂停恢复功能的开通状态。",
+	"panel.manageRejected": "服务商拒绝此生命周期设置，请检查允许的时长、策略和账号配额。",
+	"panel.manageOffline": "连接已中断，当前保留最近确认的到期时间，并继续复查沙箱状态。",
+	"panel.pausedStorage": "暂停期间按服务商规则计收存储费用。",
+	"panel.autoResumeHint": "启用自动恢复后，收到请求会唤醒此沙箱。",
+	"panel.resumed": "沙箱已恢复运行。",
 	"panel.stale": "当前沙箱已变更。",
 	"panel.pausing": "正在暂停…",
 	"panel.destroying": "正在销毁…",
@@ -301,12 +503,19 @@ const zh = {
 	"panel.info": "查询沙箱",
 	"panel.pause": "暂停沙箱",
 	"panel.resume": "恢复沙箱",
+	"panel.renew": "续期沙箱",
 	"panel.destroy": "销毁沙箱",
 	"panel.run": "执行命令",
 	"panel.read": "读取文件",
 	"panel.write": "写入文件",
 	"panel.upload": "上传工作区",
 	"panel.other": "E2B 操作",
+	"panel.selectSandbox": "选择沙箱",
+	"panel.allStates": "所有状态",
+	"panel.projectFilter": "项目标记",
+	"panel.search": "查询",
+	"panel.loadMore": "加载更多",
+	"panel.createFromPreset": "按已保存预设创建",
 	save: "保存",
 	saving: "保存中…",
 	saveFailed: "设置未被接受，请检查后重试。",
@@ -352,6 +561,15 @@ const fields = {
 		domain: "domain",
 		template: "template",
 		timeoutMs: "timeoutMs",
+		timeoutAction: "timeoutAction",
+		autoResume: "autoResume",
+		projectId: "projectId",
+		environment: "environment",
+		cpuCount: "cpuCount",
+		memoryMB: "memoryMB",
+		allowInternetAccess: "allowInternetAccess",
+		allowOut: "allowOut",
+		denyOut: "denyOut",
 		apiKey: "apiKey"
 	},
 	custom: {
@@ -359,6 +577,15 @@ const fields = {
 		domain: "customDomain",
 		template: "customTemplate",
 		timeoutMs: "customTimeoutMs",
+		timeoutAction: "customTimeoutAction",
+		autoResume: "customAutoResume",
+		projectId: "customProjectId",
+		environment: "customEnvironment",
+		cpuCount: "customCpuCount",
+		memoryMB: "customMemoryMB",
+		allowInternetAccess: "customAllowInternetAccess",
+		allowOut: "customAllowOut",
+		denyOut: "customDenyOut",
 		apiKey: "customApiKey"
 	}
 };
@@ -390,6 +617,8 @@ function profileSpecs(provider) {
 		textField(names.apiUrl, validUrl),
 		textField(names.domain, (domain) => domain.length <= 253 && domain.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label))),
 		textField(names.template, () => true),
+		textField(names.projectId, (value) => value.length <= 256),
+		(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.environment),
 		{
 			...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsNumberField)(names.timeoutMs),
 			parse: (text) => {
@@ -399,7 +628,52 @@ function profileSpecs(provider) {
 					value
 				} : void 0;
 			}
-		}
+		},
+		{
+			...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.timeoutAction),
+			parse: (text) => text === "kill" || text === "pause" ? {
+				kind: "set",
+				value: text
+			} : void 0
+		},
+		{
+			field: names.autoResume,
+			format: (value) => typeof value === "boolean" ? String(value) : "",
+			parse: (text) => text === "true" || text === "false" ? {
+				kind: "set",
+				value: text === "true"
+			} : void 0
+		},
+		{
+			...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsNumberField)(names.cpuCount),
+			parse: (text) => {
+				const value = Number(text);
+				return Number.isSafeInteger(value) && value >= 1 ? {
+					kind: "set",
+					value
+				} : void 0;
+			}
+		},
+		{
+			...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsNumberField)(names.memoryMB),
+			parse: (text) => {
+				const value = Number(text);
+				return Number.isSafeInteger(value) && value >= 1 ? {
+					kind: "set",
+					value
+				} : void 0;
+			}
+		},
+		{
+			field: names.allowInternetAccess,
+			format: (value) => typeof value === "boolean" ? String(value) : "",
+			parse: (text) => text === "true" || text === "false" ? {
+				kind: "set",
+				value: text === "true"
+			} : void 0
+		},
+		(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.allowOut),
+		(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.denyOut)
 	];
 }
 /** Keep drafts in DSH's staged form. Only its credential callbacks receive literal keys. */
@@ -456,8 +730,13 @@ var E2bSettingsController = class {
 				this.failed = false;
 				if (field === "apiKey") this.secretRefs.set(provider, this.ref(provider));
 				actions.edit(fields[provider][field], text);
+				if (field === "timeoutAction" && text === "kill") actions.edit(fields[provider].autoResume, "false");
 			},
-			reset: (field) => actions.resetField(fields[this.provider()][field]),
+			reset: (field) => {
+				const names = fields[this.provider()];
+				actions.resetField(names[field]);
+				if (field === "timeoutAction") actions.resetField(names.autoResume);
+			},
 			save: () => {
 				if (this.project().invalid || this.clearing) return;
 				this.failed = false;
@@ -571,18 +850,23 @@ var E2bSettingsController = class {
 		const aliyunDomain = this.form.field("domain").text.trim().toLowerCase();
 		const aliyunUrl = this.form.field("apiUrl").text.trim().toLowerCase().replace(/\/$/u, "");
 		const mismatch = !/^[a-z0-9-]+\.sandbox\.aliyuncs\.com$/u.test(aliyunDomain) || aliyunUrl !== "https://api." + aliyunDomain;
-		const invalidOther = provider === "custom" && mismatch || Object.values(other).some((name) => this.form.field(name).invalid);
+		const invalidOtherPolicy = (this.form.field(other.timeoutAction).text || "kill") === "kill" && this.form.field(other.autoResume).text === "true";
+		const invalidOther = invalidOtherPolicy || provider === "custom" && mismatch || Object.values(other).some((name) => this.form.field(name).invalid);
 		const apiUrl = this.form.field(names.apiUrl);
 		const domain = this.form.field(names.domain);
 		const invalidSecret = providers.some((profile) => {
 			const key = this.form.field(fields[profile].apiKey).text;
 			return key !== "" && (!key.trim() || this.secretRefs.get(profile) !== this.ref(profile) || !this.credentials[this.ref(profile)]?.writable);
 		});
+		const timeoutAction = this.form.field(names.timeoutAction);
+		const autoResume = this.form.field(names.autoResume);
+		const invalidLifecyclePolicy = (timeoutAction.text || "kill") === "kill" && autoResume.text === "true";
 		return {
 			...shell,
 			provider,
 			invalidOther,
-			invalid: shell.invalid || duplicateRef || invalidSecret || mismatch,
+			invalidLifecyclePolicy,
+			invalid: shell.invalid || duplicateRef || invalidSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy,
 			failed: shell.failed || this.failed,
 			saving: shell.saving || this.clearing,
 			apiUrl: {
@@ -595,6 +879,15 @@ var E2bSettingsController = class {
 			},
 			template: this.form.field(names.template),
 			timeoutMs: this.form.field(names.timeoutMs),
+			projectId: this.form.field(names.projectId),
+			cpuCount: this.form.field(names.cpuCount),
+			memoryMB: this.form.field(names.memoryMB),
+			allowInternetAccess: this.form.field(names.allowInternetAccess),
+			allowOut: this.form.field(names.allowOut),
+			denyOut: this.form.field(names.denyOut),
+			environment: this.form.field(names.environment),
+			timeoutAction,
+			autoResume,
 			apiKey: this.form.field(names.apiKey).text,
 			credentialConfigured: credential?.configured ?? false,
 			credentialWritable: !duplicateRef && (credential?.writable ?? false),
@@ -604,17 +897,217 @@ var E2bSettingsController = class {
 };
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-function identifier(value) {
+function identifier$1(value) {
 	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
 }
 function action(value) {
-	if (value !== "pause" && value !== "destroy") throw new TypeError("Invalid E2B panel action");
+	if (value !== "pause" && value !== "resume" && value !== "renew" && value !== "destroy") throw new TypeError("Invalid E2B panel action");
+	return value;
+}
+function timeout(value) {
+	if (value === void 0) return 0;
+	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new TypeError("Invalid E2B lifecycle timeout");
 	return value;
 }
 function panelResult(value) {
-	if (value === "ok" || value === "stale" || value === "failed" || value === "busy") return value;
+	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
+}
+function listFilter(value) {
+	if (!value || typeof value !== "object") throw new TypeError("Invalid E2B sandbox list filter");
+	const filter = value;
+	if (filter.state !== void 0 && filter.state !== "running" && filter.state !== "paused") throw new TypeError("Invalid E2B sandbox state filter");
+	for (const field of [
+		"nextToken",
+		"template",
+		"projectId"
+	]) if (filter[field] !== void 0 && typeof filter[field] !== "string") throw new TypeError("Invalid E2B sandbox filter");
+	return filter;
+}
+function sandboxView(value) {
+	const sandbox = value;
+	if (!sandbox || typeof sandbox.sandboxId !== "string" || typeof sandbox.templateId !== "string" || typeof sandbox.state !== "string" || typeof sandbox.endAt !== "string" || sandbox.cpuCount !== void 0 && typeof sandbox.cpuCount !== "number" || sandbox.memoryMB !== void 0 && typeof sandbox.memoryMB !== "number") throw new TypeError("Invalid E2B sandbox view");
+	if (sandbox.network !== void 0) {
+		const network = sandbox.network;
+		if (!network || !Array.isArray(network.allowOut) || !network.allowOut.every((item) => typeof item === "string") || !Array.isArray(network.denyOut) || !network.denyOut.every((item) => typeof item === "string") || !Array.isArray(network.credentialRuleHosts) || !network.credentialRuleHosts.every((item) => typeof item === "string") || typeof network.credentialRuleCount !== "number" || network.proxy !== null && typeof network.proxy !== "string" || network.allowInternetAccess !== null && typeof network.allowInternetAccess !== "boolean") throw new TypeError("Invalid E2B sandbox network summary");
+	}
+	return sandbox;
+}
+function sandboxListPage(value) {
+	const page = value;
+	if (!page || !Array.isArray(page.items) || page.nextToken !== void 0 && typeof page.nextToken !== "string") throw new TypeError("Invalid E2B sandbox list page");
+	return {
+		...page,
+		items: page.items.map(sandboxView)
+	};
+}
+function parameter$1(name, typeSymbol, parse = identifier$1, acceptsUndefined = false) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		...acceptsUndefined ? { acceptsUndefined: true } : {},
+		codec: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse })
+		}
+	};
+}
+/** Reject incomplete frames before they reach the panel observer. */
+function parseSnapshot(value) {
+	const frame = value;
+	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
+	identifier$1(frame.sessionId);
+	return frame;
+}
+const panelDescriptors = [
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/watch",
+		service: panelService,
+		namespace: panelService,
+		method: "watch",
+		mode: "stream",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId")],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "PanelSnapshot",
+			create: () => ({ parse: parseSnapshot })
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/manage",
+		service: panelService,
+		namespace: panelService,
+		method: "manage",
+		invocation: { kind: "direct" },
+		parameters: [
+			parameter$1("sessionId", "SessionId"),
+			parameter$1("sandboxId", "string"),
+			parameter$1("selectionId", "string"),
+			parameter$1("action", "PanelAction", action),
+			parameter$1("timeoutMs", "number", timeout, true)
+		],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "PanelResult",
+			create: () => ({ parse: panelResult }),
+			decode: panelResult
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/list",
+		service: panelService,
+		namespace: panelService,
+		method: "list",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("filter", "SandboxListFilter", listFilter)],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "SandboxListPage",
+			create: () => ({ parse: sandboxListPage }),
+			decode: sandboxListPage
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/connect",
+		service: panelService,
+		namespace: panelService,
+		method: "connect",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("sandboxId", "string")],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "SandboxView",
+			create: () => ({ parse: sandboxView }),
+			decode: sandboxView
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/create",
+		service: panelService,
+		namespace: panelService,
+		method: "create",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId")],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "SandboxView",
+			create: () => ({ parse: sandboxView }),
+			decode: sandboxView
+		}
+	}
+];
+// src/tasks/wire.ts
+const taskService = "e2bSandboxTasks";
+const states = /* @__PURE__ */ new Set([
+	"starting",
+	"running",
+	"stopping",
+	"completed",
+	"failed",
+	"timed_out",
+	"stopped",
+	"disconnected",
+	"invalid",
+	"expired"
+]);
+function identifier(value) {
+	if (typeof value !== "string" || !value.trim() || value.length > 512 || value.includes("\0")) throw new TypeError("Invalid task identifier");
+	return value;
+}
+function taskRef(value) {
+	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(identifier(value))) throw new TypeError("Invalid task reference");
+	return value;
+}
+function parseAction(value) {
+	if (value === "connect" || value === "wait" || value === "sendStdin" || value === "kill") return value;
+	throw new TypeError("Invalid background task action");
+}
+function parseInput(value) {
+	if (typeof value !== "string" || new TextEncoder().encode(value).byteLength > 16384) throw new TypeError("Invalid stdin data");
+	return value;
+}
+function parseWait(value) {
+	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > 25e3) throw new TypeError("Invalid wait timeout");
+	return value;
+}
+function parseOutput(value) {
+	const frame = value;
+	taskRef(frame?.taskRef);
+	if (typeof frame.stdout !== "string" || typeof frame.stderr !== "string" || frame.stdout.length + frame.stderr.length > 24e3 || typeof frame.ended !== "boolean" || typeof frame.historyGap !== "boolean" || !Number.isSafeInteger(frame.nextSequence) || frame.nextSequence < 0) throw new TypeError("Invalid background output frame");
+	return frame;
+}
+function parseTask(value) {
+	taskRef(value?.taskRef);
+	identifier(value.sandboxId);
+	if (value.kind !== "command" || !states.has(value.status) || typeof value.command !== "string" || value.command.length > 8192 || typeof value.stdinEnabled !== "boolean" || !Number.isFinite(value.elapsedMs) || !Number.isFinite(value.startedAt) || !Number.isSafeInteger(value.taskTimeoutMs) || typeof value.sandboxEndAt !== "string" || typeof value.historyGap !== "boolean") throw new TypeError("Invalid background task");
+}
+function parseList(value) {
+	const frame = value;
+	if (!Array.isArray(frame?.tasks) || frame.tasks.length > 16 || !Array.isArray(frame.issues) || frame.issues.some((issue) => typeof issue?.reason !== "string")) throw new TypeError("Invalid background task list");
+	frame.tasks.forEach(parseTask);
+	return frame;
+}
+function parseResult(value) {
+	const result = value;
+	parseTask(result?.task);
+	if (result.output && parseOutput(result.output).taskRef !== result.task.taskRef) throw new TypeError("Output target changed");
+	if (result.waitTimedOut !== void 0 && typeof result.waitTimedOut !== "boolean") throw new TypeError("Invalid task wait result");
+	const cleanup = result.cleanup;
+	if (cleanup && (typeof cleanup.portsVerified !== "boolean" || !Array.isArray(cleanup.ports) || !Array.isArray(cleanup.others) || cleanup.ports.some((item) => !Number.isSafeInteger(item.port) || item.port < 1 || item.port > 65535 || ![
+		"closed",
+		"listening",
+		"unverified"
+	].includes(item.state)) || cleanup.others.some((item) => !states.has(item.status) || !taskRef(item.taskRef)))) throw new TypeError("Invalid task cleanup result");
+	return result;
 }
 function parameter(name, typeSymbol, parse = identifier) {
 	return {
@@ -628,47 +1121,61 @@ function parameter(name, typeSymbol, parse = identifier) {
 		}
 	};
 }
-/** Reject incomplete frames before they reach the panel observer. */
-function parseSnapshot(value) {
-	const frame = value;
-	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	identifier(frame.sessionId);
-	return frame;
-}
-const panelDescriptors = [{
-	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
-	service: panelService,
-	namespace: panelService,
-	method: "watch",
-	mode: "stream",
+const selection = [
+	parameter("sessionId", "SessionId"),
+	parameter("sandboxId", "string"),
+	parameter("selectionId", "string")
+];
+const target = [...selection, parameter("taskRef", "string", taskRef)];
+const descriptor = {
+	namespace: taskService,
+	service: taskService,
 	invocation: { kind: "direct" },
-	parameters: [parameter("sessionId", "SessionId")],
-	cancellation: { parameter: "signal" },
-	result: {
-		mode: "strict",
-		typeSymbol: "PanelSnapshot",
-		create: () => ({ parse: parseSnapshot })
+	cancellation: { parameter: "signal" }
+};
+const taskDescriptors = [
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxTasks/list",
+		method: "list",
+		parameters: selection,
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskListResult",
+			create: () => ({ parse: parseList }),
+			decode: parseList
+		}
+	},
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxTasks/manage",
+		method: "manage",
+		parameters: [
+			...target,
+			parameter("action", "TaskAction", parseAction),
+			parameter("input", "string", parseInput),
+			parameter("waitTimeoutMs", "number", parseWait)
+		],
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskResult",
+			create: () => ({ parse: parseResult }),
+			decode: parseResult
+		}
+	},
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxTasks/watch",
+		method: "watch",
+		mode: "stream",
+		parameters: target,
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskOutputFrame",
+			create: () => ({ parse: parseOutput })
+		}
 	}
-}, {
-	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
-	service: panelService,
-	namespace: panelService,
-	method: "manage",
-	invocation: { kind: "direct" },
-	parameters: [
-		parameter("sessionId", "SessionId"),
-		parameter("sandboxId", "string"),
-		parameter("selectionId", "string"),
-		parameter("action", "PanelAction", action)
-	],
-	cancellation: { parameter: "signal" },
-	result: {
-		mode: "strict",
-		typeSymbol: "PanelResult",
-		create: () => ({ parse: panelResult }),
-		decode: panelResult
-	}
-}];
+];
 // src/client/panel-projection.ts
 function duration(ms, t) {
 	if (!Number.isFinite(ms)) return "—";
@@ -680,6 +1187,24 @@ function duration(ms, t) {
 	if (minutes) return minutes + t("panel.minute") + seconds % 60 + t("panel.second");
 	return seconds + t("panel.second");
 }
+function renewalEstimate(minutesText, endAt, now = Date.now()) {
+	const minutes = Number(minutesText);
+	const timeoutMs = minutes * 6e4;
+	const estimatedEnd = now + timeoutMs;
+	const currentExpiry = Date.parse(endAt);
+	const expiryUnknown = !Number.isFinite(currentExpiry);
+	const valid = Number.isSafeInteger(minutes) && minutes >= 1 && Number.isSafeInteger(timeoutMs) && Number.isFinite(new Date(estimatedEnd).getTime());
+	const shortening = valid && !expiryUnknown && estimatedEnd < currentExpiry;
+	return {
+		timeoutMs,
+		estimatedEnd,
+		currentExpiry,
+		valid,
+		shortening,
+		confirmationRequired: valid && (expiryUnknown || shortening),
+		expiryUnknown
+	};
+}
 const TOOL_LABELS = {
 	e2b_create_sandbox: "panel.create",
 	e2b_connect_sandbox: "panel.connect",
@@ -687,8 +1212,10 @@ const TOOL_LABELS = {
 	e2b_get_sandbox_info: "panel.info",
 	e2b_pause_sandbox: "panel.pause",
 	e2b_resume_sandbox: "panel.resume",
+	e2b_renew_sandbox: "panel.renew",
 	e2b_destroy_sandbox: "panel.destroy",
 	e2b_run_command: "panel.run",
+	e2b_background_task: "panel.background",
 	e2b_read_file: "panel.read",
 	e2b_write_file: "panel.write",
 	e2b_upload_workspace: "panel.upload"
@@ -723,6 +1250,7 @@ function panelItems(snapshot, t, locale) {
 		description.push(t(sandbox.provider === "aliyun" ? "aliyun" : "custom"));
 		if (sandbox.region) description.push(t("panel.region") + ": " + sandbox.region);
 		if (sandbox.templateId) description.push(t("template") + ": " + sandbox.templateId);
+		if (sandbox.state === "paused") description.push(t("panel.pausedStorage"), t("panel.autoResumeHint"));
 		const expiry = new Date(sandbox.endAt);
 		if (Number.isFinite(expiry.getTime())) {
 			const local = expiry.toLocaleString(locale, {
@@ -761,178 +1289,774 @@ function panelItems(snapshot, t, locale) {
 		}
 	}];
 }
-// src/client/cli-command.ts
-/** POSIX single quotes preserve every character except NUL, which argv cannot contain. */
-function quoteShell(value) {
-	if (value.includes("\0")) throw new TypeError("NUL cannot be represented in a shell argument");
-	return "'" + value.replaceAll("'", "'\"'\"'") + "'";
-}
-/** Read only the public fields, keeping older snapshots without endpoints non-executable. */
-function cliCommand(sandbox, shell, now = Date.now()) {
-	if (sandbox.state === "paused") return { reason: "paused" };
-	if (sandbox.state === "expired" || sandbox.state === "deleted") return { reason: "expired" };
-	if (sandbox.state !== "running") return { reason: "unknown" };
-	const expiry = Date.parse(sandbox.endAt);
-	if (!Number.isFinite(expiry) || !Number.isFinite(now)) return { reason: "unknown" };
-	if (expiry <= now) return { reason: "deadline" };
-	const { sandboxId, apiUrl, domain } = sandbox;
-	if (![
-		sandboxId,
-		apiUrl,
-		domain
-	].every((value) => typeof value === "string" && value.trim() && !value.includes("\0"))) return { reason: "missing" };
-	if (shell !== "sh" && shell !== "zsh") return { reason: "missing" };
-	return { command: [
-		"export E2B_API_URL=" + quoteShell(apiUrl),
-		"export E2B_DOMAIN=" + quoteShell(domain),
-		"e2b sandbox connect -- " + quoteShell(sandboxId)
-	].join("\n") };
-}
-// src/client/panel-cli.tsx
-/** A fresh selection or endpoint starts with fresh clipboard feedback. */
-function SandboxCli({ sandbox, t }) {
-	const result = cliCommand(sandbox, "sh");
-	const identity = JSON.stringify([
-		sandbox.selectionId,
-		sandbox.sandboxId,
-		sandbox.apiUrl,
-		sandbox.domain,
-		result.reason
+// src/client/background-tasks.tsx
+const WAIT_TIMEOUT_MS = 2e4;
+const copy = {
+	zh: {
+		title: "后台任务",
+		refresh: "刷新",
+		close: "关闭",
+		loading: "正在加载任务…",
+		empty: "此沙箱暂无受管后台任务",
+		details: "任务详情",
+		view: "查看",
+		running: "运行中",
+		stopping: "正在停止…",
+		completed: "已完成",
+		failed: "失败",
+		timed_out: "任务超时",
+		stopped: "已停止",
+		disconnected: "连接中断，状态待核实",
+		invalid: "目标失效",
+		expired: "沙箱已到期",
+		starting: "启动中",
+		elapsed: "已用",
+		taskDeadline: "任务时限",
+		unlimited: "不限时",
+		waitDeadline: "本次等待上限",
+		sandboxLifetime: "沙箱剩余",
+		cwd: "工作目录",
+		exitCode: "退出码",
+		connect: "重新连接",
+		wait: "等待结果",
+		cancelWait: "取消等待",
+		kill: "停止任务",
+		input: "标准输入",
+		send: "发送一行",
+		noInput: "当前任务未开启标准输入",
+		overflow: "每行最多 16 KiB，包含换行符",
+		historyGap: "较早输出存在缺口",
+		ptyHint: "此处显示普通命令进程，PTY 会话请使用“打开终端”。",
+		ports: "停止后端口核验",
+		portsVerified: "端口已核验",
+		portsUnknown: "端口状态未核实",
+		others: "其它任务",
+		listening: "仍在监听",
+		closed: "已关闭",
+		unverified: "未核实",
+		records: "部分任务记录无法核实，历史可能有缺口。",
+		identity_unconfirmed: "无法确认此进程身份，请刷新任务列表。",
+		connection_lost: "连接中断，任务状态待核实。",
+		sandbox_expired: "沙箱已到期。",
+		result_unavailable: "退出结果暂不可用。",
+		denied: "当前会话无权访问这些任务。",
+		requestFailed: "任务状态待核实，请刷新后重试。",
+		sent: "输入已发送。",
+		waitEnded: "本次等待已超时，后台任务仍可继续运行。"
+	},
+	en: {
+		title: "Background tasks",
+		refresh: "Refresh",
+		close: "Close",
+		loading: "Loading tasks…",
+		empty: "No managed background tasks in this sandbox",
+		details: "Task details",
+		view: "View",
+		running: "Running",
+		stopping: "Stopping…",
+		completed: "Completed",
+		failed: "Failed",
+		timed_out: "Task timed out",
+		stopped: "Stopped",
+		disconnected: "Disconnected, status unverified",
+		invalid: "Invalid target",
+		expired: "Sandbox expired",
+		starting: "Starting",
+		elapsed: "Elapsed",
+		taskDeadline: "Task limit",
+		unlimited: "Unlimited",
+		waitDeadline: "Current wait limit",
+		sandboxLifetime: "Sandbox time left",
+		cwd: "Working directory",
+		exitCode: "Exit code",
+		connect: "Reconnect",
+		wait: "Wait for result",
+		cancelWait: "Cancel wait",
+		kill: "Stop task",
+		input: "Standard input",
+		send: "Send line",
+		noInput: "Standard input is disabled for this task",
+		overflow: "16 KiB maximum per line including newline",
+		historyGap: "Earlier output is missing",
+		ptyHint: "This list shows regular command processes. Use Open terminal for PTY sessions.",
+		ports: "Post-stop port check",
+		portsVerified: "Ports verified",
+		portsUnknown: "Port status unverified",
+		others: "Other tasks",
+		listening: "Still listening",
+		closed: "Closed",
+		unverified: "Unverified",
+		records: "Some task records could not be verified. History may have gaps.",
+		identity_unconfirmed: "Process identity unconfirmed. Refresh the task list.",
+		connection_lost: "Disconnected. Task status needs verification.",
+		sandbox_expired: "Sandbox expired.",
+		result_unavailable: "Exit result is unavailable.",
+		denied: "This session cannot access these tasks.",
+		requestFailed: "Task status is unverified. Refresh and try again.",
+		sent: "Input sent.",
+		waitEnded: "This wait timed out. The background task can continue running."
+	}
+};
+/** A fresh scope releases previous requests, output subscriptions, and drafts before displaying another selection. */
+function BackgroundTasks(props) {
+	const scope = JSON.stringify([
+		props.sessionId,
+		props.sandboxId,
+		props.selectionId
 	]);
-	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("summary", {
-		style: { cursor: "pointer" },
-		children: t("cli.title")
-	}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CliContents, {
-		sandbox,
-		t
-	}, identity)] });
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskBrowser, { ...props }, scope);
 }
-function CliContents({ sandbox, t }) {
-	const [shell, setShell] = (0, react.useState)("sh");
-	const [status, setStatus] = (0, react.useState)();
-	const [expired, setExpired] = (0, react.useState)(false);
-	const text = (0, react.useRef)(null);
-	const result = cliCommand(sandbox, shell);
-	const reason = expired ? "deadline" : result.reason;
-	const command = reason ? void 0 : result.command;
-	async function copy() {
-		const latest = cliCommand(sandbox, shell);
-		if (!latest.command) {
-			setExpired(true);
-			return;
-		}
-		setStatus("copying");
+function TaskBrowser({ sessionId, sandboxId, selectionId, endAt, remote, renderOutput, onClose, locale = "zh" }) {
+	const text = copy[locale];
+	const [list, setList] = (0, react.useState)();
+	const [selectedRef, setSelectedRef] = (0, react.useState)();
+	const [pending, setPending] = (0, react.useState)();
+	const [message, setMessage] = (0, react.useState)();
+	const [input, setInput] = (0, react.useState)("");
+	const [cleanup, setCleanup] = (0, react.useState)();
+	const [now, setNow] = (0, react.useState)(Date.now());
+	const listing = (0, react.useRef)(void 0);
+	const action = (0, react.useRef)(void 0);
+	const denied = message === "denied";
+	const client = (0, react.useRef)(remote);
+	(0, react.useEffect)(() => {
+		client.current = remote;
+	}, [remote]);
+	const selected = list?.tasks.find((task) => task.taskRef === selectedRef);
+	const format = (ms) => duration(ms, (key) => (locale === "zh" ? zh : en)[key]);
+	const elapsed = (task) => task.status === "running" ? Math.max(task.elapsedMs, now - task.startedAt) : task.elapsedMs;
+	function cancelAction() {
+		action.current?.abort();
+		action.current = void 0;
+		setPending(void 0);
+	}
+	function select(ref) {
+		cancelAction();
+		setSelectedRef(ref);
+		setInput("");
+		setCleanup(void 0);
+		setMessage(void 0);
+	}
+	function failed(error) {
+		if (error?.code === "remote-access/denied") {
+			select();
+			setList(void 0);
+			setMessage("denied");
+		} else setMessage("requestFailed");
+	}
+	async function refresh() {
+		if (listing.current || action.current || denied) return;
+		const request = new AbortController();
+		listing.current = request;
 		try {
-			await navigator.clipboard.writeText(latest.command);
-			setStatus("copied");
-		} catch {
-			setStatus("failed");
+			const result = await client.current.list(sessionId, sandboxId, selectionId, request.signal);
+			if (request.signal.aborted) return;
+			if (!result.ok) return failed(result.error);
+			if (result.value.tasks.some((task) => task.sandboxId !== sandboxId || task.kind !== "command")) return failed(void 0);
+			setList(result.value);
+			setMessage((value) => value === "requestFailed" ? void 0 : value);
+		} catch (error) {
+			if (!request.signal.aborted) failed(error);
+		} finally {
+			if (listing.current === request) listing.current = void 0;
+		}
+	}
+	(0, react.useEffect)(() => {
+		if (denied) return;
+		refresh();
+		const poll = setInterval(() => void refresh(), 2e3);
+		const clock = setInterval(() => setNow(Date.now()), 1e3);
+		return () => {
+			clearInterval(poll);
+			clearInterval(clock);
+			listing.current?.abort();
+			listing.current = void 0;
+			action.current?.abort();
+			action.current = void 0;
+		};
+	}, [denied]);
+	(0, react.useEffect)(() => {
+		if (selectedRef && !selected) select();
+	}, [selectedRef, selected]);
+	async function act(operation, value = "") {
+		if (!selected || action.current || denied) return;
+		listing.current?.abort();
+		listing.current = void 0;
+		const request = new AbortController();
+		action.current = request;
+		setPending(operation);
+		setMessage(void 0);
+		try {
+			const result = await client.current.manage(sessionId, sandboxId, selectionId, selected.taskRef, operation, value, operation === "wait" ? WAIT_TIMEOUT_MS : 0, request.signal);
+			if (request.signal.aborted) return;
+			if (!result.ok) return failed(result.error);
+			const { task, waitTimedOut, cleanup } = result.value;
+			if (task.taskRef !== selected.taskRef || task.sandboxId !== sandboxId || task.kind !== "command") return failed(void 0);
+			setList((current) => current && {
+				...current,
+				tasks: current.tasks.map((item) => item.taskRef === task.taskRef ? task : item)
+			});
+			if (waitTimedOut) setMessage("waitEnded");
+			if (operation === "sendStdin" && task.status === "running" && !task.message) {
+				setMessage("sent");
+				setInput("");
+			}
+			setCleanup(cleanup);
+		} catch (error) {
+			if (!request.signal.aborted) failed(error);
+		} finally {
+			if (action.current === request) {
+				action.current = void 0;
+				setPending(void 0);
+			}
+		}
+	}
+	const inputLine = input + "\n";
+	const oversized = new TextEncoder().encode(inputLine).length > 16384;
+	const running = selected?.status === "running" && message !== "requestFailed";
+	const canSend = running && selected?.stdinEnabled && !!input && !oversized && !pending;
+	const row = {
+		display: "flex",
+		gap: 6,
+		alignItems: "center",
+		flexWrap: "wrap"
+	};
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		"aria-label": text.title,
+		style: {
+			display: "grid",
+			gap: 8,
+			minWidth: 0,
+			overflowWrap: "anywhere"
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
+				style: row,
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", {
+						style: { flex: 1 },
+						children: [
+							text.title,
+							" · ",
+							sandboxId
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "outline",
+						disabled: !!pending,
+						onClick: () => denied ? setMessage(void 0) : void refresh(),
+						children: text.refresh
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "ghost",
+						onClick: onClose,
+						children: text.close
+					})
+				]
+			}),
+			!list && !message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				role: "status",
+				children: text.loading
+			}),
+			message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				role: "status",
+				children: text[message]
+			}),
+			!!list?.issues.length && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				role: "alert",
+				children: text.records
+			}),
+			list?.tasks.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: text.empty }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "list",
+				style: {
+					display: "grid",
+					gap: 6,
+					maxHeight: 240,
+					overflowY: "auto"
+				},
+				children: list?.tasks.map((task) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					role: "listitem",
+					style: {
+						display: "grid",
+						gridTemplateColumns: "minmax(0,1fr) auto",
+						gap: 6
+					},
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: {
+							display: "grid",
+							minWidth: 0
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", {
+							style: {
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								whiteSpace: "nowrap"
+							},
+							children: task.command
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+							"PID ",
+							task.pid ?? "—",
+							" · ",
+							text[task.status],
+							" · ",
+							format(elapsed(task))
+						] })]
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "outline",
+						"aria-pressed": task.taskRef === selectedRef,
+						onClick: () => select(task.taskRef),
+						children: text.view
+					})]
+				}, task.taskRef))
+			}),
+			selected && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+				style: {
+					display: "grid",
+					gap: 6,
+					minWidth: 0
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
+						style: row,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+							text.details,
+							" · PID ",
+							selected.pid ?? "—"
+						] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							role: "status",
+							children: pending === "kill" ? text.stopping : text[selected.status]
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", {
+						style: {
+							whiteSpace: "pre-wrap",
+							overflowWrap: "anywhere"
+						},
+						children: selected.command
+					}),
+					selected.cwd && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+						text.cwd,
+						" · ",
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: selected.cwd })
+					] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+						text.elapsed,
+						" ",
+						format(elapsed(selected)),
+						selected.exitCode !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+							" · ",
+							text.exitCode,
+							" ",
+							selected.exitCode
+						] })
+					] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+						text.taskDeadline,
+						" ",
+						selected.taskTimeoutMs ? format(selected.taskTimeoutMs) : text.unlimited,
+						" · ",
+						text.waitDeadline,
+						" ",
+						format(WAIT_TIMEOUT_MS),
+						" · ",
+						text.sandboxLifetime,
+						" ",
+						format(Date.parse(endAt) - now)
+					] }),
+					selected.message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						role: "alert",
+						children: text[selected.message]
+					}),
+					selected.status === "invalid" && !selected.message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						role: "alert",
+						children: text.identity_unconfirmed
+					}),
+					selected.historyGap && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						role: "status",
+						children: text.historyGap
+					}),
+					renderOutput(selected.taskRef),
+					running && selected.stdinEnabled && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: row,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							"aria-label": text.input,
+							placeholder: text.input,
+							value: input,
+							maxLength: 16384,
+							disabled: !!pending,
+							style: {
+								minWidth: 0,
+								flex: 1
+							},
+							onChange: (event) => setInput(event.target.value),
+							onKeyDown: (event) => {
+								if (event.key === "Enter" && !event.nativeEvent.isComposing && canSend) {
+									event.preventDefault();
+									act("sendStdin", inputLine);
+								}
+							}
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: !canSend,
+							onClick: () => void act("sendStdin", inputLine),
+							children: text.send
+						})]
+					}), oversized && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						role: "alert",
+						children: text.overflow
+					})] }),
+					!selected.stdinEnabled && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: text.noInput }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: row,
+						children: [
+							(running || selected.status === "disconnected" || selected.status === "starting") && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: !!pending,
+								onClick: () => void act("connect"),
+								children: text.connect
+							}),
+							pending === "wait" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								onClick: cancelAction,
+								children: text.cancelWait
+							}),
+							running && pending !== "wait" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: !!pending,
+								onClick: () => void act("wait"),
+								children: text.wait
+							}),
+							running && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: !!pending,
+								onClick: () => void act("kill"),
+								children: pending === "kill" ? text.stopping : text.kill
+							})
+						]
+					}),
+					cleanup && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						role: "status",
+						style: {
+							display: "grid",
+							gap: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+								text.ports,
+								" · ",
+								cleanup.portsVerified ? text.portsVerified : text.portsUnknown
+							] }),
+							cleanup.ports.map((port) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+								port.port,
+								" · ",
+								text[port.state]
+							] }, port.port)),
+							cleanup.others.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: text.others }),
+							cleanup.others.map((other) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+								other.taskRef,
+								" · ",
+								text[other.status]
+							] }, other.taskRef))
+						]
+					})
+				]
+			}, selected.taskRef),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				style: { color: "var(--dsw-alias-label-secondary)" },
+				children: text.ptyHint
+			})
+		]
+	});
+}
+// src/client/task-menu.tsx
+function TaskMenu(props) {
+	const [view, setView] = (0, react.useState)("closed");
+	const chinese = props.locale === "zh";
+	if (view === "tasks") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackgroundTasks, {
+		...props,
+		onClose: () => setView("closed"),
+		renderOutput: (taskRef) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskOutput, {
+			...props,
+			taskRef
+		}, taskRef)
+	});
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			display: "flex",
+			flexWrap: "wrap",
+			gap: 6
+		},
+		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			variant: "outline",
+			size: "sm",
+			onClick: () => setView(view === "closed" ? "more" : "closed"),
+			children: chinese ? "更多 ⋯" : "More ⋯"
+		}), view === "more" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			variant: "outline",
+			size: "sm",
+			onClick: () => setView("tasks"),
+			children: chinese ? "后台任务" : "Background tasks"
+		})]
+	});
+}
+/** Resubscribe to bounded snapshots after the stream deadline. Closing the panel only aborts that stream. */
+function TaskOutput({ sessionId, sandboxId, selectionId, taskRef, remote, locale }) {
+	const [frame, setFrame] = (0, react.useState)();
+	const [disconnected, setDisconnected] = (0, react.useState)(false);
+	const [gap, setGap] = (0, react.useState)(false);
+	(0, react.useEffect)(() => {
+		const owner = new AbortController();
+		let retry;
+		let backoff = 1e3;
+		async function subscribe() {
+			try {
+				for await (const next of remote.watch(sessionId, sandboxId, selectionId, taskRef, owner.signal)) {
+					if (owner.signal.aborted || next.taskRef !== taskRef) return;
+					setFrame(next);
+					setDisconnected(false);
+					backoff = 1e3;
+					if (next.ended) return;
+				}
+			} catch (error) {
+				if (owner.signal.aborted) return;
+				if (error?.code === "remote-access/denied") {
+					setFrame(void 0);
+					setDisconnected(true);
+					return;
+				}
+			}
+			if (owner.signal.aborted) return;
+			setDisconnected(true);
+			setGap(true);
+			retry = setTimeout(() => void subscribe(), backoff);
+			backoff = Math.min(15e3, backoff * 2);
+		}
+		subscribe();
+		return () => {
+			owner.abort();
+			clearTimeout(retry);
+		};
+	}, [
+		sessionId,
+		sandboxId,
+		selectionId,
+		taskRef,
+		remote
+	]);
+	const chinese = locale === "zh";
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		"aria-label": chinese ? "任务输出" : "Task output",
+		style: { minWidth: 0 },
+		children: [
+			disconnected && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: chinese ? "输出连接中断，正在重连…" : "Output interrupted, reconnecting…"
+			}),
+			(gap || frame?.historyGap) && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: chinese ? "较早输出存在缺口" : "Earlier output may be missing"
+			}),
+			frame && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					maxHeight: 240,
+					overflow: "auto",
+					background: "var(--dsw-alias-bg-secondary)",
+					padding: 8
+				},
+				children: [["stdout", "stderr"].map((stream) => frame[stream] && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: stream }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+					style: {
+						whiteSpace: "pre-wrap",
+						overflowWrap: "anywhere",
+						margin: "4px 0"
+					},
+					children: frame[stream]
+				})] }, stream)), !frame.stdout && !frame.stderr && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: chinese ? "暂无输出" : "No output yet" })]
+			})
+		]
+	});
+}
+// src/client/sandbox-selector.tsx
+/** Session sandbox picker with service-filtered pages and safe explicit selection. */
+function failureMessage(error, fallback) {
+	if (error instanceof Error) return error.message;
+	const message = error?.message;
+	return typeof message === "string" ? message : fallback;
+}
+function SandboxSelector({ sessionId, list, connect, create, t }) {
+	const [open, setOpen] = (0, react.useState)(false);
+	const [state, setState] = (0, react.useState)("");
+	const [projectId, setProjectId] = (0, react.useState)("");
+	const [items, setItems] = (0, react.useState)([]);
+	const [nextToken, setNextToken] = (0, react.useState)();
+	const [pending, setPending] = (0, react.useState)(false);
+	const [message, setMessage] = (0, react.useState)("");
+	async function load(append) {
+		if (pending) return;
+		setPending(true);
+		setMessage("");
+		const filter = {
+			...append && nextToken ? { nextToken } : {},
+			...state ? { state } : {},
+			...projectId.trim() ? { projectId: projectId.trim() } : {}
+		};
+		try {
+			const result = await list(sessionId, filter, AbortSignal.timeout(3e4));
+			if (!result.ok) throw new Error(failureMessage(result.error, t("panel.manageOffline")));
+			const page = result.value;
+			setItems((current) => append ? [...current, ...page.items] : page.items);
+			setNextToken(page.nextToken);
+		} catch (error) {
+			setMessage(failureMessage(error, t("panel.manageOffline")));
+		} finally {
+			setPending(false);
+		}
+	}
+	async function choose(sandboxId) {
+		if (pending) return;
+		setPending(true);
+		setMessage("");
+		try {
+			const result = await connect(sessionId, sandboxId, AbortSignal.timeout(6e4));
+			if (!result.ok) throw new Error(failureMessage(result.error, t("panel.manageOffline")));
+			setOpen(false);
+		} catch (error) {
+			setMessage(failureMessage(error, t("panel.manageOffline")));
+		} finally {
+			setPending(false);
+		}
+	}
+	async function createFromPreset() {
+		if (pending) return;
+		setPending(true);
+		setMessage("");
+		try {
+			const result = await create(sessionId, AbortSignal.timeout(18e4));
+			if (!result.ok) throw new Error(failureMessage(result.error, t("panel.manageOffline")));
+			setOpen(false);
+		} catch (error) {
+			setMessage(failureMessage(error, t("panel.manageOffline")));
+		} finally {
+			setPending(false);
 		}
 	}
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 		style: {
 			display: "grid",
-			gap: 8,
-			paddingTop: 8,
-			minWidth: 0
+			gap: 6
 		},
 		children: [
-			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("dl", {
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				variant: "outline",
+				size: "sm",
+				disabled: pending,
+				onClick: () => {
+					const next = !open;
+					setOpen(next);
+					if (next) load(false);
+				},
+				children: t("panel.selectSandbox")
+			}),
+			open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				role: "group",
+				"aria-label": t("panel.selectSandbox"),
 				style: {
 					display: "grid",
-					gridTemplateColumns: "auto minmax(0,1fr)",
-					gap: "4px 10px",
-					margin: 0
+					gap: 6
 				},
 				children: [
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: "API URL" }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
-						style: { margin: 0 },
-						children: sandbox.apiUrl || "—"
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+						htmlFor: "e2b-sandbox-state",
+						children: t("panel.status")
 					}),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: "Domain" }),
-					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
-						style: { margin: 0 },
-						children: sandbox.domain || "—"
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+						id: "e2b-sandbox-state",
+						value: state,
+						disabled: pending,
+						onChange: (event) => setState(event.target.value),
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "",
+								children: t("panel.allStates")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "running",
+								children: t("panel.running")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+								value: "paused",
+								children: t("panel.paused")
+							})
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+						htmlFor: "e2b-project-filter",
+						children: t("panel.projectFilter")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						id: "e2b-project-filter",
+						value: projectId,
+						disabled: pending,
+						onChange: (event) => setProjectId(event.target.value)
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						disabled: pending,
+						onClick: () => void load(false),
+						children: t("panel.search")
+					}),
+					items.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: {
+							display: "flex",
+							gap: 8,
+							alignItems: "center"
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+							style: {
+								flex: 1,
+								overflowWrap: "anywhere"
+							},
+							children: [
+								item.sandboxId,
+								" · ",
+								item.templateId,
+								" · ",
+								item.state
+							]
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							variant: "outline",
+							size: "sm",
+							disabled: pending,
+							onClick: () => void choose(item.sandboxId),
+							children: t("panel.connect")
+						})]
+					}, item.sandboxId)),
+					nextToken && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						variant: "outline",
+						size: "sm",
+						disabled: pending,
+						onClick: () => void load(true),
+						children: t("panel.loadMore")
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						disabled: pending,
+						onClick: () => void createFromPreset(),
+						children: t("panel.createFromPreset")
 					})
 				]
 			}),
-			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
-				style: {
-					display: "flex",
-					gap: 8,
-					alignItems: "center",
-					flexWrap: "wrap"
-				},
-				children: ["Shell", /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
-					value: shell,
-					onChange: (event) => {
-						setShell(event.target.value);
-						setStatus(void 0);
-					},
-					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-						value: "sh",
-						children: "POSIX sh"
-					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
-						value: "zsh",
-						children: "zsh"
-					})]
-				})]
-			}),
-			reason && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-				role: "status",
-				children: t("cli." + reason)
-			}),
-			command && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
-					ref: text,
-					readOnly: true,
-					"aria-label": t("cli.command"),
-					value: command,
-					rows: 6,
-					spellCheck: false,
-					style: {
-						width: "100%",
-						minWidth: 0,
-						boxSizing: "border-box",
-						resize: "vertical",
-						fontFamily: "monospace",
-						whiteSpace: "pre-wrap",
-						overflowWrap: "anywhere"
-					}
-				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("cli.keyHint") }),
-				sandbox.provider === "aliyun" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("cli.aliyunHint") })
-			] }),
-			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-				style: {
-					display: "flex",
-					gap: 6,
-					flexWrap: "wrap"
-				},
-				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-					variant: "outline",
-					size: "sm",
-					disabled: !command || status === "copying",
-					onClick: () => void copy(),
-					children: t(status === "copying" ? "cli.copying" : "cli.copy")
-				}), command && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-					variant: "outline",
-					size: "sm",
-					onClick: () => {
-						text.current?.focus();
-						text.current?.select();
-					},
-					children: t("cli.select")
-				})]
-			}),
-			command && status === "copied" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-				role: "status",
-				children: t("cli.copied")
-			}),
-			command && status === "failed" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+			message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 				role: "alert",
-				children: t("cli.copyFailed")
+				children: message
 			})
 		]
 	});
@@ -948,7 +2072,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -958,7 +2082,17 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 		const timer = setInterval(() => tick((value) => value + 1), 1e3);
 		return () => clearInterval(timer);
 	}, [ticking]);
-	if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null;
+	if (!frame || frame.sessionId !== panelSessionId) return null;
+	if (!sandbox) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+		style: { padding: "4px 6px 8px 30px" },
+		children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SandboxSelector, {
+			sessionId: frame.sessionId,
+			list,
+			connect,
+			create,
+			t
+		})
+	});
 	const now = Date.now();
 	const selectionId = sandbox.selectionId;
 	const current = frame.activities.filter((item) => item.status === "running" && item.sandboxId === sandbox.sandboxId);
@@ -971,10 +2105,8 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 		[t("panel.status"), t(sandbox.state === "running" ? "panel.running" : sandbox.state === "paused" ? "panel.paused" : "panel.unknown")],
 		[t("panel.remaining"), sandbox.state === "running" ? duration(expiry - now, t) : "—"]
 	];
-	if (sandbox.state === "unknown") {
-		if (sandbox.lastState) rows.push([t("panel.lastState"), t(sandbox.lastState === "running" ? "panel.running" : "panel.paused")]);
-		if (Number.isFinite(expiry)) rows.push([t("panel.endAt"), new Date(expiry).toLocaleString()]);
-	}
+	if (Number.isFinite(expiry)) rows.push([t("panel.endAt"), new Date(expiry).toLocaleString()]);
+	if (sandbox.state === "unknown" && sandbox.lastState) rows.push([t("panel.lastState"), t(sandbox.lastState === "running" ? "panel.running" : "panel.paused")]);
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 		style: {
 			display: "grid",
@@ -1004,54 +2136,188 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 				}, label))
 			}),
 			sandbox.state === "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.retrying") }),
+			sandbox.state === "paused" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.pausedStorage") }),
+			sandbox.state === "paused" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.autoResumeHint") }),
 			current.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [t("panel.current"), current.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
 				item.tool === "e2b_run_command" && item.commandPreview ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: ["$ ", item.commandPreview] }) : panelToolLabel(item.tool, t),
 				" · ",
 				duration(now - item.startedAt, t)
 			] }, item.id))] }),
-			selectionId && sandbox.state !== "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Controls, {
-				t,
-				canPause: sandbox.state === "running",
-				id: sandbox.sandboxId,
-				run: (action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)
-			}, selectionId),
-			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SandboxCli, {
-				sandbox,
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SandboxSelector, {
+				sessionId: frame.sessionId,
+				list,
+				connect,
+				create,
 				t
-			})
+			}),
+			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Controls, {
+				t,
+				state: sandbox.state,
+				endAt: sandbox.endAt,
+				id: sandbox.sandboxId,
+				run: (action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)
+			}, selectionId),
+			selectionId && taskRemote && sandbox.state === "running" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskMenu, {
+				sessionId: frame.sessionId,
+				sandboxId: sandbox.sandboxId,
+				selectionId,
+				endAt: sandbox.endAt,
+				remote: taskRemote,
+				locale: taskLocale()
+			}, "tasks-" + selectionId)
 		]
 	});
 }
-function Controls({ run, canPause, t, id }) {
+function Controls({ run, state, endAt, t, id }) {
 	const lock = (0, react.useRef)(false);
-	const [confirm, setConfirm] = (0, react.useState)(false);
+	const [confirmDestroy, setConfirmDestroy] = (0, react.useState)(false);
+	const [confirmShortening, setConfirmShortening] = (0, react.useState)(false);
+	const [renewOpen, setRenewOpen] = (0, react.useState)(false);
+	const [durationChoice, setDurationChoice] = (0, react.useState)("30");
+	const [customMinutes, setCustomMinutes] = (0, react.useState)("30");
 	const [pending, setPending] = (0, react.useState)();
 	const [message, setMessage] = (0, react.useState)();
-	async function submit(action) {
+	const lastConfirmedState = (0, react.useRef)(state);
+	(0, react.useEffect)(() => {
+		if (state === "running" && lastConfirmedState.current === "paused") setMessage("panel.resumed");
+		if (state === "running" || state === "paused") lastConfirmedState.current = state;
+	}, [state]);
+	const estimate = renewalEstimate(durationChoice === "custom" ? customMinutes : durationChoice, endAt);
+	async function submit(action, timeoutMs = 0) {
 		if (lock.current) return;
 		lock.current = true;
+		let completed = false;
 		setPending(action);
 		setMessage(void 0);
 		try {
-			const result = await run(action, AbortSignal.timeout(35e3));
-			if (!result.ok || result.value === "failed") setMessage("panel.manageFailed");
+			const result = await run(action, timeoutMs, AbortSignal.timeout(35e3));
+			if (!result.ok) {
+				const error = result.error;
+				setMessage(error?.code === "remote-access/denied" ? "panel.manageDenied" : "panel.manageOffline");
+			} else if (result.value === "failed") setMessage("panel.manageFailed");
 			else if (result.value === "busy") setMessage("panel.busy");
 			else if (result.value === "stale") setMessage("panel.stale");
-		} catch {
-			setMessage("panel.manageFailed");
+			else if (result.value === "denied") setMessage("panel.manageDenied");
+			else if (result.value === "rejected") setMessage("panel.manageRejected");
+			else if (result.value === "offline") setMessage("panel.manageOffline");
+			else if (action === "renew") {
+				setMessage("panel.renewed");
+				completed = true;
+			}
+		} catch (error) {
+			const code = error?.code;
+			setMessage(code === "remote-access/denied" ? "panel.manageDenied" : "panel.manageOffline");
 		} finally {
 			lock.current = false;
 			setPending(void 0);
-			setConfirm(false);
+			if (action === "destroy") setConfirmDestroy(false);
+			if (action === "renew" && completed) {
+				setRenewOpen(false);
+				setConfirmShortening(false);
+			}
 		}
 	}
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-		confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		confirmDestroy && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 			role: "alert",
 			children: [
 				t("panel.destroyWarning"),
 				" ",
 				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: id })
+			]
+		}),
+		renewOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			role: "group",
+			"aria-label": t("panel.renewTitle"),
+			style: {
+				display: "grid",
+				gap: 6
+			},
+			children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+					t("panel.renewTitle"),
+					" · ",
+					id
+				] }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+					t("panel.remaining"),
+					": ",
+					duration(Date.parse(endAt) - Date.now(), t)
+				] }),
+				Number.isFinite(estimate.currentExpiry) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+					t("panel.endAt"),
+					": ",
+					new Date(estimate.currentExpiry).toLocaleString()
+				] }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+					htmlFor: "e2b-renew-minutes",
+					children: t("panel.renewForMinutes")
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+					id: "e2b-renew-minutes",
+					value: durationChoice,
+					disabled: !!pending,
+					onChange: (event) => {
+						setDurationChoice(event.target.value);
+						setConfirmShortening(false);
+					},
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+							value: "10",
+							children: ["10 ", t("panel.minute")]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+							value: "30",
+							children: ["30 ", t("panel.minute")]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+							value: "60",
+							children: ["1 ", t("panel.hour")]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+							value: "1440",
+							children: ["1 ", t("panel.day")]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+							value: "custom",
+							children: t("panel.renewCustomMinutes")
+						})
+					]
+				}),
+				durationChoice === "custom" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+					htmlFor: "e2b-renew-custom",
+					children: t("panel.renewCustomMinutes")
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+					id: "e2b-renew-custom",
+					type: "number",
+					min: "1",
+					step: "1",
+					value: customMinutes,
+					disabled: !!pending,
+					onChange: (event) => {
+						setCustomMinutes(event.target.value);
+						setConfirmShortening(false);
+					}
+				})] }),
+				estimate.valid && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+					t("panel.renewEstimated"),
+					": ",
+					new Date(estimate.estimatedEnd).toLocaleString()
+				] }),
+				estimate.shortening && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					role: "alert",
+					children: [
+						t("panel.renewShortens"),
+						" ",
+						duration(estimate.currentExpiry - Date.now(), t),
+						" → ",
+						duration(estimate.timeoutMs, t)
+					]
+				}),
+				estimate.expiryUnknown && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "alert",
+					children: t("panel.renewExpiryUnknown")
+				})
 			]
 		}),
 		/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
@@ -1061,26 +2327,63 @@ function Controls({ run, canPause, t, id }) {
 				flexWrap: "wrap"
 			},
 			children: [
-				canPause && !confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				state === "running" && !confirmDestroy && !renewOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
 					variant: "outline",
 					size: "sm",
 					disabled: !!pending,
 					onClick: () => void submit("pause"),
 					children: t(pending === "pause" ? "panel.pausing" : "panel.pauseButton")
 				}),
-				confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				state === "paused" && !confirmDestroy && !renewOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
 					size: "sm",
 					disabled: !!pending,
-					onClick: () => setConfirm(false),
+					onClick: () => void submit("resume"),
+					children: t(pending === "resume" ? "panel.resuming" : "panel.resumeButton")
+				}),
+				(state === "running" || state === "paused") && !confirmDestroy && !renewOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled: !!pending,
+					onClick: () => setRenewOpen(true),
+					children: t("panel.renewButton")
+				}),
+				renewOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					disabled: !!pending || !estimate.valid || state === "unknown",
+					onClick: () => {
+						if (estimate.confirmationRequired && !confirmShortening) setConfirmShortening(true);
+						else submit("renew", estimate.timeoutMs);
+					},
+					children: t(pending === "renew" ? "panel.renewing" : estimate.confirmationRequired && confirmShortening ? "panel.confirmShorten" : "panel.renewConfirm")
+				}),
+				renewOpen && estimate.shortening && !pending && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					onClick: () => {
+						setRenewOpen(false);
+						setConfirmShortening(false);
+					},
+					children: t("panel.keepCurrent")
+				}),
+				(confirmDestroy || renewOpen) && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled: !!pending,
+					onClick: () => {
+						setConfirmDestroy(false);
+						setRenewOpen(false);
+						setConfirmShortening(false);
+					},
 					children: t("panel.cancel")
 				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				!renewOpen && state !== "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
 					variant: "outline",
 					size: "sm",
 					disabled: !!pending,
 					style: { color: "var(--dsw-alias-state-error-primary)" },
-					onClick: () => confirm ? void submit("destroy") : setConfirm(true),
-					children: t(pending === "destroy" ? "panel.destroying" : confirm ? "panel.confirmDestroy" : "panel.destroyButton")
+					onClick: () => confirmDestroy ? void submit("destroy") : setConfirmDestroy(true),
+					children: t(pending === "destroy" ? "panel.destroying" : confirmDestroy ? "panel.confirmDestroy" : "panel.destroyButton")
 				})
 			]
 		}),
@@ -1101,7 +2404,16 @@ function registerPanel(ctx, observe) {
 	const inject = (id) => ({
 		keyedHooks: { panel: (key) => sources.get(key) },
 		panelSessionId: id,
-		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args)
+		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+		list: (...args) => ctx.remote.e2bSandboxPanel.list(...args),
+		connect: (...args) => ctx.remote.e2bSandboxPanel.connect(...args),
+		create: (...args) => ctx.remote.e2bSandboxPanel.create(...args),
+		taskRemote: {
+			list: (...args) => ctx.remote.e2bSandboxTasks.list(...args),
+			manage: (...args) => ctx.remote.e2bSandboxTasks.manage(...args),
+			watch: (...args) => ctx.remote.e2bSandboxTasks.watch(...args)
+		},
+		taskLocale: () => ctx.locale.getSnapshot().active.startsWith("zh") ? "zh" : "en"
 	});
 	ctx.slots.inject("conversation.session.panel.activity.item.status", () => ctx.slots.register({
 		name: "conversation.session.panel.activity.item.status",
@@ -1248,9 +2560,9 @@ function apply(ctx) {
 	ctx.inject(["sessionPanelActivities"], async (scope) => {
 		await scope.remote.$mount({
 			package: PLUGIN_ID,
-			descriptors: panelDescriptors
+			descriptors: [...panelDescriptors, ...taskDescriptors]
 		});
-		scope.inject(["remote.e2bSandboxPanel"], (client) => {
+		scope.inject(["remote.e2bSandboxPanel", "remote.e2bSandboxTasks"], (client) => {
 			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id));
 		});
 	});

@@ -4,8 +4,11 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { Button, StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
+import type { TaskRemote } from '../tasks/wire.js'
+import { TaskMenu } from './task-menu.tsx'
 import type { E2bSettingsKey } from './locales.ts'
-import { duration, panelToolLabel, type PanelTranslate } from './panel-projection.js'
+import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
+import { SandboxSelector } from './sandbox-selector.js'
 import { SandboxCli } from './panel-cli.js'
 
 export { duration } from './panel-projection.js'
@@ -14,6 +17,11 @@ export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
+  list: PanelRemote['list']
+  connect: PanelRemote['connect']
+  create: PanelRemote['create']
+  taskRemote: TaskRemote
+  taskLocale: () => 'zh' | 'en'
 }
 
 type StatusProps = PropsRuntime<'conversation.session.panel.activity.item.status'> & InjectFace<PanelFace>
@@ -26,7 +34,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -37,7 +45,10 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
     const timer = setInterval(() => tick(value => value + 1), 1000)
     return () => clearInterval(timer)
   }, [ticking])
-  if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null
+  if (!frame || frame.sessionId !== panelSessionId) return null
+  if (!sandbox) return <div style={{ padding: '4px 6px 8px 30px' }}>
+    <SandboxSelector sessionId={frame.sessionId} list={list} connect={connect} create={create} t={t} />
+  </div>
   const now = Date.now()
   const selectionId = sandbox.selectionId
   const current = frame.activities.filter(item => item.status === 'running' && item.sandboxId === sandbox.sandboxId)
@@ -50,9 +61,9 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
     [t('panel.status'), t(sandbox.state === 'running' ? 'panel.running' : sandbox.state === 'paused' ? 'panel.paused' : 'panel.unknown')],
     [t('panel.remaining'), sandbox.state === 'running' ? duration(expiry - now, t) : '—'],
   ]
-  if (sandbox.state === 'unknown') {
-    if (sandbox.lastState) rows.push([t('panel.lastState'), t(sandbox.lastState === 'running' ? 'panel.running' : 'panel.paused')])
-    if (Number.isFinite(expiry)) rows.push([t('panel.endAt'), new Date(expiry).toLocaleString()])
+  if (Number.isFinite(expiry)) rows.push([t('panel.endAt'), new Date(expiry).toLocaleString()])
+  if (sandbox.state === 'unknown' && sandbox.lastState) {
+    rows.push([t('panel.lastState'), t(sandbox.lastState === 'running' ? 'panel.running' : 'panel.paused')])
   }
   return (
     <div style={{
@@ -68,6 +79,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
         ))}
       </dl>
       {sandbox.state === 'unknown' && <span>{t('panel.retrying')}</span>}
+      {sandbox.state === 'paused' && <span>{t('panel.pausedStorage')}</span>}
+      {sandbox.state === 'paused' && <span>{t('panel.autoResumeHint')}</span>}
       {current.length > 0 && (
         <div>
           {t('panel.current')}
@@ -80,55 +93,127 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
           ))}
         </div>
       )}
-      {selectionId && sandbox.state !== 'unknown' && (
-        <Controls key={selectionId} t={t} canPause={sandbox.state === 'running'} id={sandbox.sandboxId}
-          run={(action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)} />
+      <SandboxSelector sessionId={frame.sessionId} list={list} connect={connect} create={create} t={t} />
+      {selectionId && (
+        <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
+          run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
+      )}
+      {selectionId && taskRemote && sandbox.state === 'running' && (
+        <TaskMenu key={'tasks-' + selectionId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
+          selectionId={selectionId} endAt={sandbox.endAt} remote={taskRemote} locale={taskLocale()} />
       )}
       <SandboxCli sandbox={sandbox} t={t} />
     </div>
   )
 }
 
-function Controls({ run, canPause, t, id }: {
-  run: (action: PanelAction, signal: AbortSignal) => ReturnType<PanelRemote['manage']>
-  canPause: boolean
+function Controls({ run, state, endAt, t, id }: {
+  run: (action: PanelAction, timeoutMs: number, signal: AbortSignal) => ReturnType<PanelRemote['manage']>
+  state: string
+  endAt: string
   id: string
   t: PanelTranslate
 }) {
   const lock = useRef(false)
-  const [confirm, setConfirm] = useState(false)
+  const [confirmDestroy, setConfirmDestroy] = useState(false)
+  const [confirmShortening, setConfirmShortening] = useState(false)
+  const [renewOpen, setRenewOpen] = useState(false)
+  const [durationChoice, setDurationChoice] = useState('30')
+  const [customMinutes, setCustomMinutes] = useState('30')
   const [pending, setPending] = useState<PanelAction>()
   const [message, setMessage] = useState<E2bSettingsKey>()
-  async function submit(action: PanelAction) {
+  const lastConfirmedState = useRef(state)
+  useEffect(() => {
+    if (state === 'running' && lastConfirmedState.current === 'paused') setMessage('panel.resumed')
+    if (state === 'running' || state === 'paused') lastConfirmedState.current = state
+  }, [state])
+  const durationMinutes = durationChoice === 'custom' ? customMinutes : durationChoice
+  const estimate = renewalEstimate(durationMinutes, endAt)
+  async function submit(action: PanelAction, timeoutMs = 0) {
     if (lock.current) return
     lock.current = true
+    let completed = false
     setPending(action)
     setMessage(undefined)
     try {
-      const result = await run(action, AbortSignal.timeout(35_000))
-      if (!result.ok || result.value === 'failed') setMessage('panel.manageFailed')
+      const result = await run(action, timeoutMs, AbortSignal.timeout(35_000))
+      if (!result.ok) {
+        const error = (result as unknown as { error?: { code?: string } }).error
+        setMessage(error?.code === 'remote-access/denied' ? 'panel.manageDenied' : 'panel.manageOffline')
+      }
+      else if (result.value === 'failed') setMessage('panel.manageFailed')
       else if (result.value === 'busy') setMessage('panel.busy')
       else if (result.value === 'stale') setMessage('panel.stale')
-    } catch { setMessage('panel.manageFailed') }
+      else if (result.value === 'denied') setMessage('panel.manageDenied')
+      else if (result.value === 'rejected') setMessage('panel.manageRejected')
+      else if (result.value === 'offline') setMessage('panel.manageOffline')
+      else if (action === 'renew') {
+        setMessage('panel.renewed')
+        completed = true
+      }
+    } catch (error) {
+      const code = (error as { code?: string })?.code
+      setMessage(code === 'remote-access/denied' ? 'panel.manageDenied' : 'panel.manageOffline')
+    }
     finally {
       lock.current = false
       setPending(undefined)
-      setConfirm(false)
+      if (action === 'destroy') setConfirmDestroy(false)
+      if (action === 'renew' && completed) {
+        setRenewOpen(false)
+        setConfirmShortening(false)
+      }
     }
   }
   return <>
-    {confirm && <div role="alert">{t('panel.destroyWarning')} <code>{id}</code></div>}
+    {confirmDestroy && <div role="alert">{t('panel.destroyWarning')} <code>{id}</code></div>}
+    {renewOpen && <div role="group" aria-label={t('panel.renewTitle')} style={{ display: 'grid', gap: 6 }}>
+      <strong>{t('panel.renewTitle')} · {id}</strong>
+      <span>{t('panel.remaining')}: {duration(Date.parse(endAt) - Date.now(), t)}</span>
+      {Number.isFinite(estimate.currentExpiry) && <span>{t('panel.endAt')}: {new Date(estimate.currentExpiry).toLocaleString()}</span>}
+      <label htmlFor="e2b-renew-minutes">{t('panel.renewForMinutes')}</label>
+      <select id="e2b-renew-minutes" value={durationChoice} disabled={!!pending} onChange={event => { setDurationChoice(event.target.value); setConfirmShortening(false) }}>
+        <option value="10">10 {t('panel.minute')}</option>
+        <option value="30">30 {t('panel.minute')}</option>
+        <option value="60">1 {t('panel.hour')}</option>
+        <option value="1440">1 {t('panel.day')}</option>
+        <option value="custom">{t('panel.renewCustomMinutes')}</option>
+      </select>
+      {durationChoice === 'custom' && <>
+        <label htmlFor="e2b-renew-custom">{t('panel.renewCustomMinutes')}</label>
+        <input id="e2b-renew-custom" type="number" min="1" step="1" value={customMinutes} disabled={!!pending}
+          onChange={event => { setCustomMinutes(event.target.value); setConfirmShortening(false) }} />
+      </>}
+      {estimate.valid && <span>{t('panel.renewEstimated')}: {new Date(estimate.estimatedEnd).toLocaleString()}</span>}
+      {estimate.shortening && <div role="alert">{t('panel.renewShortens')} {duration(estimate.currentExpiry - Date.now(), t)} → {duration(estimate.timeoutMs, t)}</div>}
+      {estimate.expiryUnknown && <div role="alert">{t('panel.renewExpiryUnknown')}</div>}
+    </div>}
     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-      {canPause && !confirm && (
+      {state === 'running' && !confirmDestroy && !renewOpen && (
         <Button variant="outline" size="sm" disabled={!!pending} onClick={() => void submit('pause')}>
           {t(pending === 'pause' ? 'panel.pausing' : 'panel.pauseButton')}
         </Button>
       )}
-      {confirm && <Button size="sm" disabled={!!pending} onClick={() => setConfirm(false)}>{t('panel.cancel')}</Button>}
-      <Button variant="outline" size="sm" disabled={!!pending} style={{ color: 'var(--dsw-alias-state-error-primary)' }}
-        onClick={() => confirm ? void submit('destroy') : setConfirm(true)}>
-        {t(pending === 'destroy' ? 'panel.destroying' : confirm ? 'panel.confirmDestroy' : 'panel.destroyButton')}
-      </Button>
+      {state === 'paused' && !confirmDestroy && !renewOpen && (
+        <Button variant="outline" size="sm" disabled={!!pending} onClick={() => void submit('resume')}>
+          {t(pending === 'resume' ? 'panel.resuming' : 'panel.resumeButton')}
+        </Button>
+      )}
+      {(state === 'running' || state === 'paused') && !confirmDestroy && !renewOpen && (
+        <Button variant="outline" size="sm" disabled={!!pending} onClick={() => setRenewOpen(true)}>{t('panel.renewButton')}</Button>
+      )}
+      {renewOpen && <Button size="sm" disabled={!!pending || !estimate.valid || state === 'unknown'} onClick={() => {
+        if (estimate.confirmationRequired && !confirmShortening) setConfirmShortening(true)
+        else void submit('renew', estimate.timeoutMs)
+      }}>
+        {t(pending === 'renew' ? 'panel.renewing' : estimate.confirmationRequired && confirmShortening ? 'panel.confirmShorten' : 'panel.renewConfirm')}
+      </Button>}
+      {renewOpen && estimate.shortening && !pending && <Button variant="outline" size="sm" onClick={() => { setRenewOpen(false); setConfirmShortening(false) }}>{t('panel.keepCurrent')}</Button>}
+      {(confirmDestroy || renewOpen) && <Button variant="outline" size="sm" disabled={!!pending} onClick={() => { setConfirmDestroy(false); setRenewOpen(false); setConfirmShortening(false) }}>{t('panel.cancel')}</Button>}
+      {!renewOpen && state !== 'unknown' && <Button variant="outline" size="sm" disabled={!!pending} style={{ color: 'var(--dsw-alias-state-error-primary)' }}
+        onClick={() => confirmDestroy ? void submit('destroy') : setConfirmDestroy(true)}>
+        {t(pending === 'destroy' ? 'panel.destroying' : confirmDestroy ? 'panel.confirmDestroy' : 'panel.destroyButton')}
+      </Button>}
     </div>
     {message && <div role="status">{t(message)}</div>}
   </>

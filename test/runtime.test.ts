@@ -15,6 +15,7 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
   let failInfo = false
   let key = 'local-test-key'
   let createBody
+  let timeoutBody
   const api = createServer(async (req, res) => {
     const route = req.method + ' ' + req.url?.split('?')[0]
     calls.push(route)
@@ -27,6 +28,12 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
       let body = ''
       for await (const chunk of req) body += chunk
       createBody = JSON.parse(body)
+    }
+    if (route === 'POST /sandboxes/sb-test/timeout') {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      timeoutBody = JSON.parse(body)
+      info.endAt = new Date(Date.now() + timeoutBody.timeout * 1000).toISOString()
     }
     if (route === 'GET /sandboxes/sb-test' && failInfo) {
       res.writeHead(404).end(JSON.stringify({ code: 404, message: 'not found' }))
@@ -43,6 +50,7 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     if (!addr || typeof addr === 'string') throw new Error('Missing test address')
     const config = {
       apiUrl: 'http://127.0.0.1:' + addr.port, domain: 'mock.test', apiKeyRef: 'E2B_TEST_KEY', template: 'base', timeoutMs: 300_000,
+      timeoutAction: 'pause' as const, autoResume: true,
     }
     const ctx = new Context()
     ctx.provide('credentials', { resolve: async () => ({ value: key }) } as never)
@@ -58,10 +66,23 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     })
     expect(JSON.stringify(selected())).not.toMatch(/local-test-key|E2B_TEST_KEY|envdAccessToken|Authorization/)
     expect(selected()?.selectionId).toEqual(expect.any(String))
-    expect(createBody).toMatchObject({ templateID: 'base', timeout: 300 })
+    expect(createBody).toMatchObject({
+      templateID: 'base', timeout: 300, autoPause: true, autoPauseMemory: true, autoResume: { enabled: true },
+    })
+    const renewed = await runtime.renew(agent, 120_000, signal)
+    expect(renewed.endAt).toBe(info.endAt)
+    expect(calls).toContain('POST /sandboxes/sb-test/timeout')
+    expect(timeoutBody).toEqual({ timeout: 120 })
     expect(await runtime.pause(agent, signal)).toBe(true)
     expect(selected()?.state).toBe('paused')
     expect(await runtime.list(signal)).toMatchObject([{ state: 'paused' }])
+    await expect(runtime.withSelected(agent, signal, async sandbox => {
+      expect(sandbox.sandboxId).toBe('sb-test')
+      info.state = 'running'
+      throw new Error('file request failed after auto-resume')
+    })).rejects.toThrow('file request failed after auto-resume')
+    expect(selected()?.state).toBe('running')
+    expect(await runtime.list(signal)).toMatchObject([{ state: 'running' }])
     expect(await runtime.resume(agent, signal)).toMatchObject({ state: 'running' })
     expect(await runtime.getInfo('sb-test', signal)).toMatchObject({ sandboxId: 'sb-test' })
     expect(selected()?.state).toBe('running')
@@ -83,6 +104,10 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     expect(runtime.panel.snapshot('other').sandbox).toMatchObject({
       sandboxId: 'sb-test', templateId: 'base', state: 'running', provider: 'custom', endAt: info.endAt,
     })
+    expect(await runtime.selected(agent, signal)).toBe(await runtime.selected(other, signal))
+    await runtime.pause(agent, signal)
+    await runtime.resume(agent, signal)
+    expect(await runtime.selected(agent, signal)).toBe(await runtime.selected(other, signal))
     expect(await runtime.destroy(agent, signal)).toBe(true)
     expect(selected()).toBeNull()
     expect(runtime.panel.snapshot('other').sandbox).toBeNull()
@@ -183,6 +208,69 @@ it.each([403, 500])('rejects HTTP %i without exposing the API key or selecting t
     api.closeAllConnections()
   }
 })
+
+it.each(['agent', 'panel'] as const)(
+  'redacts a create follow-up error returned through the %s entry point and preserves the prior selection', async entryPoint => {
+    const key = 'fake-host-api-key-for-create-follow-up-test'
+    const routes: string[] = []
+    const api = createServer((req, res) => {
+      const route = req.method + ' ' + req.url?.split('?')[0]
+      routes.push(route)
+      res.setHeader('content-type', 'application/json')
+      if (req.headers['x-api-key'] !== key) {
+        res.writeHead(401).end(JSON.stringify({ code: 401, message: 'invalid credentials' }))
+        return
+      }
+      if (route === 'GET /sandboxes/sb-created') {
+        res.writeHead(403).end(JSON.stringify({
+          code: 403, message: 'access denied for x-api-key ' + key,
+        }))
+        return
+      }
+      if (route === 'DELETE /sandboxes/sb-created') {
+        res.end(JSON.stringify({ success: true }))
+        return
+      }
+      const sandboxId = route.includes('sb-existing') ? 'sb-existing' : 'sb-created'
+      res.end(JSON.stringify({
+        sandboxID: sandboxId, templateID: 'base', state: 'running', envdVersion: '0.5.7',
+        startedAt: '2026-01-01T00:00:00Z', endAt: '2026-01-01T00:05:00Z',
+      }))
+    })
+    api.listen(0, '127.0.0.1')
+    await once(api, 'listening')
+    try {
+      const addr = api.address()
+      if (!addr || typeof addr === 'string') throw new Error('Missing test address')
+      const ctx = new Context()
+      ctx.provide('credentials', { resolve: async () => ({ value: key }) } as never)
+      const runtime = new SandboxRuntime(ctx, () => ({
+        apiUrl: 'http://127.0.0.1:' + addr.port, domain: 'mock.test', apiKeyRef: 'E2B_TEST_KEY',
+        template: 'base', timeoutMs: 300_000,
+      }))
+      const agent = { session: { id: 'create-follow-up-' + entryPoint } } as Agent
+      const signal = new AbortController().signal
+      await runtime.connect(agent, 'sb-existing', signal)
+
+      const error = await (entryPoint === 'agent'
+        ? runtime.create(agent, undefined, signal)
+        : runtime.createForSession(String(agent.session.id), signal)).catch(value => value)
+      expect(error).toBeInstanceOf(Error)
+      expect(error.name).toBe('unauthorized')
+      expect(error.message).toContain('service authorization is missing or insufficient')
+      expect(error.message).toContain('[redacted]')
+      expect(error.message).not.toContain(key)
+      expect(error.stack).not.toContain(key)
+      expect(routes).toContain('DELETE /sandboxes/sb-created')
+      expect(routes.filter(route => route === 'DELETE /sandboxes/sb-created')).toHaveLength(1)
+      expect(runtime.panel.snapshot(String(agent.session.id)).sandbox?.sandboxId).toBe('sb-existing')
+      runtime.dispose()
+    } finally {
+      api.close()
+      api.closeAllConnections()
+    }
+  },
+)
 
 it('does not select a sandbox after the owning session is disposed in flight', async () => {
   const calls: string[] = []
