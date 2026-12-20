@@ -2,7 +2,7 @@
 
 - 任务码  `2ada14b1`
 - 派发基线  `de2420c10a4af428c26e3912d75345841a59ca27`
-- 当前同步主线  `origin/main` `e8778778026f90f10ec5cefbb2028f720ad9852a`，含 #5 后台任务和 #12 设置入口，正在原分支完成合并
+- 当前同步主线  `origin/main` `e8778778026f90f10ec5cefbb2028f720ad9852a`，含 #5 后台任务和 #12 设置入口，已并入候选 `bd863da67d401cadd04a97b18b8564941c69d0da`
 - 分支  `codex/issue-2-2ada14b1`
 - Worktree  `e2b-issue-2-2ada14b1`
 - 执行会话  `执行会话 #2 · 命令实时输出与停止 · 2ada14b1`
@@ -336,4 +336,4 @@ E2B 沙箱  [当前选择 sbx-a ▼]
 切换到 sbx-b 后，sbx-a 的输出详情与 Stop 消失；后台进程由任务记录和任务入口管理。
 ```
 
-沿用第二轮真实 DSH 的目标一、二证据、r3 的重连与新选择现场证据，以及 Box 上真实 Remote policy/Gateway 和 E2B 2.51 CommandHandle 的授权、缓存和内存证据。本次补充 #12 Panel Remote connect 的授权拒绝与重连后旧命令失效回归，以及详情在命令结束、收起和重新展开时的输出与退出码检查。本次本机快速测试结果和 merge commit SHA 在 Box 申请前回填。新合并尚未经过 Box 重测。Box 需从 GitHub 拉取原分支最新头，执行 npm ci、Issue #2 专项、全量测试、typecheck、build 和 dist 无漂移核对。若构建改动 dist，由 Box 生成并取回，之后再对分支最新头复验。r3 inconclusive 历史与 r4 `v2ada14b1r4` FIFO 排位保持不变，本轮未启动 Desktop。
+沿用第二轮真实 DSH 的目标一、二证据、r3 的重连与新选择现场证据，以及 Box 上真实 Remote policy/Gateway 和 E2B 2.51 CommandHandle 的授权、缓存和内存证据。本次补充 #12 Panel Remote connect 的授权拒绝与重连后旧命令失效回归，以及详情在命令结束、收起和重新展开时的输出与退出码检查。候选 merge commit 为 `bd863da67d401cadd04a97b18b8564941c69d0da`。本机相关专项 10 个文件 98/98 通过，真实 SDK 分片 UTF-8 专项 1/1 通过，`git diff --check` 通过。Box 需从 GitHub 拉取原分支最新头，执行 `npm ci`、Issue #2 专项、全量测试、typecheck、build 和 dist 无漂移核对。若构建改动 dist，由 Box 生成并取回，之后再对分支最新头复验。r3 inconclusive 历史与 r4 `v2ada14b1r4` FIFO 排位保持不变，本轮未启动 Desktop。
