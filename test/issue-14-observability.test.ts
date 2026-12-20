@@ -42,7 +42,7 @@ it('reports an empty metrics window explicitly', async () => {
 
 it('preserves partial metrics samples and identifies exactly which fields are missing', async () => {
   const sandbox = {
-    getMetrics: vi.fn(async () => [{ timestamp: new Date('2026-12-20T10:00:00Z'), cpuUsedPct: 5 }]),
+    getMetrics: vi.fn(async () => [{ timestamp: new Date(1500), cpuUsedPct: 5 }]),
     getInfo: vi.fn(async () => ({ sandboxId: 'sb-current', cpuCount: 1 })),
   } as unknown as Sandbox
   const result = await queryMetrics(sandbox, 'sb-current', { start: 1000, end: 2000 }, new AbortController().signal)
@@ -129,4 +129,191 @@ it('reports Aliyun compatibility, SLS configuration and aggregate usage as disti
     .toMatchObject({ kind: 'logs', status: 'not-configured', source: 'Aliyun SLS' })
   expect(unavailableObservation({ ...base, kind: 'usage' }, 'sb-current', 'aliyun', '2026-12-20T10:00:00Z'))
     .toMatchObject({ kind: 'usage', status: 'not-configured', source: 'Aliyun GetResourceUsage', range })
+})
+
+it('sorts samples, clips the half-open interval and preserves zero without inventing negative values', async () => {
+  const sandbox = {
+    getMetrics: vi.fn(async () => [
+      { timestamp: new Date(1800), cpuUsedPct: 0, memUsed: -1, diskUsed: NaN },
+      { timestamp: new Date(1200), cpuUsedPct: 8 },
+      { timestamp: new Date(999), cpuUsedPct: 99 },
+      { timestamp: new Date(2000), cpuUsedPct: 99 },
+    ]),
+    getInfo: vi.fn(async () => ({ sandboxId: 'sb-current', cpuCount: 2, memoryMB: 2048 })),
+  } as unknown as Sandbox
+  const result = await queryMetrics(sandbox, 'sb-current', { start: 1000, end: 2000 }, new AbortController().signal)
+  expect(result.samples).toEqual([
+    { timestamp: new Date(1200).toISOString(), cpuPercent: 8 },
+    { timestamp: new Date(1800).toISOString(), cpuPercent: 0 },
+  ])
+})
+
+it('preserves separately retrieved allocation when samples fail', async () => {
+  const sandbox = {
+    getMetrics: vi.fn(async () => { throw { statusCode: 403 } }),
+    getInfo: vi.fn(async () => ({ sandboxId: 'sb-current', cpuCount: 2, memoryMB: 2048 })),
+  } as unknown as Sandbox
+  const result = await queryMetrics(sandbox, 'sb-current', { start: 1000, end: 2000 }, new AbortController().signal)
+  expect(result).toMatchObject({ status: 'permission-denied', allocation: { cpuCount: 2, memoryMB: 2048 }, allocationUnavailable: false })
+})
+
+it.each([{}, [{ timestamp: 'invalid' }], [{ timestamp: new Date(NaN) }]])(
+  'reports malformed metric responses as failures rather than empty windows', async value => {
+    const sandbox = {
+      getMetrics: vi.fn(async () => value), getInfo: vi.fn(async () => ({ sandboxId: 'sb-current' })),
+    } as unknown as Sandbox
+    await expect(queryMetrics(sandbox, 'sb-current', { start: 1000, end: 2000 }, new AbortController().signal))
+      .resolves.toMatchObject({ status: 'failed', samples: [] })
+  },
+)
+
+it('rejects mismatched allocation identity', async () => {
+  const sandbox = {
+    getMetrics: vi.fn(async () => [{ timestamp: new Date(1500), cpuUsedPct: 8 }]),
+    getInfo: vi.fn(async () => ({ sandboxId: 'sb-other', cpuCount: 2, memoryMB: 2048 })),
+  } as unknown as Sandbox
+  const result = await queryMetrics(sandbox, 'sb-current', { start: 1000, end: 2000 }, new AbortController().signal)
+  expect(result).toMatchObject({ status: 'failed', samples: [] })
+  expect(result.allocation).toBeUndefined()
+})
+
+it.each([
+  { sandboxID: 'sb-other' },
+  { fields: { sandboxId: 'sb-other' } },
+  { fields: { sandbox_id: 'sb-other' } },
+])('rejects the entire logs page on conflicting sandbox identity', async identity => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ logs: [
+    { timestamp: new Date(1500).toISOString(), level: 'info', message: 'current' },
+    { timestamp: new Date(1500).toISOString(), level: 'info', message: 'other', ...identity },
+  ] })))
+  const result = await queryLogs('https://api.e2b.app', 'test-key', 'sb-current', { start: 1000, end: 2000 }, '', new AbortController().signal)
+  expect(result).toMatchObject({ status: 'failed', logs: [] })
+  expect(JSON.stringify(result)).not.toContain('other')
+})
+
+it('locally filters keyword and interval, sorts logs, redacts the key and disallows redirects', async () => {
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ logs: [
+    { timestamp: new Date(1800).toISOString(), level: 'info', message: 'build test-key', fields: { sandboxID: 'sb-current' } },
+    { timestamp: new Date(1200).toISOString(), level: 'info', message: 'build early' },
+    { timestamp: new Date(1300).toISOString(), level: 'info', message: 'unrelated' },
+    { timestamp: new Date(2000).toISOString(), level: 'info', message: 'build outside' },
+  ] })))
+  const result = await queryLogs('https://api.e2b.app', 'test-key', 'sb-current', { start: 1000, end: 2000 }, 'build', new AbortController().signal)
+  expect(result.logs.map(log => log.message)).toEqual(['build early', 'build [REDACTED]'])
+  expect(fetchMock.mock.calls[0][1]?.redirect).toBe('error')
+  expect(JSON.stringify(result)).not.toContain('test-key')
+})
+
+it('rejects malformed log records instead of reporting no records', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ logs: [
+    { timestamp: 'invalid', level: 'info', message: 'bad timestamp' },
+  ] })))
+  await expect(queryLogs('https://api.e2b.app', 'test-key', 'sb-current', { start: 1000, end: 2000 }, '', new AbortController().signal))
+    .resolves.toMatchObject({ status: 'failed', logs: [] })
+})
+
+it('propagates cancellation and never starts cancelled requests', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  const fetchMock = vi.spyOn(globalThis, 'fetch')
+  const sandbox = { getMetrics: vi.fn(), getInfo: vi.fn() } as unknown as Sandbox
+  await expect(queryMetrics(sandbox, 'sb-current', { start: 1, end: 2 }, controller.signal)).rejects.toThrow()
+  await expect(queryLogs('https://api.e2b.app', 'test-key', 'sb-current', { start: 1, end: 2 }, '', controller.signal)).rejects.toThrow()
+  expect(fetchMock).not.toHaveBeenCalled()
+  expect(sandbox.getMetrics).not.toHaveBeenCalled()
+})
+
+it('marks a full logs page as potentially truncated', async () => {
+  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ logs: Array.from({ length: 1000 }, () => ({
+    timestamp: new Date(1500).toISOString(), level: 'info', message: 'line',
+  })) })))
+  await expect(queryLogs('https://api.e2b.app', 'test-key', 'sb-current', { start: 1000, end: 2000 }, '', new AbortController().signal))
+    .resolves.toMatchObject({ status: 'ready', truncated: true })
+})
+
+it('builds explicit metric and completed-hour usage intervals without local-time ambiguity', async () => {
+  const { observationRange } = await import('../src/client/observability-range.js')
+  const now = Date.parse('2026-12-20T10:35:00Z')
+  expect(observationRange('metrics', 30 * 60_000, '', '', now))
+    .toEqual({ start: now - 30 * 60_000, end: now })
+  expect(observationRange('usage', 6 * 60 * 60_000, '', '', now))
+    .toEqual({ start: Date.parse('2026-12-20T04:00:00Z'), end: Date.parse('2026-12-20T10:00:00Z') })
+  expect(observationRange('usage', -1, '2026-12-20T04:00', '2026-12-20T10:00', now))
+    .toEqual({ start: Date.parse('2026-12-20T04:00:00Z'), end: Date.parse('2026-12-20T10:00:00Z') })
+  expect(observationRange('usage', -1, '2026-12-20T04:30', '2026-12-20T10:00Z', now)).toBeUndefined()
+  expect(observationRange('logs', -1, '2026-12-12T10:00Z', '2026-12-20T10:00Z', now)).toEqual({
+    start: Date.parse('2026-12-12T10:00:00Z'), end: Date.parse('2026-12-20T10:00:00Z'),
+  })
+  expect(observationRange('usage', -1, '2026-12-12T10:00Z', '2026-12-20T10:00Z', now)).toBeUndefined()
+  expect(observationRange('metrics', -1, '2026-12-20T10:36Z', '2026-12-20T11:00Z', now)).toBeUndefined()
+})
+
+it('renders metrics with separate allocation, sample timestamps, source and a monospaced chart', async () => {
+  const { ObservationResultView } = await import('../src/client/observability-result.js')
+  const { observationZh } = await import('../src/client/observability-copy.js')
+  const { isValidElement } = await import('react')
+  const view = ObservationResultView({
+    result: {
+      kind: 'metrics', status: 'ready', source: 'E2B Sandbox API', sandboxId: 'sb-current',
+      queriedAt: '2026-12-20T10:00:00.000Z', range: { start: 1000, end: 2000 },
+      allocation: { cpuCount: 2, memoryMB: 2048 }, samples: [{
+        timestamp: '2026-12-20T09:59:00.000Z', cpuPercent: 25, memoryUsedBytes: 1024 ** 3,
+      }], missingFields: ['memoryTotalBytes'],
+    },
+    t: key => observationZh[key],
+  })
+  const elements: Array<{ props: Record<string, unknown>, type: unknown }> = []
+  const text = (node: unknown): string => {
+    if (Array.isArray(node)) return node.map(text).join('')
+    if (isValidElement(node)) {
+      const element = node as { props: Record<string, unknown>, type: unknown }
+      elements.push(element)
+      if (typeof element.type === 'function') return text((element.type as (props: unknown) => unknown)(element.props))
+      return text(element.props.children)
+    }
+    return typeof node === 'string' || typeof node === 'number' ? String(node) : ''
+  }
+  const content = text(view)
+  expect(content).toContain('E2B Sandbox API')
+  expect(content).toContain('2 vCPU')
+  expect(content).toContain('2026-12-20')
+  expect(content).toContain('最新样本缺少字段')
+  expect(elements.some(element => element.type === 'pre' && element.props['aria-label'] === observationZh['obs.cpuChart'])).toBe(true)
+})
+
+it('renders log access states and aggregate usage disclaimer with a real scope and API units', async () => {
+  const { ObservationResultView } = await import('../src/client/observability-result.js')
+  const { observationZh } = await import('../src/client/observability-copy.js')
+  const { isValidElement } = await import('react')
+  const renderText = (result: Parameters<typeof ObservationResultView>[0]['result']) => {
+    const view = ObservationResultView({ result, t: key => observationZh[key] })
+    const visit = (node: unknown): string => {
+      if (Array.isArray(node)) return node.map(visit).join('')
+      if (isValidElement(node)) {
+        const element = node as { type: unknown, props: Record<string, unknown> }
+        return typeof element.type === 'function'
+          ? visit((element.type as (props: unknown) => unknown)(element.props))
+          : visit(element.props.children)
+      }
+      return typeof node === 'string' || typeof node === 'number' ? String(node) : ''
+    }
+    return visit(view)
+  }
+  const logs = renderText({
+    kind: 'logs', status: 'permission-denied', source: 'Aliyun SLS', sandboxId: 'sb-current',
+    queriedAt: '2026-12-20T10:00:00.000Z', range: { start: 1000, end: 2000 }, keyword: 'timeout',
+    logs: [], truncated: false, message: 'log:GetLogStoreLogs', requiredCapability: 'log:GetLogStoreLogs',
+  })
+  expect(logs).toContain('权限不足')
+  expect(logs).toContain('timeout')
+  const usage = renderText({
+    kind: 'usage', status: 'ready', source: 'Aliyun GetResourceUsage', queriedAt: '2026-12-20T10:00:00.000Z',
+    range: { start: 1000, end: 2000 }, aggregateScope: 'Team team-current',
+    measurements: [{ dimension: 'teamID', dimensionValue: 'team-current', usageName: 'activeVCPU', unit: 'CoreSecond', total: 3600, buckets: [] }],
+    missingUsageNames: ['totalDisk'], message: 'Team aggregate',
+  })
+  expect(usage).toContain('Team team-current')
+  expect(usage).toContain('3600 CoreSecond')
+  expect(usage).toContain('不代表任何单个沙箱')
+  expect(usage).toContain('totalDisk')
 })

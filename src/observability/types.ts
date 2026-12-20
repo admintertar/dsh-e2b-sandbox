@@ -65,6 +65,7 @@ export interface UsageResult {
   readonly range: TimeRange
   readonly aggregateScope?: string
   readonly measurements?: readonly UsageMeasurement[]
+  readonly missingUsageNames?: readonly string[]
   readonly message: string
   readonly requiredCapability?: string
 }
@@ -82,7 +83,7 @@ export interface UsageMeasurement {
   readonly dimensionValue: string
   readonly usageName: string
   readonly unit: string
-  readonly total: number
+  readonly total?: number
   readonly buckets: readonly UsageBucket[]
 }
 
