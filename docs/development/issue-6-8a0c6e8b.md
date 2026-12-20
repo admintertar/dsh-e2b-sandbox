@@ -62,7 +62,7 @@
 - 新增 src/runtime/pty-provider.ts，将 E2B 2.51 Sandbox.pty API 适配为长连接字节事件，并显式传 timeoutMs: 0、requestTimeoutMs/signal。
 - 新增 src/runtime/pty-pool.ts，按 connection + sandbox + selection 管理多个 PTY，负责 create/connect、订阅、lease、send/resize/kill/disconnect 和清理。
 - 新增 src/pty-wire.ts 与 src/pty-remote.ts，定义严格的 PTY descriptor、output frame、heartbeat、lease/result 和流生命周期。
-- 新增 src/client/pty-source.ts、src/client/pty-terminal.tsx，独立于 PanelSnapshot 订阅字节、合并连接状态并渲染 tabs/input/resize/重连/接管/失效。
+- 新增 src/client/pty-source.ts、src/client/pty-terminal.tsx 与 xterm 视图模块，独立于 PanelSnapshot 订阅字节、合并连接状态并渲染 tabs/input/resize/重连/接管/失效。
 - 最小修改 src/runtime.ts、src/runtime/lifecycle.ts、src/index.ts、src/client/session-panel.ts、src/client/panel-details.tsx、src/client/locales.ts 进行接线。
 - 新增不超过 600 行的 PTY core/provider/remote/client 测试文件。
 
@@ -77,7 +77,7 @@
 
 - 不实现 #2 的普通命令实时输出、#5 的后台任务 manager 或 #7 的 Web 预览。
 - 不修改 e2b_run_command 结果契约、普通命令超时、现有生命周期按钮协议或文件工具。
-- 不引入终端第三方渲染器或新的依赖，先用原生文本/textarea 和现有 UI primitives。
+- 仅为满足 ANSI/VT 控制序列、IME、粘贴和终端 cell resize 加入 xterm.js 与 fit addon，不引入其他服务商、持久化或泛化 UI 依赖。
 - 不在本轮增加未被 Issue 要求的多服务商性能基准、持久化 PTY 历史或远端日志存储。
 
 ## 模块和接口设计
@@ -90,7 +90,7 @@ pty-pool 以 connection/sandbox/selection 为资源边界，tab 是独立 PID。
 
 pty-wire 通过 JSON-safe metadata 传输身份和状态，通过 byte codec 传输 output/input bytes，并携带 sequence、kind=data|heartbeat|closed|status 和 reason。pty-remote 对每个 session 检查 remote access，长流仅受调用 signal 和 runtime lifetime 控制，心跳帧保持连接，关闭时完成 generator。
 
-pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence 和状态，忽略 foreign/stale frames，断线指数重连同一 identity。pty-terminal.tsx 用原生 textarea 接收中文、粘贴和 Ctrl+C 字节，用 ResizeObserver 发送 cols/rows，pre 显示按序输出，并对 lease/paused/expired/invalid 状态禁用输入。
+pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence 和状态，忽略 foreign/stale frames，断线指数重连同一 identity，手动重连会替换旧观察者，服务端拒绝旧 lease 后回到只读。pty-terminal.tsx 通过 xterm.js 处理 ANSI/VT、中文 IME、粘贴和 Ctrl+C，fit addon 根据真实 cell 尺寸发送 cols/rows，并对 lease/paused/expired/invalid 状态禁用输入。sandbox/selection 改变时重建视图，避免旧 PTY 首帧残留。
 
 ## 保留行为
 
@@ -124,7 +124,7 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 | --- | --- | --- | --- | --- |
 | 快速检查 | core 状态机、lease 代际、UTF-8/ANSI bytes、sequence 和 resize | npx vitest run test/pty-core.test.ts、git diff --check、行数检查 | 纯逻辑专项通过且文件行数符合限制 | 本机 |
 | 专项测试 | provider create/connect/send/resize/kill、disconnect 不杀进程、长 timeout、remote heartbeat/close/reconnect、selection/lifecycle fencing | npx vitest run test/pty-provider.test.ts test/pty-remote.test.ts test/pty-lifecycle.test.ts | 伪 SDK 字节顺序、权限、租约和清理场景全通过 | Box |
-| Client 测试 | tabs、输入/粘贴/Ctrl+C、resize、重连、接管、paused/expired/invalid 状态 | npx vitest run test/pty-terminal.test.tsx | UI harness 能观察完整状态和按钮行为 | Box |
+| Client 测试 | tabs、xterm ANSI/IME/粘贴/Ctrl+C、fit resize、重连、接管、租约过期、paused/expired/invalid 状态 | npx vitest run test/pty-source.test.ts test/pty-terminal.test.tsx | source 与 UI harness 能观察完整状态和按钮行为 | Box |
 | 全量测试 | 既有 #2/#5/lifecycle/panel 回归 | npm ci && npm test | 全量通过 | Box |
 | 类型与构建 | 类型、bundle、dist | npm run build（含 typecheck）与 git diff --exit-code HEAD -- dist | 通过且跟踪 dist 无漂移 | Box |
 | Desktop 验收 | 真实 DSH Agent 消息打开多个 PTY，中文/ANSI/Ctrl+C/resize，断线重连，readonly/接管/交还，暂停/恢复/过期 | 按 FIFO 取得 Desktop 后启动 DSH 0.3.0-rc.4 | 逐项记录通过/未通过/未验证并释放 Desktop | 本机验收会话 |
@@ -142,7 +142,7 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 - E2B PTY timeoutMs 默认 60 秒，必须显式设置长时值并保留 onData 的原始 Uint8Array，不能把流转成普通字符串后再拼接。
 - SDK connect(pid) 只能证明服务端 PID 可连接，插件仍需用 selection/connection/sandbox identity 和公开状态核验避免 PID 重用。Commands.list 可提供 pid、cmd、args、envs、cwd，但没有显式 PTY 标记。
 - 真实 E2B 凭据、服务商暂停能力和 Desktop 网络中断条件可能不可用。缺少条件时只记录未验证，不把 mock 结论写成真实通过。
-- UI 使用原生 textarea/pre，未引入 xterm 等额外依赖，ANSI 控制序列以字节保留并由浏览器文本区显示，真实渲染差异留给 Desktop 验收。
+- 原生 pre 只能保留 ANSI 字节，不能执行屏幕控制语义；计划用 xterm.js 和 fit addon 处理控制序列、IME 与实际 cell 尺寸，真实 Agent/UI 交互仍需 Desktop 验收。
 
 ## 开发记录
 
@@ -150,6 +150,7 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | 需求梳理/审计 | 核对 Issue #6/#1/#2/#5/#15、AGENTS、origin/main caa13f1、源码/测试/dist；确认无 PTY 现状并识别 #2/#5 共享 selection/lifecycle 入口 | 只读审计、wc -l、GitHub issue JSON、E2B 2.51 类型与实现 | 推送文档并同步 Issue/看板，随后按本设计实现独立模块 |
 | 2026-12-20 | 实现中 | 新增 pty-core/provider/pool、独立 pty wire/remote、client source/terminal、locale 和生命周期接线；原始 Uint8Array base64 传输、sequence/heartbeat、连接身份核验、独占租约/接管、pause/resume/destroy/dispose 清理已实现 | 本机 `vitest run test/pty-core.test.ts test/pty-wire.test.ts test/pty-pool.test.ts` 10/10；`tsc --noEmit` 通过；生产文件均低于 400 行，测试文件低于 600 行 | 推送候选 SHA，申请 Box 完成全量测试、构建和 dist 核对 |
+| 2026-12-20 | 修复/客户端验收补齐 | 本机独立安装依赖后复现 PTY pool 首次观察无状态帧导致测试超时，补当前 snapshot 状态回放；`pty-remote.ts` 改为显式应用 Remote 元数据，排除 Vitest 装饰器语法解析失败。UI 只读审查发现 pre 无 ANSI/VT 解释、IME 中间事件、外层 resize 和重连/租约过期状态缺口，调整为 xterm.js 与 fit addon 并补 source/UI 测试计划 | `npm test -- test/pty-core.test.ts test/pty-pool.test.ts test/pty-remote.test.ts test/pty-wire.test.ts test/runtime.test.ts test/panel-lifecycle.test.ts test/credential-refs.test.ts` 7 个文件、48 项通过；`npm run typecheck` 通过。旧的失败完整错误记录为 `test/pty-pool.test.ts:43` 超时 | 完成 xterm/source 修复和专项测试，再推送最新分支头让 main2 重跑全量验证 |
 
 ## 交接结论
 
