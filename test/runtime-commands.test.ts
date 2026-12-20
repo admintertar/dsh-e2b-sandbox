@@ -46,6 +46,40 @@ it('runs two commands independently and stops only the selected handle', async (
   expect(output.snapshot(second)?.status).toBe('done')
 })
 
+it('waits for an in-flight Stop before reporting success to a second caller', async () => {
+  const output = new CommandOutputStore()
+  const manager = new CommandManager(output)
+  const killed = Promise.withResolvers<boolean>()
+  const completed = Promise.withResolvers<{ exitCode: number; stdout: string; stderr: string }>()
+  const started = Promise.withResolvers<void>()
+  const kill = vi.fn(() => killed.promise)
+  const sandbox = { commands: { async start() {
+    started.resolve()
+    return { _stdout: '', _stderr: '', kill, wait: () => completed.promise }
+  } } } as unknown as Sandbox
+  const target: CommandTarget = { sessionId: 's', sandboxId: 'A', selectionId: 'sel', commandId: 'double-stop' }
+  const command = manager.run(sandbox, target, 'A', undefined, new AbortController().signal, () => true,
+    error => error instanceof Error ? error : new Error(String(error)))
+  await started.promise
+  await vi.waitFor(() => expect(output.snapshot(target)?.status).toBe('running'))
+  const firstStop = manager.stop(target, new AbortController().signal, () => true, () => true)
+  await vi.waitFor(() => expect(kill).toHaveBeenCalledTimes(1))
+  let secondSettled = false
+  const secondStop = manager.stop(target, new AbortController().signal, () => true, () => true).then(result => {
+    secondSettled = true
+    return result
+  })
+  await Promise.resolve()
+  expect(secondSettled).toBe(false)
+
+  killed.resolve(true)
+  await expect(firstStop).resolves.toBe('ok')
+  await expect(secondStop).resolves.toBe('ok')
+  expect(kill).toHaveBeenCalledTimes(1)
+  completed.resolve({ exitCode: 137, stdout: '', stderr: '' })
+  await expect(command).resolves.toMatchObject({ exitCode: 137 })
+})
+
 it('keeps a command running when its output watcher closes', async () => {
   const output = new CommandOutputStore()
   const manager = new CommandManager(output)

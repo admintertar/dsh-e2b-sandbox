@@ -201,3 +201,18 @@ E2B 沙箱                                                    ①
 
 本机专属工作树没有 `node_modules`，未运行本机 Vitest、typecheck 或 build。Box 首轮对 `c1388ef174c53b4ffa9ccb4210faa5aea15b047c` 完成 `npm ci` 后运行 Issue #2 专项，7 个测试文件中 4 个通过、3 个失败，69/78 项通过。`test/client-panel.test.ts` 的 8 项失败来自旧面板快照 fixture 未提供 `commands`；`test/command-panel.test.ts` 在无 `window` 的 Box 环境加载 DSH UI primitives 失败；`test/panel-lifecycle.test.ts` 仍 spy 已不再使用的 `Sandbox.commands.run`，导致测试落到真实 E2B SDK 请求并 fetch failed。专项失败后停止，因此该候选没有运行完整 `npm test`、typecheck、build 或 dist 核对。
 本轮修复让 `SandboxDetails` 对缺少 `commands` 的历史快照使用空列表，增加 `parseSnapshot()` 归一化旧快照的直接断言，给 `command-panel.test.ts` 加入与现有 client panel 测试一致的 DSH primitives mock，并将 paused/unknown 生命周期 fixture 改为 mock `commands.start()`、stdout/stderr callback 和非零退出时的 `CommandExitError`。`git diff --check` 已通过。当前 `dist/` 仍是合并冲突时的 lifecycle-only 产物，须由 Box 从联合源码重新 build。新候选推送后，main1 需从 GitHub fetch 最新远端分支并重跑专项、全量测试、typecheck/build 与 dist 无漂移核对。修复通过后再进入 Desktop 复验队列。
+
+## 返修复验补记（2026-12-20）
+
+本补记更新当前交接状态并覆盖前文“交接结论”中的旧候选 SHA 与本轮返修后的需求状态。旧条目保留为历史记录。
+
+| 编号 | 最新证据 | 当前结论 |
+| --- | --- | --- |
+| 1 | main1 对 `6ed69963766ce0c8d007bb64e37162d29348e53a` 的专项 81/81、全量 107/107、typecheck 和 build 通过。增量输出、stdout/stderr、非零退出、错误尾部和截断均有模块测试。没有真实 E2B key | 自动化通过，真实 DSH 字节流与首帧展示待 Desktop 复验 |
+| 2 | 两个独立句柄和单命令 kill、watcher 关闭不终止命令、DSH 并发 classifier 均有 Box 自动化覆盖。真实 DSH 上次 A/B 串行原因已修为工具 classifier。本次复审发现并修正并发第二个 Stop 会提前报成功的问题 | 自动化通过，新 Stop 语义修复后的 Box 复验待执行。真实 E2B 并行、远端 stop 与 shell 子进程仍未验证 |
+| 3 | 旧快照归一化、缺片段、选择代际和 Remote 授权边界有自动化覆盖。Box 对 `6ed6996` 的 81/81 与全量 107/107 通过 | 模块级通过，真实 Host/UI 撤权、切换选择和重开待 Desktop 复验 |
+| 4 | 高输出测试和缓存约束通过自动化验证，逻辑字符串保留上界为 40,960,000 UTF-16 code units，约 78.1 MiB，另含有限分片和订阅元数据 | 插件缓存自动化通过，真实 SDK 私有缓冲与进程 RSS 未测。单个入站分片及序列化瞬时副本未量化 |
+
+main1 从 GitHub fetch 并检出 SHA `6ed69963766ce0c8d007bb64e37162d29348e53a`，tree `de0f40b0159c42968702d3f82471db2e75742372`。`npm ci`、Issue #2 七个专项文件 81/81、全量 `npm test` 11 个文件 107/107、`npm run typecheck` 与 `npm run build` 均通过。构建更新了四个受跟踪 dist 文件。Box SHA-256 为 `dist/index.js` `929cf8b82f57cc94119e2a75f8ecea348447ea252edc47f91825c25c22968121`，`dist/client.js` `dd5fc776f572b2bce05705bc8a086ba38cfe58f49264cd7b519ba2a9e8feeb1a`，`dist/index.d.ts` `b0e1465de8f4852c859934e5818baf12b2e1ed50d497519edbaa937a2765b0ef`，`dist/client.d.ts` `cd4d5a47d2e2f80adfb3a5a88d1e976482b061569ae4f1f8e2687cbd6f51be87`。这些产物已取回，本地 SHA 与 Box 一致，bundle 语法检查通过。
+
+在 `6ed6996` 之后，Stop 的并发调用现在等待正在运行的同一个 Stop attempt，再对第二个调用复核授权和选择代际。`test/runtime-commands.test.ts` 新增延迟 kill 断言。该源码和测试变化后的 Box 全量验证、build、dist 复验尚待执行。通过后停止所有 Box 进程，释放 main1 并回读 #15，再更新 Issue 和开发文档进入 Desktop FIFO。

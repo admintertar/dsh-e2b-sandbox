@@ -155,7 +155,11 @@ export class CommandManager {
     if (signal.aborted || !allowed()) return 'stale'
     const entry = [...this.commands].find(command => this.same(command.target, target))
     if (!entry || !isSelected() || !allowed()) return 'stale'
-    if (entry.stopAttempt || entry.stopping) {
+    if (entry.stopAttempt) {
+      const result = await entry.stopAttempt
+      return signal.aborted || !allowed() || !isSelected() ? 'stale' : result
+    }
+    if (entry.stopping) {
       return entry.stopReason === 'user' && !entry.handle && entry.startPromise ? 'pending' : 'ok'
     }
     entry.stopping = true

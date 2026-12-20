@@ -262,6 +262,17 @@ const en = {
 	"panel.done": "Completed",
 	"panel.failed": "Failed",
 	"panel.canceled": "Canceled",
+	"panel.showOutput": "View full output",
+	"panel.hideOutput": "Hide output",
+	"panel.stopCommand": "Stop command",
+	"panel.stoppingCommand": "Stopping command…",
+	"panel.stopPending": "Stop is queued until the command handle is ready.",
+	"panel.commandFinished": "The command had already finished.",
+	"panel.outputTruncated": "Some output was discarded to keep recent history bounded.",
+	"panel.outputMissing": "Some output fragments are missing and cannot be restored.",
+	"panel.outputDisconnected": "Output connection interrupted. Reopen to reconnect.",
+	"panel.connectingOutput": "Connecting to command output…",
+	"panel.exitCode": "Exit code",
 	"panel.duplicates": "Duplicate files found",
 	"panel.create": "Create sandbox",
 	"panel.connect": "Connect sandbox",
@@ -365,6 +376,17 @@ const zh = {
 	"panel.done": "已完成",
 	"panel.failed": "失败",
 	"panel.canceled": "已取消",
+	"panel.showOutput": "查看完整输出",
+	"panel.hideOutput": "收起输出",
+	"panel.stopCommand": "停止命令",
+	"panel.stoppingCommand": "正在停止命令…",
+	"panel.stopPending": "停止请求已排队，等待命令句柄就绪。",
+	"panel.commandFinished": "命令已在停止请求前结束。",
+	"panel.outputTruncated": "部分输出已被回收，当前只保留最近内容。",
+	"panel.outputMissing": "部分输出片段已无法恢复。",
+	"panel.outputDisconnected": "输出连接已中断，请重新展开以连接。",
+	"panel.connectingOutput": "正在连接命令输出…",
+	"panel.exitCode": "退出码",
 	"panel.duplicates": "发现重复文件",
 	"panel.create": "创建沙箱",
 	"panel.connect": "连接沙箱",
@@ -740,11 +762,15 @@ function parameter(name, typeSymbol, parse = identifier, acceptsUndefined = fals
 /** Reject incomplete frames before they reach the panel observer. */
 function parseSnapshot(value) {
 	const frame = value;
-	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
+	const commands = frame?.commands ?? [];
+	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || !Array.isArray(commands) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
 	identifier(frame.sessionId);
-	return frame;
+	return frame.commands === void 0 ? {
+		...frame,
+		commands
+	} : frame;
 }
-const panelDescriptors = [{
+const panelDescriptor = {
 	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
 	service: panelService,
 	namespace: panelService,
@@ -758,7 +784,8 @@ const panelDescriptors = [{
 		typeSymbol: "PanelSnapshot",
 		create: () => ({ parse: parseSnapshot })
 	}
-}, {
+};
+const manageDescriptor = {
 	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
 	service: panelService,
 	namespace: panelService,
@@ -778,7 +805,73 @@ const panelDescriptors = [{
 		create: () => ({ parse: panelResult }),
 		decode: panelResult
 	}
-}];
+};
+function commandStopResult(value) {
+	if (value === "ok" || value === "pending" || value === "finished" || value === "stale" || value === "failed") return value;
+	throw new TypeError("Invalid E2B command result");
+}
+function parseCommandSnapshot(value) {
+	const frame = value;
+	if (!frame || !Number.isSafeInteger(frame.firstSequence) || frame.firstSequence < 0 || !Number.isSafeInteger(frame.nextSequence) || frame.nextSequence < frame.firstSequence || !Array.isArray(frame.chunks) || frame.chunks.some((chunk) => !Number.isSafeInteger(chunk.sequence) || !Number.isSafeInteger(chunk.lastSequence) || chunk.lastSequence < chunk.sequence || chunk.stream !== "stdout" && chunk.stream !== "stderr" || typeof chunk.text !== "string")) throw new TypeError("Invalid E2B command snapshot");
+	identifier(frame.sessionId);
+	identifier(frame.sandboxId);
+	identifier(frame.selectionId);
+	identifier(frame.commandId);
+	return frame;
+}
+function commandParameters() {
+	return [
+		parameter("sessionId", "SessionId"),
+		parameter("sandboxId", "string"),
+		parameter("selectionId", "string"),
+		parameter("commandId", "string")
+	];
+}
+const panelDescriptors = [
+	panelDescriptor,
+	manageDescriptor,
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/watchCommand",
+		service: panelService,
+		namespace: panelService,
+		method: "watchCommand",
+		mode: "stream",
+		invocation: { kind: "direct" },
+		parameters: commandParameters(),
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "CommandSnapshot",
+			create: () => ({ parse: parseCommandSnapshot })
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/stopCommand",
+		service: panelService,
+		namespace: panelService,
+		method: "stopCommand",
+		invocation: { kind: "direct" },
+		parameters: commandParameters(),
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "CommandStopResult",
+			create: () => ({ parse: commandStopResult }),
+			decode: commandStopResult
+		}
+	}
+];
+// src/commands/types.ts
+/** Detect output callbacks missing from the retained sequence ranges. */
+function hasCommandOutputGap(frame) {
+	if (frame.firstSequence > 0) return true;
+	let expected = frame.firstSequence;
+	for (const chunk of frame.chunks) {
+		if (chunk.sequence > expected) return true;
+		expected = Math.max(expected, chunk.lastSequence + 1);
+	}
+	return expected < frame.nextSequence;
+}
 // src/client/panel-projection.ts
 function duration(ms, t) {
 	if (!Number.isFinite(ms)) return "—";
@@ -902,7 +995,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, commands, stopCommand, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -913,6 +1006,7 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 		return () => clearInterval(timer);
 	}, [ticking]);
 	if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null;
+	const commandFrames = frame.commands ?? [];
 	const now = Date.now();
 	const selectionId = sandbox.selectionId;
 	const current = frame.activities.filter((item) => item.status === "running" && item.sandboxId === sandbox.sandboxId);
@@ -958,11 +1052,37 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 			sandbox.state === "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.retrying") }),
 			sandbox.state === "paused" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.pausedStorage") }),
 			sandbox.state === "paused" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.autoResumeHint") }),
-			current.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [t("panel.current"), current.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
-				item.tool === "e2b_run_command" && item.commandPreview ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: ["$ ", item.commandPreview] }) : panelToolLabel(item.tool, t),
-				" · ",
-				duration(now - item.startedAt, t)
-			] }, item.id))] }),
+			(current.length > 0 || commandFrames.length > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t("panel.current"),
+				current.map((item) => item.tool === "e2b_run_command" && selectionId ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CommandDetails, {
+					sessionId: frame.sessionId,
+					sandboxId: sandbox.sandboxId,
+					selectionId,
+					commandId: item.id,
+					command: item.commandPreview ?? t("panel.run"),
+					startedAt: item.startedAt,
+					status: item.status === "running" ? "running" : "done",
+					watch: commands,
+					stop: stopCommand,
+					t
+				}, selectionId + ":" + item.id) }, item.id) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+					panelToolLabel(item.tool, t),
+					" · ",
+					duration(now - item.startedAt, t)
+				] }, item.id)),
+				commandFrames.filter((item) => item.status !== "running" && item.status !== "stopping" && !current.some((activity) => activity.id === item.commandId)).map((item) => selectionId ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CommandDetails, {
+					sessionId: frame.sessionId,
+					sandboxId: sandbox.sandboxId,
+					selectionId,
+					commandId: item.commandId,
+					command: t("panel.run"),
+					startedAt: item.startedAt,
+					status: item.status,
+					watch: commands,
+					stop: stopCommand,
+					t
+				}, selectionId + ":" + item.commandId) }, item.commandId) : null)
+			] }),
 			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Controls, {
 				t,
 				state: sandbox.state,
@@ -970,6 +1090,144 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 				id: sandbox.sandboxId,
 				run: (action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)
 			}, selectionId)
+		]
+	});
+}
+function CommandDetails({ sessionId, sandboxId, selectionId, commandId, command, startedAt, status, watch, stop, t }) {
+	const [expanded, setExpanded] = (0, react.useState)(false);
+	const [frame, setFrame] = (0, react.useState)();
+	const [message, setMessage] = (0, react.useState)();
+	const [stopping, setStopping] = (0, react.useState)(false);
+	const currentStatus = frame?.status ?? status;
+	(0, react.useEffect)(() => {
+		if (!expanded) {
+			setFrame(void 0);
+			return;
+		}
+		setFrame(void 0);
+		setMessage(void 0);
+		const abort = new AbortController();
+		(async () => {
+			try {
+				for await (const value of watch(sessionId, sandboxId, selectionId, commandId, abort.signal)) {
+					if (abort.signal.aborted) return;
+					setFrame(value);
+				}
+				if (!abort.signal.aborted) {
+					setFrame(void 0);
+					setMessage("panel.outputDisconnected");
+				}
+			} catch {
+				if (!abort.signal.aborted) {
+					setFrame(void 0);
+					setMessage("panel.outputDisconnected");
+				}
+			}
+		})();
+		return () => abort.abort();
+	}, [
+		expanded,
+		sessionId,
+		sandboxId,
+		selectionId,
+		commandId,
+		watch
+	]);
+	async function stopCommand() {
+		setStopping(true);
+		setMessage(void 0);
+		try {
+			const result = await stop(sessionId, sandboxId, selectionId, commandId, AbortSignal.timeout(15e3));
+			if (!result.ok || result.value === "failed") setMessage("panel.manageFailed");
+			else if (result.value === "pending") setMessage("panel.stopPending");
+			else if (result.value === "finished") setMessage("panel.commandFinished");
+			else if (result.value === "stale") setMessage("panel.stale");
+		} catch {
+			setMessage("panel.manageFailed");
+		} finally {
+			setStopping(false);
+		}
+	}
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			marginLeft: 12,
+			display: "grid",
+			gap: 4
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: ["$ ", command] }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					gap: 6
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					onClick: () => setExpanded((value) => !value),
+					children: t(expanded ? "panel.hideOutput" : "panel.showOutput")
+				}), currentStatus === "running" || currentStatus === "stopping" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled: stopping || currentStatus === "stopping",
+					onClick: () => void stopCommand(),
+					children: t(stopping || currentStatus === "stopping" ? "panel.stoppingCommand" : "panel.stopCommand")
+				}) : null]
+			}),
+			expanded && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CommandOutput, {
+				frame,
+				startedAt,
+				t
+			}),
+			message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: t(message)
+			})
+		]
+	});
+}
+function CommandOutput({ frame, startedAt, t }) {
+	const output = frame?.chunks.map((chunk) => "[" + chunk.stream + "] " + chunk.text).join("") ?? "";
+	const hasMissingOutput = frame && hasCommandOutputGap(frame);
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			maxHeight: 220,
+			overflow: "auto",
+			whiteSpace: "pre-wrap",
+			fontFamily: "var(--dsw-font-mono)",
+			fontSize: 12
+		},
+		children: [
+			!frame && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.connectingOutput") }),
+			frame?.historyTruncated && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: t("panel.outputTruncated")
+			}),
+			hasMissingOutput && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: t("panel.outputMissing")
+			}),
+			frame && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: output }),
+			frame?.status === "done" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t("panel.done"),
+				" · ",
+				t("panel.exitCode"),
+				" ",
+				frame.exitCode ?? 0
+			] }),
+			frame?.status === "failed" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t("panel.failed"),
+				" · ",
+				t("panel.exitCode"),
+				" ",
+				frame.exitCode ?? "—"
+			] }),
+			(frame?.status === "running" || frame?.status === "stopping") && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t(frame.status === "stopping" ? "panel.stoppingCommand" : "panel.running"),
+				" · ",
+				duration(Date.now() - startedAt, t)
+			] }),
+			frame?.status === "canceled" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("panel.canceled") })
 		]
 	});
 }
@@ -1209,7 +1467,9 @@ function registerPanel(ctx, observe) {
 	const inject = (id) => ({
 		keyedHooks: { panel: (key) => sources.get(key) },
 		panelSessionId: id,
-		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args)
+		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+		commands: (...args) => ctx.remote.e2bSandboxPanel.watchCommand(...args),
+		stopCommand: (...args) => ctx.remote.e2bSandboxPanel.stopCommand(...args)
 	});
 	ctx.slots.inject("conversation.session.panel.activity.item.status", () => ctx.slots.register({
 		name: "conversation.session.panel.activity.item.status",
