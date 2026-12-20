@@ -5,8 +5,11 @@ import { Button, StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-clie
 import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
 import { hasCommandOutputGap, type CommandSnapshot, type CommandStatus } from '../commands/types.js'
+import type { TaskRemote } from '../tasks/wire.js'
+import { TaskMenu } from './task-menu.tsx'
 import type { E2bSettingsKey } from './locales.ts'
 import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
+import { SandboxSelector } from './sandbox-selector.js'
 
 export { duration } from './panel-projection.js'
 
@@ -16,6 +19,11 @@ export interface PanelFace {
   manage: PanelRemote['manage']
   commands: PanelRemote['watchCommand']
   stopCommand: PanelRemote['stopCommand']
+  list: PanelRemote['list']
+  connect: PanelRemote['connect']
+  create: PanelRemote['create']
+  taskRemote: TaskRemote
+  taskLocale: () => 'zh' | 'en'
 }
 
 type StatusProps = PropsRuntime<'conversation.session.panel.activity.item.status'> & InjectFace<PanelFace>
@@ -28,7 +36,9 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, commands, stopCommand, t }: ContentProps) {
+export function SandboxDetails({
+  panelSessionId, usePanel, manage, commands, stopCommand, list, connect, create, taskRemote, taskLocale, t,
+}: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -39,11 +49,15 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, commands, sto
     const timer = setInterval(() => tick(value => value + 1), 1000)
     return () => clearInterval(timer)
   }, [ticking])
-  if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null
-  const commandFrames = frame.commands ?? []
+  if (!frame || frame.sessionId !== panelSessionId) return null
+  if (!sandbox) return <div style={{ padding: '4px 6px 8px 30px' }}>
+    <SandboxSelector sessionId={frame.sessionId} list={list} connect={connect} create={create} t={t} />
+  </div>
   const now = Date.now()
   const selectionId = sandbox.selectionId
+  const commandFrames = frame.commands ?? []
   const current = frame.activities.filter(item => item.status === 'running' && item.sandboxId === sandbox.sandboxId)
+  const otherActivities = current.filter(item => !selectionId || !commandFrames.some(command => command.commandId === item.id))
   const expiry = Date.parse(sandbox.endAt)
   const rows = [
     ['ID', sandbox.sandboxId],
@@ -76,20 +90,30 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, commands, sto
       {(current.length > 0 || commandFrames.length > 0) && (
         <div>
           {t('panel.current')}
-          {current.map(item => item.tool === 'e2b_run_command' && selectionId
-            ? <div key={item.id}><CommandDetails key={selectionId + ':' + item.id} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId}
-                commandId={item.id} command={item.commandPreview ?? t('panel.run')} startedAt={item.startedAt} status={item.status === 'running' ? 'running' : 'done'}
-                watch={commands} stop={stopCommand} t={t} /></div>
-            : <div key={item.id}>{panelToolLabel(item.tool, t)} · {duration(now - item.startedAt, t)}</div>)}
-          {commandFrames.filter(item => item.status !== 'running' && item.status !== 'stopping' && !current.some(activity => activity.id === item.commandId))
-            .map(item => selectionId ? <div key={item.commandId}><CommandDetails key={selectionId + ':' + item.commandId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId}
-              commandId={item.commandId} command={t('panel.run')} startedAt={item.startedAt} status={item.status}
-              watch={commands} stop={stopCommand} t={t} /></div> : null)}
+          {selectionId && commandFrames.map(command => {
+            const activity = current.find(item => item.id === command.commandId)
+            return <CommandDetails key={selectionId + ':' + command.commandId}
+              sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId}
+              commandId={command.commandId} command={activity?.commandPreview ?? t('panel.run')}
+              startedAt={command.startedAt} status={command.status} watch={commands} stop={stopCommand} t={t} />
+          })}
+          {otherActivities.map(item => (
+            <div key={item.id}>
+              {item.tool === 'e2b_run_command' && item.commandPreview
+                ? <code>$ {item.commandPreview}</code>
+                : panelToolLabel(item.tool, t)} · {duration(now - item.startedAt, t)}
+            </div>
+          ))}
         </div>
       )}
+      <SandboxSelector sessionId={frame.sessionId} list={list} connect={connect} create={create} t={t} />
       {selectionId && (
         <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
           run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
+      )}
+      {selectionId && taskRemote && sandbox.state === 'running' && (
+        <TaskMenu key={'tasks-' + selectionId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
+          selectionId={selectionId} endAt={sandbox.endAt} remote={taskRemote} locale={taskLocale()} />
       )}
     </div>
   )
@@ -159,7 +183,8 @@ export interface CommandOutputProps {
 
 export function CommandOutput({ frame, startedAt, t }: CommandOutputProps) {
   const output = frame?.chunks.map(chunk => '[' + chunk.stream + '] ' + chunk.text).join('') ?? ''
-  const hasMissingOutput = frame && hasCommandOutputGap(frame)
+  // Coalescing may retain the first sequence number after part of its text is evicted.
+  const hasMissingOutput = frame && (frame.historyTruncated || hasCommandOutputGap(frame))
   return <div style={{ maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', fontFamily: 'var(--dsw-font-mono)', fontSize: 12 }}>
     {!frame && <span>{t('panel.connectingOutput')}</span>}
     {frame?.historyTruncated && <div role="status">{t('panel.outputTruncated')}</div>}

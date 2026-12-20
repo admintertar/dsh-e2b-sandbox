@@ -168,6 +168,8 @@ it('keeps silent command failures visible in the command tool result', async () 
   registerTools(ctx as never, { run: async () => result } as never)
   const [command] = register.mock.calls.find(([tool]) => tool.name === 'e2b_run_command')!
   expect(command.isConcurrencySafe({ command: 'printf A' })).toBe(true)
+  expect(command.isConcurrencySafe({ command: 'printf B', background: false })).toBe(true)
+  expect(command.isConcurrencySafe({ command: 'make', background: true })).toBe(true)
   const output = await command.execute({ command: 'false' }, { agent: {}, signal: new AbortController().signal })
   expect(JSON.parse(command.output.render({}, output)[0].text)).toEqual({ ...result, truncated: false })
 })
@@ -205,6 +207,69 @@ it.each([403, 500])('rejects HTTP %i without exposing the API key or selecting t
     api.closeAllConnections()
   }
 })
+
+it.each(['agent', 'panel'] as const)(
+  'redacts a create follow-up error returned through the %s entry point and preserves the prior selection', async entryPoint => {
+    const key = 'fake-host-api-key-for-create-follow-up-test'
+    const routes: string[] = []
+    const api = createServer((req, res) => {
+      const route = req.method + ' ' + req.url?.split('?')[0]
+      routes.push(route)
+      res.setHeader('content-type', 'application/json')
+      if (req.headers['x-api-key'] !== key) {
+        res.writeHead(401).end(JSON.stringify({ code: 401, message: 'invalid credentials' }))
+        return
+      }
+      if (route === 'GET /sandboxes/sb-created') {
+        res.writeHead(403).end(JSON.stringify({
+          code: 403, message: 'access denied for x-api-key ' + key,
+        }))
+        return
+      }
+      if (route === 'DELETE /sandboxes/sb-created') {
+        res.end(JSON.stringify({ success: true }))
+        return
+      }
+      const sandboxId = route.includes('sb-existing') ? 'sb-existing' : 'sb-created'
+      res.end(JSON.stringify({
+        sandboxID: sandboxId, templateID: 'base', state: 'running', envdVersion: '0.5.7',
+        startedAt: '2026-01-01T00:00:00Z', endAt: '2026-01-01T00:05:00Z',
+      }))
+    })
+    api.listen(0, '127.0.0.1')
+    await once(api, 'listening')
+    try {
+      const addr = api.address()
+      if (!addr || typeof addr === 'string') throw new Error('Missing test address')
+      const ctx = new Context()
+      ctx.provide('credentials', { resolve: async () => ({ value: key }) } as never)
+      const runtime = new SandboxRuntime(ctx, () => ({
+        apiUrl: 'http://127.0.0.1:' + addr.port, domain: 'mock.test', apiKeyRef: 'E2B_TEST_KEY',
+        template: 'base', timeoutMs: 300_000,
+      }))
+      const agent = { session: { id: 'create-follow-up-' + entryPoint } } as Agent
+      const signal = new AbortController().signal
+      await runtime.connect(agent, 'sb-existing', signal)
+
+      const error = await (entryPoint === 'agent'
+        ? runtime.create(agent, undefined, signal)
+        : runtime.createForSession(String(agent.session.id), signal)).catch(value => value)
+      expect(error).toBeInstanceOf(Error)
+      expect(error.name).toBe('unauthorized')
+      expect(error.message).toContain('service authorization is missing or insufficient')
+      expect(error.message).toContain('[redacted]')
+      expect(error.message).not.toContain(key)
+      expect(error.stack).not.toContain(key)
+      expect(routes).toContain('DELETE /sandboxes/sb-created')
+      expect(routes.filter(route => route === 'DELETE /sandboxes/sb-created')).toHaveLength(1)
+      expect(runtime.panel.snapshot(String(agent.session.id)).sandbox?.sandboxId).toBe('sb-existing')
+      runtime.dispose()
+    } finally {
+      api.close()
+      api.closeAllConnections()
+    }
+  },
+)
 
 it('does not select a sandbox after the owning session is disposed in flight', async () => {
   const calls: string[] = []

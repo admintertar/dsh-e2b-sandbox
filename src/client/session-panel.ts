@@ -28,6 +28,15 @@ export function registerPanel(
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
     commands: (...args) => ctx.remote.e2bSandboxPanel.watchCommand(...args),
     stopCommand: (...args) => ctx.remote.e2bSandboxPanel.stopCommand(...args),
+    list: (...args) => ctx.remote.e2bSandboxPanel.list(...args),
+    connect: (...args) => ctx.remote.e2bSandboxPanel.connect(...args),
+    create: (...args) => ctx.remote.e2bSandboxPanel.create(...args),
+    taskRemote: {
+      list: (...args) => ctx.remote.e2bSandboxTasks.list(...args),
+      manage: (...args) => ctx.remote.e2bSandboxTasks.manage(...args),
+      watch: (...args) => ctx.remote.e2bSandboxTasks.watch(...args),
+    },
+    taskLocale: () => ctx.locale.getSnapshot().active.startsWith('zh') ? 'zh' : 'en',
   })
   ctx.slots.inject('conversation.session.panel.activity.item.status', () => ctx.slots.register({
     name: 'conversation.session.panel.activity.item.status', key: 'e2b-sandbox', inject,

@@ -2,7 +2,7 @@
 
 - 任务码  `2ada14b1`
 - 派发基线  `de2420c10a4af428c26e3912d75345841a59ca27`
-- 当前同步主线  `origin/main` `23dd80db918f9462ee0f16ebf4dc624b558d9f76`，已合入分支
+- 当前同步主线  `origin/main` `e8778778026f90f10ec5cefbb2028f720ad9852a`，含 #5 后台任务和 #12 设置入口，正在原分支完成合并
 - 分支  `codex/issue-2-2ada14b1`
 - Worktree  `e2b-issue-2-2ada14b1`
 - 执行会话  `执行会话 #2 · 命令实时输出与停止 · 2ada14b1`
@@ -317,3 +317,23 @@ Agent 命令执行保留既有前台结果契约。面板 Remote 授权被撤销
 - 目标四通过受控 SDK/Host/插件路径。Box 已记录真实 e2b@2.51.0 CommandHandle、32 MiB 与 1 MiB 输入、Host cache/watcher 窗口、heapUsed 与 RSS。实际云服务最大协议帧、云端远端进程树和服务端 RSS 未验证。
 
 本轮没有修改生产源码或测试。清理时持续命令已停止，测试沙箱随后自然到期并从面板消失，Harness 已退出。r3 Stop 前台超时结果不作为新的 E2B shell 独立停止证据，目标二沿用第二轮独立停止证据。目标四按原 Issue 范围的真实 SDK、Host/cache/watcher 和 heap/RSS 证据通过，实际云服务最大协议帧、云端远端进程树和服务端 RSS 作为额外未测量边界记录。verification.py r3 终态为 inconclusive，Desktop 已释放。调度已把原 Issue 四项目标排入后续 r4，本工作树等待调度唤醒。
+
+## 最新主线同步与复验准备（2026-12-20）
+
+主线 `e8778778026f90f10ec5cefbb2028f720ad9852a` 合入 #5 后台任务和 #12 沙箱选择设置。原分支在合并接线中同时保留前台命令 Remote 与 #12 的 list/connect/create。后台 TaskController 与前台命令使用独立 manager、输出 store 和任务标识。选择替换、撤权导致 forget、过期和 session dispose 均清理前台命令输出并使旧选择失效。后台 `releaseSession` 只结束当前 Host 订阅并清理输出缓存，runner 进程生命周期仍归任务 manager 管理。
+
+前台和后台启动都会通过 `e2b_run_command`，但只有匹配 `PanelSnapshot.commands` 中 `commandId` 的前台命令显示输出详情和 Stop。后台启动活动不查询前台命令缓存，TaskMenu 仍从 #5 Remote 访问已登记任务。前台工具仍用原四字段 JSON，结果由 `CommandResultBuffer` 截断并保留 stderr 尾部，工具层不再二次裁剪。
+
+界面共存示意
+
+```text
+E2B 沙箱  [当前选择 sbx-a ▼]
+  当前命令
+    $ npm run build  [查看完整输出] [停止命令]
+    后台任务启动
+  [更多 ⋯] → [后台任务]
+
+切换到 sbx-b 后，sbx-a 的输出详情与 Stop 消失；后台进程由任务记录和任务入口管理。
+```
+
+沿用第二轮真实 DSH 的目标一、二证据、r3 的重连与新选择现场证据，以及 Box 上真实 Remote policy/Gateway 和 E2B 2.51 CommandHandle 的授权、缓存和内存证据。本次补充 #12 Panel Remote connect 的授权拒绝与重连后旧命令失效回归，以及详情在命令结束、收起和重新展开时的输出与退出码检查。本次本机快速测试结果和 merge commit SHA 在 Box 申请前回填。新合并尚未经过 Box 重测。Box 需从 GitHub 拉取原分支最新头，执行 npm ci、Issue #2 专项、全量测试、typecheck、build 和 dist 无漂移核对。若构建改动 dist，由 Box 生成并取回，之后再对分支最新头复验。r3 inconclusive 历史与 r4 `v2ada14b1r4` FIFO 排位保持不变，本轮未启动 Desktop。

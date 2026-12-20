@@ -47,7 +47,15 @@ describe('session-authorized E2B panel stream', () => {
     const stopCommand = vi.fn(async (_session, _sandbox, _selection, _command, signal, allowed) => {
       return signal.aborted || !allowed() ? 'stale' as const : 'ok' as const
     })
-    const owner = ctx.plugin(scope => { servePanel(scope, { panel, manage, watchCommand, stopCommand }) })
+    const sandbox = { sandboxId: 'A', templateId: 'base', state: 'running', endAt: '' }
+    const owner = ctx.plugin(scope => {
+      servePanel(scope, {
+        panel, manage, watchCommand, stopCommand,
+        listPage: vi.fn(async () => ({ items: [sandbox], nextToken: undefined })),
+        connectForSession: vi.fn(async () => sandbox),
+        createForSession: vi.fn(async () => sandbox),
+      })
+    })
     await owner
     await vi.waitFor(() => expect(ctx.typert.local.get('e2bSandboxPanel/watch')).toBeDefined())
     const remote = ctx.get('e2bSandboxPanel') as PanelRemote

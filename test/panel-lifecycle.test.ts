@@ -495,10 +495,14 @@ it.each([404, 410])('removes the expired selection and pending activity on HTTP 
   try {
     await first.call('create_sandbox')
     const finish = runtime.panel.start('first', { id: 'in-flight', sandboxId: 'A', tool: 'e2b_run_command' })
+    const target = { sessionId: 'first', sandboxId: 'A', selectionId: first.snapshot().sandbox!.selectionId!, commandId: 'in-flight' }
+    runtime.commandOutput.begin(target)
+    runtime.commandOutput.append(target, 'stdout', 'in progress')
     service.infoFailure = status
     await advance(5000, 1)
     finish('failed')
-    expect(first.snapshot()).toMatchObject({ sandbox: null, activities: [] })
+    expect(first.snapshot()).toMatchObject({ sandbox: null, activities: [], commands: [] })
+    expect(runtime.commandOutput.snapshot(target)).toBeUndefined()
     await advance(60_000, 1)
   } finally { dispose() }
 })

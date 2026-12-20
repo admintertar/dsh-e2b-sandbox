@@ -90,7 +90,7 @@ async function fixture() {
       resource: { kind: 'session', id: sessionId },
       role: { name: 'command-access', resource: 'session', actions: [
         'e2bSandboxPanel/watch', 'e2bSandboxPanel/watchCommand',
-        'e2bSandboxPanel/stopCommand', 'e2bSandboxPanel/manage',
+        'e2bSandboxPanel/stopCommand', 'e2bSandboxPanel/manage', 'e2bSandboxPanel/connect',
       ] },
     }] : [],
   })
@@ -214,6 +214,7 @@ it('ends an idle non-owner command watch on policy revocation and denies every n
     const mutations = [...f.mutations]
     await expect(f.watch(command.target).next()).rejects.toMatchObject({ code: 'remote-access/denied' })
     await expect(f.stop(command.target)).resolves.toMatchObject(denied)
+    await expect(f.remote.connect(command.target.sessionId, command.target.sandboxId, f.signal)).resolves.toMatchObject(denied)
     for (const action of actions) await expect(f.manage(command.target, action)).resolves.toMatchObject(denied)
     expect(f.mutations).toEqual(mutations)
     expect(command.kill).not.toHaveBeenCalled()
@@ -242,7 +243,7 @@ it('withdraws an in-flight non-owner Stop before a delayed handle is ready', asy
   } finally { await f.dispose() }
 })
 
-it('rejects an old selection through Remote after reconnecting to the same sandbox', async () => {
+it.each(['agent', 'panel'])('rejects old Remote targets after reconnecting to the same sandbox via %s', async entry => {
   const f = await fixture()
   try {
     const old = await f.startCommand('old-selection')
@@ -251,7 +252,14 @@ it('rejects an old selection through Remote after reconnecting to the same sandb
     expect((await watcher.next()).value).toMatchObject({ selectionId: old.target.selectionId, chunks: [{ text: 'old output' }] })
     const waiting = watcher.next()
 
-    await f.runtime.connect(f.agent, old.target.sandboxId, f.agentSignal)
+    const release = vi.spyOn(f.runtime.tasks, 'releaseSession')
+    const manageTask = vi.spyOn(f.runtime.tasks, 'manage')
+    if (entry === 'agent') await f.runtime.connect(f.agent, old.target.sandboxId, f.agentSignal)
+    else {
+      await expect(f.remote.connect(old.target.sessionId, old.target.sandboxId, f.signal))
+        .resolves.toMatchObject({ ok: true, value: { sandboxId: old.target.sandboxId } })
+    }
+    expect(release).toHaveBeenCalledExactlyOnceWith(old.target.sessionId)
     const selection = f.runtime.panel.snapshot(old.target.sessionId).sandbox!
     expect(selection.sandboxId).toBe(old.target.sandboxId)
     expect(selection.selectionId).not.toBe(old.target.selectionId)
@@ -279,6 +287,7 @@ it('rejects an old selection through Remote after reconnecting to the same sandb
     await expect(f.stop(current.target)).resolves.toEqual({ ok: true, value: 'ok' })
     expect(current.kill).toHaveBeenCalledOnce()
     expect(old.kill).toHaveBeenCalledOnce()
+    expect(manageTask).not.toHaveBeenCalled()
     current.complete(137)
     await expect(current.result).resolves.toMatchObject({ exitCode: 137, stdout: 'current output' })
   } finally { await f.dispose() }
