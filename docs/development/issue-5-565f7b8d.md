@@ -5,7 +5,7 @@
 - 分支  `codex/issue-5-565f7b8d`
 - Worktree  `e2b-issue-5-565f7b8d`
 - 执行会话  执行会话 #5 · 后台任务与进程管理 · 565f7b8d
-- 文档状态  Desktop FIFO 第 1 轮未通过，需在原分支修复后重新 Box 和 Desktop 验收
+- 文档状态  Desktop FIFO 第 1 轮未通过；返修已暂停，等待调度安排执行名额
 
 ## 需求目标与授权
 
@@ -153,6 +153,13 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - B2–B8 均为未验证。等待超时与任务期限未能在有效任务上区分；未验证 stdin、PTY、Host 重启、PID 重用、共享沙箱、持续输出上限、有效重连、停止后的端口及其它任务状态。identity_unconfirmed 记录带 historyGap=true 且控制被拒绝，符合失效时 fail-closed 的单一观察。
 - 本轮仅在确认性清理阶段销毁本会话创建的测试沙箱，e2b_destroy_sandbox 返回 Destroyed: true；随后 e2b_get_sandbox_info 返回 Sandbox not found。未向其它任务发送控制操作。DSH Desktop 已正常退出，应用主进程和 Host 子进程查询均无匹配项。Desktop 本轮功能验收未通过，待台账结案释放名额。
 
+## 最小返修范围（等待调度安排）
+
+- 根因尚未定位。现象落在 background task start 的 runner/Host 身份握手与初始结果交接：真实 Agent 收到 task result is unavailable，registry 随后保留 identity_unconfirmed 的 invalid 记录。
+- 返修只检查 src/tasks/manager.ts、src/tasks/process.ts 及 runner/probe 启动身份快照的直接交接点，补上启动过程身份快照未确认时的原子失败/清理行为，确保成功启动能即时返回可控制 taskRef。owner、nonce、任务 UUID、sandbox、cwd、命令摘要和进程身份核验继续 fail-closed。
+- 只为该启动交接补回归测试，覆盖 background=true 启动立即返回引用、身份握手不完整时不留下可误控的任务记录，以及有效任务可 list/connect/wait 并取得结果。保持前台命令契约和 #2 输出模块边界。
+- 当前执行会话已暂停，不进行代码或测试修改、不申请 Box。等 #2 或 #6 释放执行名额后，由调度安排在原分支返修；后续再执行获批的轻量检查、Box 和 FIFO Desktop 复验。
+
 ## 风险和未验证项
 
 - #2 公共输出接口已由调度会话确认并在本分支以独立实例接线，未修改 #2 分支。
@@ -169,7 +176,7 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | 本机验证 | Issue #5 专项 7 文件 57 项、全量 15 文件 138 项、typecheck 和 diff-check 通过，Mac runner 无 `/proc` 分支 fail-closed | `vitest run --maxWorkers=1 --no-cache`，`tsc --noEmit -p tsconfig.json` | 推送分支并申请 Box |
 | 2026-12-20 | Box 自测 | main3 上 npm ci、Issue #5 专项 57 项、全量 138 项、typecheck、build 和 dist 无漂移通过，取回四个入口并推送最终 SHA | #15 main3 记录，最终分支头 `05b4cb8` | 申请 FIFO Desktop，完成逐项目标验收 |
 
-| 2026-12-20 | Desktop FIFO 第 1 轮 | DSH Desktop 加载 Box 产物后，真实 Agent 的 background=true 长命令未返回 taskRef，list/connect 得到 identity_unconfirmed 失效记录；测试沙箱已销毁 | Agent 工具结果、taskRef 11d4971a-e77f-471c-b708-bac594cb73b5、sandbox 清理确认 | 修复启动身份核验，重新跑轻量检查和 Box 后再申请 FIFO Desktop |
+| 2026-12-20 | Desktop FIFO 第 1 轮 | DSH Desktop 加载 Box 产物后，真实 Agent 的 background=true 长命令未返回 taskRef，list/connect 得到 identity_unconfirmed 失效记录；测试沙箱已销毁 | Agent 工具结果、taskRef 11d4971a-e77f-471c-b708-bac594cb73b5、Sandbox not found、Desktop 进程退出 | 等待调度安排返修名额；本轮不改源码、不申请 Box |
 
 ## 交接结论
 
@@ -178,4 +185,4 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - Box  main3 已自测并释放，最终 SHA `05b4cb897350e771e1dc13c3e92729ac21e56515`
 - Desktop  测试沙箱已销毁并核实为 not found，DSH Desktop 主进程和 Host 子进程均已退出；待台账结案释放名额
 - 需求矩阵结论  B1 Desktop 未通过，B2–B8 未验证，B9 Box typecheck/build/dist 通过
-- 下一步  修复真实任务启动身份核验，重新进行轻量检查、Box 自测和 FIFO Desktop 验收
+- 下一步  等待调度安排返修名额；当前不修改源码、不申请 Box
