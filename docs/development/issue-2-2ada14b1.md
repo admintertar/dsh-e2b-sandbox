@@ -4,24 +4,24 @@
 - 派发基线  `de2420c10a4af428c26e3912d75345841a59ca27`
 - 当前同步主线  `origin/main` `caa13f180b611edabe942f82ad5ccf3a069a018b`，已合入分支
 - 分支  `codex/issue-2-2ada14b1`
-- Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-2-2ada14b1`
+- Worktree  `e2b-issue-2-2ada14b1`
 - 执行会话  `执行会话 #2 · 命令实时输出与停止 · 2ada14b1`
-- 文档状态  Box 返修复验通过，待 Desktop 复验
+- 文档状态  已暂停。Desktop 第二轮结案为 `inconclusive`，目标一、二通过，目标三、四未验证。原执行会话保留责任，等待调度安排最小补验。
 
 ## 需求目标
 
 在 DSH 会话面板显示当前 Agent 命令的实时 stdout/stderr，允许单独停止命令并在详情关闭、重开或连接中断后恢复查看最近输出。命令输出和控制均按 DSH Session、当前沙箱选择代际及命令 ID 授权。保留 `e2b_run_command` 的前台 JSON 结果 `{ exitCode, stdout, stderr, truncated }`。
 
-启动审计基线及调度派发 SHA 为 `de2420c10a4af428c26e3912d75345841a59ca27`。按调度更新纳入主线 `81b4d5662a254758494ddf4658f8e91de4ebccd5` 后，又合入最新 `origin/main` `2e30be67740d33f797bcce035196c69ed88f82e5`，同步合并提交为 `a25974ff09e5ad4ff3223564806536a8da4ecbd1`。最新主线增加技能与仓库流程说明，没有源码或 `dist/` 冲突。启动时确认 Issue #2 没有其他活动执行会话。
+派发后先后同步 `81b4d56` 和 `2e30be6`，对应首轮集成提交为 `a25974f`。返修时在 `c1388ef` 合入 `caa13f1`，并将命令输出与主线的生命周期管理接线合并。
 
 ## 需求矩阵
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 分片 stdout/stderr、中文、未换行半行及结束前错误输出可见 | `e2b_run_command` → E2B 命令句柄回调 → Remote command stream → 会话面板详情 | 运行中首个分片可见；stdout/stderr 顺序、UTF-8 字符和半行保持；最终显示真实退出码、错误尾部及准确截断状态 | 只有工具结束后才显示，中文替换字符，丢失尾部错误、退出码或截断状态不准确 | main1 在 `17520bf` 通过七个专项文件 82/82、全量 108/108、typecheck/build 与 dist 无漂移，覆盖分片聚合、双流和错误尾部 | 自动化通过，真实 DSH 字节流与首帧展示待 Desktop 复验 |
-| 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行；真实服务检查命令子进程 | A 的取消使 B、其子进程或沙箱失效；关闭详情 kill 命令 | `17520bf` 的 82/82 专项覆盖并发 classifier、两个独立句柄、单命令 kill、关闭 watcher 和并发第二个 Stop 等待与授权复核 | 自动化通过，上轮 DSH 串行问题已修复，真实 E2B 并行与 Stop 隔离待 Desktop 复验 |
-| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别前置或内部缺片，字符级裁剪有独立标记；撤权后结束订阅且不再下发；过期选择的命令不能更新缓存、回传输出或通过 Stop 操作 | 重开空白或遗漏缺片提示；撤权后仍能看或停；切换选择后旧调用污染新选择状态 | `17520bf` 专项覆盖旧快照归一化、输出缺片、选择代际和 Remote 撤权后新增快照被旧订阅拒绝 | 自动化通过，真实 Host/UI 重开、撤权和选择切换待 Desktop 复验 |
-| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 `CommandHandle` 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲各有明确上限和高输出断言；stdout 单独输出仍保留旧容量，失败保留 stderr 尾部；注明未知的最大入站分片与瞬时 RSS | 只限制 Remote 快照或工具返回，而 SDK 私有累积、插件历史或订阅对象仍随输出/订阅数量增长 | `17520bf` 高输出与缓存限制专项通过，模块模拟 25.6 MB 输入时逻辑保留上界为 40,960,000 UTF-16 单元，约 78.1 MiB，另含有限元数据 | 自动化通过，真实 SDK 私有缓冲与进程 RSS 观测未验证 |
+| 1 | 分片 stdout/stderr、中文、未换行半行及结束前错误输出可见 | `e2b_run_command` → E2B 命令句柄回调 → Remote command stream → 会话面板详情 | 运行中首个分片可见；stdout/stderr 顺序、UTF-8 字符和半行保持；最终显示真实退出码、错误尾部及准确截断状态 | 只有工具结束后才显示，中文替换字符，丢失尾部错误、退出码或截断状态不准确 | A/B 运行时面板可见中文半行、续行和双流输出。B 在退出前显示错误尾部，退出码 7，`truncated=false`。D 超限后退出码 9，`truncated=true` | 通过。单独构造 UTF-8 多字节拆帧的行为未验证 |
+| 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行；真实服务检查命令子进程 | A 的取消使 B、其子进程或沙箱失效；关闭详情 kill 命令 | A/B 同时运行 59 秒。单独停止 A 后 B 继续，C 在同一沙箱返回 0。关闭 D 的详情后 D 运行至自然结束 | 通过。未单独观测远端 shell 子进程 |
+| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别前置或内部缺片，字符级裁剪有独立标记；撤权后结束订阅且不再下发；过期选择的命令不能更新缓存、回传输出或通过 Stop 操作 | 重开空白或遗漏缺片提示；撤权后仍能看或停；切换选择后旧调用污染新选择状态 | 在 Desktop 重开 D 可见最近输出和回收、缺片提示。Box 覆盖撤权及选择代际检查 | 未验证。真实撤权和切换选择后旧调用读写、停止权限仍需补验 |
+| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 `CommandHandle` 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲各有明确上限和高输出断言；stdout 单独输出仍保留旧容量，失败保留 stderr 尾部；注明未知的最大入站分片与瞬时 RSS | 只限制 Remote 快照或工具返回，而 SDK 私有累积、插件历史或订阅对象仍随输出/订阅数量增长 | Box 覆盖缓存限制。模块模拟输入 25.6 MB，逻辑字符串保留上界为 40,960,000 UTF-16 单元。Desktop 可见 D 的截断、回收和错误尾部 | 未验证。实际 SDK 和插件缓存峰值、单个入站分片及进程 RSS 缺少测量 |
 
 ## 起始审计（提交开发文档时）
 
@@ -50,7 +50,7 @@
 
 ### 未验证
 
-- 未在真实 Remote/Host 或 DSH Desktop 中验证用户可见的首段延迟、重连及授权撤销。按派单约束，本轮不启动本机 Desktop 验收。
+- 起始审计时，真实 Remote/Host 或 DSH Desktop 的首段显示、重连及授权撤销均待验证。
 - E2B SDK 的命令级 `CommandHandle.kill()` 可从打包代码确认，A/B 在目标云端点并行及停止的行为仍需 Box/服务端验证。
 - 当前 worktree 未安装依赖，专项测试、typecheck、build 和 `dist/` 漂移尚未验证。
 
@@ -62,7 +62,7 @@
 - UI 在当前命令行提供完整输出详情和单命令停止，详情显示 stdout/stderr、完成状态、退出码、历史截断和缺失片段提示。旧 Host 快照缺少 `commands` 时兼容为空列表。
 - 新增输出缓冲、运行时并行/停止、准备与撤权竞争、Remote 授权和旧快照覆盖。当前测试对 SDK 字段使用 mock 句柄，没有直接实例化 SDK `CommandHandle` 或验证解码器的分字节 UTF-8 行为。
 - Box 在 `17520bf60c709d87ceba994864a55468cc5dee45` 的返修复验中通过七个专项文件 82/82、全量 11 个文件 108/108、typecheck 和 build，build 后四个跟踪 `dist/` 产物无漂移，main1 已释放并回读空闲。
-- 真实 E2B 测试因 main1 未配置 `DSH_E2B_API_KEY` 和 `DSH_E2B_CUSTOM_API_KEY` 未执行。
+- main1 缺少 E2B 服务配置。第二轮使用已配置的 DSH Desktop 在阿里云深圳服务完成命令输出、并行与单独停止检查。[验收记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7880932553)
 
 ## 修改范围
 
@@ -85,7 +85,7 @@
 
 - 不新增后台任务列表/进程历史（#5）、PTY 输入（#6）、长任务调度、文件/日志导出或额外厂商环境矩阵。
 - 不改变 E2B 工具外层 JSON 结果字段和既有权限边界，不改 sandbox 级 pause/destroy 语义。
-- 本轮交付终点为进入 Desktop 复验队列。后续由原执行会话取得唯一 Desktop 名额，按四项目标复验。依赖安装、全量测试、类型检查和构建在 Box 执行。
+- 原执行会话在取得 FIFO 名额后执行 Desktop 验收。依赖安装、全量测试、类型检查和构建在 Box 执行。
 
 ## 模块和接口设计
 
@@ -159,12 +159,12 @@ E2B 沙箱                                                    ①
 ## 风险和未验证项
 
 - E2B SDK 2.51.0 在公开 CommandHandle API 下会累计 stdout/stderr。对私有 `Commands.start()`、`_stdout` 和 `_stderr` 修剪依赖锁定 SDK 实现。测试锁定 package-lock 的 `e2b` 版本并在句柄字段缺失时失败，但没有直接实例化真实 SDK 句柄。
-- 目前的中文与半行专项以完整字符串模拟 SDK callback，不覆盖 TextDecoder 的 UTF-8 多字节拆帧；真实 SDK 句柄和分字节解码仍待验证。
+- Desktop 已观察到完整中文半行和续行。专项用字符串模拟 SDK 回调，尚未单独验证 `TextDecoder` 处理跨分片 UTF-8 字节的情况。
 - SDK callback 在句柄内部先追加文本再调用插件，因此单个协议分片可能短暂超出缓存限额。常驻缓冲上界可计算，入站单分片长度、JavaScript 拼接/Remote 序列化副本及真实进程 RSS 峰值仍未量化。
 - 大输出工具最终结果仍需要返回有界字符串。stderr 出现后会按 stderr 尾部长度缩减 stdout 前缀预算，并准确设置 `truncated`。
 - `CommandHandle.kill()` 针对命令 PID。上游报告 shell 子进程可能在 kill 成功后存活，Box 能使用真实配置时需核验进程树，否则该项保持未验证。https://github.com/e2b-dev/E2B/issues/1034
-- 真实服务是否允许同一 Sandbox 多个命令句柄以及 kill 目标隔离需 Box 验证；本地 mock 只证明插件路由没有串扰。
-- 真实 Remote 撤权与窗口重连、UI 接入未经真实 Host/DSH Desktop 验收。
+- 第二轮已观察到同一沙箱中两个命令并行，停止 A 后 B 继续，并可执行 C。远端子进程缺少独立观测。
+- 真实 Remote 撤权与选择代际切换、SDK 私有内存和进程 RSS 未完成真实验收。Desktop 观察结果见末尾复验记录。
 
 ## 开发记录
 
@@ -193,24 +193,24 @@ E2B 沙箱                                                    ①
 
 ## Desktop 返修记录
 
-本机 DSH 真实会话在同一 Agent 批次中显示 A/B 命令串行。A 运行至超时后 B 才启动。没有点击 Stop，因此单独停止 A 的目标未验证。授权撤销和切换选择后的旧调用访问也未验证。四项目标结论保留在[验收失败评论](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7879387313)，Issue #2 标签与 #15 执行行已改回返修状态，沿用任务码 2ada14b1 与原分支。
+首轮真实 DSH 会话中 A 超时后 B 才启动，未能操作独立停止。第二轮复验在同一助手批次中观察到两条命令同时运行并成功单独停止 A。[首轮失败报告](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7879387313) · [第二轮复验报告](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7880932553)
 
 对照 DSH 工具调度包 0.3.0-rc.4，未显式声明并发安全的工具默认归为 exclusive。命令管理器原本分别维护每个命令句柄，A/B 串行由工具管线调度引起。本轮已给 e2b_run_command 声明独立调用可并行，并补注册工具 classifier 断言。
 
 最新 origin/main 为 caa13f180b611edabe942f82ad5ccf3a069a018b。返修分支已合入该主线，并保留 Issue #4 的 lifecycle 管理与 Issue #2 的命令输出、Remote、UI 的功能联合。恢复命令在 selection 校验期间提前登记，Remote stream 取消仅取消订阅，命令 Stop 仍对单个 CommandHandle 执行。真实输出缓存、SDK 累积、授权与进程树行为尚待重验。
 
 本机专属工作树没有 `node_modules`，未运行本机 Vitest、typecheck 或 build。Box 首轮对 `c1388ef174c53b4ffa9ccb4210faa5aea15b047c` 完成 `npm ci` 后运行 Issue #2 专项，7 个测试文件中 4 个通过、3 个失败，69/78 项通过。`test/client-panel.test.ts` 的 8 项失败来自旧面板快照 fixture 未提供 `commands`；`test/command-panel.test.ts` 在无 `window` 的 Box 环境加载 DSH UI primitives 失败；`test/panel-lifecycle.test.ts` 仍 spy 已不再使用的 `Sandbox.commands.run`，导致测试落到真实 E2B SDK 请求并 fetch failed。专项失败后停止，因此该候选没有运行完整 `npm test`、typecheck、build 或 dist 核对。
-本轮修复让 `SandboxDetails` 对缺少 `commands` 的历史快照使用空列表，增加 `parseSnapshot()` 归一化旧快照的直接断言，给 `command-panel.test.ts` 加入与现有 client panel 测试一致的 DSH primitives mock，并将 paused/unknown 生命周期 fixture 改为 mock `commands.start()`、stdout/stderr callback 和非零退出时的 `CommandExitError`。`git diff --check` 已通过。当前 `dist/` 仍是合并冲突时的 lifecycle-only 产物，须由 Box 从联合源码重新 build。新候选推送后，main1 需从 GitHub fetch 最新远端分支并重跑专项、全量测试、typecheck/build 与 dist 无漂移核对。修复通过后再进入 Desktop 复验队列。
+本轮修复让 `SandboxDetails` 对缺少 `commands` 的历史快照使用空列表，增加 `parseSnapshot()` 归一化旧快照的直接断言，给 `command-panel.test.ts` 加入与现有 client panel 测试一致的 DSH primitives mock，并将 paused/unknown 生命周期 fixture 改为 mock `commands.start()`、stdout/stderr callback 和非零退出时的 `CommandExitError`。`git diff --check` 已通过。main1 随后从合并后的源码重新构建四个产物，最终复验结果见下文。
 
 ## 返修复验补记（2026-12-20）
 
-本补记记录当前返修交接状态。首轮交接与验收失败记录保留在前文，当前测试结果以本节为准。
+本补记记录 Box 阶段自动化结果。首轮交接与验收失败记录保留在前文，当前真实验收结论见末尾“Desktop 第二轮复验”。
 
-| 编号 | 最新证据 | 当前结论 |
+| 编号 | Box 自动化证据 | 覆盖范围 |
 | --- | --- | --- |
-| 1 | main1 对 `17520bf60c709d87ceba994864a55468cc5dee45` 的专项 82/82、全量 108/108、typecheck 和 build 通过。增量输出、stdout/stderr、非零退出、错误尾部和截断均有模块测试。Box 缺少真实 E2B key | 自动化通过，真实 DSH 字节流与首帧展示待 Desktop 复验 |
-| 2 | `17520bf` 专项覆盖两个独立句柄、单命令 kill、watcher 关闭与 DSH 并发 classifier，并发第二个 Stop 等待同一个 stop attempt 后复查自身权限和选择代际 | 自动化通过，真实 E2B 并行、远端 stop 与 shell 子进程仍未验证 |
-| 3 | `17520bf` 专项覆盖旧快照归一化、缺片段、选择代际，以及 Remote 撤权后底层流新增快照时旧订阅的访问拒绝 | 模块级通过，真实 Host/UI 撤权、切换选择和重开待 Desktop 复验 |
+| 1 | `17520bf` 的命令输出和运行时专项通过 | 分片、stdout/stderr、非零退出、错误尾部与截断 |
+| 2 | `17520bf` 的并发与停止专项通过 | DSH 工具并发声明、独立句柄、单命令 kill、关闭订阅，以及并发 Stop 等待后复核授权和选择代际 |
+| 3 | `17520bf` 的输出缓存和 Remote 专项通过 | 旧快照兼容、缺片、选择代际和撤权后旧订阅拒收后续快照 |
 | 4 | 高输出测试和缓存约束通过自动化验证，逻辑字符串保留上界为 40,960,000 UTF-16 code units，约 78.1 MiB，另含有限分片和订阅元数据 | 插件缓存自动化通过，真实 SDK 私有缓冲与进程 RSS 未测。单个入站分片及序列化瞬时副本未量化 |
 
 main1 从 GitHub fetch 并检出 SHA `6ed69963766ce0c8d007bb64e37162d29348e53a`，tree `de0f40b0159c42968702d3f82471db2e75742372`。`npm ci`、Issue #2 七个专项文件 81/81、全量 `npm test` 11 个文件 107/107、`npm run typecheck` 与 `npm run build` 均通过。构建更新了四个受跟踪 dist 文件。Box SHA-256 为 `dist/index.js` `929cf8b82f57cc94119e2a75f8ecea348447ea252edc47f91825c25c22968121`，`dist/client.js` `dd5fc776f572b2bce05705bc8a086ba38cfe58f49264cd7b519ba2a9e8feeb1a`，`dist/index.d.ts` `b0e1465de8f4852c859934e5818baf12b2e1ed50d497519edbaa937a2765b0ef`，`dist/client.d.ts` `cd4d5a47d2e2f80adfb3a5a88d1e976482b061569ae4f1f8e2687cbd6f51be87`。这些产物已取回，本地 SHA 与 Box 一致，bundle 语法检查通过。
@@ -219,13 +219,13 @@ main1 从 GitHub fetch 并检出 SHA `6ed69963766ce0c8d007bb64e37162d29348e53a`�
 
 Agent 命令执行保留既有前台结果契约。面板 Remote 授权被撤销时，该授权的输出订阅结束，后续快照和 Stop 请求重新检查授权。Agent 命令继续运行并按既有调用完成前台结果，新获授权的订阅可以读取有界最近输出。已发出的在途快照无法撤回。新增 Remote 集成断言覆盖撤权后底层命令流又产生快照时旧订阅的访问拒绝，已随 `17520bf` 在 Box 通过。
 
-## 当前返修交接
+## Box 返修交接
 
 - 远端分支为 `codex/issue-2-2ada14b1`，已包含 `origin/main@caa13f180b611edabe942f82ad5ccf3a069a018b`。源码、测试和 dist 的已验证提交为 `17520bf60c709d87ceba994864a55468cc5dee45`，tree 为 `48612c740a7a4d21d175de57af8db4c2db384375`。本次后续提交仅更新开发文档。
 - 本机轻量检查 `git diff --check`、`node --check dist/index.js` 和 `node --check dist/client.js` 均通过。专属 worktree 缺少 `node_modules`，Vitest、typecheck 和 build 在 main1 执行。
 - main1 从 GitHub fetch 分支并检出 `17520bf`。冻结依赖已通过 `npm ci`，最终复验的 Issue #2 七个专项文件为 82/82，全量 `npm test` 11 个文件为 108/108，`npm run typecheck`、`npm run build` 和构建后 `git diff --exit-code HEAD -- dist` 均通过。
 - Box 检查进程已结束，main1 已 release，`sandbox.py status` 与 #15 均回读为空闲。
-- 既有 draft PR [#26](https://github.com/admintertar/dsh-e2b-sandbox/pull/26) 保持当前草稿状态。交接状态为待验收，按分支最新远端头进入 Desktop FIFO，由原执行会话续做四项目标。
+- 该阶段将分支交给原执行会话进行 Desktop 复验。[Draft PR #26](https://github.com/admintertar/dsh-e2b-sandbox/pull/26)
 
 最终构建产物在 main1 与本地逐一核对一致。
 
@@ -236,4 +236,14 @@ Agent 命令执行保留既有前台结果契约。面板 Remote 授权被撤销
 | `dist/index.d.ts` | `b0e1465de8f4852c859934e5818baf12b2e1ed50d497519edbaa937a2765b0ef` |
 | `dist/client.d.ts` | `cd4d5a47d2e2f80adfb3a5a88d1e976482b061569ae4f1f8e2687cbd6f51be87` |
 
-Desktop 复验使用需求矩阵中的四项目标，单轮预算 30 分钟。重点补齐真实 Agent A/B 同时运行、独立 Stop 与沙箱继续可用、关闭与重开详情、撤权和选择代际操作、中文半行与错误尾部及内存上限证据。Box 缺少真实 E2B 配置，远端 shell 子进程、真实 SDK 私有缓冲和进程 RSS 仍为未验证，后续按实际环境逐项记录结论。
+## Desktop 第二轮复验（2026-12-20）
+
+第二轮预算为 30 分钟。台账于 04:45 UTC 启动，04:54 确认插件加载，05:07:38 结案并释放 Desktop，累计约 22 分 36 秒。
+
+- 验证码 `v256e8dea`，验收分支 `codex/issue-2-2ada14b1`，分支头 `3d66d0155a3755ffe705215234aa1152f6dec42c` 与 Box 通过的 `17520bf` 仅有开发文档差异。安装包 SHA-256 为 `bedb0acc1d9e108d6032e47cb2ef8f4e37b57d7b78f2f91eae55e4b3b18515fa`。同版直接安装后仍检测到旧文件，停用、移除并重装后，四个安装产物的摘要与 main1 逐一匹配，Desktop 显示组件运行中。
+- 目标一通过。真实面板在 A/B 运行期间显示中文半行、续行、stdout/stderr 交错分片。B 仍运行时已经显示 `B-错误尾部`，完成时退出码为 7、`truncated=false`。D 输出约 110,000 个数字字符，完成时退出码为 9、`truncated=true`，stderr 尾部显示 `D-错误尾部`。
+- 目标二通过。A/B 同批发起，两条详情同时显示运行 59 秒。仅点击 A 的“停止命令”后，A 显示已取消，B 仍在运行并以 7 退出。随后 C 在同一沙箱返回 `C-沙箱仍可用` 和退出码 0。D 在 53 秒时显示缺片提示，收起、重开后仍在运行，最终自然结束。
+- 目标三未验证。D 重开后显示最近内容、“部分输出已被回收”和“部分输出片段已无法恢复”。按调度收尾指令结束本轮，真实 Remote 撤权和选择切换后旧调用的读写及 Stop 请求仍需验证。
+- 目标四未验证。D 的前台结果和面板显示截断与回收。Agent 对长度的估计无法确定缓存上限。真实 SDK `_stdout`、`_stderr` 和插件缓存的峰值尚待测量，单个入站分片与进程 RSS 也缺少实测值。
+- 结案为 `inconclusive`。A 已停止，B、C、D 均已结束，详情订阅已关闭，Harness 已退出。台账回读 `desktop_released=true`。测试沙箱采用默认十分钟到期销毁，面板显示到期时间 05:08:37 UTC，未另行查询销毁结果。[第二轮验收评论](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7880932553)
+- 当前已暂停，任务码 `2ada14b1` 和分支由原执行会话负责。待调度协调名额后，最小补验范围为撤权、选择代际和真实 SDK 与插件缓存上限。
