@@ -11,10 +11,6 @@ import { resolveDeployment } from './runtime/deployment.js'
 import { isMissingSandbox, timestamp, view, type SandboxView } from './runtime/metadata.js'
 import { SandboxSelections } from './runtime/selection-store.js'
 import { SandboxLifecycle, type AuthorizedSelection } from './runtime/lifecycle.js'
-import { AliyunVolumeAdapter, VolumeMountError } from './volumes/aliyun.js'
-import { VolumeMountStateStore } from './volumes/state.js'
-import type { VolumeMountPreset, VolumeMountState } from './volumes/types.js'
-import { validateVolumeMount } from './volumes/validation.js'
 
 export type { SandboxView } from './runtime/metadata.js'
 
@@ -29,7 +25,6 @@ export class SandboxRuntime extends Service {
     info: (id, signal, connection, allowDuringLifecycle) => this.getInfo(id, signal, connection, allowDuringLifecycle),
     select: (...args) => this.select(...args),
   })
-  private readonly volumeStates = new VolumeMountStateStore()
   private disposed = false
 
   constructor(ctx: Context, private readonly config: () => ResolvedConfig) {
@@ -103,21 +98,15 @@ export class SandboxRuntime extends Service {
   }
 
   /** Clean up a partially initialized sandbox using an independent timeout after cancellation. */
-  async create(agent: Agent, template: string | undefined, signal: AbortSignal, mount?: VolumeMountPreset): Promise<SandboxView> {
-    const deployment = await this.deployment(signal)
-    const { client, settings, connection, redact } = deployment
-    const volumeMounts = mount
-      ? settings.provider === 'aliyun'
-        ? new AliyunVolumeAdapter({ request: deployment.request }).createPayload(mount).volumeMounts
-        : (() => { throw new VolumeMountError('unsupported', 'named volume mounts are supported only by Alibaba Cloud') })()
-      : undefined
+  async create(agent: Agent, template: string | undefined, signal: AbortSignal): Promise<SandboxView> {
+    const { client, settings, connection, redact } = await this.deployment(signal)
     let sandbox: Sandbox
     try {
       const lifecycle = settings.timeoutAction === 'pause'
         ? { onTimeout: { action: 'pause' as const, keepMemory: true }, autoResume: settings.autoResume ?? false }
         : undefined
       sandbox = await client.Sandbox.create(template ?? settings.template, {
-        timeoutMs: settings.timeoutMs, ...(lifecycle ? { lifecycle } : {}), ...(volumeMounts ? { volumeMounts } : {}), signal,
+        timeoutMs: settings.timeoutMs, ...(lifecycle ? { lifecycle } : {}), signal,
       })
     } catch (error) {
       throw redact(error)
@@ -132,46 +121,6 @@ export class SandboxRuntime extends Service {
       }
       throw redact(error)
     }
-  }
-
-  /** Append one existing Alibaba Team volume to a running selected sandbox. */
-  async mountVolume(agent: Agent, mount: VolumeMountPreset, signal: AbortSignal, confirmNonEmpty = false, confirmationId?: string): Promise<VolumeMountState> {
-    const selected = await this.selection(agent, signal)
-    const key = String(agent.session.id) + ':' + selected.sandbox.sandboxId
-    const existing = selected.info.volumeMounts ?? []
-    let nonEmpty = false
-    try {
-      if (await selected.sandbox.files.exists(mount.path, { signal })) {
-        nonEmpty = (await selected.sandbox.files.list(mount.path, { signal })).length > 0
-      }
-    } catch (error) {
-      const reason = selected.redact(error).message
-      return this.volumeStates.failed(key, `cannot inspect mount path: ${reason}`)
-    }
-    const conflict = validateVolumeMount(mount, existing, nonEmpty, confirmNonEmpty
-      && this.volumeStates.get(key)?.conflict?.confirmationId === confirmationId)
-    if (conflict) return this.volumeStates.check(key, conflict)
-    if (!this.volumeStates.begin(key)) return this.volumeStates.failed(key, 'another volume mount is already in progress for this sandbox')
-    try {
-      const deployment = await this.deployment(signal)
-      if (deployment.settings.provider !== 'aliyun' || deployment.connection !== selected.connection) {
-        return this.volumeStates.failed(key, 'the Alibaba deployment changed before mounting')
-      }
-      const result = await new AliyunVolumeAdapter({ request: deployment.request }).append(selected.sandbox.sandboxId, mount, signal)
-      try {
-        await this.getInfo(selected.sandbox.sandboxId, signal, selected.connection)
-      } catch (error) {
-        return this.volumeStates.failed(key, `mount succeeded but verification failed: ${deployment.redact(error).message}`)
-      }
-      return this.volumeStates.mounted(key, result.mount)
-    } catch (error) {
-      const safe = error instanceof VolumeMountError ? error.message : selected.redact(error).message
-      return this.volumeStates.failed(key, safe)
-    }
-  }
-
-  volumeMountState(sessionId: string, sandboxId: string): VolumeMountState | undefined {
-    return this.volumeStates.get(sessionId + ':' + sandboxId)
   }
 
   /** Return one bounded page of running and paused sandboxes. */
@@ -335,6 +284,5 @@ export class SandboxRuntime extends Service {
     this.selections.dispose()
     this.lifecycle.dispose()
     this.panel.dispose()
-    this.volumeStates.dispose()
   }
 }

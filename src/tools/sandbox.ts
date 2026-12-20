@@ -1,33 +1,19 @@
-import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
+import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { SandboxRuntime } from '../runtime.js'
 import type { ToolRegistrar } from './types.js'
 import { RESULT_OBJECT, requireAgent, sandboxView } from './shared.js'
-import type { VolumeMountPreset } from '../volumes/types.js'
 export function registerSandboxTools(register: ToolRegistrar, runtime: SandboxRuntime): void {
   register(defineTool({
     name: 'e2b_create_sandbox',
     description: 'Create an E2B-compatible sandbox and select it for this session.',
-    parameters: {
-      template: { type: 'string', description: 'Optional configured template ID override.' },
-      volume_name: { type: 'string', description: 'Optional existing Alibaba Team volume name.' },
-      mount_path: { type: 'string', description: 'Absolute sandbox path for the named volume.' },
-      access_mode: { type: 'string', description: 'Expected volume mode: readOnly or readWrite.' },
-    },
+    parameters: { template: { type: 'string', description: 'Optional configured template ID override.' } },
     output: { schema: RESULT_OBJECT, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     host: 'independent',
     timeoutMs: 180_000,
     async execute(args, exec) {
       const agent = requireAgent(exec)
       const template = args.template?.trim() || undefined
-      const hasVolume = args.volume_name !== undefined || args.mount_path !== undefined || args.access_mode !== undefined
-      if (!hasVolume) return sandboxView(await runtime.create(agent, template, exec.signal))
-      if (typeof args.volume_name !== 'string' || typeof args.mount_path !== 'string') {
-        throw new ToolArgsError(['volume_name and mount_path must be provided together'])
-      }
-      const accessMode = args.access_mode ?? 'readWrite'
-      if (accessMode !== 'readOnly' && accessMode !== 'readWrite') throw new ToolArgsError(['access_mode must be readOnly or readWrite'])
-      const mount: VolumeMountPreset = { provider: 'aliyun', name: args.volume_name, path: args.mount_path, accessMode }
-      return sandboxView(await runtime.create(agent, template, exec.signal, mount))
+      return sandboxView(await runtime.create(agent, template, exec.signal))
     },
   }))
   register(defineTool({

@@ -11,7 +11,6 @@ export interface PanelSandbox {
   readonly endAt: string
   readonly provider: string
   readonly region?: string
-  readonly volumeMounts?: readonly { name: string; path: string }[]
 }
 
 export interface PanelActivity {

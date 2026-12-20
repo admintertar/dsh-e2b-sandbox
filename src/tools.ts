@@ -7,7 +7,6 @@ import { registerSandboxTools } from './tools/sandbox.js'
 import { registerCommandTools } from './tools/commands.js'
 import { registerFileTools } from './tools/files.js'
 import { createWorkspaceUploadState, registerWorkspaceUploadTools } from './tools/workspace-upload.js'
-import { registerVolumeTools } from './tools/volumes.js'
 import { trackTool } from './tools/tracking.js'
 
 export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
@@ -23,7 +22,6 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
   registerCommandTools(register, runtime)
   registerFileTools(register, runtime, state.uploadLocks)
   registerWorkspaceUploadTools(register, runtime, state, ctx)
-  registerVolumeTools(register, runtime)
   ctx.effect(() => () => {
     for (const dispose of registrations.reverse()) dispose()
     state.pendingScans.clear()
