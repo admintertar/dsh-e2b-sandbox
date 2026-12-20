@@ -34,7 +34,11 @@ export class CommandResultBuffer {
     }
   }
 
-  truncateSdkOutput(handle: { _stdout?: string; _stderr?: string }): void {
+  truncateSdkOutput(handle: {
+    _stdout?: string
+    _stderr?: string
+    result?: { stdout: string; stderr: string }
+  }): void {
     if (typeof handle._stdout !== 'string' || typeof handle._stderr !== 'string') {
       throw new Error('Unsupported E2B 2.51 command output handle')
     }
@@ -48,6 +52,18 @@ export class CommandResultBuffer {
     if (handle._stderr.length > stderrLimit) {
       handle._stderr = stderr
       this.wasTruncated = true
+    }
+    if (handle.result) {
+      const resultStderr = handle.result.stderr.slice(-stderrLimit)
+      const resultStdoutLimit = MAX_COMMAND_RESULT_CHARS - resultStderr.length
+      if (handle.result.stdout.length > resultStdoutLimit) {
+        handle.result.stdout = handle.result.stdout.slice(0, resultStdoutLimit)
+        this.wasTruncated = true
+      }
+      if (handle.result.stderr.length > stderrLimit) {
+        handle.result.stderr = resultStderr
+        this.wasTruncated = true
+      }
     }
   }
 

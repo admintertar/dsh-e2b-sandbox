@@ -348,7 +348,7 @@ it('quantifies a large SDK input frame and the decoder-flush result copy', async
     expect(result.stderr.endsWith('大分片错误尾部�')).toBe(true)
     expect(probe.maxima.sdkBeforeChars).toBeGreaterThan(MAX_COMMAND_RESULT_CHARS)
     expect(probe.maxima.sdkAfterChars).toBeLessThanOrEqual(MAX_COMMAND_RESULT_CHARS)
-    expect(probe.maxima.sdkResultChars).toBe(MAX_COMMAND_RESULT_CHARS + 2)
+    expect(probe.maxima.sdkResultChars).toBeLessThanOrEqual(MAX_COMMAND_RESULT_CHARS)
     expect(probe.maxima.hostChars).toBeLessThanOrEqual(MAX_COMMAND_HISTORY_CHARS)
     probe.report('large-frame transient and two-character SDK flush copy measured; plugin output bounds passed')
   } finally {
