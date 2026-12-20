@@ -5,8 +5,11 @@ import { Button, StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-clie
 import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
 import type { UploadStage } from '../panel-types.js'
+import type { TaskRemote } from '../tasks/wire.js'
+import { TaskMenu } from './task-menu.tsx'
 import type { E2bSettingsKey } from './locales.ts'
 import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
+import { SandboxSelector } from './sandbox-selector.js'
 
 const UPLOAD_STAGES: Record<UploadStage, E2bSettingsKey> = {
   scan: 'panel.uploadStage.scan', recheck: 'panel.uploadStage.recheck', chunks: 'panel.uploadStage.chunks',
@@ -27,6 +30,11 @@ export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
+  list: PanelRemote['list']
+  connect: PanelRemote['connect']
+  create: PanelRemote['create']
+  taskRemote: TaskRemote
+  taskLocale: () => 'zh' | 'en'
 }
 
 type StatusProps = PropsRuntime<'conversation.session.panel.activity.item.status'> & InjectFace<PanelFace>
@@ -39,7 +47,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -50,7 +58,10 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
     const timer = setInterval(() => tick(value => value + 1), 1000)
     return () => clearInterval(timer)
   }, [ticking])
-  if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null
+  if (!frame || frame.sessionId !== panelSessionId) return null
+  if (!sandbox) return <div style={{ padding: '4px 6px 8px 30px' }}>
+    <SandboxSelector sessionId={frame.sessionId} list={list} connect={connect} create={create} t={t} />
+  </div>
   const now = Date.now()
   const selectionId = sandbox.selectionId
   const current = frame.activities.filter(item => (item.status === 'running'
@@ -113,9 +124,14 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
           ))}
         </div>
       )}
+      <SandboxSelector sessionId={frame.sessionId} list={list} connect={connect} create={create} t={t} />
       {selectionId && (
         <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
           run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
+      )}
+      {selectionId && taskRemote && sandbox.state === 'running' && (
+        <TaskMenu key={'tasks-' + selectionId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
+          selectionId={selectionId} endAt={sandbox.endAt} remote={taskRemote} locale={taskLocale()} />
       )}
     </div>
   )
