@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -71,29 +71,33 @@ it.skipIf(!existsSync('/proc/self/stat'))('publishes the identity even if the te
 })
 
 it.skipIf(!existsSync('/proc/self/stat'))('ignores an inaccessible unrelated proc entry while checking task ports', () => {
-  const value = spec('printf ready', 3000)
+  const value = spec('sleep 0.3; printf ready', 3000)
   const folder = join('/tmp/dsh-e2b-tasks', value.taskId)
+  const scanMarker = join(folder, 'unrelated-process-scanned')
+  const unrelated = spawn('sleep', ['5'], { stdio: 'ignore' })
   const injectedProcess = [
-    'import builtins, types',
-    'original_listdir, original_stat, original_open = os.listdir, os.stat, open',
-    'def injected_listdir(path):',
-    "    entries = original_listdir(path)",
-    "    return entries + ['99999999'] if path == '/proc' else entries",
-    'def injected_stat(path, *args, **kwargs):',
-    "    if path == '/proc/99999999': return types.SimpleNamespace(st_uid=os.geteuid() + 1)",
-    '    return original_stat(path, *args, **kwargs)',
+    'import builtins',
+    'original_getpgid, original_open = os.getpgid, open',
+    'unrelated_pid = ' + unrelated.pid,
+    'scan_marker = ' + JSON.stringify(scanMarker),
+    'def injected_getpgid(pid):',
+    '    if pid == unrelated_pid:',
+    "        with original_open(scan_marker, 'w', encoding='utf-8') as marker: marker.write('seen')",
+    '    return original_getpgid(pid)',
     'def injected_open(path, *args, **kwargs):',
-    "    if path == '/proc/99999999/stat': raise PermissionError('inaccessible unrelated PID')",
+    "    if path == '/proc/%d/stat' % unrelated_pid: raise PermissionError('inaccessible unrelated PID')",
     '    return original_open(path, *args, **kwargs)',
-    'os.listdir, os.stat, builtins.open = injected_listdir, injected_stat, injected_open',
+    'os.getpgid, builtins.open = injected_getpgid, injected_open',
   ].join('\n')
   const script = runnerScript.replace('try:\n    main()', injectedProcess + '\ntry:\n    main()')
   try {
     const result = run(script, value)
     expect(result.status, result.stderr).toBe(0)
+    expect(readFileSync(scanMarker, 'utf8')).toBe('seen')
     const state = JSON.parse(readFileSync(join(folder, 'state.json'), 'utf8'))
     expect(state).toMatchObject({ status: 'completed', exitCode: 0, ports: [], portsVerified: true })
   } finally {
+    unrelated.kill('SIGKILL')
     rmSync(folder, { recursive: true, force: true })
   }
 })

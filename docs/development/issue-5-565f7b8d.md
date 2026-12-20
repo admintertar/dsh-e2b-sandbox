@@ -187,8 +187,8 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - 目标三通过。真实 Agent 的 list/connect/wait 针对稳定 taskRef 工作，connect 显示 historyGap。Box Linux 自动化测试 test/background-handshake.test.ts 重建 manager 后连接同一 runner 并断言 running/historyGap，使用同一个 PID 并修改 startTicks 后断言 TaskIdentityError。test/background-manager.test.ts 断言共享沙箱内另一 session 和旧 connection 不能控制或 kill 任务。此处区分真实 Agent 证据与 Linux 自动化证据。
 - 目标四未通过。后台 python3 -m http.server 18765 --bind 0.0.0.0 经 curl 实际响应 HTTP 200。随后只 kill server taskRef 65aa4044-3c31-4f1c-b5d8-74df352907f6，任务变为 stopped、exitCode=-9，但返回 cleanup.ports=[]、portsVerified=false，无法确认端口清理。其它任务状态仍与 list 一致。
 - 收尾时只销毁本轮沙箱一次，E2B 返回 Destroyed: true，再次查询为 Sandbox not found。DSH Desktop 主进程起初未因 UI 退出操作结束，随后对确认的应用主进程发送 TERM，进程复查没有 Desktop 或 Host 匹配项。verification.py fail 以四项逐目标结案并设置 --desktop-released。验收评论为 https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340，#15 与 Issue 状态已同步到开发中。
-- 端口失败最小返修范围与当前实现。静态审计显示 src/tasks/runner-script.ts 的 task_ports() 遍历 /proc/net/tcp* 和进程 fd。一般 OSError 会进入 stop() 与后台扫描的失败分支并保持 portsVerified=false，runner 再返回空 ports。实测没有捕获异常 errno 或阶段，当前不能确认失败由 PermissionError、缺失可选 TCP6 表还是其它 OSError 导致。当前修改在读取 proc stat 前依据进程目录 owner 跳过其他 UID 进程，缺失 tcp6 表作为 IPv6 不可用处理。必需 TCP 表和目标进程 fd 无法读取时继续 fail-closed。
-- 新增回归在 runner 中注入其他 UID 的不可访问 proc 条目，断言有效普通命令完成且 portsVerified=true。现有缺失 TCP 表用例继续断言 portsVerified=false。这个测试将在 Linux Box 运行。
+- 端口失败最小返修范围与当前实现。静态审计显示 src/tasks/runner-script.ts 的 task_ports() 遍历 /proc/net/tcp* 和进程 fd。一般 OSError 会进入 stop() 与后台扫描的失败分支并保持 portsVerified=false，runner 再返回空 ports。实测没有捕获异常 errno 或阶段，当前不能确认失败由 PermissionError、缺失可选 TCP6 表还是其它 OSError 导致。当前修改先调用 os.getpgid(pid) 筛选目标进程组，再读取对应 stat 和 fd，避免读取无关 PID 的受限 stat。缺失 tcp6 表作为 IPv6 表不可用处理。目标进程组 fd 或必需 TCP 表无法读取时继续 fail-closed。
+- 新增回归启动一个无关 sleep 进程，在 runner 内对其 stat 注入 PermissionError，并要求扫描写入 marker、命令完成且 portsVerified=true。现有缺失 TCP 表用例继续断言 portsVerified=false。这个测试将在 Linux Box 运行。
 - 本机检查通过 node --experimental-strip-types --check 对 runner 和测试文件检查，Python runner compile 和 git diff --check 通过。Vitest 与 tsc 本机不可运行，工作树没有 node_modules；未在本机安装依赖，留待分支推送后由 Box 执行专项、全量和 typecheck/build。
 
 ## 风险和未验证项

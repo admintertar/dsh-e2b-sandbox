@@ -63,7 +63,7 @@ def task_ports(group):
             continue
         process_path = '/proc/' + name
         try:
-            if os.stat(process_path).st_uid != os.geteuid():
+            if os.getpgid(int(name)) != group:
                 continue
             with open(process_path + '/stat', encoding='utf-8') as source:
                 row = source.read()
