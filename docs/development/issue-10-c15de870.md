@@ -153,11 +153,15 @@
 | 时间 | 阶段 | 变化 | 证据 | 下一步 |
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | 需求梳理、现状审计、设计 | 从 caa13f1 建立专属 worktree；确认插件层缺少 SDK 快照 API 接线和面板入口；已推送初版文档、登记执行会话 | Issue #10、#1、#15；SDK 2.51.0 声明 | 完成实现并运行轻量检查 |
-| 2026-12-20 | 实现与本机轻量检查 | 增加 Runtime 授权与锁、Agent 工具、Remote、面板快照/副本/删除/显式切换 UI、断流提示；副本专项和 Runtime/面板回归及 typecheck 通过 | snapshot-copies 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过 | 更新文档并推送，然后申请空闲 Box |
+| 2026-12-20 | 实现与本机轻量检查 | 增加 Runtime 授权与锁、Agent 工具、Remote、面板快照/副本/删除/显式切换 UI、断流提示；副本专项和 Runtime/面板回归及 typecheck 通过 | snapshot-copies 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过 | Box 全量验证 |
+| 2026-12-20 | Box 全量验证 | main1 Primary 从 GitHub fetch 分支，npm ci、目标专项、npm test、npm run build 通过；最终 SHA 8182cb2294f6f72718a24c4af83628232e508dbd 重跑测试/build 后 dist 无漂移；构建产物 SHA 与本地核对一致 | npm test 9 文件/83 测试通过；typecheck 通过；Box 没有 DSH_E2B_API_KEY | Desktop FIFO 真实会话/UI 验收；云端快照场景保持未验证 |
 
 ## 交接结论
 
 - 本机轻量检查  专项 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过
+- Box 最终复验 SHA  `8182cb2294f6f72718a24c4af83628232e508dbd`（9 文件/83 测试通过，build/typecheck 通过，dist 无漂移）
+- Box 产物 SHA-256  `index.js 715d726c…`；`index.d.ts 3bb3fed1…`；`client.js 888f06e7…`；`client.d.ts de4df623…`
+- 真实云端快照 smoke  `未验证，Box 未配置 DSH_E2B_API_KEY`
 - 最终提交 SHA  `待填写`
 - 远端分支  `codex/issue-10-c15de870`
 - Draft PR  `待填写`
