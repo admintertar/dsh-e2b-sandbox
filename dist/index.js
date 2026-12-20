@@ -30195,6 +30195,55 @@ var BackgroundTaskManager = class {
 		}
 	}
 };
+// src/runtime/snapshots.ts
+async function readSnapshots(pages, signal) {
+	const items = [];
+	while (pages.hasNext) {
+		signal.throwIfAborted();
+		items.push(...await pages.nextItems({ signal }));
+	}
+	signal.throwIfAborted();
+	return items;
+}
+function matchesName(fullName, requested) {
+	const name = requested.includes("/") ? fullName : fullName.slice(fullName.lastIndexOf("/") + 1);
+	if (name === requested) return true;
+	return !requested.includes(":") && (name === requested + ":default" || name === requested + ":latest");
+}
+async function saveSnapshot(sandbox, name, signal, current) {
+	async function matching() {
+		return (await readSnapshots(sandbox.listSnapshots({
+			name,
+			limit: 100
+		}), signal)).filter((item) => item.snapshotId === name || item.names.some((alias) => matchesName(alias, name)));
+	}
+	if ((await matching()).length) throw new Error(PLUGIN_ID + ": snapshot name already exists");
+	if (!current()) throw new Error(PLUGIN_ID + ": sandbox selection changed; retry");
+	try {
+		return await sandbox.createSnapshot({
+			name,
+			requestTimeoutMs: 3e5,
+			signal
+		});
+	} catch (error) {
+		signal.throwIfAborted();
+		if (!(error instanceof Error) || error.name !== "TimeoutError" && !/timeout|timed out|\b(408|504)\b/iu.test(error.message)) throw error;
+		const found = await matching().catch(() => []);
+		signal.throwIfAborted();
+		if (found.length === 1) return found[0];
+		throw new Error(PLUGIN_ID + ": snapshot result unknown after timeout; refresh snapshots before retrying");
+	}
+}
+// src/runtime/snapshot-copies.ts
+async function createSnapshotCopies(create, redact) {
+	return Promise.all([0, 1].map(async () => {
+		try {
+			return { sandboxId: (await create()).sandboxId };
+		} catch (error) {
+			return { error: redact(error).message };
+		}
+	}));
+}
 // src/runtime.ts
 var SandboxRuntime = class extends Service {
 	config;
@@ -30229,6 +30278,7 @@ var SandboxRuntime = class extends Service {
 		warnCleanup: (sandboxId) => this.ctx.logger.warn(`${PLUGIN_ID}: check cleanup of %s after incomplete creation`, sandboxId)
 	});
 	networkPolicy = new SandboxNetworkPolicy((agent, signal) => this.selection(agent, signal));
+	snapshotCopies = /* @__PURE__ */ new Map();
 	disposed = false;
 	constructor(ctx, config) {
 		super(ctx, "e2bSandbox");
@@ -30236,6 +30286,7 @@ var SandboxRuntime = class extends Service {
 		ctx.on("session/disposed", (session) => {
 			const id = String(session.id);
 			this.selections.forget(id);
+			this.snapshotCopies.delete(id);
 			this.disposedSessions.add(session);
 		});
 		ctx.on("credentials/reference-updated", () => {
@@ -30326,9 +30377,10 @@ var SandboxRuntime = class extends Service {
 	async connect(agent, sandboxId, signal) {
 		return this.connectForSession(String(agent.session.id), sandboxId, signal, agent);
 	}
-	async connectForSession(sessionId, sandboxId, signal, agent, allowed = () => true) {
+	async connectForSession(sessionId, sandboxId, signal, agent, allowed = () => true, expectedConnection) {
 		const initial = await this.deployment(signal);
 		const { connection } = initial;
+		if (expectedConnection && connection !== expectedConnection) throw new Error(PLUGIN_ID + ": connection changed");
 		const release = this.lifecycle.acquire(connection, sandboxId);
 		if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`);
 		let redact = initial.redact;
@@ -30370,6 +30422,77 @@ var SandboxRuntime = class extends Service {
 	}
 	async selected(agent, signal) {
 		return (await this.selection(agent, signal)).sandbox;
+	}
+	async snapshotSelection(sessionId, sandboxId, selectionId, signal, action) {
+		const before = this.selections.get(sessionId);
+		if (!before || before.info.sandboxId !== sandboxId || before.info.selectionId !== selectionId) throw new Error(`${PLUGIN_ID}: sandbox selection changed; retry`);
+		const release = this.lifecycle.acquire(before.connection, sandboxId);
+		if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`);
+		try {
+			const selected = await this.resolveSelection(sessionId, signal);
+			if (selected.selection !== before) throw new Error(`${PLUGIN_ID}: sandbox selection changed; retry`);
+			try {
+				return await action(selected);
+			} catch (error) {
+				throw selected.redact(error);
+			}
+		} finally {
+			release();
+		}
+	}
+	async listSnapshots(sessionId, sandboxId, selectionId, signal) {
+		return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async (selected) => {
+			return readSnapshots(selected.sandbox.listSnapshots({ limit: 100 }), signal);
+		});
+	}
+	async createSnapshot(sessionId, sandboxId, selectionId, name, signal, allowed = () => true) {
+		return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async (selected) => {
+			if ((await this.getInfo(sandboxId, signal, selected.connection, true)).state !== "running") throw new Error(PLUGIN_ID + ": snapshots require a running sandbox");
+			const current = () => !this.disposed && this.selections.get(sessionId) === selected.selection && allowed();
+			const snapshot = await saveSnapshot(selected.sandbox, name, signal, current);
+			this.assertActive(signal);
+			await this.getInfo(sandboxId, signal, selected.connection, true).catch(() => void 0);
+			this.assertActive(signal);
+			return snapshot;
+		});
+	}
+	async deleteSnapshot(sessionId, sandboxId, selectionId, snapshotId, name, signal, allowed = () => true) {
+		return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async (selected) => {
+			const item = (await readSnapshots(selected.sandbox.listSnapshots({
+				name: snapshotId,
+				limit: 100
+			}), signal)).find((snapshot) => snapshot.snapshotId === snapshotId);
+			if (!item) return false;
+			if (!(item.names.length ? item.names.includes(name) : name === snapshotId)) throw new Error("Snapshot name changed");
+			if (this.selections.get(sessionId) !== selected.selection || !allowed()) throw new Error("Sandbox selection changed");
+			return selected.client.Sandbox.deleteSnapshot(snapshotId, {
+				requestTimeoutMs: 3e5,
+				signal
+			});
+		});
+	}
+	async createSnapshotCopies(sessionId, snapshotId, signal) {
+		const { client, connection, redact } = await this.deployment(signal);
+		const results = await createSnapshotCopies(async () => {
+			const sandbox = await client.Sandbox.create(snapshotId, {
+				requestTimeoutMs: 3e5,
+				signal
+			});
+			signal.throwIfAborted();
+			return sandbox;
+		}, redact);
+		const copies = this.snapshotCopies.get(sessionId) ?? /* @__PURE__ */ new Map();
+		for (const result of results) if (result.sandboxId) copies.set(result.sandboxId, connection);
+		this.snapshotCopies.set(sessionId, copies);
+		return results;
+	}
+	async selectSnapshotCopy(sessionId, sandboxId, signal, allowed) {
+		const connection = this.snapshotCopies.get(sessionId)?.get(sandboxId);
+		const active = await this.deployment(signal);
+		if (!connection || active.connection !== connection) throw new Error(PLUGIN_ID + ": sandbox copy is not available to this session");
+		const result = await this.connectForSession(sessionId, sandboxId, signal, void 0, allowed, connection);
+		this.snapshotCopies.get(sessionId)?.delete(sandboxId);
+		return result;
 	}
 	async afterRequest(id, selected, signal, request) {
 		const waking = selected.info.state === "paused" || selected.info.state === "unknown" && selected.info.lastState === "paused";
@@ -30447,6 +30570,7 @@ var SandboxRuntime = class extends Service {
 	}
 	dispose() {
 		this.disposed = true;
+		this.snapshotCopies.clear();
 		this.networkPolicy.clear();
 		this.tasks.dispose();
 		this.selections.dispose();
@@ -30754,6 +30878,145 @@ function registerSandboxTools(register, runtime) {
 		timeoutMs: 6e4,
 		async execute(_args, exec) {
 			return runtime.destroy(requireAgent(exec), exec.signal);
+		}
+	}));
+}
+// src/tools/snapshots.ts
+const SNAPSHOT_RESULT = {
+	schema: { type: "json" },
+	render: (_args, value) => [{
+		type: "text",
+		text: JSON.stringify(value)
+	}]
+};
+function snapshotName(value) {
+	if (typeof value !== "string" || !value.trim() || value.length > 128) throw new ToolArgsError(["name must contain 1 to 128 characters"]);
+	return value.trim();
+}
+function snapshotId(value) {
+	if (typeof value !== "string" || !value.trim()) throw new ToolArgsError(["snapshot_id is required"]);
+	return value.trim();
+}
+function failure(error) {
+	const message = error instanceof Error ? error.message : String(error);
+	const status = /\b(404|409|429|503)\b/u.exec(message)?.[1];
+	return {
+		status: status === "404" ? "expired_or_missing" : status === "409" || status === "429" || status === "503" ? "service_busy_or_conflict" : /timeout|timed out/iu.test(message) ? "result_unknown" : "failed",
+		message
+	};
+}
+function registerSnapshotTools(register, runtime) {
+	register(defineTool({
+		name: "e2b_list_snapshots",
+		description: "List snapshots created from the sandbox selected in this session.",
+		parameters: {},
+		output: SNAPSHOT_RESULT,
+		host: "independent",
+		timeoutMs: 33e4,
+		async execute(_args, exec) {
+			const agent = requireAgent(exec);
+			const selected = await runtime.selected(agent, exec.signal);
+			const info = await runtime.getInfo(selected.sandboxId, exec.signal);
+			if (info.state !== "running" && info.state !== "paused") return {
+				status: "unavailable",
+				snapshots: []
+			};
+			const current = runtime.panel.snapshot(String(agent.session.id)).sandbox;
+			if (!current?.selectionId) return {
+				status: "selection_changed",
+				snapshots: []
+			};
+			try {
+				return {
+					status: "ok",
+					snapshots: (await runtime.listSnapshots(String(agent.session.id), selected.sandboxId, current.selectionId, exec.signal)).map((item) => ({
+						snapshotId: item.snapshotId,
+						names: item.names
+					}))
+				};
+			} catch (error) {
+				return failure(error);
+			}
+		}
+	}));
+	register(defineTool({
+		name: "e2b_create_snapshot",
+		description: "Save a named snapshot of the currently selected running sandbox. The request can take up to five minutes.",
+		parameters: { name: {
+			type: "string",
+			required: true,
+			description: "Unique snapshot name, up to 128 characters."
+		} },
+		output: SNAPSHOT_RESULT,
+		host: "independent",
+		timeoutMs: 33e4,
+		async execute(args, exec) {
+			const agent = requireAgent(exec);
+			const selected = await runtime.selected(agent, exec.signal);
+			const current = runtime.panel.snapshot(String(agent.session.id)).sandbox;
+			if (!current?.selectionId) return {
+				status: "selection_changed",
+				message: "Sandbox selection changed; retry."
+			};
+			try {
+				const snapshot = await runtime.createSnapshot(String(agent.session.id), selected.sandboxId, current.selectionId, snapshotName(args.name), exec.signal);
+				return {
+					status: "created",
+					snapshot: {
+						snapshotId: snapshot.snapshotId,
+						names: snapshot.names
+					}
+				};
+			} catch (error) {
+				return failure(error);
+			}
+		}
+	}));
+	register(defineTool({
+		name: "e2b_create_snapshot_copies",
+		description: "Create two independent sandboxes from one snapshot. Each result reports its own sandbox ID or error.",
+		parameters: { snapshot_id: {
+			type: "string",
+			required: true,
+			description: "Snapshot ID returned by e2b_list_snapshots."
+		} },
+		output: SNAPSHOT_RESULT,
+		host: "independent",
+		timeoutMs: 66e4,
+		async execute(args, exec) {
+			try {
+				return {
+					status: "completed",
+					copies: await runtime.createSnapshotCopies(String(requireAgent(exec).session.id), snapshotId(args.snapshot_id), exec.signal)
+				};
+			} catch (error) {
+				return failure(error);
+			}
+		}
+	}));
+	register(defineTool({
+		name: "e2b_delete_snapshot",
+		description: "Delete a snapshot by its exact snapshot ID after the user confirms its name and ID.",
+		parameters: { snapshot_id: {
+			type: "string",
+			required: true,
+			description: "Exact snapshot ID to delete."
+		} },
+		output: SNAPSHOT_RESULT,
+		host: "independent",
+		timeoutMs: 33e4,
+		async execute(args, exec) {
+			try {
+				const sessionId = String(requireAgent(exec).session.id);
+				const selected = runtime.panel.snapshot(sessionId).sandbox;
+				if (!selected?.selectionId) return { status: "expired_or_missing" };
+				const id = snapshotId(args.snapshot_id);
+				const snapshot = (await runtime.listSnapshots(sessionId, selected.sandboxId, selected.selectionId, exec.signal)).find((item) => item.snapshotId === id);
+				if (!snapshot) return { status: "expired_or_missing" };
+				return { status: await runtime.deleteSnapshot(sessionId, selected.sandboxId, selected.selectionId, id, snapshot.names[0] ?? id, exec.signal) ? "deleted" : "expired_or_missing" };
+			} catch (error) {
+				return failure(error);
+			}
 		}
 	}));
 }
@@ -31582,6 +31845,7 @@ function registerTools(ctx, runtime) {
 		}));
 	};
 	registerSandboxTools(register, runtime);
+	registerSnapshotTools(register, runtime);
 	registerCommandTools(register, runtime);
 	registerBackgroundTools(register, runtime);
 	registerFileTools(register, runtime, state.uploadLocks);
@@ -31657,88 +31921,144 @@ function parseSnapshot(value) {
 	identifier$1(frame.sessionId);
 	return frame;
 }
-const panelDescriptors = [
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/watch",
-		service: panelService,
-		namespace: panelService,
-		method: "watch",
-		mode: "stream",
-		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId")],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "PanelSnapshot",
-			create: () => ({ parse: parseSnapshot })
-		}
-	},
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/manage",
-		service: panelService,
-		namespace: panelService,
-		method: "manage",
-		invocation: { kind: "direct" },
-		parameters: [
-			parameter$1("sessionId", "SessionId"),
-			parameter$1("sandboxId", "string"),
-			parameter$1("selectionId", "string"),
-			parameter$1("action", "PanelAction", action),
-			parameter$1("timeoutMs", "number", timeout, true)
-		],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "PanelResult",
-			create: () => ({ parse: panelResult }),
-			decode: panelResult
-		}
-	},
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/list",
-		service: panelService,
-		namespace: panelService,
-		method: "list",
-		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("filter", "SandboxListFilter", listFilter)],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "SandboxListPage",
-			create: () => ({ parse: sandboxListPage }),
-			decode: sandboxListPage
-		}
-	},
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/connect",
-		service: panelService,
-		namespace: panelService,
-		method: "connect",
-		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("sandboxId", "string")],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "SandboxView",
-			create: () => ({ parse: sandboxView }),
-			decode: sandboxView
-		}
-	},
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/create",
-		service: panelService,
-		namespace: panelService,
-		method: "create",
-		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId")],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "SandboxView",
-			create: () => ({ parse: sandboxView }),
-			decode: sandboxView
-		}
+const panelDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
+	service: panelService,
+	namespace: panelService,
+	method: "watch",
+	mode: "stream",
+	invocation: { kind: "direct" },
+	parameters: [parameter$1("sessionId", "SessionId")],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "PanelSnapshot",
+		create: () => ({ parse: parseSnapshot })
 	}
+};
+const manageDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
+	service: panelService,
+	namespace: panelService,
+	method: "manage",
+	invocation: { kind: "direct" },
+	parameters: [
+		parameter$1("sessionId", "SessionId"),
+		parameter$1("sandboxId", "string"),
+		parameter$1("selectionId", "string"),
+		parameter$1("action", "PanelAction", action),
+		parameter$1("timeoutMs", "number", timeout, true)
+	],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "PanelResult",
+		create: () => ({ parse: panelResult }),
+		decode: panelResult
+	}
+};
+const listDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/list",
+	service: panelService,
+	namespace: panelService,
+	method: "list",
+	invocation: { kind: "direct" },
+	parameters: [parameter$1("sessionId", "SessionId"), parameter$1("filter", "SandboxListFilter", listFilter)],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "SandboxListPage",
+		create: () => ({ parse: sandboxListPage }),
+		decode: sandboxListPage
+	}
+};
+const connectDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/connect",
+	service: panelService,
+	namespace: panelService,
+	method: "connect",
+	invocation: { kind: "direct" },
+	parameters: [parameter$1("sessionId", "SessionId"), parameter$1("sandboxId", "string")],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "SandboxView",
+		create: () => ({ parse: sandboxView }),
+		decode: sandboxView
+	}
+};
+const createDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/create",
+	service: panelService,
+	namespace: panelService,
+	method: "create",
+	invocation: { kind: "direct" },
+	parameters: [parameter$1("sessionId", "SessionId")],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "SandboxView",
+		create: () => ({ parse: sandboxView }),
+		decode: sandboxView
+	}
+};
+function parseSnapshotList(value) {
+	if (!Array.isArray(value) || value.some((item) => !item || typeof item.snapshotId !== "string" || !Array.isArray(item.names))) throw new TypeError("Invalid E2B snapshot list");
+	return value;
+}
+function parseSnapshotResult(value) {
+	const result = value;
+	if (!result || typeof result.status !== "string") throw new TypeError("Invalid E2B snapshot result");
+	return result;
+}
+function snapshotInvocation(method, parameters) {
+	const parse = method === "snapshots" ? parseSnapshotList : parseSnapshotResult;
+	return {
+		id: `${PLUGIN_ID}#e2bSandboxPanel/${method}`,
+		service: panelService,
+		namespace: panelService,
+		method,
+		invocation: { kind: "direct" },
+		parameters,
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: method === "snapshots" ? "PanelSnapshotInfo[]" : "PanelSnapshotResult",
+			create: () => ({ parse }),
+			decode: parse
+		}
+	};
+}
+const sessionParameter = parameter$1("sessionId", "SessionId");
+const sandboxParameter = parameter$1("sandboxId", "string");
+const selectionParameter = parameter$1("selectionId", "string");
+const snapshotIdParameter = parameter$1("snapshotId", "string");
+const panelDescriptors = [
+	panelDescriptor,
+	manageDescriptor,
+	listDescriptor,
+	connectDescriptor,
+	createDescriptor,
+	snapshotInvocation("snapshots", [
+		sessionParameter,
+		sandboxParameter,
+		selectionParameter
+	]),
+	snapshotInvocation("createSnapshot", [
+		sessionParameter,
+		sandboxParameter,
+		selectionParameter,
+		parameter$1("name", "string")
+	]),
+	snapshotInvocation("createSnapshotCopies", [sessionParameter, snapshotIdParameter]),
+	snapshotInvocation("deleteSnapshot", [
+		sessionParameter,
+		sandboxParameter,
+		selectionParameter,
+		snapshotIdParameter,
+		parameter$1("name", "string")
+	]),
+	snapshotInvocation("selectSnapshotCopy", [sessionParameter, sandboxParameter])
 ];
 // src/tasks/wire.ts
 const taskService = "e2bSandboxTasks";
@@ -32107,6 +32427,11 @@ let PanelController = (() => {
 	let _list_decorators;
 	let _connect_decorators;
 	let _create_decorators;
+	let _snapshots_decorators;
+	let _createSnapshot_decorators;
+	let _createSnapshotCopies_decorators;
+	let _deleteSnapshot_decorators;
+	let _selectSnapshotCopy_decorators;
 	return class PanelController extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
@@ -32118,6 +32443,11 @@ let PanelController = (() => {
 			_list_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_connect_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_create_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_snapshots_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_createSnapshot_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_createSnapshotCopies_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_deleteSnapshot_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_selectSnapshotCopy_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			__esDecorate(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
@@ -32170,6 +32500,61 @@ let PanelController = (() => {
 				access: {
 					has: (obj) => "create" in obj,
 					get: (obj) => obj.create
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _snapshots_decorators, {
+				kind: "method",
+				name: "snapshots",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "snapshots" in obj,
+					get: (obj) => obj.snapshots
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _createSnapshot_decorators, {
+				kind: "method",
+				name: "createSnapshot",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "createSnapshot" in obj,
+					get: (obj) => obj.createSnapshot
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _createSnapshotCopies_decorators, {
+				kind: "method",
+				name: "createSnapshotCopies",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "createSnapshotCopies" in obj,
+					get: (obj) => obj.createSnapshotCopies
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _deleteSnapshot_decorators, {
+				kind: "method",
+				name: "deleteSnapshot",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "deleteSnapshot" in obj,
+					get: (obj) => obj.deleteSnapshot
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _selectSnapshotCopy_decorators, {
+				kind: "method",
+				name: "selectSnapshotCopy",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "selectSnapshotCopy" in obj,
+					get: (obj) => obj.selectSnapshotCopy
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
@@ -32251,6 +32636,112 @@ let PanelController = (() => {
 			});
 			if (!allowed()) throw new Error("Session access denied");
 			return this.runtime.createForSession(sessionId, lifetime, allowed);
+		}
+		async snapshots(sessionId, sandboxId, selectionId, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return [];
+			const snapshots = await this.runtime.listSnapshots(sessionId, sandboxId, selectionId, signal);
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return [];
+			return snapshots;
+		}
+		async createSnapshot(sessionId, sandboxId, selectionId, name, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return { status: "denied" };
+			try {
+				return {
+					status: "created",
+					snapshot: await this.runtime.createSnapshot(sessionId, sandboxId, selectionId, name, AbortSignal.any([
+						signal,
+						this.lifetime.signal,
+						AbortSignal.timeout(33e4)
+					]), () => this.ctx.remoteAccess.allows({
+						kind: "session",
+						id: sessionId
+					}))
+				};
+			} catch (error) {
+				return {
+					status: "failed",
+					message: error instanceof Error ? error.message : String(error)
+				};
+			}
+		}
+		async createSnapshotCopies(sessionId, snapshotId, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return { status: "denied" };
+			try {
+				return {
+					status: "completed",
+					copies: await this.runtime.createSnapshotCopies(sessionId, snapshotId, AbortSignal.any([
+						signal,
+						this.lifetime.signal,
+						AbortSignal.timeout(66e4)
+					]))
+				};
+			} catch (error) {
+				return {
+					status: "failed",
+					message: error instanceof Error ? error.message : String(error)
+				};
+			}
+		}
+		async deleteSnapshot(sessionId, sandboxId, selectionId, snapshotId, name, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return { status: "denied" };
+			try {
+				return {
+					status: await this.runtime.deleteSnapshot(sessionId, sandboxId, selectionId, snapshotId, name, AbortSignal.any([
+						signal,
+						this.lifetime.signal,
+						AbortSignal.timeout(33e4)
+					]), () => this.ctx.remoteAccess.allows({
+						kind: "session",
+						id: sessionId
+					})) ? "deleted" : "missing",
+					snapshot: {
+						snapshotId,
+						names: [name]
+					}
+				};
+			} catch (error) {
+				return {
+					status: "failed",
+					message: error instanceof Error ? error.message : String(error)
+				};
+			}
+		}
+		async selectSnapshotCopy(sessionId, sandboxId, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return { status: "denied" };
+			try {
+				await this.runtime.selectSnapshotCopy(sessionId, sandboxId, AbortSignal.any([
+					signal,
+					this.lifetime.signal,
+					AbortSignal.timeout(6e4)
+				]), () => this.ctx.remoteAccess.allows({
+					kind: "session",
+					id: sessionId
+				}));
+				return { status: "selected" };
+			} catch (error) {
+				return {
+					status: "failed",
+					message: error instanceof Error ? error.message : String(error)
+				};
+			}
 		}
 	};
 })();

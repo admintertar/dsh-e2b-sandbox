@@ -374,6 +374,27 @@ const en = {
 	"panel.canceled": "Canceled",
 	"panel.duplicates": "Duplicate files found",
 	"panel.create": "Create sandbox",
+	"panel.snapshotsTitle": "Snapshots and copies",
+	"panel.snapshotRefresh": "Refresh",
+	"panel.snapshotLoading": "Loading…",
+	"panel.snapshotName": "Snapshot name",
+	"panel.snapshotSave": "Save snapshot",
+	"panel.snapshotSaving": "Saving…",
+	"panel.snapshotCreated": "Snapshot created.",
+	"panel.snapshotFailed": "Snapshot operation failed.",
+	"panel.snapshotRefreshFailed": "Unable to load snapshots.",
+	"panel.snapshotRunningOnly": "Save is available for a running sandbox.",
+	"panel.snapshotId": "Snapshot ID",
+	"panel.snapshotCreateCopies": "Create two copies",
+	"panel.snapshotCopying": "Creating copies…",
+	"panel.snapshotCopy": "Copy",
+	"panel.snapshotCopyFailed": "Copy failed:",
+	"panel.snapshotSelect": "Switch to this sandbox",
+	"panel.snapshotSelected": "Current sandbox switched.",
+	"panel.snapshotDelete": "Delete snapshot",
+	"panel.snapshotDeleteConfirm": "Confirm deletion of",
+	"panel.snapshotDeleted": "Snapshot deleted.",
+	"panel.snapshotReconnectHint": "The panel reconnects after an operation. Reopen it if the stream does not return.",
 	"panel.connect": "Connect sandbox",
 	"panel.list": "List sandboxes",
 	"panel.info": "Check sandbox",
@@ -498,6 +519,27 @@ const zh = {
 	"panel.canceled": "已取消",
 	"panel.duplicates": "发现重复文件",
 	"panel.create": "创建沙箱",
+	"panel.snapshotsTitle": "快照与副本",
+	"panel.snapshotRefresh": "刷新",
+	"panel.snapshotLoading": "正在加载…",
+	"panel.snapshotName": "快照名称",
+	"panel.snapshotSave": "保存快照",
+	"panel.snapshotSaving": "正在保存…",
+	"panel.snapshotCreated": "快照已创建。",
+	"panel.snapshotFailed": "快照操作失败。",
+	"panel.snapshotRefreshFailed": "无法加载快照。",
+	"panel.snapshotRunningOnly": "仅运行中的沙箱可保存快照。",
+	"panel.snapshotId": "快照 ID",
+	"panel.snapshotCreateCopies": "创建两个副本",
+	"panel.snapshotCopying": "正在创建副本…",
+	"panel.snapshotCopy": "副本",
+	"panel.snapshotCopyFailed": "副本创建失败：",
+	"panel.snapshotSelect": "切换到此沙箱",
+	"panel.snapshotSelected": "当前沙箱已切换。",
+	"panel.snapshotDelete": "删除快照",
+	"panel.snapshotDeleteConfirm": "确认删除",
+	"panel.snapshotDeleted": "快照已删除。",
+	"panel.snapshotReconnectHint": "操作后面板会重新连接。若数据流未恢复，请重新打开面板。",
 	"panel.connect": "连接沙箱",
 	"panel.list": "列出沙箱",
 	"panel.info": "查询沙箱",
@@ -962,88 +1004,144 @@ function parseSnapshot(value) {
 	identifier$1(frame.sessionId);
 	return frame;
 }
-const panelDescriptors = [
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/watch",
-		service: panelService,
-		namespace: panelService,
-		method: "watch",
-		mode: "stream",
-		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId")],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "PanelSnapshot",
-			create: () => ({ parse: parseSnapshot })
-		}
-	},
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/manage",
-		service: panelService,
-		namespace: panelService,
-		method: "manage",
-		invocation: { kind: "direct" },
-		parameters: [
-			parameter$1("sessionId", "SessionId"),
-			parameter$1("sandboxId", "string"),
-			parameter$1("selectionId", "string"),
-			parameter$1("action", "PanelAction", action),
-			parameter$1("timeoutMs", "number", timeout, true)
-		],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "PanelResult",
-			create: () => ({ parse: panelResult }),
-			decode: panelResult
-		}
-	},
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/list",
-		service: panelService,
-		namespace: panelService,
-		method: "list",
-		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("filter", "SandboxListFilter", listFilter)],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "SandboxListPage",
-			create: () => ({ parse: sandboxListPage }),
-			decode: sandboxListPage
-		}
-	},
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/connect",
-		service: panelService,
-		namespace: panelService,
-		method: "connect",
-		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("sandboxId", "string")],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "SandboxView",
-			create: () => ({ parse: sandboxView }),
-			decode: sandboxView
-		}
-	},
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/create",
-		service: panelService,
-		namespace: panelService,
-		method: "create",
-		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId")],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "SandboxView",
-			create: () => ({ parse: sandboxView }),
-			decode: sandboxView
-		}
+const panelDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
+	service: panelService,
+	namespace: panelService,
+	method: "watch",
+	mode: "stream",
+	invocation: { kind: "direct" },
+	parameters: [parameter$1("sessionId", "SessionId")],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "PanelSnapshot",
+		create: () => ({ parse: parseSnapshot })
 	}
+};
+const manageDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
+	service: panelService,
+	namespace: panelService,
+	method: "manage",
+	invocation: { kind: "direct" },
+	parameters: [
+		parameter$1("sessionId", "SessionId"),
+		parameter$1("sandboxId", "string"),
+		parameter$1("selectionId", "string"),
+		parameter$1("action", "PanelAction", action),
+		parameter$1("timeoutMs", "number", timeout, true)
+	],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "PanelResult",
+		create: () => ({ parse: panelResult }),
+		decode: panelResult
+	}
+};
+const listDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/list",
+	service: panelService,
+	namespace: panelService,
+	method: "list",
+	invocation: { kind: "direct" },
+	parameters: [parameter$1("sessionId", "SessionId"), parameter$1("filter", "SandboxListFilter", listFilter)],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "SandboxListPage",
+		create: () => ({ parse: sandboxListPage }),
+		decode: sandboxListPage
+	}
+};
+const connectDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/connect",
+	service: panelService,
+	namespace: panelService,
+	method: "connect",
+	invocation: { kind: "direct" },
+	parameters: [parameter$1("sessionId", "SessionId"), parameter$1("sandboxId", "string")],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "SandboxView",
+		create: () => ({ parse: sandboxView }),
+		decode: sandboxView
+	}
+};
+const createDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/create",
+	service: panelService,
+	namespace: panelService,
+	method: "create",
+	invocation: { kind: "direct" },
+	parameters: [parameter$1("sessionId", "SessionId")],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "SandboxView",
+		create: () => ({ parse: sandboxView }),
+		decode: sandboxView
+	}
+};
+function parseSnapshotList(value) {
+	if (!Array.isArray(value) || value.some((item) => !item || typeof item.snapshotId !== "string" || !Array.isArray(item.names))) throw new TypeError("Invalid E2B snapshot list");
+	return value;
+}
+function parseSnapshotResult(value) {
+	const result = value;
+	if (!result || typeof result.status !== "string") throw new TypeError("Invalid E2B snapshot result");
+	return result;
+}
+function snapshotInvocation(method, parameters) {
+	const parse = method === "snapshots" ? parseSnapshotList : parseSnapshotResult;
+	return {
+		id: `${PLUGIN_ID}#e2bSandboxPanel/${method}`,
+		service: panelService,
+		namespace: panelService,
+		method,
+		invocation: { kind: "direct" },
+		parameters,
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: method === "snapshots" ? "PanelSnapshotInfo[]" : "PanelSnapshotResult",
+			create: () => ({ parse }),
+			decode: parse
+		}
+	};
+}
+const sessionParameter = parameter$1("sessionId", "SessionId");
+const sandboxParameter = parameter$1("sandboxId", "string");
+const selectionParameter = parameter$1("selectionId", "string");
+const snapshotIdParameter = parameter$1("snapshotId", "string");
+const panelDescriptors = [
+	panelDescriptor,
+	manageDescriptor,
+	listDescriptor,
+	connectDescriptor,
+	createDescriptor,
+	snapshotInvocation("snapshots", [
+		sessionParameter,
+		sandboxParameter,
+		selectionParameter
+	]),
+	snapshotInvocation("createSnapshot", [
+		sessionParameter,
+		sandboxParameter,
+		selectionParameter,
+		parameter$1("name", "string")
+	]),
+	snapshotInvocation("createSnapshotCopies", [sessionParameter, snapshotIdParameter]),
+	snapshotInvocation("deleteSnapshot", [
+		sessionParameter,
+		sandboxParameter,
+		selectionParameter,
+		snapshotIdParameter,
+		parameter$1("name", "string")
+	]),
+	snapshotInvocation("selectSnapshotCopy", [sessionParameter, sandboxParameter])
 ];
 // src/tasks/wire.ts
 const taskService = "e2bSandboxTasks";
@@ -1778,10 +1876,10 @@ function TaskBrowser({ sessionId, sandboxId, selectionId, endAt, remote, renderO
 	});
 }
 // src/client/task-menu.tsx
-function TaskMenu(props) {
+function TaskMenu({ children, running = true, ...props }) {
 	const [view, setView] = (0, react.useState)("closed");
 	const chinese = props.locale === "zh";
-	if (view === "tasks") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackgroundTasks, {
+	if (running && view === "tasks") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackgroundTasks, {
 		...props,
 		onClose: () => setView("closed"),
 		renderOutput: (taskRef) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskOutput, {
@@ -1795,17 +1893,21 @@ function TaskMenu(props) {
 			flexWrap: "wrap",
 			gap: 6
 		},
-		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-			variant: "outline",
-			size: "sm",
-			onClick: () => setView(view === "closed" ? "more" : "closed"),
-			children: chinese ? "更多 ⋯" : "More ⋯"
-		}), view === "more" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-			variant: "outline",
-			size: "sm",
-			onClick: () => setView("tasks"),
-			children: chinese ? "后台任务" : "Background tasks"
-		})]
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				variant: "outline",
+				size: "sm",
+				onClick: () => setView(view === "closed" ? "more" : "closed"),
+				children: chinese ? "更多 ⋯" : "More ⋯"
+			}),
+			view === "more" && running && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				variant: "outline",
+				size: "sm",
+				onClick: () => setView("tasks"),
+				children: chinese ? "后台任务" : "Background tasks"
+			}),
+			view === "more" && children
+		]
 	});
 }
 /** Resubscribe to bounded snapshots after the stream deadline. Closing the panel only aborts that stream. */
@@ -1880,6 +1982,258 @@ function TaskOutput({ sessionId, sandboxId, selectionId, taskRef, remote, locale
 					},
 					children: frame[stream]
 				})] }, stream)), !frame.stdout && !frame.stderr && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: chinese ? "暂无输出" : "No output yet" })]
+			})
+		]
+	});
+}
+// src/client/snapshot-controls.tsx
+function value(result) {
+	if (result.ok) return result.value;
+	const error = result.error;
+	throw new Error(typeof error?.message === "string" ? error.message : String(result.error));
+}
+function SnapshotControls({ remote, sessionId, sandboxId, selectionId, running, t }) {
+	const [items, setItems] = (0, react.useState)([]);
+	const [name, setName] = (0, react.useState)("");
+	const [selected, setSelected] = (0, react.useState)();
+	const [copies, setCopies] = (0, react.useState)([]);
+	const [pending, setPending] = (0, react.useState)("");
+	const [message, setMessage] = (0, react.useState)("");
+	const [confirmDelete, setConfirmDelete] = (0, react.useState)(false);
+	async function refresh() {
+		setPending("list");
+		setMessage("");
+		try {
+			const next = value(await remote.snapshots(sessionId, sandboxId, selectionId, AbortSignal.timeout(3e4)));
+			setItems(next);
+			setSelected((current) => current && next.find((item) => item.snapshotId === current.snapshotId));
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : t("panel.snapshotRefreshFailed"));
+		} finally {
+			setPending("");
+		}
+	}
+	(0, react.useEffect)(() => {
+		refresh();
+	}, [
+		sessionId,
+		sandboxId,
+		selectionId
+	]);
+	async function save() {
+		if (!name.trim() || pending) return;
+		setPending("save");
+		setMessage("");
+		try {
+			const result = value(await remote.createSnapshot(sessionId, sandboxId, selectionId, name.trim(), AbortSignal.timeout(33e4)));
+			setMessage(result.status === "created" ? t("panel.snapshotCreated") : result.message || t("panel.snapshotFailed"));
+			if (result.status === "created") {
+				setName("");
+				await refresh();
+			}
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : t("panel.snapshotFailed"));
+		} finally {
+			setPending("");
+		}
+	}
+	async function createCopies() {
+		if (!selected || pending) return;
+		setPending("copies");
+		setMessage("");
+		try {
+			const result = value(await remote.createSnapshotCopies(sessionId, selected.snapshotId, AbortSignal.timeout(66e4)));
+			setCopies(result.copies ?? []);
+			setMessage(result.message || "");
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : t("panel.snapshotFailed"));
+		} finally {
+			setPending("");
+		}
+	}
+	async function remove() {
+		if (!selected || pending) return;
+		setPending("delete");
+		try {
+			const result = value(await remote.deleteSnapshot(sessionId, sandboxId, selectionId, selected.snapshotId, selected.names[0] ?? selected.snapshotId, AbortSignal.timeout(33e4)));
+			setMessage(result.status === "deleted" ? t("panel.snapshotDeleted") : result.message || t("panel.snapshotFailed"));
+			if (result.status === "deleted") {
+				setSelected(void 0);
+				setConfirmDelete(false);
+				await refresh();
+			}
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : t("panel.snapshotFailed"));
+		} finally {
+			setPending("");
+		}
+	}
+	async function selectCopy(sandboxId) {
+		setPending(sandboxId);
+		try {
+			const result = value(await remote.selectSnapshotCopy(sessionId, sandboxId, AbortSignal.timeout(6e4)));
+			setMessage(result.status === "selected" ? t("panel.snapshotSelected") : result.message || t("panel.snapshotFailed"));
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : t("panel.snapshotFailed"));
+		} finally {
+			setPending("");
+		}
+	}
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		style: {
+			display: "grid",
+			gap: 8,
+			borderTop: "1px solid var(--dsw-alias-border-secondary)",
+			paddingTop: 8
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+				t("panel.snapshotsTitle"),
+				" · ",
+				sandboxId
+			] }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					flexWrap: "wrap",
+					gap: 6
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					variant: "outline",
+					disabled: !!pending,
+					onClick: () => void refresh(),
+					children: t(pending === "list" ? "panel.snapshotLoading" : "panel.snapshotRefresh")
+				}), items.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					variant: "outline",
+					disabled: !!pending,
+					onClick: () => {
+						setSelected(item);
+						setCopies([]);
+						setConfirmDelete(false);
+					},
+					children: item.names[0] ?? item.snapshotId
+				}, item.snapshotId))]
+			}),
+			running && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					gap: 6
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+					"aria-label": t("panel.snapshotName"),
+					value: name,
+					maxLength: 128,
+					disabled: !!pending,
+					placeholder: t("panel.snapshotName"),
+					onChange: (event) => setName(event.target.value)
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					disabled: !!pending || !name.trim(),
+					onClick: () => void save(),
+					children: t(pending === "save" ? "panel.snapshotSaving" : "panel.snapshotSave")
+				})]
+			}),
+			!running && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.snapshotRunningOnly") }),
+			selected && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "grid",
+					gap: 6
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+						t("panel.snapshotId"),
+						" ",
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: selected.snapshotId })
+					] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+						t("panel.snapshotName"),
+						" ",
+						selected.names.join(", ") || selected.snapshotId
+					] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: {
+							display: "flex",
+							gap: 6
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							disabled: !!pending,
+							onClick: () => void createCopies(),
+							children: t(pending === "copies" ? "panel.snapshotCopying" : "panel.snapshotCreateCopies")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: !!pending,
+							onClick: () => setConfirmDelete(true),
+							children: t("panel.snapshotDelete")
+						})]
+					}),
+					confirmDelete && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						role: "alert",
+						style: {
+							display: "grid",
+							gap: 4
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+							t("panel.snapshotDeleteConfirm"),
+							" ",
+							selected.names[0] ?? selected.snapshotId,
+							" · ",
+							selected.snapshotId
+						] }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+							style: {
+								display: "flex",
+								gap: 6
+							},
+							children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: !!pending,
+								onClick: () => setConfirmDelete(false),
+								children: t("panel.cancel")
+							}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								disabled: !!pending,
+								onClick: () => void remove(),
+								children: t("panel.snapshotDelete")
+							})]
+						})]
+					})
+				]
+			}),
+			copies?.map((copy, index) => copy.sandboxId ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					gap: 6,
+					alignItems: "center"
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+					t("panel.snapshotCopy"),
+					" ",
+					index + 1,
+					" · ",
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: copy.sandboxId })
+				] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					variant: "outline",
+					disabled: !!pending,
+					onClick: () => void selectCopy(copy.sandboxId),
+					children: t("panel.snapshotSelect")
+				})]
+			}, copy.sandboxId) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				role: "status",
+				children: [
+					t("panel.snapshotCopyFailed"),
+					" ",
+					copy.error
+				]
+			}, index)),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.snapshotReconnectHint") }),
+			message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: message
 			})
 		]
 	});
@@ -2072,7 +2426,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, snapshots, list, connect, create, taskRemote, taskLocale, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -2157,14 +2511,23 @@ function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, creat
 				id: sandbox.sandboxId,
 				run: (action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)
 			}, selectionId),
-			selectionId && taskRemote && sandbox.state === "running" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskMenu, {
+			selectionId && taskRemote && (sandbox.state === "running" || sandbox.state === "paused") && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskMenu, {
 				sessionId: frame.sessionId,
 				sandboxId: sandbox.sandboxId,
 				selectionId,
 				endAt: sandbox.endAt,
 				remote: taskRemote,
-				locale: taskLocale()
-			}, "tasks-" + selectionId)
+				locale: taskLocale(),
+				running: sandbox.state === "running",
+				children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)(SnapshotControls, {
+					remote: snapshots,
+					sessionId: panelSessionId,
+					sandboxId: sandbox.sandboxId,
+					selectionId,
+					running: sandbox.state === "running",
+					t
+				})
+			}, selectionId + "-" + sandbox.state)
 		]
 	});
 }
@@ -2413,7 +2776,14 @@ function registerPanel(ctx, observe) {
 			manage: (...args) => ctx.remote.e2bSandboxTasks.manage(...args),
 			watch: (...args) => ctx.remote.e2bSandboxTasks.watch(...args)
 		},
-		taskLocale: () => ctx.locale.getSnapshot().active.startsWith("zh") ? "zh" : "en"
+		taskLocale: () => ctx.locale.getSnapshot().active.startsWith("zh") ? "zh" : "en",
+		snapshots: {
+			snapshots: (...args) => ctx.remote.e2bSandboxPanel.snapshots(...args),
+			createSnapshot: (...args) => ctx.remote.e2bSandboxPanel.createSnapshot(...args),
+			createSnapshotCopies: (...args) => ctx.remote.e2bSandboxPanel.createSnapshotCopies(...args),
+			deleteSnapshot: (...args) => ctx.remote.e2bSandboxPanel.deleteSnapshot(...args),
+			selectSnapshotCopy: (...args) => ctx.remote.e2bSandboxPanel.selectSnapshotCopy(...args)
+		}
 	});
 	ctx.slots.inject("conversation.session.panel.activity.item.status", () => ctx.slots.register({
 		name: "conversation.session.panel.activity.item.status",

@@ -5,7 +5,7 @@ import { RemoteResult } from "@deepseek-ai/dsh-typert-protocol";
 import { FileSystem } from "@deepseek-ai/dsh-fs";
 import { WorkingDirectoryService } from "@deepseek-ai/dsh-working-directory";
 import { Agent } from "@deepseek-ai/dsh-agent";
-import { CommandExitError, Sandbox, SandboxNetworkInfo, SandboxState } from "e2b";
+import { CommandExitError, Sandbox, SandboxNetworkInfo, SandboxState, SnapshotInfo } from "e2b";
 import z from "@deepseek-ai/schemastery";
 /** Persistent E2B settings resolved by DSH. */
 interface Config {
@@ -186,12 +186,31 @@ declare class PanelState {
 }
 type PanelAction = 'pause' | 'resume' | 'renew' | 'destroy';
 type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 'offline';
+interface PanelSnapshotInfo {
+  snapshotId: string;
+  names: string[];
+}
+interface PanelSnapshotCopy {
+  sandboxId?: string;
+  error?: string;
+}
+type PanelSnapshotResult = {
+  status: string;
+  snapshot?: PanelSnapshotInfo;
+  copies?: PanelSnapshotCopy[];
+  message?: string;
+};
 interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
   list(sessionId: string, filter: SandboxListFilter, signal: AbortSignal): Promise<RemoteResult<SandboxListPage>>;
   connect(sessionId: string, sandboxId: string, signal: AbortSignal): Promise<RemoteResult<SandboxView>>;
   create(sessionId: string, signal: AbortSignal): Promise<RemoteResult<SandboxView>>;
+  snapshots(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<RemoteResult<PanelSnapshotInfo[]>>;
+  createSnapshot(sessionId: string, sandboxId: string, selectionId: string, name: string, signal: AbortSignal): Promise<RemoteResult<PanelSnapshotResult>>;
+  createSnapshotCopies(sessionId: string, snapshotId: string, signal: AbortSignal): Promise<RemoteResult<PanelSnapshotResult>>;
+  deleteSnapshot(sessionId: string, sandboxId: string, selectionId: string, snapshotId: string, name: string, signal: AbortSignal): Promise<RemoteResult<PanelSnapshotResult>>;
+  selectSnapshotCopy(sessionId: string, sandboxId: string, signal: AbortSignal): Promise<RemoteResult<PanelSnapshotResult>>;
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceMap {
@@ -421,6 +440,7 @@ declare class SandboxRuntime extends Service {
   private readonly lifecycle;
   private readonly provisioning;
   private readonly networkPolicy;
+  private readonly snapshotCopies;
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private revalidate;
@@ -436,11 +456,20 @@ declare class SandboxRuntime extends Service {
   prepareNetworkUpdate(agent: Agent, allowOut: string, denyOut: string, signal: AbortSignal): Promise<NetworkPolicyDiff>;
   applyNetworkUpdate(agent: Agent, confirmationId: string, confirmed: boolean, signal: AbortSignal): Promise<boolean>;
   connect(agent: Agent, sandboxId: string, signal: AbortSignal): Promise<SandboxView>;
-  connectForSession(sessionId: string, sandboxId: string, signal: AbortSignal, agent?: Agent, allowed?: () => boolean): Promise<SandboxView>;
+  connectForSession(sessionId: string, sandboxId: string, signal: AbortSignal, agent?: Agent, allowed?: () => boolean, expectedConnection?: string): Promise<SandboxView>;
   /** A selection cannot migrate between endpoints, even if both services use the same sandbox ID. */
   private selection;
   private resolveSelection;
   selected(agent: Agent, signal: AbortSignal): Promise<Sandbox>;
+  private snapshotSelection;
+  listSnapshots(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<SnapshotInfo[]>;
+  createSnapshot(sessionId: string, sandboxId: string, selectionId: string, name: string, signal: AbortSignal, allowed?: () => boolean): Promise<SnapshotInfo>;
+  deleteSnapshot(sessionId: string, sandboxId: string, selectionId: string, snapshotId: string, name: string, signal: AbortSignal, allowed?: () => boolean): Promise<boolean>;
+  createSnapshotCopies(sessionId: string, snapshotId: string, signal: AbortSignal): Promise<Array<{
+    sandboxId?: string;
+    error?: string;
+  }>>;
+  selectSnapshotCopy(sessionId: string, sandboxId: string, signal: AbortSignal, allowed: () => boolean): Promise<SandboxView>;
   private afterRequest;
   /** Recheck the public state after requests that can wake a paused selection. */
   withSelected<T>(agent: Agent, signal: AbortSignal, request: (sandbox: Sandbox) => Promise<T>): Promise<T>;
