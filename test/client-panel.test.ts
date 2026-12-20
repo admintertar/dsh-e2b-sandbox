@@ -75,7 +75,7 @@ function renderDetails(read: () => PanelSnapshot, manage: Function) {
     render() {
       elements = []
       visit(createElement(SandboxDetails, {
-        panelSessionId: 's1', usePanel: read, manage, t,
+        panelSessionId: 's1', usePanel: read, useCode: () => undefined, manage, code: {} as never, t,
       } as never), 'root')
       frames.forEach(frame => frame.effects.forEach(effect => {
         if (!effect.run) return
