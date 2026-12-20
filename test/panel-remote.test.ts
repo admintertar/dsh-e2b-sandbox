@@ -8,7 +8,13 @@ import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry'
 import { PanelState } from '../src/panel.ts'
 import { panelStream, servePanel } from '../src/panel-remote.ts'
 import { panelSource } from '../src/client/panel-source.ts'
-import { panelDescriptor, panelDescriptors, type PanelRemote } from '../src/panel-wire.ts'
+import { panelDescriptor, panelDescriptors, parseSnapshot, type PanelRemote } from '../src/panel-wire.ts'
+
+it('fills the missing commands field in legacy panel snapshots', () => {
+  const frame = { sessionId: 'one', version: 1, sandbox: null, activities: [] }
+
+  expect(parseSnapshot(frame)).toEqual({ ...frame, commands: [] })
+})
 
 describe('session-authorized E2B panel stream', () => {
   it('registers a stream with a session reader and disposes it with the service', async () => {

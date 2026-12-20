@@ -40,6 +40,7 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, commands, sto
     return () => clearInterval(timer)
   }, [ticking])
   if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null
+  const commandFrames = frame.commands ?? []
   const now = Date.now()
   const selectionId = sandbox.selectionId
   const current = frame.activities.filter(item => item.status === 'running' && item.sandboxId === sandbox.sandboxId)
@@ -72,7 +73,7 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, commands, sto
       {sandbox.state === 'unknown' && <span>{t('panel.retrying')}</span>}
       {sandbox.state === 'paused' && <span>{t('panel.pausedStorage')}</span>}
       {sandbox.state === 'paused' && <span>{t('panel.autoResumeHint')}</span>}
-      {(current.length > 0 || frame.commands.length > 0) && (
+      {(current.length > 0 || commandFrames.length > 0) && (
         <div>
           {t('panel.current')}
           {current.map(item => item.tool === 'e2b_run_command' && selectionId
@@ -80,7 +81,7 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, commands, sto
                 commandId={item.id} command={item.commandPreview ?? t('panel.run')} startedAt={item.startedAt} status={item.status === 'running' ? 'running' : 'done'}
                 watch={commands} stop={stopCommand} t={t} /></div>
             : <div key={item.id}>{panelToolLabel(item.tool, t)} · {duration(now - item.startedAt, t)}</div>)}
-          {frame.commands.filter(item => item.status !== 'running' && item.status !== 'stopping' && !current.some(activity => activity.id === item.commandId))
+          {commandFrames.filter(item => item.status !== 'running' && item.status !== 'stopping' && !current.some(activity => activity.id === item.commandId))
             .map(item => selectionId ? <div key={item.commandId}><CommandDetails key={selectionId + ':' + item.commandId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId}
               commandId={item.commandId} command={t('panel.run')} startedAt={item.startedAt} status={item.status}
               watch={commands} stop={stopCommand} t={t} /></div> : null)}

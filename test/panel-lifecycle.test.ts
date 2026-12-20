@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { Sandbox } from 'e2b'
+import { CommandExitError, type Sandbox } from 'e2b'
 import { expect, it, vi } from 'vitest'
 import { SandboxRuntime } from '../src/index.js'
 import { registerTools } from '../src/tools.js'
@@ -235,10 +235,20 @@ it('rechecks paused and unknown paused commands while preserving their output wh
     await first.call('pause_sandbox')
     const sandbox = await first.selected()
     let commandResult = { exitCode: 7, stdout: 'woke output', stderr: 'command warning' }
-    const run = vi.spyOn(sandbox.commands, 'run').mockImplementation(async () => {
+    const start = vi.spyOn(commandStarter(sandbox), 'start').mockImplementation(async (_command, options) => {
       states.set('A', 'running')
       service.endAt = new Date(Date.now() + 600_000).toISOString()
-      return commandResult
+      const callbacks = options as { onStdout(text: string): void; onStderr(text: string): void }
+      callbacks.onStdout(commandResult.stdout)
+      callbacks.onStderr(commandResult.stderr)
+      return {
+        _stdout: commandResult.stdout, _stderr: commandResult.stderr,
+        kill: async () => false,
+        wait: async () => {
+          if (commandResult.exitCode !== 0) throw new CommandExitError(commandResult)
+          return commandResult
+        },
+      }
     })
 
     expect(await first.call('run_command', { command: 'wake' })).toMatchObject(commandResult)
@@ -258,7 +268,7 @@ it('rechecks paused and unknown paused commands while preserving their output wh
     commandResult = { exitCode: 3, stdout: 'still returned', stderr: 'wake check failed' }
     expect(await first.call('run_command', { command: 'wake with offline service' })).toMatchObject(commandResult)
     expect(first.snapshot().sandbox).toMatchObject({ state: 'unknown', lastState: 'paused' })
-    expect(run).toHaveBeenCalledTimes(3)
+    expect(start).toHaveBeenCalledTimes(3)
   } finally { dispose() }
 })
 

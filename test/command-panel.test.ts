@@ -1,8 +1,12 @@
 import { isValidElement, type ReactNode } from 'react'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { CommandOutput } from '../src/client/panel-details.tsx'
 import { zh, type E2bSettingsKey } from '../src/client/locales.ts'
 import type { CommandSnapshot } from '../src/commands/types.js'
+
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
+  Button: 'button', StateDot: 'span', IconPauseOutlineRegular: 'span', IconTerminalOutlineRegular: () => null,
+}))
 
 function text(node: ReactNode): string {
   if (Array.isArray(node)) return node.map(text).join(' ')
