@@ -87,9 +87,9 @@ export class SandboxRuntime extends Service {
       this.selections.refresh(connection, result.sandboxId, metadata, beforeResume)
       return result
     }
-    const { provider = 'custom', domain } = active.settings
+    const { provider = 'custom', apiUrl, domain } = active.settings
     const info: PanelSandbox = {
-      ...metadata, provider, selectionId: randomUUID(),
+      ...metadata, provider, apiUrl, domain, selectionId: randomUUID(),
       ...(provider === 'aliyun' ? { region: domain.split('.')[0] } : {}),
     }
     this.selections.select(id, { sandbox, connection, info })

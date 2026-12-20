@@ -54,7 +54,9 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     expect(selected()).toMatchObject({
       sandboxId: 'sb-test', templateId: 'base', state: 'running', provider: 'custom', endAt: info.endAt,
       startedAt: '2026-01-01T00:00:00.000Z',
+      apiUrl: config.apiUrl, domain: config.domain,
     })
+    expect(JSON.stringify(selected())).not.toMatch(/local-test-key|E2B_TEST_KEY|envdAccessToken|Authorization/)
     expect(selected()?.selectionId).toEqual(expect.any(String))
     expect(createBody).toMatchObject({ templateID: 'base', timeout: 300 })
     expect(await runtime.pause(agent, signal)).toBe(true)
@@ -70,8 +72,11 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     const originalApiUrl = config.apiUrl
     config.apiUrl = 'http://127.0.0.1:1'
     await expect(runtime.selected(agent, signal)).rejects.toThrow(/connection changed/)
+    expect(selected()).toBeNull()
     config.apiUrl = originalApiUrl
+    config.domain = 'other.mock.test'
     await runtime.connect(agent, 'sb-test', signal)
+    expect(selected()).toMatchObject({ apiUrl: originalApiUrl, domain: 'other.mock.test' })
     const other = { session: { id: 'other' } } as Agent
     expect(runtime.panel.snapshot('other').sandbox).toBeNull()
     await runtime.connect(other, 'sb-test', signal)

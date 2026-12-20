@@ -6,6 +6,7 @@ import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
 import type { E2bSettingsKey } from './locales.ts'
 import { duration, panelToolLabel, type PanelTranslate } from './panel-projection.js'
+import { SandboxCli } from './panel-cli.js'
 
 export { duration } from './panel-projection.js'
 
@@ -83,6 +84,7 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
         <Controls key={selectionId} t={t} canPause={sandbox.state === 'running'} id={sandbox.sandboxId}
           run={(action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)} />
       )}
+      <SandboxCli sandbox={sandbox} t={t} />
     </div>
   )
 }

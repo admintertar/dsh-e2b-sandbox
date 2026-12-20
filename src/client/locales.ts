@@ -1,6 +1,8 @@
 /** English and Chinese E2B settings copy. */
 
 export type E2bSettingsKey =
+  | 'cli.title' | 'cli.command' | 'cli.copy' | 'cli.copying' | 'cli.copied' | 'cli.copyFailed' | 'cli.select'
+  | 'cli.paused' | 'cli.expired' | 'cli.deadline' | 'cli.unknown' | 'cli.missing' | 'cli.keyHint' | 'cli.aliyunHint'
   | 'invalidRegion'
   | 'provider' | 'aliyun' | 'custom' | 'invalidOther' | 'customUrlHint' | 'customDomainHint' | 'customTemplateHint' | 'title' | 'apiUrl' | 'apiUrlHint' | 'domain' | 'domainHint' | 'template' | 'templateHint'
   | 'timeoutMs' | 'timeoutHint' | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'clearKey'
@@ -14,6 +16,16 @@ export type E2bSettingsKey =
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
 
 export const en: Record<E2bSettingsKey, string> = {
+  'cli.title': 'Local command-line connection', 'cli.command': 'Sandbox connection command',
+  'cli.copy': 'Copy connection command', 'cli.copying': 'Copying…', 'cli.copied': 'Connection command copied.',
+  'cli.copyFailed': 'Clipboard unavailable. Select the entire command and copy it manually.', 'cli.select': 'Select all',
+  'cli.paused': 'This sandbox is paused. Resume it before connecting.',
+  'cli.expired': 'This sandbox has expired or been deleted and cannot be connected.',
+  'cli.deadline': 'The expected expiry time has passed. Wait for the sandbox state to be verified.',
+  'cli.unknown': 'Wait for the sandbox state and expiry time to be verified.',
+  'cli.missing': 'Connection information is incomplete. Reconnect the sandbox.',
+  'cli.keyHint': 'Configure E2B_API_KEY for the same Team in your local terminal first. After connecting, exit closes the local session and the sandbox keeps running.',
+  'cli.aliyunHint': 'Alibaba Cloud CLI example version. Install with npm install -g @e2b/cli@2.20.0.',
   invalidRegion: 'Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.',
   title: 'E2B Sandbox', provider: 'Sandbox service', aliyun: 'Alibaba Cloud', custom: 'Custom E2B',
   invalidOther: 'Check the fields in the other service profile before saving.',
@@ -45,6 +57,16 @@ export const en: Record<E2bSettingsKey, string> = {
 }
 
 export const zh: Record<E2bSettingsKey, string> = {
+  'cli.title': '本机命令行连接', 'cli.command': '沙箱连接命令',
+  'cli.copy': '复制连接命令', 'cli.copying': '复制中…', 'cli.copied': '已复制连接命令。',
+  'cli.copyFailed': '剪贴板不可用，请全选命令并手动复制。', 'cli.select': '全选',
+  'cli.paused': '沙箱已暂停，请先恢复沙箱再连接。',
+  'cli.expired': '沙箱已过期或被删除，无法连接。',
+  'cli.deadline': '已达预计到期时间，正在等待确认沙箱状态。',
+  'cli.unknown': '请等待确认沙箱状态和到期时间。',
+  'cli.missing': '连接信息不完整，请重新连接沙箱。',
+  'cli.keyHint': '请先在本机终端配置同 Team 的 E2B_API_KEY。连接后输入 exit 退出本地会话，沙箱继续运行。',
+  'cli.aliyunHint': '阿里云 CLI 示例版本，可运行 npm install -g @e2b/cli@2.20.0 安装。',
   invalidRegion: '请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。',
   title: 'E2B 沙箱', provider: '沙箱服务', aliyun: '阿里云极速版', custom: '自定义 E2B',
   invalidOther: '请检查另一组服务配置中的无效字段后再保存。',

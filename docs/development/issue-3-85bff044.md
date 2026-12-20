@@ -5,7 +5,7 @@
 - 分支 `codex/issue-3-85bff044`
 - Worktree 为调度分配的 Issue #3 专属 worktree
 - 执行会话 `执行会话 #3 · 复制 CLI 连接命令 · 85bff044`
-- 文档状态 设计完成
+- 文档状态 待 Box 验证
 
 ## 需求目标
 
@@ -146,6 +146,16 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | 需求梳理 | 核对 #1/#3/#15、AGENTS、worktree 和远端基线，登记 goals，完成审计及设计 | main 精确 SHA 见文首，#3 无其他执行认领 | 推送本文及 Issue 认领评论，进入实现 |
 
+### 本机实现与轻量检查
+
++- 已在详情挂载 `SandboxCli`，将命令生成和交互分置于独立模块。快照端点取自 `select()` 最后复核的连接配置。
++- `cli-command.test.ts` 和 `panel-cli.test.tsx` 共 45 项通过，覆盖两种 Shell 的 argv/环境往返、完整 ID/端点、私有字段忽略、旧快照、不可用状态、Clipboard 拒绝/缺失、完整文本全选、复制等待/成功和点击边界过期。
++- `runtime.test.ts` 增加公开端点投影、凭据隔离及配置切换后更新端点断言。
++- 本机执行 `npx --no-install vitest run test/cli-command.test.ts test/panel-cli.test.tsx test/runtime.test.ts test/client-panel.test.ts`，4 个文件 59 项通过，用时 1.20 秒。
++- `git diff --check` 通过，源码和测试行数均在约束内。使用克隆已有依赖的临时链接，提交前移除。本机全量测试、typecheck/build 待 Box。
++- R1–R4 的自动化专项已通过，实际 DSH 入口交互和 UI 布局仍未验证。R5 CLI 服务联调、R6 Box 验证及 R7 draft PR 尚待执行。
++- UI 专项使用真实组件回调和轻量 hook store，无 DOM 依赖。实际浏览器/原生面板观察单独在 Box 记录。
+
 ## 交接结论
 
 - 最终提交 SHA 待验证后填写
@@ -154,4 +164,4 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 - Box 机器和验证 SHA 待调度分配
 - 测试和构建结果 未验证
 - 需求矩阵结论 当前见矩阵，交接时逐项更新
-- 下一步 先推送本文再开始源码实现
+- 下一步 推送源码候选提交后申请 Box，执行完整验证并取回 dist
