@@ -5,7 +5,7 @@
 - 分支  `codex/issue-12-7f5fed55`
 - Worktree  `../e2b-issue-12-7f5fed55`
 - 执行会话  `执行会话 #12 · 沙箱配置与预设 · 7f5fed55`
-- 文档状态  Box 自测通过，等待 Desktop FIFO 与真实会话验收
+- 文档状态  Desktop 第 2 轮发现连接错误分类问题，原分支返修，待 Box 与 Desktop 复验
 
 ## 需求目标
 
@@ -15,10 +15,10 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 创建后核对真实模板、服务公开规格、项目 metadata 和网络范围，升级旧设置仍可用，按能力启用字段 | DSH 设置 / E2B 沙箱预设，Session Panel 创建和 SDK 请求 | 保存旧格式设置后读取有效；创建请求携带经服务确认的模板、timeout、业务 metadata 与支持的网络配置；可选 CPU/内存输入仅对阿里云开放，创建结果显示服务确认值 | 请求或界面出现未确认规格、业务 metadata 未传递或出现在凭据位置、旧设置无法读取 | 旧配置和 create HTTP mock 测试、完整构建、Box 远端头验证 | 未验证（自动化证据通过；真实服务和 Desktop 未验证） |
-| 2 | 列表分页、状态和业务标记筛选、手动选择；连接失败/无权保留既有选择；创建超时核实结果不重复创建 | `e2b_list_sandbox_page` 与 Session Panel 的状态/项目筛选、分页和手动连接 | 连续获取页并保留筛选；只有服务确认新目标后才替换选择；创建请求超时后按请求标记查询；命中返回既有结果且不再次 POST；结果未确定时 Host 拒绝下一次创建，直到查询命中 | 只取固定首 50 条、连接失败清空选择、未知创建结果自动重发创建 | 分页/过滤/竞态/超时与无权连接 HTTP mock 测试、全量套件 | 未验证（48 个专项测试通过；真实 DSH UI 未验证） |
-| 3 | 服务校验允许/拒绝网络清单；策略更新展示完整 diff，保留凭证规则；原规则未知时禁止清空 | `e2b_prepare_network_update` / `e2b_apply_network_update` 两阶段确认工具 | 按服务能力验证格式；确认前显示旧值、新值及凭证规则；旧规则读取失败时保存禁用；Host 的服务适配层提交完整策略 | 清空策略或丢弃凭证规则、无权限和后端不支持被伪装为成功 | 策略单元测试、HTTP mock、dist build 检查 | 未验证（自动化证据通过；真实服务规则和 Desktop diff 未验证） |
-| 4 | 区分未开通、缺少授权、后端不支持、临时失败；metadata 只检索；凭据只在 Host | 端点和 capability 状态、列表/创建操作及错误提示 | 每种状态使用独立错误码/文案和重试条件；metadata 是非敏感业务标签，SDK/API key 在 Host 解析，不进入客户端投影或业务 metadata | 错误合并成通用成功/空值、密钥到客户端或 metadata、临时错误触发不可逆变更 | 分类器测试、远端请求断言、dist 投影检查和完整 build | 未验证（自动化证据通过；真实服务授权状态和 Desktop UI 未验证） |
+| 1 | 创建后核对真实模板、服务公开规格、项目 metadata 和网络范围，升级旧设置仍可用，按能力启用字段 | DSH 设置 / E2B 沙箱预设，Session Panel 创建和 SDK 请求 | 保存旧格式设置后读取有效；创建请求携带经服务确认的模板、timeout、业务 metadata 与支持的网络配置；可选 CPU/内存输入仅对阿里云开放，创建结果显示服务确认值 | 请求或界面出现未确认规格、业务 metadata 未传递或出现在凭据位置、旧设置无法读取 | 旧配置和 create HTTP mock 测试、完整构建、Box 远端头验证 | 通过，见第 2 轮实测 |
+| 2 | 列表分页、状态和业务标记筛选、手动选择；连接失败/无权保留既有选择；创建超时核实结果不重复创建 | `e2b_list_sandbox_page` 与 Session Panel 的状态/项目筛选、分页和手动连接 | 连续获取页并保留筛选；只有服务确认新目标后才替换选择；创建请求超时后按请求标记查询；命中返回既有结果且不再次 POST；结果未确定时 Host 拒绝下一次创建，直到查询命中 | 只取固定首 50 条、连接失败清空选择、未知创建结果自动重发创建 | 分页/过滤/竞态/超时与无权连接 HTTP mock 测试、全量套件 | 通过，面板与专项联合验证 |
+| 3 | 服务校验允许/拒绝网络清单；策略更新展示完整 diff，保留凭证规则；原规则未知时禁止清空 | `e2b_prepare_network_update` / `e2b_apply_network_update` 两阶段确认工具 | 按服务能力验证格式；确认前显示旧值、新值及凭证规则；旧规则读取失败时保存禁用；Host 的服务适配层提交完整策略 | 清空策略或丢弃凭证规则、无权限和后端不支持被伪装为成功 | 策略单元测试、HTTP mock、dist build 检查 | 通过，真实阻止写入与模拟完整策略 |
+| 4 | 区分未开通、缺少授权、后端不支持、临时失败；metadata 只检索；凭据只在 Host | 端点和 capability 状态、列表/创建操作及错误提示 | 每种状态使用独立错误码/文案和重试条件；metadata 是非敏感业务标签，SDK/API key 在 Host 解析，不进入客户端投影或业务 metadata | 错误合并成通用成功/空值、密钥到客户端或 metadata、临时错误触发不可逆变更 | 分类器测试、远端请求断言、dist 投影检查和完整 build | 未通过，404 被误报为临时错误，待复验 |
 
 ## SDK 与服务契约补充核查
 
@@ -148,7 +148,7 @@
 - 在候选分支推送并回读远端后向调度会话申请 main3 或其他空闲 Box，估计 15 分钟，用于依赖安装、Issue 专项、全量测试、typecheck、build 和 dist 核对。
 - main3 已在 `/workspace/e2b/12-7f5fed55` 从 GitHub fetch 专属分支。`npm ci` 已在前一 Box 阶段完成，最终提交复验重新 fetch 了远端头。
 - 最终 Box 复验已运行六个专项（48/48）、`npm test`（95/95）、`npm run typecheck`、`npm run build`，并通过 `git diff --exit-code -- dist`。最终构建后工作树干净。
-- 构建产物四个文件从 Box 取回并在本机按 SHA-256 核对。目标服务账号不可用，本轮真实服务运行时行为和 Desktop 实际 UI 留待 FIFO 验收。
+- 构建产物四个文件从 Box 取回并在本机按 SHA-256 核对。Box 使用模拟服务，Desktop 使用已配置的深圳服务。
 
 ## 风险和未验证项
 
@@ -165,12 +165,18 @@
 | 2026-12-20 | Box 首轮与修复 | main3 从 GitHub checkout `d4312a0`，`npm ci`、专项 48 tests、`npm test` 95 tests 通过。typecheck 报告 SandboxNetworkInfo 没有 allowInternetAccess 字段，以及工具 JSON schema 接口要求 JsonValue | 首轮 typecheck 完整诊断已保存于 Box `/tmp/issue-12-typecheck.log`；修复改为读取 SandboxInfo 顶层 flag，并从 tool 执行器返回 JSON literal projection。随后在本机重跑 48 个专项通过 | 推送修复头并让 main3 对最新 SHA 重跑专项、typecheck、全量测试、build 与 dist 检查 |
 | 2026-12-20 | Box 最终提交复验 | main3 fetch 并 checkout `c43c4e9b201aa2a1a3a5329987288afe848097d3`；六个专项 48/48、全量 95/95、typecheck、build 全通过，`dist/` 无漂移且工作树干净 | Box shell 完整命令输出；本机回读四个 dist SHA-256 与 Box 一致 | 进入 Desktop FIFO，真实 DSH Agent 与 UI 验收 |
 
+| 2026-12-20 | Desktop 第 2 轮 | 从独立 tgz 安装并回读 desktop profile 四个文件摘要，设置页和会话面板加载成功 | [验收记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/12#issuecomment-7882015862) | 修正连接 404 分类 |
+| 2026-12-20 | 返修 | SDK 抛出未携带状态码的 SandboxNotFoundError。复用 isMissingSandbox，返回脱敏原始错误 | HTTP 404 修复前复现临时故障误报，修复后 403 和 404 均保留 sb-valid，本机专项 48/48 | Box 拉取返修分支并更新 dist，重新申请 FIFO |
+
 ## 交接结论
 
-- 最终提交 SHA  `Box 复验 SHA c43c4e9b201aa2a1a3a5329987288afe848097d3`
-- 远端分支  `codex/issue-12-7f5fed55`
-- Draft PR  `待本机 Desktop 验收后创建`
-- Box 机器和验证 SHA  `main3；c43c4e9b201aa2a1a3a5329987288afe848097d3`
-- 测试和构建结果  `六个专项 48/48、npm test 95/95、typecheck、build、dist 无漂移均通过`
-- 需求矩阵结论  `目标 1–4 自动化/Box 证据通过；真实服务和 Desktop 观察未验证`
-- 未验证项和下一步  `按 verification.py 进入 Desktop FIFO，完成真实 Agent 会话、两张 UI 草图对应场景与凭据边界检查后再准备 draft PR`
+- 分支 `codex/issue-12-7f5fed55`。main3 从远端取回 `3131f06`，六个专项 48/48、全量 95/95、typecheck、build 通过，dist 无漂移，已释放。返修后另行验证。
+- 首次准备轮误将目标路径登记为一项，安装前已结案。第 2 轮按四行目标登记，14:07 开始，14:35 发起清理查询，14:37 确认进程退出，14:38:57 台账释放。安装使用 dsh plugin --profile desktop add 和独立包，离线缓存缺少依赖后在线安装成功。
+- 真实会话「E2B 沙盒预设验收与网络预览」使用 e2b_create_sandbox、e2b_get_sandbox_info、e2b_list_sandbox_page 和 e2b_prepare_network_update。服务省略了完整规则，未应用策略。用全零 ID 连接失败后，无参 get_info 缺必填 ID，以会话面板中的原完整 ID 确认选择。项目与两项清单恢复初值，到期后项目查询为 0。
+
+1. 通过:深圳旧模板 template-3nha 与 600000 ms 生效，自定义服务隐藏扩展字段。Agent 一次创建，回读 1 vCPU、1024 MiB、api.example.com 和 0.0.0.0/0，项目查询命中原 ID。
+2. 通过:面板按运行中和项目查询并手动连接，错误项目结果为空。占位 ID 连接失败后面板仍为原 ID。专项断言游标 page-1 到 page-2、HTTP 403 保留选择、超时命中或未决都只创建一次。
+3. 通过:真实服务未返回完整策略，预览阻止写入。专项验证无效 URL 和 CIDR 拒绝、脱敏前后差异、显式确认、保留 rules、缺代理密码拒绝写入。
+4. 未通过:占位 ID 返回 Paused sandbox … not found，插件却标为 service operation failed temporarily。四类模拟错误断言通过，真实 UI 仅显示凭据已配置，项目标记仅参与筛选。
+
+专项来源为 test/issue-12-configuration.test.ts 和 test/issue-12-selection.test.ts。真实服务只返回单页。分页、超时、授权失败、完整规则写入与四类服务异常采用确定性测试。draft PR 待复验通过后创建。

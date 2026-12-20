@@ -1,10 +1,13 @@
 /** Keep provider activation, authorization, unsupported APIs and transient failures distinct. */
 import { PLUGIN_ID } from '../plugin-id.js'
+import { isMissingSandbox } from './metadata.js'
 
 export type ServiceFailureKind = 'not-enabled' | 'unauthorized' | 'unsupported' | 'temporary'
 
 export function serviceFailure(error: unknown, redact: (error: unknown) => Error, operation: string): Error {
   const safe = redact(error)
+  // The SDK maps connect 404s to SandboxNotFoundError without a statusCode.
+  if (isMissingSandbox(error)) return safe
   const status = (error as { statusCode?: number; status?: number } | null)?.statusCode
     ?? (error as { status?: number } | null)?.status
   const message = safe.message
