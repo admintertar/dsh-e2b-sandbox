@@ -15,6 +15,7 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
   let failInfo = false
   let key = 'local-test-key'
   let createBody
+  let timeoutBody
   const api = createServer(async (req, res) => {
     const route = req.method + ' ' + req.url?.split('?')[0]
     calls.push(route)
@@ -27,6 +28,12 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
       let body = ''
       for await (const chunk of req) body += chunk
       createBody = JSON.parse(body)
+    }
+    if (route === 'POST /sandboxes/sb-test/timeout') {
+      let body = ''
+      for await (const chunk of req) body += chunk
+      timeoutBody = JSON.parse(body)
+      info.endAt = new Date(Date.now() + timeoutBody.timeout * 1000).toISOString()
     }
     if (route === 'GET /sandboxes/sb-test' && failInfo) {
       res.writeHead(404).end(JSON.stringify({ code: 404, message: 'not found' }))
@@ -43,6 +50,7 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     if (!addr || typeof addr === 'string') throw new Error('Missing test address')
     const config = {
       apiUrl: 'http://127.0.0.1:' + addr.port, domain: 'mock.test', apiKeyRef: 'E2B_TEST_KEY', template: 'base', timeoutMs: 300_000,
+      timeoutAction: 'pause' as const, autoResume: true,
     }
     const ctx = new Context()
     ctx.provide('credentials', { resolve: async () => ({ value: key }) } as never)
@@ -56,10 +64,23 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
       startedAt: '2026-01-01T00:00:00.000Z',
     })
     expect(selected()?.selectionId).toEqual(expect.any(String))
-    expect(createBody).toMatchObject({ templateID: 'base', timeout: 300 })
+    expect(createBody).toMatchObject({
+      templateID: 'base', timeout: 300, autoPause: true, autoPauseMemory: true, autoResume: { enabled: true },
+    })
+    const renewed = await runtime.renew(agent, 120_000, signal)
+    expect(renewed.endAt).toBe(info.endAt)
+    expect(calls).toContain('POST /sandboxes/sb-test/timeout')
+    expect(timeoutBody).toEqual({ timeout: 120 })
     expect(await runtime.pause(agent, signal)).toBe(true)
     expect(selected()?.state).toBe('paused')
     expect(await runtime.list(signal)).toMatchObject([{ state: 'paused' }])
+    await expect(runtime.withSelected(agent, signal, async sandbox => {
+      expect(sandbox.sandboxId).toBe('sb-test')
+      info.state = 'running'
+      throw new Error('file request failed after auto-resume')
+    })).rejects.toThrow('file request failed after auto-resume')
+    expect(selected()?.state).toBe('running')
+    expect(await runtime.list(signal)).toMatchObject([{ state: 'running' }])
     expect(await runtime.resume(agent, signal)).toMatchObject({ state: 'running' })
     expect(await runtime.getInfo('sb-test', signal)).toMatchObject({ sandboxId: 'sb-test' })
     expect(selected()?.state).toBe('running')
@@ -78,6 +99,10 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     expect(runtime.panel.snapshot('other').sandbox).toMatchObject({
       sandboxId: 'sb-test', templateId: 'base', state: 'running', provider: 'custom', endAt: info.endAt,
     })
+    expect(await runtime.selected(agent, signal)).toBe(await runtime.selected(other, signal))
+    await runtime.pause(agent, signal)
+    await runtime.resume(agent, signal)
+    expect(await runtime.selected(agent, signal)).toBe(await runtime.selected(other, signal))
     expect(await runtime.destroy(agent, signal)).toBe(true)
     expect(selected()).toBeNull()
     expect(runtime.panel.snapshot('other').sandbox).toBeNull()

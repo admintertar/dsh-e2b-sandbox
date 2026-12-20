@@ -20,6 +20,12 @@ function E2bSettingsCard(props) {
 	const editTimeout = (0, react.useCallback)((value) => {
 		props.edit("timeoutMs", value);
 	}, [props.edit]);
+	const editTimeoutAction = (0, react.useCallback)((value) => {
+		props.edit("timeoutAction", value);
+	}, [props.edit]);
+	const editAutoResume = (0, react.useCallback)((value) => {
+		props.edit("autoResume", value);
+	}, [props.edit]);
 	const editKey = (0, react.useCallback)((value) => {
 		props.edit("apiKey", value);
 	}, [props.edit]);
@@ -54,6 +60,10 @@ function E2bSettingsCard(props) {
 			state.invalidOther && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
 				role: "status",
 				children: props.t("invalidOther")
+			}),
+			state.invalidLifecyclePolicy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				role: "alert",
+				children: props.t("invalidLifecyclePolicy")
 			}),
 			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 				role: "tabpanel",
@@ -114,6 +124,40 @@ function E2bSettingsCard(props) {
 						onEdit: editTimeout,
 						onReset: () => props.reset("timeoutMs")
 					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SegmentedControl, {
+						id: "e2b-timeout-action",
+						value: state.timeoutAction.text || "kill",
+						label: props.t("timeoutAction"),
+						disabled,
+						options: [{
+							value: "kill",
+							label: props.t("timeoutKill")
+						}, {
+							value: "pause",
+							label: props.t("timeoutPause")
+						}],
+						onChange: editTimeoutAction
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						htmlFor: "e2b-auto-resume",
+						style: {
+							display: "flex",
+							alignItems: "center",
+							gap: 8
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							id: "e2b-auto-resume",
+							type: "checkbox",
+							checked: state.autoResume.text === "true",
+							disabled: disabled || state.timeoutAction.text !== "pause",
+							onChange: (event) => editAutoResume(String(event.currentTarget.checked))
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: props.t("autoResume") })]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", { children: [
+						props.t("timeoutActionHint"),
+						" ",
+						props.t("autoResumeHint")
+					] }),
 					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsSecretField, {
 						id: "e2b-api-key",
 						label: props.t("apiKey"),
@@ -155,6 +199,13 @@ const en = {
 	templateHint: "New sandboxes use this template. Aliyun default: code-interpreter-v1.",
 	timeoutMs: "Timeout (ms)",
 	timeoutHint: "Default sandbox lifetime. Use a positive integer of at least 1000.",
+	timeoutAction: "When the sandbox times out",
+	timeoutActionHint: "Timeout pause depends on service support and may still incur storage charges.",
+	timeoutKill: "Destroy",
+	timeoutPause: "Pause",
+	autoResume: "Resume when a request arrives",
+	autoResumeHint: "Available only with pause policy and service support.",
+	invalidLifecyclePolicy: "Automatic resume requires the pause timeout policy.",
 	apiKey: "API key",
 	apiKeyHint: "Stored by DSH credentials. This value is never returned to the browser after saving.",
 	apiKeySet: "Configured",
@@ -175,12 +226,32 @@ const en = {
 	"panel.minute": "m",
 	"panel.second": "s",
 	"panel.pauseButton": "Pause",
-	"panel.destroyButton": "Destroy",
+	"panel.resumeButton": "Resume sandbox",
+	"panel.renewButton": "Renew",
 	"panel.confirmDestroy": "Confirm destroy",
 	"panel.cancel": "Cancel",
+	"panel.destroyButton": "Destroy sandbox",
 	"panel.destroyWarning": "Permanently destroy this sandbox?",
+	"panel.resuming": "Resuming…",
+	"panel.renewTitle": "Renew sandbox",
+	"panel.renewForMinutes": "Keep for (minutes)",
+	"panel.renewCustomMinutes": "Custom minutes",
+	"panel.renewEstimated": "Estimated expiry",
+	"panel.renewShortens": "This shortens remaining time",
+	"panel.renewExpiryUnknown": "Current expiry cannot be confirmed. Confirm renewal to continue.",
+	"panel.confirmShorten": "Confirm shorten",
+	"panel.keepCurrent": "Keep current duration",
+	"panel.renewConfirm": "Confirm renewal",
+	"panel.renewing": "Renewing…",
+	"panel.renewed": "Renewed",
 	"panel.manageFailed": "The operation failed. Try again later.",
 	"panel.busy": "Another operation is in progress.",
+	"panel.manageDenied": "The service denied this operation. Check account permissions and whether pause/resume is enabled.",
+	"panel.manageRejected": "The service rejected this lifecycle setting. Check the allowed duration, policy and account limits.",
+	"panel.manageOffline": "The connection was interrupted. The last confirmed expiry is shown while the sandbox is checked again.",
+	"panel.pausedStorage": "Paused sandboxes may incur storage charges under the service provider’s rules.",
+	"panel.autoResumeHint": "With automatic resume enabled, a request can wake this sandbox.",
+	"panel.resumed": "The sandbox has resumed.",
 	"panel.stale": "Sandbox selection has changed.",
 	"panel.pausing": "Pausing…",
 	"panel.destroying": "Destroying…",
@@ -198,6 +269,7 @@ const en = {
 	"panel.info": "Check sandbox",
 	"panel.pause": "Pause sandbox",
 	"panel.resume": "Resume sandbox",
+	"panel.renew": "Renew sandbox",
 	"panel.destroy": "Destroy sandbox",
 	"panel.run": "Run command",
 	"panel.read": "Read file",
@@ -230,6 +302,13 @@ const zh = {
 	templateHint: "创建新沙箱时使用此模板，阿里云默认值为 code-interpreter-v1。",
 	timeoutMs: "超时时间（毫秒）",
 	timeoutHint: "新建沙箱的默认生命周期，须为不小于 1000 的正整数。",
+	timeoutAction: "到期处理",
+	timeoutActionHint: "到期暂停取决于服务商支持，暂停期间可能仍产生存储费用。",
+	timeoutKill: "销毁",
+	timeoutPause: "暂停",
+	autoResume: "收到请求时自动恢复",
+	autoResumeHint: "需同时选择暂停策略，并由服务商支持。",
+	invalidLifecyclePolicy: "自动恢复必须与到期暂停策略同时启用。",
 	apiKey: "API Key",
 	apiKeyHint: "通过 DSH 凭据服务保存。保存后不会向浏览器返回密钥值。",
 	apiKeySet: "已配置",
@@ -250,12 +329,32 @@ const zh = {
 	"panel.minute": "分",
 	"panel.second": "秒",
 	"panel.pauseButton": "暂停",
-	"panel.destroyButton": "销毁",
+	"panel.resumeButton": "恢复沙箱",
+	"panel.renewButton": "续期",
 	"panel.confirmDestroy": "确认销毁",
 	"panel.cancel": "取消",
+	"panel.destroyButton": "销毁沙箱",
 	"panel.destroyWarning": "确定永久销毁以下沙箱吗？",
+	"panel.resuming": "正在恢复…",
+	"panel.renewTitle": "续期沙箱",
+	"panel.renewForMinutes": "从现在起保留（分钟）",
+	"panel.renewCustomMinutes": "自定义分钟",
+	"panel.renewEstimated": "预计到期",
+	"panel.renewShortens": "当前剩余时间将缩短",
+	"panel.renewExpiryUnknown": "当前到期时间无法确认，请再次确认后续期。",
+	"panel.confirmShorten": "确认缩短",
+	"panel.keepCurrent": "保留当前时长",
+	"panel.renewConfirm": "确认续期",
+	"panel.renewing": "正在续期…",
+	"panel.renewed": "已续期",
 	"panel.manageFailed": "操作失败，请稍后重试。",
 	"panel.busy": "已有操作正在进行。",
+	"panel.manageDenied": "服务商拒绝此操作，请检查账号权限和暂停恢复功能的开通状态。",
+	"panel.manageRejected": "服务商拒绝此生命周期设置，请检查允许的时长、策略和账号配额。",
+	"panel.manageOffline": "连接已中断，当前保留最近确认的到期时间，并继续复查沙箱状态。",
+	"panel.pausedStorage": "暂停期间按服务商规则计收存储费用。",
+	"panel.autoResumeHint": "启用自动恢复后，收到请求会唤醒此沙箱。",
+	"panel.resumed": "沙箱已恢复运行。",
 	"panel.stale": "当前沙箱已变更。",
 	"panel.pausing": "正在暂停…",
 	"panel.destroying": "正在销毁…",
@@ -273,6 +372,7 @@ const zh = {
 	"panel.info": "查询沙箱",
 	"panel.pause": "暂停沙箱",
 	"panel.resume": "恢复沙箱",
+	"panel.renew": "续期沙箱",
 	"panel.destroy": "销毁沙箱",
 	"panel.run": "执行命令",
 	"panel.read": "读取文件",
@@ -324,6 +424,8 @@ const fields = {
 		domain: "domain",
 		template: "template",
 		timeoutMs: "timeoutMs",
+		timeoutAction: "timeoutAction",
+		autoResume: "autoResume",
 		apiKey: "apiKey"
 	},
 	custom: {
@@ -331,6 +433,8 @@ const fields = {
 		domain: "customDomain",
 		template: "customTemplate",
 		timeoutMs: "customTimeoutMs",
+		timeoutAction: "customTimeoutAction",
+		autoResume: "customAutoResume",
 		apiKey: "customApiKey"
 	}
 };
@@ -371,6 +475,21 @@ function profileSpecs(provider) {
 					value
 				} : void 0;
 			}
+		},
+		{
+			...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.timeoutAction),
+			parse: (text) => text === "kill" || text === "pause" ? {
+				kind: "set",
+				value: text
+			} : void 0
+		},
+		{
+			field: names.autoResume,
+			format: (value) => typeof value === "boolean" ? String(value) : "",
+			parse: (text) => text === "true" || text === "false" ? {
+				kind: "set",
+				value: text === "true"
+			} : void 0
 		}
 	];
 }
@@ -428,8 +547,13 @@ var E2bSettingsController = class {
 				this.failed = false;
 				if (field === "apiKey") this.secretRefs.set(provider, this.ref(provider));
 				actions.edit(fields[provider][field], text);
+				if (field === "timeoutAction" && text === "kill") actions.edit(fields[provider].autoResume, "false");
 			},
-			reset: (field) => actions.resetField(fields[this.provider()][field]),
+			reset: (field) => {
+				const names = fields[this.provider()];
+				actions.resetField(names[field]);
+				if (field === "timeoutAction") actions.resetField(names.autoResume);
+			},
 			save: () => {
 				if (this.project().invalid || this.clearing) return;
 				this.failed = false;
@@ -543,18 +667,23 @@ var E2bSettingsController = class {
 		const aliyunDomain = this.form.field("domain").text.trim().toLowerCase();
 		const aliyunUrl = this.form.field("apiUrl").text.trim().toLowerCase().replace(/\/$/u, "");
 		const mismatch = !/^[a-z0-9-]+\.sandbox\.aliyuncs\.com$/u.test(aliyunDomain) || aliyunUrl !== "https://api." + aliyunDomain;
-		const invalidOther = provider === "custom" && mismatch || Object.values(other).some((name) => this.form.field(name).invalid);
+		const invalidOtherPolicy = (this.form.field(other.timeoutAction).text || "kill") === "kill" && this.form.field(other.autoResume).text === "true";
+		const invalidOther = invalidOtherPolicy || provider === "custom" && mismatch || Object.values(other).some((name) => this.form.field(name).invalid);
 		const apiUrl = this.form.field(names.apiUrl);
 		const domain = this.form.field(names.domain);
 		const invalidSecret = providers.some((profile) => {
 			const key = this.form.field(fields[profile].apiKey).text;
 			return key !== "" && (!key.trim() || this.secretRefs.get(profile) !== this.ref(profile) || !this.credentials[this.ref(profile)]?.writable);
 		});
+		const timeoutAction = this.form.field(names.timeoutAction);
+		const autoResume = this.form.field(names.autoResume);
+		const invalidLifecyclePolicy = (timeoutAction.text || "kill") === "kill" && autoResume.text === "true";
 		return {
 			...shell,
 			provider,
 			invalidOther,
-			invalid: shell.invalid || duplicateRef || invalidSecret || mismatch,
+			invalidLifecyclePolicy,
+			invalid: shell.invalid || duplicateRef || invalidSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy,
 			failed: shell.failed || this.failed,
 			saving: shell.saving || this.clearing,
 			apiUrl: {
@@ -567,6 +696,8 @@ var E2bSettingsController = class {
 			},
 			template: this.form.field(names.template),
 			timeoutMs: this.form.field(names.timeoutMs),
+			timeoutAction,
+			autoResume,
 			apiKey: this.form.field(names.apiKey).text,
 			credentialConfigured: credential?.configured ?? false,
 			credentialWritable: !duplicateRef && (credential?.writable ?? false),
@@ -581,18 +712,24 @@ function identifier(value) {
 	return value;
 }
 function action(value) {
-	if (value !== "pause" && value !== "destroy") throw new TypeError("Invalid E2B panel action");
+	if (value !== "pause" && value !== "resume" && value !== "renew" && value !== "destroy") throw new TypeError("Invalid E2B panel action");
+	return value;
+}
+function timeout(value) {
+	if (value === void 0) return 0;
+	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new TypeError("Invalid E2B lifecycle timeout");
 	return value;
 }
 function panelResult(value) {
-	if (value === "ok" || value === "stale" || value === "failed" || value === "busy") return value;
+	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
-function parameter(name, typeSymbol, parse = identifier) {
+function parameter(name, typeSymbol, parse = identifier, acceptsUndefined = false) {
 	return {
 		name,
 		wire: name,
 		source: "json",
+		...acceptsUndefined ? { acceptsUndefined: true } : {},
 		codec: {
 			mode: "strict",
 			typeSymbol,
@@ -631,7 +768,8 @@ const panelDescriptors = [{
 		parameter("sessionId", "SessionId"),
 		parameter("sandboxId", "string"),
 		parameter("selectionId", "string"),
-		parameter("action", "PanelAction", action)
+		parameter("action", "PanelAction", action),
+		parameter("timeoutMs", "number", timeout, true)
 	],
 	cancellation: { parameter: "signal" },
 	result: {
@@ -652,6 +790,24 @@ function duration(ms, t) {
 	if (minutes) return minutes + t("panel.minute") + seconds % 60 + t("panel.second");
 	return seconds + t("panel.second");
 }
+function renewalEstimate(minutesText, endAt, now = Date.now()) {
+	const minutes = Number(minutesText);
+	const timeoutMs = minutes * 6e4;
+	const estimatedEnd = now + timeoutMs;
+	const currentExpiry = Date.parse(endAt);
+	const expiryUnknown = !Number.isFinite(currentExpiry);
+	const valid = Number.isSafeInteger(minutes) && minutes >= 1 && Number.isSafeInteger(timeoutMs) && Number.isFinite(new Date(estimatedEnd).getTime());
+	const shortening = valid && !expiryUnknown && estimatedEnd < currentExpiry;
+	return {
+		timeoutMs,
+		estimatedEnd,
+		currentExpiry,
+		valid,
+		shortening,
+		confirmationRequired: valid && (expiryUnknown || shortening),
+		expiryUnknown
+	};
+}
 const TOOL_LABELS = {
 	e2b_create_sandbox: "panel.create",
 	e2b_connect_sandbox: "panel.connect",
@@ -659,6 +815,7 @@ const TOOL_LABELS = {
 	e2b_get_sandbox_info: "panel.info",
 	e2b_pause_sandbox: "panel.pause",
 	e2b_resume_sandbox: "panel.resume",
+	e2b_renew_sandbox: "panel.renew",
 	e2b_destroy_sandbox: "panel.destroy",
 	e2b_run_command: "panel.run",
 	e2b_read_file: "panel.read",
@@ -695,6 +852,7 @@ function panelItems(snapshot, t, locale) {
 		description.push(t(sandbox.provider === "aliyun" ? "aliyun" : "custom"));
 		if (sandbox.region) description.push(t("panel.region") + ": " + sandbox.region);
 		if (sandbox.templateId) description.push(t("template") + ": " + sandbox.templateId);
+		if (sandbox.state === "paused") description.push(t("panel.pausedStorage"), t("panel.autoResumeHint"));
 		const expiry = new Date(sandbox.endAt);
 		if (Number.isFinite(expiry.getTime())) {
 			const local = expiry.toLocaleString(locale, {
@@ -767,10 +925,8 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 		[t("panel.status"), t(sandbox.state === "running" ? "panel.running" : sandbox.state === "paused" ? "panel.paused" : "panel.unknown")],
 		[t("panel.remaining"), sandbox.state === "running" ? duration(expiry - now, t) : "—"]
 	];
-	if (sandbox.state === "unknown") {
-		if (sandbox.lastState) rows.push([t("panel.lastState"), t(sandbox.lastState === "running" ? "panel.running" : "panel.paused")]);
-		if (Number.isFinite(expiry)) rows.push([t("panel.endAt"), new Date(expiry).toLocaleString()]);
-	}
+	if (Number.isFinite(expiry)) rows.push([t("panel.endAt"), new Date(expiry).toLocaleString()]);
+	if (sandbox.state === "unknown" && sandbox.lastState) rows.push([t("panel.lastState"), t(sandbox.lastState === "running" ? "panel.running" : "panel.paused")]);
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 		style: {
 			display: "grid",
@@ -800,50 +956,173 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 				}, label))
 			}),
 			sandbox.state === "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.retrying") }),
+			sandbox.state === "paused" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.pausedStorage") }),
+			sandbox.state === "paused" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.autoResumeHint") }),
 			current.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [t("panel.current"), current.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
 				item.tool === "e2b_run_command" && item.commandPreview ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: ["$ ", item.commandPreview] }) : panelToolLabel(item.tool, t),
 				" · ",
 				duration(now - item.startedAt, t)
 			] }, item.id))] }),
-			selectionId && sandbox.state !== "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Controls, {
+			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(Controls, {
 				t,
-				canPause: sandbox.state === "running",
+				state: sandbox.state,
+				endAt: sandbox.endAt,
 				id: sandbox.sandboxId,
-				run: (action, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, signal)
+				run: (action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)
 			}, selectionId)
 		]
 	});
 }
-function Controls({ run, canPause, t, id }) {
+function Controls({ run, state, endAt, t, id }) {
 	const lock = (0, react.useRef)(false);
-	const [confirm, setConfirm] = (0, react.useState)(false);
+	const [confirmDestroy, setConfirmDestroy] = (0, react.useState)(false);
+	const [confirmShortening, setConfirmShortening] = (0, react.useState)(false);
+	const [renewOpen, setRenewOpen] = (0, react.useState)(false);
+	const [durationChoice, setDurationChoice] = (0, react.useState)("30");
+	const [customMinutes, setCustomMinutes] = (0, react.useState)("30");
 	const [pending, setPending] = (0, react.useState)();
 	const [message, setMessage] = (0, react.useState)();
-	async function submit(action) {
+	const lastConfirmedState = (0, react.useRef)(state);
+	(0, react.useEffect)(() => {
+		if (state === "running" && lastConfirmedState.current === "paused") setMessage("panel.resumed");
+		if (state === "running" || state === "paused") lastConfirmedState.current = state;
+	}, [state]);
+	const estimate = renewalEstimate(durationChoice === "custom" ? customMinutes : durationChoice, endAt);
+	async function submit(action, timeoutMs = 0) {
 		if (lock.current) return;
 		lock.current = true;
+		let completed = false;
 		setPending(action);
 		setMessage(void 0);
 		try {
-			const result = await run(action, AbortSignal.timeout(35e3));
-			if (!result.ok || result.value === "failed") setMessage("panel.manageFailed");
+			const result = await run(action, timeoutMs, AbortSignal.timeout(35e3));
+			if (!result.ok) {
+				const error = result.error;
+				setMessage(error?.code === "remote-access/denied" ? "panel.manageDenied" : "panel.manageOffline");
+			} else if (result.value === "failed") setMessage("panel.manageFailed");
 			else if (result.value === "busy") setMessage("panel.busy");
 			else if (result.value === "stale") setMessage("panel.stale");
-		} catch {
-			setMessage("panel.manageFailed");
+			else if (result.value === "denied") setMessage("panel.manageDenied");
+			else if (result.value === "rejected") setMessage("panel.manageRejected");
+			else if (result.value === "offline") setMessage("panel.manageOffline");
+			else if (action === "renew") {
+				setMessage("panel.renewed");
+				completed = true;
+			}
+		} catch (error) {
+			const code = error?.code;
+			setMessage(code === "remote-access/denied" ? "panel.manageDenied" : "panel.manageOffline");
 		} finally {
 			lock.current = false;
 			setPending(void 0);
-			setConfirm(false);
+			if (action === "destroy") setConfirmDestroy(false);
+			if (action === "renew" && completed) {
+				setRenewOpen(false);
+				setConfirmShortening(false);
+			}
 		}
 	}
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
-		confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		confirmDestroy && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
 			role: "alert",
 			children: [
 				t("panel.destroyWarning"),
 				" ",
 				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: id })
+			]
+		}),
+		renewOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			role: "group",
+			"aria-label": t("panel.renewTitle"),
+			style: {
+				display: "grid",
+				gap: 6
+			},
+			children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+					t("panel.renewTitle"),
+					" · ",
+					id
+				] }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+					t("panel.remaining"),
+					": ",
+					duration(Date.parse(endAt) - Date.now(), t)
+				] }),
+				Number.isFinite(estimate.currentExpiry) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+					t("panel.endAt"),
+					": ",
+					new Date(estimate.currentExpiry).toLocaleString()
+				] }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+					htmlFor: "e2b-renew-minutes",
+					children: t("panel.renewForMinutes")
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+					id: "e2b-renew-minutes",
+					value: durationChoice,
+					disabled: !!pending,
+					onChange: (event) => {
+						setDurationChoice(event.target.value);
+						setConfirmShortening(false);
+					},
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+							value: "10",
+							children: ["10 ", t("panel.minute")]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+							value: "30",
+							children: ["30 ", t("panel.minute")]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+							value: "60",
+							children: ["1 ", t("panel.hour")]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+							value: "1440",
+							children: ["1 ", t("panel.day")]
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+							value: "custom",
+							children: t("panel.renewCustomMinutes")
+						})
+					]
+				}),
+				durationChoice === "custom" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("label", {
+					htmlFor: "e2b-renew-custom",
+					children: t("panel.renewCustomMinutes")
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+					id: "e2b-renew-custom",
+					type: "number",
+					min: "1",
+					step: "1",
+					value: customMinutes,
+					disabled: !!pending,
+					onChange: (event) => {
+						setCustomMinutes(event.target.value);
+						setConfirmShortening(false);
+					}
+				})] }),
+				estimate.valid && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+					t("panel.renewEstimated"),
+					": ",
+					new Date(estimate.estimatedEnd).toLocaleString()
+				] }),
+				estimate.shortening && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					role: "alert",
+					children: [
+						t("panel.renewShortens"),
+						" ",
+						duration(estimate.currentExpiry - Date.now(), t),
+						" → ",
+						duration(estimate.timeoutMs, t)
+					]
+				}),
+				estimate.expiryUnknown && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "alert",
+					children: t("panel.renewExpiryUnknown")
+				})
 			]
 		}),
 		/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
@@ -853,26 +1132,63 @@ function Controls({ run, canPause, t, id }) {
 				flexWrap: "wrap"
 			},
 			children: [
-				canPause && !confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				state === "running" && !confirmDestroy && !renewOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
 					variant: "outline",
 					size: "sm",
 					disabled: !!pending,
 					onClick: () => void submit("pause"),
 					children: t(pending === "pause" ? "panel.pausing" : "panel.pauseButton")
 				}),
-				confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				state === "paused" && !confirmDestroy && !renewOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
 					size: "sm",
 					disabled: !!pending,
-					onClick: () => setConfirm(false),
+					onClick: () => void submit("resume"),
+					children: t(pending === "resume" ? "panel.resuming" : "panel.resumeButton")
+				}),
+				(state === "running" || state === "paused") && !confirmDestroy && !renewOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled: !!pending,
+					onClick: () => setRenewOpen(true),
+					children: t("panel.renewButton")
+				}),
+				renewOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					disabled: !!pending || !estimate.valid || state === "unknown",
+					onClick: () => {
+						if (estimate.confirmationRequired && !confirmShortening) setConfirmShortening(true);
+						else submit("renew", estimate.timeoutMs);
+					},
+					children: t(pending === "renew" ? "panel.renewing" : estimate.confirmationRequired && confirmShortening ? "panel.confirmShorten" : "panel.renewConfirm")
+				}),
+				renewOpen && estimate.shortening && !pending && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					onClick: () => {
+						setRenewOpen(false);
+						setConfirmShortening(false);
+					},
+					children: t("panel.keepCurrent")
+				}),
+				(confirmDestroy || renewOpen) && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled: !!pending,
+					onClick: () => {
+						setConfirmDestroy(false);
+						setRenewOpen(false);
+						setConfirmShortening(false);
+					},
 					children: t("panel.cancel")
 				}),
-				/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				!renewOpen && state !== "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
 					variant: "outline",
 					size: "sm",
 					disabled: !!pending,
 					style: { color: "var(--dsw-alias-state-error-primary)" },
-					onClick: () => confirm ? void submit("destroy") : setConfirm(true),
-					children: t(pending === "destroy" ? "panel.destroying" : confirm ? "panel.confirmDestroy" : "panel.destroyButton")
+					onClick: () => confirmDestroy ? void submit("destroy") : setConfirmDestroy(true),
+					children: t(pending === "destroy" ? "panel.destroying" : confirmDestroy ? "panel.confirmDestroy" : "panel.destroyButton")
 				})
 			]
 		}),

@@ -19,15 +19,16 @@ export async function uploadWorkspace(
   scanId: string | undefined, overwritePaths: string[] | undefined, exec: ToolRunContext,
 ) {
   const agent = requireAgent(exec)
-  const sandbox = await runtime.selected(agent, exec.signal)
-  return withUploadLock(state.uploadLocks, sandbox.sandboxId, async () => {
-    if (ctx.workingDirectory.host(agent.session)) {
-      throw new ToolArgsError(['select a local DSH workspace before uploading'])
-    }
-    if (await runtime.selected(agent, exec.signal) !== sandbox) {
-      throw new ToolArgsError(['the selected sandbox changed while waiting to upload. Scan again'])
-    }
-    return uploadWorkspaceLocked(ctx, sandbox, state.pendingScans, scanId, overwritePaths, agent, exec)
+  return runtime.withSelected(agent, exec.signal, async sandbox => {
+    return withUploadLock(state.uploadLocks, sandbox.sandboxId, async () => {
+      if (ctx.workingDirectory.host(agent.session)) {
+        throw new ToolArgsError(['select a local DSH workspace before uploading'])
+      }
+      if (await runtime.selected(agent, exec.signal) !== sandbox) {
+        throw new ToolArgsError(['the selected sandbox changed while waiting to upload. Scan again'])
+      }
+      return uploadWorkspaceLocked(ctx, sandbox, state.pendingScans, scanId, overwritePaths, agent, exec)
+    })
   })
 }
 

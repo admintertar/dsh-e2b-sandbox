@@ -128,7 +128,13 @@ function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<
       },
     },
   }
-  const runtime = { panel: new PanelState(), async selected() { return sandbox } }
+  const runtime = {
+    panel: new PanelState(),
+    async selected() { return sandbox },
+    async withSelected(_agent: unknown, _signal: AbortSignal, request: (selected: typeof sandbox) => Promise<unknown>) {
+      return request(sandbox)
+    },
+  }
   registerTools(ctx as never, runtime as never)
   const agent = { session: { id: 'session-test' } }
   return {
