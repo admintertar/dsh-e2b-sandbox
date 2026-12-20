@@ -215,7 +215,7 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | 端口清理返修 | 分开检查 proc 目录 owner 和 stat/fd，缺失 TCP6 表可选处理，并新增无关 UID PermissionError 回归 | Node TS 语法检查、Python runner compile、git diff --check 通过；Vitest 与 typecheck 因本机未安装 node_modules 未运行 | 推送候选分支并申请 Box 运行 Linux 专项、npm test、typecheck/build 和 dist 核对 |
 | 2026-12-20 | 端口清理返修 Box 复验 | main3 对 `93bc6e9cc40eddafe47c254af45b468bd9e2710d` 重跑 Issue #5 专项、全量测试、typecheck/build，并检查 dist 无漂移与无残留 runner | 专项 8 文件 69 项通过，全量 16 文件 150 项通过，dist/index.js SHA-256 `381cdfb2a10a284c04539f8d769b36d416b48944039a26a77aba1e57010518aa`，main3 已释放 | 等调度登记下一轮 Desktop FIFO，届时只复验 Issue #5 四项目标 |
 | 2026-12-20 | main1 分支头复验 | main1 fresh-clone 最新分支头 `4dd5b63aa0abfec7ee00220c36cb54ddb796cabd`，npm ci 后重跑专项、全量、typecheck/build 和四个 dist 摘要，检查测试进程并释放 | 专项 8 文件 69 项、全量 16 文件 150 项通过；四个 dist 摘要与本地完全一致，工作树无漂移 | 更新最新文档和 Issue/#15 记录，申请新的 Desktop FIFO 周期 |
-| 2026-12-20 | Desktop FIFO cycle 3 入队 | 按调度授权将 Issue #5 当前远端分支登记到新 FIFO 周期，最新入队验证码 `v9f367ffa` | `verification.py status` 显示 active #9，#6、#2、#12 排队，#5 cycle 3 在队尾；本轮尚未启动 Desktop | 等待队首可用并由调度明确唤醒后按四项目标实测 |
+| 2026-12-20 | Desktop FIFO cycle 3 入队 | 按调度授权将 Issue #5 当前远端分支登记到新 FIFO 周期，最新入队验证码 `v9f367ffa` | 入队时 active #9，#6、#2、#12 排队；后续回读时 #9 已结束并释放 Desktop，#6、#2、#12 仍排在 #5 前面 | 等待队首可用并由调度明确唤醒后按四项目标实测 |
 
 ## Box 验证结果（端口清理返修）
 
@@ -240,4 +240,4 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 
 - 端口返修代码/dist 在 main3 对提交 `93bc6e9cc40eddafe47c254af45b468bd9e2710d` 复验后，main1 又从 GitHub fresh clone 当前分支头 `4dd5b63aa0abfec7ee00220c36cb54ddb796cabd` 重跑 npm ci、专项、全量测试、typecheck/build 和 dist 核对。main1 已按 #15 释放，当前分支只会再增加验证文档与队列进度记录。
 - 目标一、二、三通过。目标四在 runner 修复后通过 Linux 专项与 Box 全量测试，但真实 HTTP 服务停止后的端口反馈仍未在 Desktop 复验。
-- Desktop FIFO cycle 3 已以验证码 `v9f367ffa` 入队，在 active #9 与排队 #6、#2、#12 之后。当前队列状态为 queued，本轮 Box 复验后未启动 Desktop，也不创建 draft PR。取得队首名额后由本执行会话在原分支按四项目标实测。
+- Desktop FIFO cycle 3 已以验证码 `v9f367ffa` 入队。最新回读时 active 为空，#6、#2、#12 仍排在 #5 前面，#9 已结束并释放 Desktop。当前队列状态为 queued，本轮 Box 复验后未启动 Desktop，也不创建 draft PR。取得队首名额后由本执行会话在原分支按四项目标实测。
