@@ -76,19 +76,19 @@ describe('Issue #12 sandbox configuration', () => {
       'api.example.com': [{ transform: { headers: { Authorization: 'Bearer hidden' } } }],
     } }
     const updateNetwork = vi.fn()
-    const sandbox = { sandboxId: 'sb-one', getInfo: async () => ({ ...info('sb-one'), network: policy }), updateNetwork } as unknown as Sandbox
+    const sandbox = { sandboxId: 'sb-one', getInfo: async () => ({ ...info('sb-one'), allowInternetAccess: false, network: policy }), updateNetwork } as unknown as Sandbox
     const selected = vi.fn(async () => ({ sandbox, redact: error => new Error(String(error)) }))
     const manager = new SandboxNetworkPolicy(selected)
     const diff = await manager.prepare({} as Agent, { allowOut: 'api.example.com', denyOut: '0.0.0.0/0' }, new AbortController().signal)
     expect(diff).toMatchObject({
-      sandboxId: 'sb-one', current: { allowOut: ['api.example.com'], denyOut: [], credentialRuleHosts: ['api.example.com'] },
+      sandboxId: 'sb-one', current: { allowOut: ['api.example.com'], denyOut: [], allowInternetAccess: false, credentialRuleHosts: ['api.example.com'] },
       updated: { allowOut: ['api.example.com'], denyOut: ['0.0.0.0/0'], credentialRuleCount: 1 },
     })
     expect(JSON.stringify(diff)).not.toContain('Bearer hidden')
     await expect(manager.apply({} as Agent, diff.confirmationId, false, new AbortController().signal)).rejects.toThrow(/explicit confirmation/)
     await expect(manager.apply({} as Agent, diff.confirmationId, true, new AbortController().signal)).resolves.toBe(true)
     expect(updateNetwork).toHaveBeenCalledWith(expect.objectContaining({
-      allowOut: ['api.example.com'], denyOut: ['0.0.0.0/0'], rules: policy.rules,
+      allowOut: ['api.example.com'], denyOut: ['0.0.0.0/0'], allowInternetAccess: false, rules: policy.rules,
     }), expect.any(Object))
   })
 

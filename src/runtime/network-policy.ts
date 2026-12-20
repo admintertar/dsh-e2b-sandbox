@@ -36,9 +36,9 @@ export class SandboxNetworkPolicy {
       allowOut: parseTargets(requested.allowOut, 'allowOut'),
       denyOut: parseTargets(requested.denyOut, 'denyOut'),
     }
-    const complete = completeNetworkUpdate(info.network, update)
+    const complete = completeNetworkUpdate(info.network, update, info.allowInternetAccess)
     const confirmationId = randomUUID()
-    const current = networkSummary(info.network)
+    const current = networkSummary(info.network, info.allowInternetAccess)
     const updated = { ...current, allowOut: [...update.allowOut], denyOut: [...update.denyOut] }
     this.pending.set(confirmationId, { sandbox, update: complete, expiresAt: Date.now() + 120_000 })
     return { confirmationId, sandboxId: sandbox.sandboxId, current, updated }

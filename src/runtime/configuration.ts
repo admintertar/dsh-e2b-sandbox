@@ -61,7 +61,9 @@ export function createNetwork(config: CreateConfiguration): SandboxNetworkUpdate
     ...(config.denyOut?.length ? { denyOut: [...config.denyOut] } : {}) }
 }
 
-export function completeNetworkUpdate(current: SandboxNetworkInfo | undefined, update: EgressUpdate): SandboxNetworkUpdate {
+export function completeNetworkUpdate(
+  current: SandboxNetworkInfo | undefined, update: EgressUpdate, allowInternetAccess?: boolean,
+): SandboxNetworkUpdate {
   if (!current || !Array.isArray(current.allowOut) || !Array.isArray(current.denyOut) || current.rules === undefined) {
     throw new Error(`${PLUGIN_ID}: the complete current egress policy is unavailable; policy update was blocked`)
   }
@@ -73,11 +75,11 @@ export function completeNetworkUpdate(current: SandboxNetworkInfo | undefined, u
     denyOut: [...update.denyOut],
     rules: current.rules,
     ...(current.egressProxy ? { egressProxy: { address: current.egressProxy.address } } : {}),
-    ...(current.allowInternetAccess === undefined ? {} : { allowInternetAccess: current.allowInternetAccess }),
+    ...(allowInternetAccess === undefined ? {} : { allowInternetAccess }),
   }
 }
 
-export function networkSummary(network: SandboxNetworkInfo | undefined, allowInternetAccess = network?.allowInternetAccess) {
+export function networkSummary(network: SandboxNetworkInfo | undefined, allowInternetAccess?: boolean) {
   return {
     allowOut: network?.allowOut ?? [],
     denyOut: network?.denyOut ?? [],

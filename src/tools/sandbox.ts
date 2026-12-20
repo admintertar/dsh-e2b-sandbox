@@ -40,10 +40,11 @@ export function registerSandboxTools(register: ToolRegistrar, runtime: SandboxRu
     host: 'independent',
     timeoutMs: 30_000,
     async execute(args, exec) {
-      return runtime.listPage(exec.signal, {
+      const page = await runtime.listPage(exec.signal, {
         nextToken: args.next_token, state: args.state as 'running' | 'paused' | undefined,
         template: args.template, projectId: args.project_id,
       })
+      return { items: page.items.map(sandboxView), ...(page.nextToken ? { nextToken: page.nextToken } : {}) }
     },
   }))
   register(defineTool({
@@ -65,7 +66,13 @@ export function registerSandboxTools(register: ToolRegistrar, runtime: SandboxRu
     output: { schema: RESULT_OBJECT, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
     host: 'independent',
     async execute(args, exec) {
-      return runtime.prepareNetworkUpdate(requireAgent(exec), args.allow_out ?? '', args.deny_out ?? '', exec.signal)
+      const diff = await runtime.prepareNetworkUpdate(requireAgent(exec), args.allow_out ?? '', args.deny_out ?? '', exec.signal)
+      const summarize = (value: typeof diff.current) => ({
+        allowOut: [...value.allowOut], denyOut: [...value.denyOut], allowInternetAccess: value.allowInternetAccess,
+        credentialRuleCount: value.credentialRuleCount, credentialRuleHosts: [...value.credentialRuleHosts], proxy: value.proxy,
+      })
+      return { confirmationId: diff.confirmationId, sandboxId: diff.sandboxId,
+        current: summarize(diff.current), updated: summarize(diff.updated) }
     },
   }))
   register(defineTool({
