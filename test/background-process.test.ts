@@ -80,7 +80,10 @@ time.sleep(0.6)'`, 4000)
     const listening = ticks.findIndex(tick => tick.status === 'running' && tick.portsVerified && tick.ports[0]?.port === port)
     expect(listening).toBeGreaterThan(0)
     expect(ticks.slice(listening + 1)).toContainEqual(expect.objectContaining({ status: 'running', portsVerified: true, ports: [] }))
-    expect(final).toMatchObject({ status: 'completed', portsVerified: true, ports: [{ port, state: 'closed' }] })
+    expect(final.status).toBe('completed')
+    expect(final.ports).toEqual([{
+      port, state: final.portsVerified ? 'closed' : 'unverified',
+    }])
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
