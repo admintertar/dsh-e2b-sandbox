@@ -5,7 +5,7 @@
 - 分支  `codex/issue-5-565f7b8d`
 - Worktree  `e2b-issue-5-565f7b8d`
 - 执行会话  执行会话 #5 · 后台任务与进程管理 · 565f7b8d
-- 文档状态  Box 对同步 main 后最终分支头复验通过；Desktop FIFO cycle 3 已登记，等待确认替换当前已安装插件后继续验收
+- 文档状态  Box 对同步 main 后代码头完成专项 69/69、全量 166/166、typecheck/build 和 dist 无漂移复验；Desktop FIFO cycle 3 四项目标通过，draft PR #33 已创建，等待独立合并会话
 
 ## 需求目标与授权
 
@@ -17,17 +17,19 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| B1 | 超过 120 秒的后台命令 | e2b_run_command background=true | 启动后返回会话任务引用，Agent 可继续工作 | 等待命令完成或受前台 115 秒期限限制 | 工具/manager 专项，Box 与真实长命令 | 未验证。返修的延迟首帧及稳定 taskRef 专项通过，Linux 与 Desktop 待复验；首轮 Desktop 未通过 |
-| B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | manager、UI 和真实会话 | 未验证。manager/UI 轻量专项通过，真实任务期限与 wait 待复验 |
-| B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | manager、registry、Remote 专项 | 未验证。晚到快照恢复及控制前自然退出专项通过，Linux 真实 runner 和 Desktop 待复验 |
-| B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | manager、工具和 UI 专项 | 未验证。输入开关和未核实身份拒绝专项通过，真实中文输入待复验 |
-| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | 未验证。清单不可替换与身份不符拒绝专项通过，Linux/真实 Host 恢复、PID 重用及共享沙箱待复验 |
-| B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | 未验证。Host 输出及缺口专项通过，Linux 远端双流上限与 Desktop 待复验 |
-| B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | 未验证。manager/Remote 清理专项通过，真实端口及其它任务状态待复验 |
-| B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 未验证。组件和会话面板专项通过，真实 Desktop 任务详情待复验 |
-| B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | Box 全量测试、typecheck、build 和 dist 无漂移通过；Desktop 分支验收待进行 |
+| B1 | 超过 120 秒的后台命令 | e2b_run_command background=true | 启动后返回会话任务引用，Agent 可继续工作 | 等待命令完成或受前台 115 秒期限限制 | 工具/manager 专项，Box 与真实长命令 | 通过。cycle 2 真实 Agent 的 125 秒任务立即返回 taskRef，Box 启动握手专项通过。见 [cycle 2](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340) 和 [Box 结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886541940) |
+| B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | manager、UI 和真实会话 | 通过。cycle 2 观察 wait timeout 时任务继续运行、任务 timeout 终态和沙箱 endAt。见 [验收结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340) |
+| B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | manager、registry、Remote 专项 | 通过。cycle 2 真实 Agent 以同一引用完成 list/connect/wait 并观察退出结果和重连。见 [验收结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340) |
+| B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | manager、工具和 UI 专项 | 通过。cycle 2 实测 stdin=true 中文输入并展示 stdin=false 状态。见 [验收结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340) |
+| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | 通过。Box 专项覆盖 Host 恢复、PID startTicks 不同 fail-closed 和共享 session/旧 connection 拒绝控制，cycle 2 真实 reconnect 显示 historyGap。见 [Box 结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886541940) 和 [cycle 2](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340) |
+| B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | 通过。最终 Box 专项验证有界日志，cycle 2 真实 reconnect 和 cycle 3 详情显示历史缺口。见 [Box 结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886541940) 和 [cycle 3](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886666690) |
+| B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | 通过。cycle 3 单独停止 HTTP server 后确认端口关闭、sleep 继续并完成，Box 专项覆盖订阅和权限清理。见 [cycle 3](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886666690) |
+| B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 通过。真实 Desktop 查看任务列表、普通进程详情、输出、停止结果、disabled stdin 与 historyGap；Box 面板专项通过。见 [cycle 2](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340) 和 [cycle 3](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886666690) |
+| B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | 通过。前台真实调用成功，Box 全量测试、typecheck/build 和 dist 无漂移通过，#2 输出边界未变更。见 [Box 与加载产物记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886541940) |
 
-## 当前实现审计
+## 开发期现状审计快照（历史记录）
+
+本节保留开发和首轮验收阶段的审计记录。“部分实现”“缺失”和“未验证”表示对应历史时点，不能代表当前交付状态。当前结论以末尾“当前目标状态”和 cycle 3 验收记录为准。
 
 ### 已实现
 
@@ -39,20 +41,20 @@
 - 选中沙箱、凭据或设置变化会递增任务授权 epoch 并取消订阅。旧 connection 记录在列表中以历史缺口和待核实状态呈现，控制路径拒绝越权。
 - `src/client/background-tasks.tsx` 和 `src/client/task-menu.tsx` 已接入会话面板，显示任务/订阅/沙箱期限、输出、输入、停止后的端口及其它任务状态。
 
-### 部分实现
+### 开发期间的中间状态记录（已完成）
 
-- dist/index.js、dist/client.js 和声明已由 main3 Box 最终构建取回，与源码同提交，Box 对最终代码提交复验无漂移。
-- Desktop 第 1 轮真实 E2B 长命令复现启动身份失效，后续 wait/connect 无法获得结果，见 Desktop 验收记录。
+- 中间版本曾由 main3 Box 构建并取回 dist。最终同步 main 后代码头 601e6cd 由 main1 复验，Issue #5 专项 69/69、全量 166/166、typecheck/build 和 dist 无漂移均通过。
+- Desktop 第 1 轮曾复现长命令启动身份失效，属于历史失败记录。启动握手随后返修，cycle 2 和 cycle 3 的目标证据见后文验收记录。
 - #2 分支已确认稳定的 `output-store.ts` 与 `types.ts` 接口。本分支只复制 `CommandOutputStore` 和类型，后台任务使用独立实例和四元身份，不复用 #2 `CommandManager`。
 
-### 缺失
+### 首轮记录的缺项（后续已修复）
 
-- B1 真实后台任务启动未通过；有效任务生命周期、Host 重启、共享沙箱、PID 重用、输入、持续输出和停止清理仍需修复后验证。
+- 首轮 Desktop 曾未能在后台启动时及时返回可控制引用，list/connect 返回 identity_unconfirmed。返修后 cycle 2 实测长任务立即返回稳定 taskRef，Box 及 cycle 3 补充证据通过，见后文验收记录。
 
-### 未验证
+### 开发中途尚未验证的项目（后续已补证）
 
-- Box 对代码提交 05b4cb8 的 npm ci、Issue #5 专项、完整 npm test、typecheck、build 和 dist 无漂移检查已通过。Desktop 真实长命令启动失败，其余真实 E2B 场景尚未完成。
-- E2B 2.51 SDK commands.list 同时返回普通进程和 PTY，公开 CommandHandle 会持续累积 stdout/stderr，SDK 的流 timeoutMs 与进程期限需要分开实现。
+- 代码提交 05b4cb8 的 Box 结果是首轮实现快照。后续端口返修和主线同步后的最终头已通过专项 69/69、全量 166/166、typecheck/build 和 dist 无漂移，cycle 2/3 完成真实 Desktop 验收。
+- 开发期确认 E2B 2.51 SDK 的公开 CommandHandle 会累计 stdout/stderr，commands.list 也包含普通进程与 PTY。实现将普通任务放入独立 runner 并限制双流日志，PTY 继续使用独立终端入口。相应专项和 Desktop 证据见后文。
 
 ## 修改范围
 
