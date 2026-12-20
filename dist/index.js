@@ -26641,6 +26641,174 @@ var PanelState = class {
 };
 // src/plugin-id.ts
 const PLUGIN_ID = "dsh-e2b-sandbox";
+// src/pty-wire.ts
+const ptyService = "e2bSandboxPty";
+function text(value, message) {
+	if (typeof value !== "string" || !value.trim()) throw new TypeError(message);
+	return value;
+}
+function session(value) {
+	return text(value, "Missing PTY session ID");
+}
+function pty(value) {
+	return text(value, "Missing PTY ID");
+}
+function owner(value) {
+	if (value === "agent" || value === "user") return value;
+	throw new TypeError("Invalid PTY lease owner");
+}
+function boolean(value) {
+	if (value === void 0) return false;
+	if (typeof value !== "boolean") throw new TypeError("Invalid PTY takeover flag");
+	return value;
+}
+function size(value) {
+	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1 || value > 1e3) throw new TypeError("Invalid PTY size");
+	return value;
+}
+function sequence(value) {
+	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new TypeError("Invalid PTY sequence");
+	return value;
+}
+function optionalText(value) {
+	return value === void 0 ? void 0 : text(value, "Invalid PTY cwd");
+}
+function result(value) {
+	if (value === "ok" || value === "stale" || value === "lease-held" || value === "lease-missing" || value === "invalid-selection" || value === "sandbox-paused" || value === "sandbox-expired" || value === "credential-revoked" || value === "offline" || value === "failed") return value;
+	throw new TypeError("Invalid PTY result");
+}
+function descriptor$2(value) {
+	const item = value;
+	if (!item || !Number.isSafeInteger(item.pid) || item.pid < 1 || !Number.isSafeInteger(item.sequence) || item.sequence < 0 || !Number.isSafeInteger(item.leaseGeneration) || item.leaseGeneration < 0 || !Number.isFinite(item.createdAt) || item.exitCode !== void 0 && !Number.isSafeInteger(item.exitCode)) throw new TypeError("Invalid PTY descriptor");
+	session(item.sessionId);
+	pty(item.ptyId);
+	text(item.sandboxId, "Missing PTY sandbox ID");
+	text(item.selectionId, "Missing PTY selection ID");
+	text(item.cwd, "Missing PTY cwd");
+	return item;
+}
+function lease$1(value) {
+	const item = value;
+	if (!item || !Number.isSafeInteger(item.generation) || item.generation < 1) throw new TypeError("Invalid PTY lease");
+	text(item.token, "Missing PTY lease token");
+	owner(item.owner);
+	return item;
+}
+function frame$1(value) {
+	const item = value;
+	if (!item || !Number.isSafeInteger(item.sequence) || item.sequence < 0) throw new TypeError("Invalid PTY frame");
+	session(item.sessionId);
+	pty(item.ptyId);
+	if (item.kind !== "data" && item.kind !== "heartbeat" && item.kind !== "status" && item.kind !== "closed") throw new TypeError("Invalid PTY frame kind");
+	if (item.data !== void 0) text(item.data, "Invalid PTY frame data");
+	if (item.exitCode !== void 0 && !Number.isSafeInteger(item.exitCode)) throw new TypeError("Invalid PTY exit code");
+	if (item.leaseGeneration !== void 0 && (!Number.isSafeInteger(item.leaseGeneration) || item.leaseGeneration < 0)) throw new TypeError("Invalid PTY lease generation");
+	if (item.leaseOwner !== void 0) owner(item.leaseOwner);
+	return item;
+}
+function array(value) {
+	if (!Array.isArray(value)) throw new TypeError("Invalid PTY list");
+	return value.map(descriptor$2);
+}
+function parameter$2(name, typeSymbol, parse, acceptsUndefined = false) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		...acceptsUndefined ? { acceptsUndefined: true } : {},
+		codec: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse })
+		}
+	};
+}
+function rpc(id, method, parameters, parse) {
+	return {
+		id: PLUGIN_ID + "#e2bSandboxPty/" + method,
+		service: ptyService,
+		namespace: ptyService,
+		method,
+		invocation: { kind: "direct" },
+		parameters,
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: id,
+			create: () => ({ parse }),
+			decode: parse
+		}
+	};
+}
+const s = parameter$2("sessionId", "SessionId", session);
+const p = parameter$2("ptyId", "string", pty);
+const ownerParam = parameter$2("owner", "PtyLeaseOwner", owner);
+const takeover = parameter$2("takeover", "boolean", boolean, true);
+const token = parameter$2("token", "string", (value) => text(value, "Missing PTY lease token"));
+const cols = parameter$2("cols", "number", size);
+const rows = parameter$2("rows", "number", size);
+const afterSequence = parameter$2("afterSequence", "number", sequence);
+const encoded = parameter$2("data", "string", (value) => text(value, "Missing PTY input bytes"));
+const sandbox = parameter$2("sandboxId", "string", (value) => text(value, "Missing PTY sandbox ID"));
+const selection$1 = parameter$2("selectionId", "string", (value) => text(value, "Missing PTY selection ID"));
+const cwd = parameter$2("cwd", "string", optionalText, true);
+const ptyDescriptors = [
+	rpc("PtyList", "list", [s], array),
+	rpc("PtyCreate", "create", [
+		s,
+		sandbox,
+		selection$1,
+		cwd,
+		cols,
+		rows
+	], descriptor$2),
+	rpc("PtyConnect", "connect", [s, p], descriptor$2),
+	{
+		...rpc("PtyWatch", "watch", [
+			s,
+			p,
+			afterSequence
+		], frame$1),
+		mode: "stream"
+	},
+	rpc("PtyLease", "acquireInput", [
+		s,
+		p,
+		ownerParam,
+		takeover
+	], lease$1),
+	rpc("PtyLeaseResult", "releaseInput", [
+		s,
+		p,
+		token
+	], result),
+	rpc("PtyInputResult", "sendInput", [
+		s,
+		p,
+		token,
+		encoded
+	], result),
+	rpc("PtyResizeResult", "resize", [
+		s,
+		p,
+		cols,
+		rows
+	], result),
+	rpc("PtyKillResult", "kill", [s, p], result)
+];
+ptyDescriptors[3];
+function encodePtyBytes(value) {
+	let raw = "";
+	for (const byte of value) raw += String.fromCharCode(byte);
+	return btoa(raw);
+}
+function decodePtyBytes(value) {
+	if (!/^[A-Za-z0-9+/]*={0,2}$/u.test(value) || value.length % 4 === 1) throw new TypeError("Invalid PTY byte encoding");
+	const raw = atob(value);
+	const bytes = new Uint8Array(raw.length);
+	for (let index = 0; index < raw.length; index += 1) bytes[index] = raw.charCodeAt(index);
+	return bytes;
+}
 // node_modules/@deepseek-ai/cosmokit/lib/index.js
 function isNullable(value) {
 	return value === null || value === void 0;
@@ -27926,10 +28094,12 @@ var SandboxLifecycle = class {
 					state: "paused",
 					pausedAt: paused ? (/* @__PURE__ */ new Date()).toISOString() : void 0
 				}, previous);
+				this.hooks.pty?.invalidate(connection, sandbox.sandboxId, "paused", "sandbox paused");
 				return paused;
 			}
 			const destroyed = await sandbox.kill({ signal });
 			signal.throwIfAborted();
+			this.hooks.pty?.invalidate(connection, sandbox.sandboxId, "expired", "sandbox destroyed");
 			this.selections.refresh(connection, sandbox.sandboxId, null, previous);
 			return destroyed;
 		} catch (error) {
@@ -27945,6 +28115,7 @@ var SandboxLifecycle = class {
 			const resumed = await client.Sandbox.connect(sandbox.sandboxId, { signal });
 			const result = await this.hooks.select(agent, resumed, connection, signal, previous, id);
 			this.selections.replaceHandles(connection, sandbox.sandboxId, previousSelections, resumed);
+			this.hooks.pty?.reconnect(connection, sandbox.sandboxId);
 			return result;
 		} catch (error) {
 			this.failure(error, signal, selected, previous);
@@ -28007,6 +28178,1001 @@ var SandboxLifecycle = class {
 	}
 	dispose() {
 		this.locks.clear();
+	}
+};
+// src/runtime/pty-core.ts
+function sandboxPtyFailure(state) {
+	if (state === "paused") return "sandbox-paused";
+	if (state === "expired" || state === "deleted") return "sandbox-expired";
+	if (state !== "running") return "invalid-selection";
+}
+const transitions = {
+	connecting: [
+		"connected",
+		"disconnected",
+		"paused",
+		"expired",
+		"invalid",
+		"exited"
+	],
+	connected: [
+		"disconnected",
+		"paused",
+		"expired",
+		"invalid",
+		"exited"
+	],
+	disconnected: [
+		"connecting",
+		"connected",
+		"paused",
+		"expired",
+		"invalid",
+		"exited"
+	],
+	paused: [
+		"connecting",
+		"connected",
+		"disconnected",
+		"expired",
+		"invalid",
+		"exited"
+	],
+	expired: [],
+	invalid: [],
+	exited: []
+};
+function samePtyIdentity(left, right) {
+	return left.sessionId === right.sessionId && left.connection === right.connection && left.sandboxId === right.sandboxId && left.selectionId === right.selectionId && left.pid === right.pid && left.cwd === right.cwd;
+}
+function copyIdentity(identity) {
+	return { ...identity };
+}
+function copyBytes(data) {
+	return new Uint8Array(data);
+}
+function stateFailure(state) {
+	if (state === "paused") return "sandbox-paused";
+	if (state === "expired") return "sandbox-expired";
+	if (state === "invalid") return "credential-revoked";
+	if (state === "exited") return "pty-exited";
+	return "invalid-state";
+}
+var PtyCore = class {
+	identityValue;
+	currentState = "connecting";
+	currentReason;
+	currentSequence = 0;
+	leaseValue;
+	generation = 0;
+	finalFrame;
+	listeners = /* @__PURE__ */ new Set();
+	constructor(identity) {
+		if (!Number.isSafeInteger(identity.pid) || identity.pid < 1) throw new TypeError("Invalid PTY PID");
+		if (!identity.sessionId || !identity.connection || !identity.sandboxId || !identity.selectionId || !identity.cwd) throw new TypeError("Incomplete PTY identity");
+		this.identityValue = copyIdentity(identity);
+	}
+	get identity() {
+		return copyIdentity(this.identityValue);
+	}
+	get state() {
+		return this.currentState;
+	}
+	get sequence() {
+		return this.currentSequence;
+	}
+	get isTerminal() {
+		return this.currentState === "exited" || this.currentState === "expired" || this.currentState === "invalid";
+	}
+	get closedFrame() {
+		return this.finalFrame;
+	}
+	snapshot(now = Date.now()) {
+		this.expireLease(now);
+		const lease = this.leaseValue;
+		return {
+			identity: this.identity,
+			state: this.currentState,
+			sequence: this.currentSequence,
+			leaseGeneration: this.generation,
+			...this.currentReason ? { reason: this.currentReason } : {},
+			...lease ? { lease: {
+				owner: lease.owner,
+				generation: lease.generation,
+				issuedAt: lease.issuedAt,
+				...lease.expiresAt === void 0 ? {} : { expiresAt: lease.expiresAt }
+			} } : {}
+		};
+	}
+	subscribe(listener) {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+	transition(next, reason) {
+		if (next !== this.currentState && !transitions[this.currentState].includes(next)) return {
+			ok: false,
+			code: "invalid-state",
+			reason: "Cannot move PTY from " + this.currentState + " to " + next
+		};
+		if (next !== this.currentState) this.finalFrame = void 0;
+		this.currentState = next;
+		this.currentReason = reason;
+		if (next !== "connected") this.revokeLease();
+		return {
+			ok: true,
+			value: this.publish("status", void 0, next, reason)
+		};
+	}
+	markConnected() {
+		return this.transition("connected");
+	}
+	markDisconnected(reason = "connection closed") {
+		return this.transition("disconnected", reason);
+	}
+	markPaused(reason = "sandbox paused") {
+		return this.transition("paused", reason);
+	}
+	markExpired(reason = "sandbox expired") {
+		return this.transition("expired", reason);
+	}
+	markInvalid(reason = "PTY identity is no longer valid") {
+		return this.transition("invalid", reason);
+	}
+	markExited(reason = "PTY exited") {
+		return this.transition("exited", reason);
+	}
+	close(reason = "output stream closed") {
+		if (this.finalFrame) return this.finalFrame;
+		if (!this.isTerminal && this.currentState !== "paused") {
+			this.currentState = "disconnected";
+			this.currentReason = reason;
+		}
+		this.revokeLease();
+		this.finalFrame = this.publish("closed", void 0, this.currentState, reason);
+		return this.finalFrame;
+	}
+	emitSnapshot() {
+		return this.publish("status", void 0, this.currentState, this.currentReason);
+	}
+	appendData(data) {
+		return this.emitData(data);
+	}
+	emitData(data) {
+		if (this.currentState !== "connected") return {
+			ok: false,
+			code: stateFailure(this.currentState),
+			reason: this.currentReason ?? "PTY is " + this.currentState
+		};
+		return {
+			ok: true,
+			value: this.publish("data", data)
+		};
+	}
+	emitHeartbeat() {
+		return this.publish("heartbeat");
+	}
+	acquireInput(owner, now = Date.now(), ttlMs = 0, takeover = false) {
+		if (!owner) return {
+			ok: false,
+			code: "lease-invalid",
+			reason: "Input owner is required"
+		};
+		const state = this.writeFailure();
+		if (state) return state;
+		if (!Number.isFinite(ttlMs) || ttlMs < 0) return {
+			ok: false,
+			code: "lease-invalid",
+			reason: "Invalid lease duration"
+		};
+		this.expireLease(now);
+		if (this.leaseValue && !takeover) return {
+			ok: false,
+			code: "lease-held",
+			reason: "PTY input is controlled by another owner"
+		};
+		this.generation += 1;
+		const lease = {
+			token: randomUUID(),
+			owner,
+			generation: this.generation,
+			issuedAt: now,
+			...ttlMs > 0 ? { expiresAt: now + ttlMs } : {}
+		};
+		this.leaseValue = lease;
+		this.publish("status", void 0, this.currentState);
+		return {
+			ok: true,
+			value: lease
+		};
+	}
+	takeoverInput(owner, now = Date.now(), ttlMs = 0) {
+		return this.acquireInput(owner, now, ttlMs, true);
+	}
+	releaseInput(token) {
+		if (!this.leaseValue || this.leaseValue.token !== token) return {
+			ok: false,
+			code: "lease-invalid",
+			reason: "Input lease is no longer current"
+		};
+		this.revokeLease();
+		this.publish("status", void 0, this.currentState);
+		return {
+			ok: true,
+			value: void 0
+		};
+	}
+	revokeInput() {
+		if (!this.leaseValue) return;
+		this.revokeLease();
+		this.publish("status", void 0, this.currentState);
+	}
+	validateInput(token, identity = this.identityValue, now = Date.now()) {
+		const identityResult = this.validateIdentity(identity);
+		if (!identityResult.ok) return identityResult;
+		const state = this.writeFailure();
+		if (state) return state;
+		this.expireLease(now);
+		if (!this.leaseValue || this.leaseValue.token !== token) return {
+			ok: false,
+			code: "lease-invalid",
+			reason: "Input lease is no longer current"
+		};
+		return {
+			ok: true,
+			value: this.leaseValue
+		};
+	}
+	validateIdentity(identity) {
+		return samePtyIdentity(identity, this.identityValue) ? {
+			ok: true,
+			value: void 0
+		} : {
+			ok: false,
+			code: "invalid-selection",
+			reason: "PTY selection or identity changed"
+		};
+	}
+	writeFailure() {
+		if (this.currentState === "connected") return;
+		return {
+			ok: false,
+			code: stateFailure(this.currentState),
+			reason: this.currentReason ?? "PTY is " + this.currentState
+		};
+	}
+	expireLease(now) {
+		if (this.leaseValue?.expiresAt !== void 0 && this.leaseValue.expiresAt <= now) {
+			this.revokeLease();
+			this.publish("status", void 0, this.currentState);
+		}
+	}
+	revokeLease() {
+		if (!this.leaseValue) return;
+		this.leaseValue = void 0;
+		this.generation += 1;
+	}
+	publish(kind, data, state, reason) {
+		const lease = this.leaseValue;
+		const frame = {
+			identity: this.identity,
+			sequence: ++this.currentSequence,
+			kind,
+			...data === void 0 ? {} : { data: copyBytes(data) },
+			...state === void 0 ? {} : { state },
+			...reason === void 0 ? {} : { reason },
+			leaseGeneration: this.generation,
+			...lease ? { lease: {
+				owner: lease.owner,
+				generation: lease.generation,
+				issuedAt: lease.issuedAt,
+				...lease.expiresAt === void 0 ? {} : { expiresAt: lease.expiresAt }
+			} } : {}
+		};
+		for (const listener of [...this.listeners]) try {
+			listener(frame);
+		} catch {}
+		return frame;
+	}
+};
+// src/runtime/pty-provider.ts
+const PTY_IDENTITY_ENV = "DSH_E2B_PTY_ID";
+function matchesPtyProcess(process, marker, cwd) {
+	return !!process && process.cwd === cwd && process.envs?.["DSH_E2B_PTY_ID"] === marker && process.cmd?.endsWith("/bash") === true && process.args?.includes("-i") === true && process.args.includes("-l");
+}
+function requestOptions(signal) {
+	return {
+		requestTimeoutMs: 15e3,
+		...signal ? { signal } : {}
+	};
+}
+function connectionOptions(signal) {
+	return {
+		...requestOptions(signal),
+		timeoutMs: 0
+	};
+}
+async function startWithHandshakeAbort(signal, start) {
+	if (!signal) return start();
+	const handshake = new AbortController();
+	const forwardAbort = () => handshake.abort(signal.reason);
+	if (signal.aborted) forwardAbort();
+	else signal.addEventListener("abort", forwardAbort, { once: true });
+	try {
+		return await start(handshake.signal);
+	} finally {
+		signal.removeEventListener("abort", forwardAbort);
+	}
+}
+function completion(handle) {
+	if (!handle.wait) return;
+	return handle.wait().then((result) => ({
+		state: "exited",
+		...result?.exitCode === void 0 ? {} : { exitCode: result.exitCode }
+	}), (error) => error instanceof import_dist.CommandExitError ? {
+		state: "exited",
+		exitCode: error.exitCode
+	} : { state: "disconnected" });
+}
+function e2bPtyProvider(sandbox) {
+	const value = sandbox;
+	const pty = value.pty;
+	return {
+		async create(options, onData) {
+			const handle = await startWithHandshakeAbort(options.signal, (signal) => pty.create({
+				cols: options.cols,
+				rows: options.rows,
+				...options.cwd ? { cwd: options.cwd } : {},
+				envs: { [PTY_IDENTITY_ENV]: options.identityMarker },
+				onData,
+				...connectionOptions(signal)
+			}));
+			return {
+				pid: handle.pid,
+				handle,
+				completion: completion(handle)
+			};
+		},
+		async connect(pid, onData, signal) {
+			const handle = await startWithHandshakeAbort(signal, (handshakeSignal) => pty.connect(pid, {
+				onData,
+				...connectionOptions(handshakeSignal)
+			}));
+			return {
+				pid: handle.pid,
+				handle,
+				completion: completion(handle)
+			};
+		},
+		async inspect(pid, signal) {
+			return (await value.commands.list(requestOptions(signal))).find((item) => item.pid === pid);
+		},
+		sendInput: (pid, bytes, signal) => pty.sendInput(pid, bytes, requestOptions(signal)),
+		resize: (pid, cols, rows, signal) => pty.resize(pid, {
+			cols,
+			rows
+		}, requestOptions(signal)),
+		kill: (pid, signal) => pty.kill(pid, requestOptions(signal)),
+		async disconnect(connection) {
+			await connection.handle.disconnect?.();
+		}
+	};
+}
+// src/runtime/pty-pool-watch.ts
+const MAX_PENDING_FRAMES = 512;
+const MAX_PENDING_BYTES = 1048576;
+const LIFECYCLE_CHECK_MS = 50;
+const RECONNECT_SETTLE_MS = 100;
+const ABORTED = Symbol("aborted");
+async function* watchPty(options) {
+	const { entry, sessionId, afterSequence, signal, check, invalidate, toFrame } = options;
+	const queue = /* @__PURE__ */ new Map();
+	const dataSizes = /* @__PURE__ */ new Map();
+	let pendingBytes = 0;
+	let droppedThrough = entry.droppedThrough;
+	let truncationSequence;
+	let wake;
+	let lastSequence = afterSequence;
+	let wasLifecycleActive = false;
+	let settlingAfterLifecycle = false;
+	const remove = (sequence) => {
+		const value = queue.get(sequence);
+		if (!value) return;
+		queue.delete(sequence);
+		pendingBytes -= dataSizes.get(sequence) ?? 0;
+		dataSizes.delete(sequence);
+		if (sequence === truncationSequence) truncationSequence = void 0;
+		return value;
+	};
+	const makeTruncation = (sequence) => {
+		const snapshot = entry.core.snapshot();
+		return {
+			sessionId,
+			ptyId: entry.ptyId,
+			sequence,
+			kind: "status",
+			state: snapshot.state,
+			reason: "output-history-truncated",
+			leaseGeneration: snapshot.leaseGeneration,
+			...snapshot.lease ? { leaseOwner: snapshot.lease.owner } : {}
+		};
+	};
+	const noteDropped = (sequence) => {
+		droppedThrough = Math.max(droppedThrough, sequence);
+		if (droppedThrough <= lastSequence) return;
+		if (truncationSequence !== void 0) remove(truncationSequence);
+		const marker = Math.max(lastSequence + 1, droppedThrough);
+		queue.set(marker, makeTruncation(marker));
+		truncationSequence = marker;
+	};
+	const add = (value, dataBytes = 0) => {
+		if (value.sequence <= lastSequence || queue.has(value.sequence)) return;
+		queue.set(value.sequence, value);
+		if (dataBytes > 0) {
+			dataSizes.set(value.sequence, dataBytes);
+			pendingBytes += dataBytes;
+		}
+		trim();
+		wake?.();
+	};
+	const trim = () => {
+		while (pendingBytes > MAX_PENDING_BYTES || queue.size > MAX_PENDING_FRAMES) {
+			const candidate = [...queue.values()].find((value) => value.sequence !== truncationSequence && value.kind !== "closed");
+			if (!candidate) return;
+			remove(candidate.sequence);
+			noteDropped(candidate.sequence);
+		}
+	};
+	const push = (source) => {
+		add(toFrame(source), source.kind === "data" ? source.data?.byteLength ?? 0 : 0);
+	};
+	const waitForEvent = (timeout) => new Promise((resolve) => {
+		let timer;
+		const finish = () => {
+			if (timer) clearTimeout(timer);
+			signal.removeEventListener("abort", finish);
+			if (wake === finish) wake = void 0;
+			resolve();
+		};
+		wake = finish;
+		signal.addEventListener("abort", finish, { once: true });
+		timer = setTimeout(finish, timeout);
+		if (signal.aborted) finish();
+	});
+	const off = entry.core.subscribe(push);
+	const abort = () => {
+		wake?.();
+		wake = void 0;
+	};
+	signal.addEventListener("abort", abort, { once: true });
+	const heartbeat = entry.core.isTerminal ? void 0 : setInterval(() => push(entry.core.emitHeartbeat()), 15e3);
+	heartbeat?.unref?.();
+	try {
+		for (const item of entry.history) if (item.sequence > afterSequence) push(item);
+		if (droppedThrough > afterSequence) {
+			const marker = Math.max(afterSequence + 1, droppedThrough);
+			add(makeTruncation(marker));
+			truncationSequence = marker;
+		}
+		if (entry.core.isTerminal && !entry.core.closedFrame) entry.core.close(entry.core.snapshot().reason ?? "PTY ended");
+		if (entry.core.closedFrame && entry.core.closedFrame.sequence > afterSequence) push(entry.core.closedFrame);
+		const first = await checkOrAbort(check, signal);
+		if (first === ABORTED || signal.aborted) return;
+		if (first && "code" in first) {
+			yield* closeAfterFailure(first);
+			return;
+		}
+		wasLifecycleActive = !!first && "lifecycleActive" in first;
+		if (!wasLifecycleActive && !entry.core.closedFrame) push(entry.core.emitSnapshot());
+		if (entry.core.closedFrame?.sequence !== void 0 && entry.core.closedFrame.sequence <= afterSequence) return;
+		while (!signal.aborted) {
+			const current = await checkOrAbort(check, signal);
+			if (current === ABORTED || signal.aborted) return;
+			if (current && "lifecycleActive" in current) {
+				wasLifecycleActive = true;
+				const closed = [...queue.values()].find((value) => value.kind === "closed");
+				if (closed) {
+					discardForClose(closed.sequence);
+					yield* drainQueue();
+					return;
+				}
+				await waitForEvent(LIFECYCLE_CHECK_MS);
+				continue;
+			}
+			if (current) {
+				yield* closeAfterFailure(current);
+				return;
+			}
+			if (wasLifecycleActive) {
+				wasLifecycleActive = false;
+				settlingAfterLifecycle = true;
+				const state = entry.core.state;
+				if (![...queue.values()].some((value) => value.kind === "status" && value.state === state) && !entry.core.closedFrame) push(entry.core.emitSnapshot());
+			}
+			const next = oldest();
+			if (!next) {
+				await waitForEvent(LIFECYCLE_CHECK_MS);
+				continue;
+			}
+			if (next.kind === "status" && next.state === "disconnected" && entry.core.state === "connected") {
+				remove(next.sequence);
+				lastSequence = next.sequence;
+				continue;
+			}
+			if (next.kind === "status" && next.state === "disconnected" && settlingAfterLifecycle) {
+				settlingAfterLifecycle = false;
+				await waitForEvent(RECONNECT_SETTLE_MS);
+				continue;
+			}
+			remove(next.sequence);
+			lastSequence = next.sequence;
+			yield next;
+			if (next.kind === "closed") return;
+		}
+	} finally {
+		if (heartbeat) clearInterval(heartbeat);
+		signal.removeEventListener("abort", abort);
+		off();
+		wake?.();
+	}
+	function oldest() {
+		let sequence = Infinity;
+		for (const key of queue.keys()) if (key < sequence) sequence = key;
+		return sequence === Infinity ? void 0 : queue.get(sequence);
+	}
+	function discardForClose(closedSequence) {
+		let lastDroppedData;
+		for (const value of [...queue.values()]) {
+			if (value.sequence >= closedSequence || value.kind === "closed" || value.state === "paused" || value.state === "expired" || value.state === "invalid" || value.state === "exited") continue;
+			remove(value.sequence);
+			if (value.kind === "data") lastDroppedData = Math.max(lastDroppedData ?? 0, value.sequence);
+		}
+		if (lastDroppedData !== void 0) noteDropped(lastDroppedData);
+	}
+	async function* drainQueue() {
+		while (!signal.aborted) {
+			const next = oldest();
+			if (!next) return;
+			remove(next.sequence);
+			if (next.sequence <= lastSequence) continue;
+			lastSequence = next.sequence;
+			yield next;
+			if (next.kind === "closed") return;
+		}
+	}
+	async function* closeAfterFailure(failure) {
+		queue.clear();
+		dataSizes.clear();
+		pendingBytes = 0;
+		truncationSequence = void 0;
+		for (const value of invalidate(failure).map(toFrame).sort((left, right) => left.sequence - right.sequence)) {
+			if (signal.aborted) return;
+			if (value.sequence <= lastSequence) continue;
+			lastSequence = value.sequence;
+			yield value;
+			if (value.kind === "closed") return;
+		}
+	}
+}
+async function checkOrAbort(check, signal) {
+	if (signal.aborted) return ABORTED;
+	let onAbort;
+	const canceled = new Promise((resolve) => {
+		onAbort = () => resolve(ABORTED);
+	});
+	signal.addEventListener("abort", onAbort, { once: true });
+	try {
+		return await Promise.race([Promise.resolve().then(check), canceled]);
+	} finally {
+		signal.removeEventListener("abort", onAbort);
+	}
+}
+// src/runtime/pty-pool.ts
+const MAX_REPLAY_BYTES = 2097152;
+function failure(code) {
+	if (code === "lease-held") return "lease-held";
+	if (code === "lease-invalid") return "lease-missing";
+	if (code === "sandbox-paused") return "sandbox-paused";
+	if (code === "sandbox-expired") return "sandbox-expired";
+	if (code === "credential-revoked") return "credential-revoked";
+	if (code === "invalid-selection") return "invalid-selection";
+	return "failed";
+}
+function frame(entry, source) {
+	return {
+		sessionId: source.identity.sessionId,
+		ptyId: entry.ptyId,
+		sequence: source.sequence,
+		kind: source.kind,
+		...source.data ? { data: encodePtyBytes(source.data) } : {},
+		...source.state ? { state: source.state } : {},
+		...source.reason ? { reason: source.reason } : {},
+		...entry.exitCode === void 0 ? {} : { exitCode: entry.exitCode },
+		...source.lease ? { leaseOwner: source.lease.owner } : {},
+		leaseGeneration: source.leaseGeneration
+	};
+}
+function descriptor$1(entry) {
+	const snapshot = entry.core.snapshot();
+	return {
+		sessionId: entry.identity.sessionId,
+		ptyId: entry.ptyId,
+		sandboxId: entry.identity.sandboxId,
+		selectionId: entry.identity.selectionId,
+		pid: entry.identity.pid,
+		cwd: entry.identity.cwd,
+		state: snapshot.state,
+		sequence: snapshot.sequence,
+		leaseGeneration: snapshot.leaseGeneration,
+		...snapshot.lease ? { leaseOwner: snapshot.lease.owner } : {},
+		createdAt: entry.createdAt,
+		...snapshot.reason ? { reason: snapshot.reason } : {},
+		...entry.exitCode === void 0 ? {} : { exitCode: entry.exitCode }
+	};
+}
+function lease(value) {
+	return {
+		token: value.token,
+		owner: value.owner,
+		generation: value.generation
+	};
+}
+var PtyPool = class {
+	resolve;
+	entries = /* @__PURE__ */ new Map();
+	disposed = false;
+	constructor(resolve) {
+		this.resolve = resolve;
+	}
+	async list(sessionId, signal) {
+		if (this.disposed) return [];
+		try {
+			const selected = await this.resolve(sessionId, signal);
+			return [...this.entries.values()].filter((item) => item.identity.sessionId === sessionId && item.identity.connection === selected.connection && item.identity.sandboxId === selected.info.sandboxId && item.identity.selectionId === selected.info.selectionId).map(descriptor$1);
+		} catch {
+			return [];
+		}
+	}
+	async create(sessionId, sandboxId, selectionId, cwd, cols, rows, signal) {
+		const selected = await this.resolve(sessionId, signal);
+		this.assertSelection(selected, sandboxId, selectionId);
+		const provider = e2bPtyProvider(selected.sandbox);
+		const ptyId = randomUUID();
+		let core;
+		const pending = [];
+		const created = await provider.create({
+			identityMarker: ptyId,
+			...cwd ? { cwd } : {},
+			cols,
+			rows,
+			signal
+		}, (bytes) => {
+			if (core) core.appendData(bytes);
+			else pending.push(new Uint8Array(bytes));
+		});
+		try {
+			const afterCreate = await this.resolve(sessionId, signal);
+			this.assertSelection(afterCreate, sandboxId, selectionId, selected);
+			const process = await provider.inspect(created.pid, signal);
+			const afterInspect = await this.resolve(sessionId, signal);
+			this.assertSelection(afterInspect, sandboxId, selectionId, selected);
+			const workingDirectory = cwd ?? process?.cwd;
+			if (!workingDirectory || !matchesPtyProcess(process, ptyId, workingDirectory)) throw new Error("PTY process identity could not be verified after creation");
+			const identity = {
+				sessionId,
+				connection: selected.connection,
+				sandboxId,
+				selectionId,
+				pid: created.pid,
+				cwd: workingDirectory
+			};
+			core = new PtyCore(identity);
+			const entry = {
+				ptyId,
+				identity,
+				core,
+				provider,
+				connection: created,
+				createdAt: Date.now(),
+				...selected.isLifecycleActive ? { isLifecycleActive: selected.isLifecycleActive } : {},
+				history: [],
+				historyBytes: 0,
+				droppedThrough: 0,
+				write: Promise.resolve(),
+				connectionAttempt: 0
+			};
+			this.entries.set(entry.ptyId, entry);
+			this.track(entry);
+			this.monitor(entry, created);
+			core.markConnected();
+			for (const bytes of pending) core.appendData(bytes);
+			return descriptor$1(entry);
+		} catch (error) {
+			await Promise.allSettled([provider.kill(created.pid), provider.disconnect(created)]);
+			throw error;
+		}
+	}
+	async connect(sessionId, ptyId, signal) {
+		const entry = this.entry(sessionId, ptyId);
+		if (entry.core.isTerminal) throw new Error("PTY is terminal and cannot reconnect");
+		const selected = await this.resolve(sessionId, signal);
+		this.assertSelection(selected, entry.identity.sandboxId, entry.identity.selectionId, void 0, entry);
+		if (entry.connection && entry.core.state === "connected") return descriptor$1(entry);
+		const attempt = ++entry.connectionAttempt;
+		const provider = e2bPtyProvider(selected.sandbox);
+		let connection;
+		let attachingProvider;
+		try {
+			const process = await provider.inspect(entry.identity.pid, signal);
+			const afterInspect = await this.resolve(sessionId, signal);
+			this.assertAttempt(entry, attempt);
+			this.assertSelection(afterInspect, entry.identity.sandboxId, entry.identity.selectionId, selected, entry);
+			if (!matchesPtyProcess(process, entry.ptyId, entry.identity.cwd)) {
+				this.invalidateEntry(entry, "credential-revoked", "PID or PTY identity could not be verified");
+				throw new Error("PTY PID or identity could not be verified");
+			}
+			if (entry.connection) {
+				const previous = entry.connection;
+				entry.connection = void 0;
+				await entry.provider.disconnect(previous);
+				const afterDisconnect = await this.resolve(sessionId, signal);
+				this.assertAttempt(entry, attempt);
+				this.assertSelection(afterDisconnect, entry.identity.sandboxId, entry.identity.selectionId, selected, entry);
+			}
+			attachingProvider = provider;
+			const pending = [];
+			let collecting = true;
+			connection = await provider.connect(entry.identity.pid, (bytes) => {
+				if (collecting) pending.push(new Uint8Array(bytes));
+				else entry.core.appendData(bytes);
+			}, signal);
+			const afterConnect = await this.resolve(sessionId, signal);
+			this.assertAttempt(entry, attempt);
+			this.assertSelection(afterConnect, entry.identity.sandboxId, entry.identity.selectionId, selected, entry);
+			entry.provider = provider;
+			entry.connection = connection;
+			this.monitor(entry, connection);
+			const connected = entry.core.markConnected();
+			if (!connected.ok) throw new Error(connected.reason);
+			collecting = false;
+			for (const bytes of pending) entry.core.appendData(bytes);
+			return descriptor$1(entry);
+		} catch (error) {
+			if (connection && attachingProvider) await attachingProvider.disconnect(connection).catch(() => {});
+			if (entry.connection === void 0 && attempt === entry.connectionAttempt && !entry.core.isTerminal && entry.core.state !== "paused" && entry.core.state !== "expired" && entry.core.state !== "invalid") entry.core.markDisconnected("PTY reconnect failed");
+			throw error;
+		}
+	}
+	watch(sessionId, ptyId, afterSequence, signal) {
+		const entry = this.entry(sessionId, ptyId);
+		let lastCheckedAt = 0;
+		let lastFailure;
+		return watchPty({
+			entry,
+			sessionId,
+			afterSequence,
+			signal,
+			toFrame: (value) => frame(entry, value),
+			check: async () => {
+				if (entry.isLifecycleActive?.()) {
+					lastFailure = { lifecycleActive: true };
+					return lastFailure;
+				}
+				if (lastFailure && "lifecycleActive" in lastFailure) {
+					lastFailure = void 0;
+					lastCheckedAt = 0;
+				}
+				if (entry.isLifecycleActive && Date.now() - lastCheckedAt < 1e3) return lastFailure;
+				lastCheckedAt = Date.now();
+				lastFailure = await this.watchFailure(entry, signal);
+				return lastFailure;
+			},
+			invalidate: (current) => this.invalidateEntry(entry, current.code, current.reason)
+		});
+	}
+	async acquireInput(sessionId, ptyId, owner, takeover, signal) {
+		const entry = await this.authorized(sessionId, ptyId, signal);
+		return this.serialize(entry, async () => {
+			await this.authorized(sessionId, ptyId, signal);
+			const acquired = takeover ? entry.core.takeoverInput(owner) : entry.core.acquireInput(owner);
+			if (!acquired.ok) throw new Error(acquired.reason);
+			return lease(acquired.value);
+		});
+	}
+	async releaseInput(sessionId, ptyId, token, signal) {
+		const entry = await this.authorized(sessionId, ptyId, signal);
+		return this.serialize(entry, async () => {
+			await this.authorized(sessionId, ptyId, signal);
+			const released = entry.core.releaseInput(token);
+			return released.ok ? "ok" : failure(released.code);
+		});
+	}
+	async sendInput(sessionId, ptyId, token, bytes, signal) {
+		const entry = await this.authorized(sessionId, ptyId, signal);
+		return this.serialize(entry, async () => {
+			let selected;
+			try {
+				selected = await this.resolve(sessionId, signal);
+			} catch {
+				signal.throwIfAborted();
+			}
+			signal.throwIfAborted();
+			if (!selected || selected.connection !== entry.identity.connection) {
+				this.invalidateEntry(entry, "credential-revoked");
+				return "credential-revoked";
+			}
+			if (selected.lifecycleActive || selected.info.sandboxId !== entry.identity.sandboxId || selected.info.selectionId !== entry.identity.selectionId) return "invalid-selection";
+			const state = sandboxPtyFailure(selected.info.state);
+			if (state) {
+				this.invalidateEntry(entry, state);
+				return state;
+			}
+			const late = entry.core.validateInput(token);
+			if (!late.ok) return failure(late.code);
+			try {
+				await entry.provider.sendInput(entry.identity.pid, bytes, signal);
+				return "ok";
+			} catch {
+				return "offline";
+			}
+		});
+	}
+	async resize(sessionId, ptyId, cols, rows, signal) {
+		const entry = await this.authorized(sessionId, ptyId, signal);
+		try {
+			await entry.provider.resize(entry.identity.pid, cols, rows, signal);
+			return "ok";
+		} catch {
+			return "offline";
+		}
+	}
+	async kill(sessionId, ptyId, signal) {
+		const entry = await this.authorized(sessionId, ptyId, signal);
+		try {
+			await entry.provider.kill(entry.identity.pid, signal);
+			entry.connectionAttempt += 1;
+			entry.core.markExited("PTY killed");
+			entry.core.close("PTY killed");
+			if (entry.connection) {
+				const connection = entry.connection;
+				entry.connection = void 0;
+				await entry.provider.disconnect(connection);
+			}
+			return "ok";
+		} catch {
+			return "failed";
+		}
+	}
+	invalidate(sessionId, sandboxId, state, reason) {
+		for (const entry of this.entries.values()) {
+			if (entry.identity.sessionId !== sessionId || entry.identity.sandboxId !== sandboxId) continue;
+			this.invalidateEntry(entry, state === "paused" ? "sandbox-paused" : state === "expired" ? "sandbox-expired" : "credential-revoked", reason);
+		}
+	}
+	invalidateResource(connection, sandboxId, state, reason) {
+		for (const entry of this.entries.values()) {
+			if (entry.identity.connection !== connection || entry.identity.sandboxId !== sandboxId) continue;
+			this.invalidateEntry(entry, state === "paused" ? "sandbox-paused" : state === "expired" ? "sandbox-expired" : "credential-revoked", reason);
+		}
+	}
+	reconnectResource(connection, sandboxId) {
+		for (const entry of this.entries.values()) if (entry.identity.connection === connection && entry.identity.sandboxId === sandboxId && (entry.core.state === "disconnected" || entry.core.state === "paused")) this.reconnectAfterLifecycle(entry);
+	}
+	invalidateSession(sessionId, reason = "session disposed") {
+		for (const entry of this.entries.values()) if (entry.identity.sessionId === sessionId) this.invalidateEntry(entry, "credential-revoked", reason);
+	}
+	dispose() {
+		this.disposed = true;
+		for (const entry of this.entries.values()) this.invalidateEntry(entry, "credential-revoked", "PTY runtime disposed");
+		this.entries.clear();
+	}
+	async authorized(sessionId, ptyId, signal) {
+		const entry = this.entry(sessionId, ptyId);
+		let selected;
+		try {
+			selected = await this.resolve(sessionId, signal);
+		} catch {
+			signal.throwIfAborted();
+		}
+		signal.throwIfAborted();
+		if (!selected || selected.connection !== entry.identity.connection) {
+			this.invalidateEntry(entry, "credential-revoked");
+			throw new Error("PTY selection or credential unavailable");
+		}
+		try {
+			this.assertSelection(selected, entry.identity.sandboxId, entry.identity.selectionId, void 0, entry);
+		} catch (error) {
+			const state = sandboxPtyFailure(selected.info.state);
+			if (state) this.invalidateEntry(entry, state);
+			throw error;
+		}
+		return entry;
+	}
+	entry(sessionId, ptyId) {
+		if (this.disposed) throw new Error("PTY pool disposed");
+		const entry = this.entries.get(ptyId);
+		if (!entry || entry.identity.sessionId !== sessionId) throw new Error("PTY is not selected in this session");
+		return entry;
+	}
+	assertSelection(selected, sandboxId, selectionId, expected, entry) {
+		if (selected.lifecycleActive || expected && (selected.connection !== expected.connection || selected.sandbox !== expected.sandbox) || entry && selected.connection !== entry.identity.connection) throw new Error("Sandbox selection, connection, or lifecycle changed");
+		if (selected.info.sandboxId !== sandboxId || selected.info.selectionId !== selectionId) throw new Error("PTY selection changed");
+		const state = sandboxPtyFailure(selected.info.state);
+		if (state || entry?.core.isTerminal) throw new Error("PTY is unavailable or terminal: " + (state ?? entry?.core.state));
+	}
+	assertAttempt(entry, attempt) {
+		if (entry.connectionAttempt !== attempt || this.entries.get(entry.ptyId) !== entry || this.disposed) throw new Error("PTY connection attempt became stale");
+	}
+	async watchFailure(entry, signal) {
+		const selected = await this.resolve(entry.identity.sessionId, signal).catch(() => void 0);
+		if (signal.aborted) return;
+		if (!selected || selected.connection !== entry.identity.connection) return {
+			code: "credential-revoked",
+			reason: "Credential connection changed or was revoked"
+		};
+		if (selected.lifecycleActive) return { lifecycleActive: true };
+		if (selected.info.sandboxId !== entry.identity.sandboxId || selected.info.selectionId !== entry.identity.selectionId) return {
+			code: "invalid-selection",
+			reason: "Sandbox selection changed"
+		};
+		const state = sandboxPtyFailure(selected.info.state);
+		if (state) return {
+			code: state,
+			reason: "Sandbox state changed to " + selected.info.state
+		};
+	}
+	async reconnectAfterLifecycle(entry) {
+		if (this.disposed || this.entries.get(entry.ptyId) !== entry || entry.core.isTerminal) return;
+		const selected = await this.resolve(entry.identity.sessionId, new AbortController().signal).catch(() => void 0);
+		if (!selected || selected.connection !== entry.identity.connection || selected.info.sandboxId !== entry.identity.sandboxId || selected.info.selectionId !== entry.identity.selectionId) return;
+		if (selected.lifecycleActive) {
+			setTimeout(() => {
+				this.reconnectAfterLifecycle(entry);
+			}, 50).unref?.();
+			return;
+		}
+		await this.connect(entry.identity.sessionId, entry.ptyId, new AbortController().signal).catch(() => {});
+	}
+	invalidateEntry(entry, reason, message) {
+		const nextState = reason === "sandbox-paused" ? "paused" : reason === "sandbox-expired" ? "expired" : "invalid";
+		if (entry.core.closedFrame && (entry.core.isTerminal || entry.core.state === nextState)) return [entry.core.closedFrame];
+		entry.connectionAttempt += 1;
+		const changed = reason === "sandbox-paused" ? entry.core.markPaused(message) : reason === "sandbox-expired" ? entry.core.markExpired(message) : entry.core.markInvalid(message);
+		const status = changed.ok ? changed.value : entry.core.emitSnapshot();
+		const closed = entry.core.close(message ?? reason);
+		const connection = entry.connection;
+		entry.connection = void 0;
+		if (connection) entry.provider.disconnect(connection);
+		return [status, closed];
+	}
+	serialize(entry, operation) {
+		const next = entry.write.catch(() => {}).then(operation);
+		entry.write = next.then(() => void 0, () => void 0);
+		return next;
+	}
+	monitor(entry, connection) {
+		connection.completion?.then((result) => {
+			if (entry.connection !== connection) return;
+			entry.connection = void 0;
+			if (result.state === "exited") {
+				entry.connectionAttempt += 1;
+				entry.exitCode = result.exitCode;
+				const reason = result.exitCode === void 0 ? "PTY exited" : "PTY exited with code " + result.exitCode;
+				entry.core.markExited(reason);
+				entry.core.close(reason);
+			} else entry.core.markDisconnected("PTY output connection closed");
+		});
+	}
+	track(entry) {
+		entry.core.subscribe((source) => {
+			if (source.kind !== "data" || !source.data) return;
+			entry.history.push(source);
+			entry.historyBytes += source.data.byteLength;
+			while (entry.historyBytes > MAX_REPLAY_BYTES && entry.history.length) {
+				const removed = entry.history.shift();
+				entry.historyBytes -= removed.data?.byteLength ?? 0;
+				entry.droppedThrough = removed.sequence;
+			}
+		});
 	}
 };
 // src/runtime/service-errors.ts
@@ -30216,10 +31382,22 @@ var SandboxRuntime = class extends Service {
 	});
 	selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args), (id) => this.tasks.releaseSession(id));
 	disposedSessions = /* @__PURE__ */ new WeakSet();
+	ptys = new PtyPool(async (id, signal) => {
+		const selected = await this.resolveSelection(id, signal);
+		return {
+			...selected,
+			lifecycleActive: this.selections.isLifecycleActive(selected.connection, selected.sandbox.sandboxId),
+			isLifecycleActive: () => this.selections.isLifecycleActive(selected.connection, selected.sandbox.sandboxId)
+		};
+	});
 	lifecycle = new SandboxLifecycle(this.selections, {
 		resolve: (id, signal) => this.resolveSelection(id, signal),
 		info: (id, signal, connection, allowDuringLifecycle) => this.getInfo(id, signal, connection, allowDuringLifecycle),
-		select: (...args) => this.select(...args)
+		select: (...args) => this.select(...args),
+		pty: {
+			invalidate: (connection, sandboxId, state, reason) => this.ptys.invalidateResource(connection, sandboxId, state, reason),
+			reconnect: (connection, sandboxId) => this.ptys.reconnectResource(connection, sandboxId)
+		}
 	});
 	provisioning = new SandboxProvisioning({
 		deployment: (signal) => this.deployment(signal),
@@ -30236,6 +31414,7 @@ var SandboxRuntime = class extends Service {
 		ctx.on("session/disposed", (session) => {
 			const id = String(session.id);
 			this.selections.forget(id);
+			this.ptys.invalidateSession(id);
 			this.disposedSessions.add(session);
 		});
 		ctx.on("credentials/reference-updated", () => {
@@ -30258,7 +31437,10 @@ var SandboxRuntime = class extends Service {
 		try {
 			connection = (await this.deployment(new AbortController().signal)).connection;
 		} catch {}
-		for (const [id, selected] of previous) if (selected === this.selections.get(id) && selected.connection !== connection) this.selections.forget(id);
+		for (const [id, selected] of previous) if (selected === this.selections.get(id) && selected.connection !== connection) {
+			this.ptys.invalidate(id, selected.info.sandboxId, "invalid", "credential connection changed");
+			this.selections.forget(id);
+		}
 	}
 	assertActive(signal) {
 		signal.throwIfAborted();
@@ -30294,6 +31476,8 @@ var SandboxRuntime = class extends Service {
 			selectionId: randomUUID(),
 			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
+		const previous = this.selections.get(id);
+		if (previous && (previous.connection !== connection || previous.info.sandboxId !== info.sandboxId || previous.info.selectionId !== info.selectionId)) this.ptys.invalidate(id, previous.info.sandboxId, "invalid", "sandbox selection changed");
 		this.selections.select(id, {
 			sandbox,
 			connection,
@@ -30340,6 +31524,7 @@ var SandboxRuntime = class extends Service {
 			const sandbox = await active.client.Sandbox.connect(sandboxId, { signal });
 			const result = await this.select(agent, sandbox, connection, signal, void 0, sessionId, allowed);
 			this.selections.replaceHandles(connection, sandboxId, before, sandbox);
+			this.ptys.reconnectResource(connection, sandboxId);
 			return result;
 		} catch (error) {
 			throw serviceFailure(error, redact, "connecting to a sandbox");
@@ -30354,11 +31539,17 @@ var SandboxRuntime = class extends Service {
 		const selected = this.selections.get(id);
 		if (!selected) throw new Error(`${PLUGIN_ID}: no sandbox is selected; create or connect one first`);
 		const active = await this.deployment(signal).catch((error) => {
-			if (!signal.aborted && this.selections.get(id) === selected) this.selections.forget(id);
+			if (!signal.aborted && this.selections.get(id) === selected) {
+				this.ptys.invalidate(id, selected.info.sandboxId, "invalid", "credential connection changed or was revoked");
+				this.selections.forget(id);
+			}
 			throw error;
 		});
 		if (this.selections.get(id) !== selected || active.connection !== selected.connection) {
-			if (this.selections.get(id) === selected) this.selections.forget(id);
+			if (this.selections.get(id) === selected) {
+				this.ptys.invalidate(id, selected.info.sandboxId, "invalid", "credential connection changed");
+				this.selections.forget(id);
+			}
 			throw new Error(`${PLUGIN_ID}: connection changed; create or connect a sandbox again`);
 		}
 		return {
@@ -30387,6 +31578,7 @@ var SandboxRuntime = class extends Service {
 		const previous = this.selections.infoSnapshot();
 		const { client, connection, redact } = await this.deployment(signal);
 		if (expectedConnection && expectedConnection !== connection) {
+			this.ptys.invalidateResource(expectedConnection, sandboxId, "invalid", "credential connection changed");
 			this.selections.refresh(expectedConnection, sandboxId, null, previous);
 			throw new Error(PLUGIN_ID + ": deployment changed during expiry check");
 		}
@@ -30397,7 +31589,10 @@ var SandboxRuntime = class extends Service {
 			this.assertActive(signal);
 			if (result.sandboxId !== sandboxId) throw new Error(PLUGIN_ID + ": unexpected sandbox ID");
 			if (result.state === "expired" || result.state === "deleted") {
-				if (allowDuringLifecycle || !lifecycleAtRequest && !this.selections.isLifecycleActive(connection, sandboxId)) this.selections.refresh(connection, sandboxId, null, previous);
+				if (allowDuringLifecycle || !lifecycleAtRequest && !this.selections.isLifecycleActive(connection, sandboxId)) {
+					this.ptys.invalidateResource(connection, sandboxId, "expired", "sandbox expired or was deleted");
+					this.selections.refresh(connection, sandboxId, null, previous);
+				}
 				return result;
 			}
 			if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": unrecognized sandbox state");
@@ -30407,7 +31602,10 @@ var SandboxRuntime = class extends Service {
 			}, previous);
 			return result;
 		} catch (error) {
-			if (isMissingSandbox(error) && (allowDuringLifecycle || !lifecycleAtRequest && !this.selections.isLifecycleActive(connection, sandboxId))) this.selections.refresh(connection, sandboxId, null, previous);
+			if (isMissingSandbox(error) && (allowDuringLifecycle || !lifecycleAtRequest && !this.selections.isLifecycleActive(connection, sandboxId))) {
+				this.ptys.invalidateResource(connection, sandboxId, "expired", "sandbox expired or was deleted");
+				this.selections.refresh(connection, sandboxId, null, previous);
+			}
 			throw redact(error);
 		}
 	}
@@ -30422,6 +31620,33 @@ var SandboxRuntime = class extends Service {
 	}
 	destroy(agent, signal) {
 		return this.lifecycle.destroy(agent, signal);
+	}
+	ptyList(sessionId, signal) {
+		return this.ptys.list(sessionId, signal);
+	}
+	ptyCreate(sessionId, sandboxId, selectionId, cwd, cols, rows, signal) {
+		return this.ptys.create(sessionId, sandboxId, selectionId, cwd, cols, rows, signal);
+	}
+	ptyConnect(sessionId, ptyId, signal) {
+		return this.ptys.connect(sessionId, ptyId, signal);
+	}
+	ptyWatch(sessionId, ptyId, afterSequence, signal) {
+		return this.ptys.watch(sessionId, ptyId, afterSequence, signal);
+	}
+	ptyAcquireInput(sessionId, ptyId, owner, takeover, signal) {
+		return this.ptys.acquireInput(sessionId, ptyId, owner, takeover, signal);
+	}
+	ptyReleaseInput(sessionId, ptyId, token, signal) {
+		return this.ptys.releaseInput(sessionId, ptyId, token, signal);
+	}
+	ptySendInput(sessionId, ptyId, token, data, signal) {
+		return this.ptys.sendInput(sessionId, ptyId, token, decodePtyBytes(data), signal);
+	}
+	ptyResize(sessionId, ptyId, cols, rows, signal) {
+		return this.ptys.resize(sessionId, ptyId, cols, rows, signal);
+	}
+	ptyKill(sessionId, ptyId, signal) {
+		return this.ptys.kill(sessionId, ptyId, signal);
 	}
 	manage(sessionId, sandboxId, selectionId, action, timeoutOrSignal, signalOrAllowed, maybeAllowed) {
 		const timeoutMs = typeof timeoutOrSignal === "number" ? timeoutOrSignal : 0;
@@ -30447,6 +31672,7 @@ var SandboxRuntime = class extends Service {
 	}
 	dispose() {
 		this.disposed = true;
+		this.ptys.dispose();
 		this.networkPolicy.clear();
 		this.tasks.dispose();
 		this.selections.dispose();
@@ -31872,12 +33098,12 @@ const taskDescriptors = [
 	}
 ];
 // src/tasks/panel-remote.ts
-var __runInitializers$1 = function(thisArg, initializers, value) {
+var __runInitializers$2 = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
 	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
 	return useValue ? value : void 0;
 };
-var __esDecorate$1 = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+var __esDecorate$2 = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
 	function accept(f) {
 		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
 		return f;
@@ -31927,7 +33153,7 @@ let TaskController = (() => {
 				mode: "stream",
 				resources: { session: (sessionId) => sessionId }
 			})];
-			__esDecorate$1(this, null, _list_decorators, {
+			__esDecorate$2(this, null, _list_decorators, {
 				kind: "method",
 				name: "list",
 				static: false,
@@ -31938,7 +33164,7 @@ let TaskController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate$1(this, null, _manage_decorators, {
+			__esDecorate$2(this, null, _manage_decorators, {
 				kind: "method",
 				name: "manage",
 				static: false,
@@ -31949,7 +33175,7 @@ let TaskController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate$1(this, null, _watch_decorators, {
+			__esDecorate$2(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
 				static: false,
@@ -31967,7 +33193,7 @@ let TaskController = (() => {
 				value: _metadata
 			});
 		}
-		runtime = __runInitializers$1(this, _instanceExtraInitializers);
+		runtime = __runInitializers$2(this, _instanceExtraInitializers);
 		lifetime = new AbortController();
 		constructor(ctx, runtime) {
 			super(ctx, taskService);
@@ -32034,12 +33260,12 @@ let TaskController = (() => {
 	};
 })();
 // src/panel-remote.ts
-var __runInitializers = function(thisArg, initializers, value) {
+var __runInitializers$1 = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
 	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
 	return useValue ? value : void 0;
 };
-var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+var __esDecorate$1 = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
 	function accept(f) {
 		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
 		return f;
@@ -32118,7 +33344,7 @@ let PanelController = (() => {
 			_list_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_connect_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_create_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
-			__esDecorate(this, null, _watch_decorators, {
+			__esDecorate$1(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
 				static: false,
@@ -32129,7 +33355,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _manage_decorators, {
+			__esDecorate$1(this, null, _manage_decorators, {
 				kind: "method",
 				name: "manage",
 				static: false,
@@ -32140,7 +33366,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _list_decorators, {
+			__esDecorate$1(this, null, _list_decorators, {
 				kind: "method",
 				name: "list",
 				static: false,
@@ -32151,7 +33377,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _connect_decorators, {
+			__esDecorate$1(this, null, _connect_decorators, {
 				kind: "method",
 				name: "connect",
 				static: false,
@@ -32162,7 +33388,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _create_decorators, {
+			__esDecorate$1(this, null, _create_decorators, {
 				kind: "method",
 				name: "create",
 				static: false,
@@ -32180,7 +33406,7 @@ let PanelController = (() => {
 				value: _metadata
 			});
 		}
-		runtime = __runInitializers(this, _instanceExtraInitializers);
+		runtime = __runInitializers$1(this, _instanceExtraInitializers);
 		lifetime = new AbortController();
 		constructor(ctx, runtime) {
 			super(ctx, panelService);
@@ -32254,7 +33480,7 @@ let PanelController = (() => {
 		}
 	};
 })();
-function servePanel(ctx, runtime) {
+function servePanel(ctx, runtime, additionalInvocations = []) {
 	ctx.inject(["typert", "remoteAccess"], (scope) => {
 		new PanelController(scope, runtime);
 		if (runtime.tasks) new TaskController(scope, {
@@ -32265,7 +33491,251 @@ function servePanel(ctx, runtime) {
 			package: PLUGIN_ID,
 			face: "host",
 			schemas: [],
-			invocations: runtime.tasks ? [...panelDescriptors, ...taskDescriptors] : panelDescriptors,
+			invocations: [
+				...panelDescriptors,
+				...runtime.tasks ? taskDescriptors : [],
+				...additionalInvocations
+			],
+			model: {
+				services: [],
+				events: [],
+				objects: []
+			}
+		});
+	});
+}
+// src/pty-remote.ts
+var __runInitializers = function(thisArg, initializers, value) {
+	var useValue = arguments.length > 2;
+	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
+	return useValue ? value : void 0;
+};
+var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+	function accept(f) {
+		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
+		return f;
+	}
+	var kind = contextIn.kind, key = kind === "getter" ? "get" : kind === "setter" ? "set" : "value";
+	var target = !descriptorIn && ctor ? contextIn["static"] ? ctor : ctor.prototype : null;
+	var descriptor = descriptorIn || (target ? Object.getOwnPropertyDescriptor(target, contextIn.name) : {});
+	var _, done = false;
+	for (var i = decorators.length - 1; i >= 0; i--) {
+		var context = {};
+		for (var p in contextIn) context[p] = p === "access" ? {} : contextIn[p];
+		for (var p in contextIn.access) context.access[p] = contextIn.access[p];
+		context.addInitializer = function(f) {
+			if (done) throw new TypeError("Cannot add initializers after decoration has completed");
+			extraInitializers.push(accept(f || null));
+		};
+		var result = (0, decorators[i])(kind === "accessor" ? {
+			get: descriptor.get,
+			set: descriptor.set
+		} : descriptor[key], context);
+		if (kind === "accessor") {
+			if (result === void 0) continue;
+			if (result === null || typeof result !== "object") throw new TypeError("Object expected");
+			if (_ = accept(result.get)) descriptor.get = _;
+			if (_ = accept(result.set)) descriptor.set = _;
+			if (_ = accept(result.init)) initializers.unshift(_);
+		} else if (_ = accept(result)) {
+			if (kind === "field") initializers.unshift(_);
+			else descriptor[key] = _;
+		}
+	}
+	if (target) Object.defineProperty(target, contextIn.name, descriptor);
+	done = true;
+};
+let PtyController = (() => {
+	let _classSuper = TypertRemoteService;
+	let _instanceExtraInitializers = [];
+	let _list_decorators;
+	let _create_decorators;
+	let _connect_decorators;
+	let _watch_decorators;
+	let _acquireInput_decorators;
+	let _releaseInput_decorators;
+	let _sendInput_decorators;
+	let _resize_decorators;
+	let _kill_decorators;
+	return class PtyController extends _classSuper {
+		static {
+			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+			_list_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_create_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_connect_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_watch_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (sessionId) => sessionId }
+			})];
+			_acquireInput_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_releaseInput_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_sendInput_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_resize_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_kill_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			__esDecorate(this, null, _list_decorators, {
+				kind: "method",
+				name: "list",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "list" in obj,
+					get: (obj) => obj.list
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _create_decorators, {
+				kind: "method",
+				name: "create",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "create" in obj,
+					get: (obj) => obj.create
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _connect_decorators, {
+				kind: "method",
+				name: "connect",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "connect" in obj,
+					get: (obj) => obj.connect
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _watch_decorators, {
+				kind: "method",
+				name: "watch",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "watch" in obj,
+					get: (obj) => obj.watch
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _acquireInput_decorators, {
+				kind: "method",
+				name: "acquireInput",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "acquireInput" in obj,
+					get: (obj) => obj.acquireInput
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _releaseInput_decorators, {
+				kind: "method",
+				name: "releaseInput",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "releaseInput" in obj,
+					get: (obj) => obj.releaseInput
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _sendInput_decorators, {
+				kind: "method",
+				name: "sendInput",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "sendInput" in obj,
+					get: (obj) => obj.sendInput
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _resize_decorators, {
+				kind: "method",
+				name: "resize",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "resize" in obj,
+					get: (obj) => obj.resize
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _kill_decorators, {
+				kind: "method",
+				name: "kill",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "kill" in obj,
+					get: (obj) => obj.kill
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			if (_metadata) Object.defineProperty(this, Symbol.metadata, {
+				enumerable: true,
+				configurable: true,
+				writable: true,
+				value: _metadata
+			});
+		}
+		runtime = __runInitializers(this, _instanceExtraInitializers);
+		lifetime = new AbortController();
+		constructor(ctx, runtime) {
+			super(ctx, ptyService);
+			this.runtime = runtime;
+			ctx.effect(() => () => this.lifetime.abort(), PLUGIN_ID + ": PTY streams");
+		}
+		scope(sessionId, signal) {
+			return AbortSignal.any([signal, this.lifetime.signal]);
+		}
+		allowed(sessionId) {
+			return this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+		}
+		async list(sessionId, signal) {
+			return this.runtime.list(sessionId, this.scope(sessionId, signal));
+		}
+		async create(sessionId, sandboxId, selectionId, cwd, cols, rows, signal) {
+			return this.runtime.create(sessionId, sandboxId, selectionId, cwd, cols, rows, this.scope(sessionId, signal));
+		}
+		async connect(sessionId, ptyId, signal) {
+			return this.runtime.connect(sessionId, ptyId, this.scope(sessionId, signal));
+		}
+		async *watch(sessionId, ptyId, afterSequence, signal) {
+			const lifetime = this.scope(sessionId, signal);
+			for await (const frame of this.runtime.watch(sessionId, ptyId, afterSequence, lifetime)) {
+				if (lifetime.aborted || !this.allowed(sessionId)) return;
+				yield frame;
+			}
+		}
+		async acquireInput(sessionId, ptyId, owner, takeover, signal) {
+			return this.runtime.acquireInput(sessionId, ptyId, owner, takeover, this.scope(sessionId, signal));
+		}
+		async releaseInput(sessionId, ptyId, token, signal) {
+			return this.runtime.releaseInput(sessionId, ptyId, token, this.scope(sessionId, signal));
+		}
+		async sendInput(sessionId, ptyId, token, data, signal) {
+			return this.runtime.sendInput(sessionId, ptyId, token, data, this.scope(sessionId, signal));
+		}
+		async resize(sessionId, ptyId, cols, rows, signal) {
+			return this.runtime.resize(sessionId, ptyId, cols, rows, this.scope(sessionId, signal));
+		}
+		async kill(sessionId, ptyId, signal) {
+			return this.runtime.kill(sessionId, ptyId, this.scope(sessionId, signal));
+		}
+	};
+})();
+function servePty(ctx, runtime, options = {}) {
+	ctx.inject(["typert", "remoteAccess"], (scope) => {
+		new PtyController(scope, runtime);
+		if (options.registerInvocations === false) return;
+		scope.typert.register({
+			package: PLUGIN_ID,
+			face: "host",
+			schemas: [],
+			invocations: ptyDescriptors,
 			model: {
 				services: [],
 				events: [],
@@ -32289,7 +33759,19 @@ function apply(ctx, config) {
 		await runtime.dispose();
 	}, `${PLUGIN_ID}: runtime`);
 	registerTools(ctx, runtime);
-	servePanel(ctx, runtime);
+	const ptyRuntime = {
+		list: runtime.ptyList.bind(runtime),
+		create: runtime.ptyCreate.bind(runtime),
+		connect: runtime.ptyConnect.bind(runtime),
+		watch: runtime.ptyWatch.bind(runtime),
+		acquireInput: runtime.ptyAcquireInput.bind(runtime),
+		releaseInput: runtime.ptyReleaseInput.bind(runtime),
+		sendInput: runtime.ptySendInput.bind(runtime),
+		resize: runtime.ptyResize.bind(runtime),
+		kill: runtime.ptyKill.bind(runtime)
+	};
+	servePanel(ctx, runtime, ptyDescriptors);
+	servePty(ctx, ptyRuntime, { registerInvocations: false });
 	ctx.inject(["settings"], (child) => {
 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
 	});

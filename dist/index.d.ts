@@ -198,6 +198,58 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     e2bSandboxPanel: PanelRemote;
   }
 }
+type PtyState = 'connecting' | 'connected' | 'disconnected' | 'exited' | 'paused' | 'expired' | 'invalid';
+type PtyFrameKind = 'data' | 'heartbeat' | 'status' | 'closed';
+type PtyLeaseOwner = 'agent' | 'user';
+type PtyResult = 'ok' | 'stale' | 'lease-held' | 'lease-missing' | 'invalid-selection' | 'sandbox-paused' | 'sandbox-expired' | 'credential-revoked' | 'offline' | 'failed';
+interface PtyDescriptor {
+  readonly sessionId: string;
+  readonly ptyId: string;
+  readonly sandboxId: string;
+  readonly selectionId: string;
+  readonly pid: number;
+  readonly cwd: string;
+  readonly state: PtyState;
+  readonly sequence: number;
+  readonly leaseOwner?: PtyLeaseOwner;
+  readonly leaseGeneration: number;
+  readonly createdAt: number;
+  readonly exitCode?: number;
+  readonly reason?: string;
+}
+interface PtyLease {
+  readonly token: string;
+  readonly owner: PtyLeaseOwner;
+  readonly generation: number;
+}
+interface PtyFrame {
+  readonly sessionId: string;
+  readonly ptyId: string;
+  readonly sequence: number;
+  readonly kind: PtyFrameKind;
+  readonly data?: string;
+  readonly state?: PtyState;
+  readonly reason?: string;
+  readonly exitCode?: number;
+  readonly leaseOwner?: PtyLeaseOwner;
+  readonly leaseGeneration?: number;
+}
+interface PtyRemote {
+  list(sessionId: string, signal: AbortSignal): Promise<RemoteResult<readonly PtyDescriptor[]>>;
+  create(sessionId: string, sandboxId: string, selectionId: string, cwd: string | undefined, cols: number, rows: number, signal: AbortSignal): Promise<RemoteResult<PtyDescriptor>>;
+  connect(sessionId: string, ptyId: string, signal: AbortSignal): Promise<RemoteResult<PtyDescriptor>>;
+  watch(sessionId: string, ptyId: string, afterSequence: number, signal: AbortSignal): AsyncIterable<PtyFrame>;
+  acquireInput(sessionId: string, ptyId: string, owner: PtyLeaseOwner, takeover: boolean, signal: AbortSignal): Promise<RemoteResult<PtyLease>>;
+  releaseInput(sessionId: string, ptyId: string, token: string, signal: AbortSignal): Promise<RemoteResult<PtyResult>>;
+  sendInput(sessionId: string, ptyId: string, token: string, data: string, signal: AbortSignal): Promise<RemoteResult<PtyResult>>;
+  resize(sessionId: string, ptyId: string, cols: number, rows: number, signal: AbortSignal): Promise<RemoteResult<PtyResult>>;
+  kill(sessionId: string, ptyId: string, signal: AbortSignal): Promise<RemoteResult<PtyResult>>;
+}
+declare module '@deepseek-ai/dsh-typert-protocol' {
+  interface TypertRemoteNamespaceMap {
+    e2bSandboxPty: PtyRemote;
+  }
+}
 interface NetworkPolicyDiff {
   readonly confirmationId: string;
   readonly sandboxId: string;
@@ -418,6 +470,7 @@ declare class SandboxRuntime extends Service {
   private readonly selections;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
+  private readonly ptys;
   private readonly lifecycle;
   private readonly provisioning;
   private readonly networkPolicy;
@@ -449,6 +502,15 @@ declare class SandboxRuntime extends Service {
   resume(agent: Agent, signal: AbortSignal): Promise<SandboxView>;
   renew(agent: Agent, timeoutMs: number, signal: AbortSignal): Promise<SandboxView>;
   destroy(agent: Agent, signal: AbortSignal): Promise<boolean>;
+  ptyList(sessionId: string, signal: AbortSignal): Promise<readonly PtyDescriptor[]>;
+  ptyCreate(sessionId: string, sandboxId: string, selectionId: string, cwd: string | undefined, cols: number, rows: number, signal: AbortSignal): Promise<PtyDescriptor>;
+  ptyConnect(sessionId: string, ptyId: string, signal: AbortSignal): Promise<PtyDescriptor>;
+  ptyWatch(sessionId: string, ptyId: string, afterSequence: number, signal: AbortSignal): AsyncIterable<PtyFrame>;
+  ptyAcquireInput(sessionId: string, ptyId: string, owner: PtyLeaseOwner, takeover: boolean, signal: AbortSignal): Promise<PtyLease>;
+  ptyReleaseInput(sessionId: string, ptyId: string, token: string, signal: AbortSignal): Promise<PtyResult>;
+  ptySendInput(sessionId: string, ptyId: string, token: string, data: string, signal: AbortSignal): Promise<PtyResult>;
+  ptyResize(sessionId: string, ptyId: string, cols: number, rows: number, signal: AbortSignal): Promise<PtyResult>;
+  ptyKill(sessionId: string, ptyId: string, signal: AbortSignal): Promise<PtyResult>;
   /** Keep existing direct callers compatible with the original no-duration actions. */
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutOrSignal: number | AbortSignal, signalOrAllowed: AbortSignal | (() => boolean), maybeAllowed?: () => boolean): Promise<PanelResult>;
   /** The SDK throws on non-zero process exits. Preserve exit status and both output streams. */
