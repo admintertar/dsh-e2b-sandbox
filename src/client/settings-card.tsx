@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 import { Button, SegmentedControl, SettingsForm, SettingsSecretField, SettingsValueField } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { E2bSettingsFace } from './settings-controller.ts'
+import { VolumeMountPanel } from './volume-panel.tsx'
 
 type Props = PropsRuntime<'settings.section'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<E2bSettingsFace>
 
@@ -56,6 +57,17 @@ export function E2bSettingsCard(props: Props) {
             overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.allowOut} onEdit={value => props.edit('allowOut', value)} onReset={() => props.reset('allowOut')} />
           <SettingsValueField id="e2b-deny-out" label={props.t('denyOut')} hint={props.t('networkTargetsHint')} invalidLabel={props.t('networkTargetsHint')}
             overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.denyOut} onEdit={value => props.edit('denyOut', value)} onReset={() => props.reset('denyOut')} />
+          <VolumeMountPanel mode="preset" mount={{ provider: 'aliyun', name: state.volumeName.text, path: state.volumePath.text,
+            accessMode: state.volumeAccessMode.text === 'readOnly' ? 'readOnly' : 'readWrite', allowNonEmpty: state.volumeAllowNonEmpty.text === 'true',
+            readProbePath: state.volumeReadProbePath.text }}
+            onSubmit={mount => {
+              props.edit('volumeName', mount.name)
+              props.edit('volumePath', mount.path)
+              props.edit('volumeAccessMode', mount.accessMode)
+              props.edit('volumeAllowNonEmpty', String(mount.allowNonEmpty === true))
+              props.edit('volumeReadProbePath', mount.readProbePath ?? '')
+            }} />
+          {state.invalidVolumeMount && <p role="alert">{props.t('invalidVolumeMount')}</p>}
         </>}
         {custom && <p role="status">{props.t('customCapabilitiesUnknown')}</p>}
         <SettingsValueField id="e2b-timeout" label={props.t('timeoutMs')} hint={props.t('timeoutHint')} numeric invalidLabel={props.t('invalidTimeout')}

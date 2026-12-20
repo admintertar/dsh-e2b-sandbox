@@ -28,5 +28,6 @@ export function sandboxView(value: SandboxView) {
     ...(value.cpuCount === undefined ? {} : { cpuCount: value.cpuCount }),
     ...(value.memoryMB === undefined ? {} : { memoryMB: value.memoryMB }),
     ...(value.network === undefined ? {} : { network: value.network }),
+    ...(value.volumeMounts === undefined ? {} : { volumeMounts: value.volumeMounts }),
   }
 }

@@ -42,6 +42,10 @@ export function validateVolumeMount(
   if (mount.accessMode !== 'readOnly' && mount.accessMode !== 'readWrite') {
     return { kind: 'unsupported', message: 'access mode must be readOnly or readWrite' }
   }
+  if (mount.accessMode === 'readOnly' && (!mount.readProbePath || validateVolumePath(mount.readProbePath)
+    || !mount.readProbePath.startsWith(mount.path + '/'))) {
+    return { kind: 'unsupported', message: 'read-only verification requires an existing file path inside the mounted directory' }
+  }
   const overlap = existing.find(item => isPathOverlap(item.path, mount.path))
   if (overlap) {
     const kind = overlap.name === mount.name && overlap.path === mount.path ? 'duplicate' : 'path'
@@ -53,8 +57,9 @@ export function validateVolumeMount(
   return undefined
 }
 
-export function buildCreateVolumeMounts(mount: VolumeMountPreset): Record<string, string> {
+export function buildCreateVolumeMounts(mount: VolumeMountPreset, nonEmptyConfirmed = false): Record<string, string> {
   const conflict = validateVolumeMount(mount)
   if (conflict) throw new Error(conflict.message)
+  if (!nonEmptyConfirmed) throw new Error('confirm that existing files at the mount path may be hidden before saving this preset')
   return { [mount.path]: mount.name }
 }

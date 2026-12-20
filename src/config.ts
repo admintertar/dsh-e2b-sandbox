@@ -40,6 +40,11 @@ export interface Config {
   allowOut: Volatile<string>
   denyOut: Volatile<string>
   environment: Volatile<string>
+  volumeName: Volatile<string>
+  volumePath: Volatile<string>
+  volumeAccessMode: Volatile<'readOnly' | 'readWrite'>
+  volumeAllowNonEmpty: Volatile<boolean>
+  volumeReadProbePath: Volatile<string>
   /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
   apiKeyRef: Volatile<string | undefined>
 }
@@ -74,6 +79,11 @@ interface ConfigInput {
   allowOut?: string
   denyOut?: string
   environment?: string
+  volumeName?: string
+  volumePath?: string
+  volumeAccessMode?: 'readOnly' | 'readWrite'
+  volumeAllowNonEmpty?: boolean
+  volumeReadProbePath?: string
   apiKeyRef?: string
 }
 
@@ -107,6 +117,11 @@ export const Config: z<ConfigInput, Config> = z.object({
   allowOut: z.string().default('').volatile(),
   denyOut: z.string().default('').volatile(),
   environment: z.string().default('').volatile(),
+  volumeName: z.string().default('').volatile(),
+  volumePath: z.string().default('/home/user/workspace').volatile(),
+  volumeAccessMode: z.union(['readOnly', 'readWrite']).default('readWrite').volatile(),
+  volumeAllowNonEmpty: z.boolean().default(false).volatile(),
+  volumeReadProbePath: z.string().default('').volatile(),
   apiKeyRef: z.string().role('credential-ref').volatile(),
 })
 
@@ -132,6 +147,11 @@ export interface ResolvedConfig {
   readonly allowOut?: string
   readonly denyOut?: string
   readonly environment?: string
+  readonly volumeName?: string
+  readonly volumePath?: string
+  readonly volumeAccessMode?: 'readOnly' | 'readWrite'
+  readonly volumeAllowNonEmpty?: boolean
+  readonly volumeReadProbePath?: string
   /** Credential reference containing the API key. */
   readonly apiKeyRef: string
   /** Omitted when this profile already has a saved reference. */
@@ -168,6 +188,9 @@ export function readConfig(config: Config): ResolvedConfig {
     projectId: config.projectId?.get(), cpuCount: config.cpuCount?.get(), memoryMB: config.memoryMB?.get(),
     allowInternetAccess: config.allowInternetAccess?.get(), allowOut: config.allowOut?.get(), denyOut: config.denyOut?.get(),
     environment: config.environment?.get(),
+      volumeName: config.volumeName?.get(), volumePath: config.volumePath?.get(), volumeAccessMode: config.volumeAccessMode?.get(),
+      volumeAllowNonEmpty: config.volumeAllowNonEmpty?.get(),
+      volumeReadProbePath: config.volumeReadProbePath?.get(),
     ...credentialRefs('aliyun', refs),
   }
 }

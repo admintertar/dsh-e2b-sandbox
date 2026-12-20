@@ -7,6 +7,8 @@ import type { PanelSnapshot } from '../panel.js'
 import type { E2bSettingsKey } from './locales.ts'
 import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
 import { SandboxSelector } from './sandbox-selector.js'
+import { VolumeMountPanel } from './volume-panel.tsx'
+import type { VolumeMountPreset, VolumeMountState } from '../volumes/types.js'
 
 export { duration } from './panel-projection.js'
 
@@ -17,6 +19,7 @@ export interface PanelFace {
   list: PanelRemote['list']
   connect: PanelRemote['connect']
   create: PanelRemote['create']
+  mountVolume: PanelRemote['mountVolume']
 }
 
 type StatusProps = PropsRuntime<'conversation.session.panel.activity.item.status'> & InjectFace<PanelFace>
@@ -29,7 +32,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, mountVolume, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -93,6 +96,12 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
         <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
           run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
       )}
+      {sandbox.provider === 'aliyun' && sandbox.state === 'running' && selectionId && <VolumeMountPanel mode="running" mounts={sandbox.volumeMounts}
+        onSubmit={async (mount: VolumeMountPreset, confirmed: boolean, confirmationId?: string): Promise<VolumeMountState | void> => {
+          const response = await mountVolume(frame.sessionId, sandbox.sandboxId, selectionId, mount, confirmed, confirmationId, AbortSignal.timeout(125_000))
+          if (!response.ok) return { status: 'failed', reason: response.error.message, updatedAt: Date.now() }
+          return response.value.state
+        }} />}
     </div>
   )
 }

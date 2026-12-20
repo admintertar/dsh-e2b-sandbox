@@ -2,18 +2,22 @@
 import type { InvocationDescriptor, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { PanelSnapshot } from './panel.js'
 import type { SandboxView } from './runtime/metadata.js'
+import type { VolumeMountPreset, VolumeMountState } from './volumes/types.js'
 import type { SandboxListFilter, SandboxListPage } from './runtime/provisioning.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 export const panelService = 'e2bSandboxPanel'
 export type PanelAction = 'pause' | 'resume' | 'renew' | 'destroy'
 export type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 'offline'
+export interface VolumeMountRemoteResult { readonly ok: boolean; readonly state?: VolumeMountState; readonly error?: string }
 export interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
   list(sessionId: string, filter: SandboxListFilter, signal: AbortSignal): Promise<RemoteResult<SandboxListPage>>
   connect(sessionId: string, sandboxId: string, signal: AbortSignal): Promise<RemoteResult<SandboxView>>
   create(sessionId: string, signal: AbortSignal): Promise<RemoteResult<SandboxView>>
+  mountVolume(sessionId: string, sandboxId: string, selectionId: string, mount: VolumeMountPreset,
+    confirmNonEmpty: boolean, confirmationId: string | undefined, signal: AbortSignal): Promise<RemoteResult<VolumeMountRemoteResult>>
 }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -42,6 +46,39 @@ function panelResult(value: unknown): PanelResult {
   if (value === 'ok' || value === 'stale' || value === 'failed' || value === 'busy'
     || value === 'denied' || value === 'rejected' || value === 'offline') return value
   throw new TypeError('Invalid E2B panel result')
+}
+
+function volumeMount(value: unknown): VolumeMountPreset {
+  if (!value || typeof value !== 'object') throw new TypeError('Invalid volume mount request')
+  const mount = value as Record<string, unknown>
+  if (mount.provider !== 'aliyun' || typeof mount.name !== 'string' || typeof mount.path !== 'string'
+    || (mount.accessMode !== 'readOnly' && mount.accessMode !== 'readWrite')
+    || (mount.readProbePath !== undefined && typeof mount.readProbePath !== 'string')) throw new TypeError('Invalid volume mount request')
+  return mount as unknown as VolumeMountPreset
+}
+
+function volumeMountResult(value: unknown): VolumeMountRemoteResult {
+  if (!value || typeof value !== 'object') throw new TypeError('Invalid volume mount result')
+  const result = value as Record<string, unknown>
+  if (typeof result.ok !== 'boolean' || (result.error !== undefined && typeof result.error !== 'string')) {
+    throw new TypeError('Invalid volume mount result')
+  }
+  if (result.state !== undefined) {
+    if (!result.state || typeof result.state !== 'object') throw new TypeError('Invalid volume mount state')
+    const state = result.state as Record<string, unknown>
+    if (!['checking', 'conflict', 'mounting', 'mounted', 'failed'].includes(String(state.status))
+      || typeof state.updatedAt !== 'number' || !Number.isFinite(state.updatedAt)
+      || (state.reason !== undefined && typeof state.reason !== 'string')) throw new TypeError('Invalid volume mount state')
+    if (state.mount !== undefined) {
+      if (!state.mount || typeof state.mount !== 'object') throw new TypeError('Invalid volume mount record')
+      const mount = state.mount as Record<string, unknown>
+      if (typeof mount.name !== 'string' || typeof mount.path !== 'string'
+        || (mount.accessMode !== undefined && mount.accessMode !== 'readOnly' && mount.accessMode !== 'readWrite')) {
+        throw new TypeError('Invalid volume mount record')
+      }
+    }
+  }
+  return result as unknown as VolumeMountRemoteResult
 }
 
 function listFilter(value: unknown): SandboxListFilter {
@@ -144,4 +181,19 @@ export const createDescriptor: InvocationDescriptor = {
   result: { mode: 'strict', typeSymbol: 'SandboxView', create: () => ({ parse: sandboxView }), decode: sandboxView },
 }
 
-export const panelDescriptors = [panelDescriptor, manageDescriptor, listDescriptor, connectDescriptor, createDescriptor]
+export const mountVolumeDescriptor: InvocationDescriptor = {
+  id: PLUGIN_ID + '#e2bSandboxPanel/mountVolume', service: panelService, namespace: panelService,
+  method: 'mountVolume', invocation: { kind: 'direct' },
+  parameters: [parameter('sessionId', 'SessionId'), parameter('sandboxId', 'string'), parameter('selectionId', 'string'),
+    parameter('mount', 'VolumeMountPreset', volumeMount), parameter('confirmNonEmpty', 'boolean', value => {
+      if (typeof value !== 'boolean') throw new TypeError('Invalid volume confirmation')
+      return value
+    }), parameter('confirmationId', 'string', value => {
+      if (value !== undefined && typeof value !== 'string') throw new TypeError('Invalid volume confirmation ID')
+      return value
+    }, true)],
+  cancellation: { parameter: 'signal' },
+  result: { mode: 'strict', typeSymbol: 'VolumeMountRemoteResult', create: () => ({ parse: volumeMountResult }), decode: volumeMountResult },
+}
+
+export const panelDescriptors = [panelDescriptor, manageDescriptor, listDescriptor, connectDescriptor, createDescriptor, mountVolumeDescriptor]

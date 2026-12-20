@@ -7,12 +7,13 @@ import { SettingsFormModel, settingsNumberField, settingsTextField } from '@deep
 import type { SettingsFieldSpec, SettingsFieldState, SettingsFormScope, SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { PLUGIN_ID } from '../plugin-id.js'
 import { credentialRefs, refFields, type CredentialSettings } from '../credential-refs.js'
+import { validateVolumeName, validateVolumePath } from '../volumes/validation.js'
 
 const providers = ['aliyun', 'custom'] as const
 type Provider = typeof providers[number]
 const fields = {
-  aliyun: { apiUrl: 'apiUrl', domain: 'domain', template: 'template', timeoutMs: 'timeoutMs', timeoutAction: 'timeoutAction', autoResume: 'autoResume', projectId: 'projectId', environment: 'environment', cpuCount: 'cpuCount', memoryMB: 'memoryMB', allowInternetAccess: 'allowInternetAccess', allowOut: 'allowOut', denyOut: 'denyOut', apiKey: 'apiKey' },
-  custom: { apiUrl: 'customApiUrl', domain: 'customDomain', template: 'customTemplate', timeoutMs: 'customTimeoutMs', timeoutAction: 'customTimeoutAction', autoResume: 'customAutoResume', projectId: 'customProjectId', environment: 'customEnvironment', cpuCount: 'customCpuCount', memoryMB: 'customMemoryMB', allowInternetAccess: 'customAllowInternetAccess', allowOut: 'customAllowOut', denyOut: 'customDenyOut', apiKey: 'customApiKey' },
+  aliyun: { apiUrl: 'apiUrl', domain: 'domain', template: 'template', timeoutMs: 'timeoutMs', timeoutAction: 'timeoutAction', autoResume: 'autoResume', projectId: 'projectId', environment: 'environment', cpuCount: 'cpuCount', memoryMB: 'memoryMB', allowInternetAccess: 'allowInternetAccess', allowOut: 'allowOut', denyOut: 'denyOut', volumeName: 'volumeName', volumePath: 'volumePath', volumeAccessMode: 'volumeAccessMode', volumeAllowNonEmpty: 'volumeAllowNonEmpty', volumeReadProbePath: 'volumeReadProbePath', apiKey: 'apiKey' },
+  custom: { apiUrl: 'customApiUrl', domain: 'customDomain', template: 'customTemplate', timeoutMs: 'customTimeoutMs', timeoutAction: 'customTimeoutAction', autoResume: 'customAutoResume', projectId: 'customProjectId', environment: 'customEnvironment', cpuCount: 'customCpuCount', memoryMB: 'customMemoryMB', allowInternetAccess: 'customAllowInternetAccess', allowOut: 'customAllowOut', denyOut: 'customDenyOut', volumeName: 'volumeName', volumePath: 'volumePath', volumeAccessMode: 'volumeAccessMode', volumeAllowNonEmpty: 'volumeAllowNonEmpty', volumeReadProbePath: 'volumeReadProbePath', apiKey: 'customApiKey' },
 } as const
 type ProfileField = Exclude<keyof typeof fields.aliyun, 'apiKey'>
 
@@ -32,6 +33,11 @@ export interface E2bConfigView extends CredentialSettings {
   allowOut?: string
   denyOut?: string
   environment?: string
+  volumeName?: string
+  volumePath?: string
+  volumeAccessMode?: 'readOnly' | 'readWrite'
+  volumeAllowNonEmpty?: boolean
+  volumeReadProbePath?: string
   customApiUrl?: string
   customDomain?: string
   customTemplate?: string
@@ -55,6 +61,7 @@ export interface E2bSettingsState extends SettingsFormShell, Record<ProfileField
   canClear: boolean
   invalidOther: boolean
   invalidLifecyclePolicy: boolean
+  invalidVolumeMount: boolean
 }
 
 export interface E2bSettingsFace {
@@ -90,6 +97,12 @@ function profileSpecs(provider: Provider): SettingsFieldSpec[] {
     textField(names.domain, domain => domain.length <= 253 && domain.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label))),
     textField(names.template, () => true),
     textField(names.projectId, value => value.length <= 256),
+    ...(provider === 'aliyun' ? [settingsTextField(names.volumeName), settingsTextField(names.volumePath), settingsTextField(names.volumeReadProbePath), {
+      ...settingsTextField(names.volumeAccessMode), parse: text => text === 'readOnly' || text === 'readWrite'
+        ? { kind: 'set' as const, value: text } : undefined,
+    }, { field: names.volumeAllowNonEmpty, format: value => typeof value === 'boolean' ? String(value) : '', parse: text =>
+      text === 'true' || text === 'false' ? { kind: 'set' as const, value: text === 'true' } : undefined,
+    }] : []),
     settingsTextField(names.environment),
     { ...settingsNumberField(names.timeoutMs), parse: text => {
       const value = Number(text)
@@ -295,9 +308,16 @@ export class E2bSettingsController {
     const timeoutAction = this.form.field(names.timeoutAction)
     const autoResume = this.form.field(names.autoResume)
     const invalidLifecyclePolicy = (timeoutAction.text || 'kill') === 'kill' && autoResume.text === 'true'
+    const volumeName = this.form.field(fields.aliyun.volumeName).text
+    const volumePath = this.form.field(fields.aliyun.volumePath).text
+    const volumeMode = this.form.field(fields.aliyun.volumeAccessMode).text || 'readWrite'
+    const invalidVolumeMount = provider === 'aliyun' && !!volumeName.trim()
+      && (!!validateVolumeName(volumeName) || !!validateVolumePath(volumePath) || (volumeMode !== 'readOnly' && volumeMode !== 'readWrite')
+        || (volumeMode === 'readOnly' && (!this.form.field(fields.aliyun.volumeReadProbePath).text
+          || !this.form.field(fields.aliyun.volumeReadProbePath).text.startsWith(volumePath + '/'))))
     return {
-      ...shell, provider, invalidOther, invalidLifecyclePolicy,
-      invalid: shell.invalid || duplicateRef || invalidSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy,
+      ...shell, provider, invalidOther, invalidLifecyclePolicy, invalidVolumeMount,
+      invalid: shell.invalid || duplicateRef || invalidSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy || invalidVolumeMount,
       failed: shell.failed || this.failed,
       saving: shell.saving || this.clearing,
       apiUrl: { ...apiUrl, invalid: apiUrl.invalid || (provider === 'aliyun' && mismatch) },
@@ -307,6 +327,10 @@ export class E2bSettingsController {
       memoryMB: this.form.field(names.memoryMB), allowInternetAccess: this.form.field(names.allowInternetAccess),
       allowOut: this.form.field(names.allowOut), denyOut: this.form.field(names.denyOut),
       environment: this.form.field(names.environment),
+      volumeName: this.form.field(fields.aliyun.volumeName), volumePath: this.form.field(fields.aliyun.volumePath),
+      volumeAccessMode: this.form.field(fields.aliyun.volumeAccessMode),
+      volumeAllowNonEmpty: this.form.field(fields.aliyun.volumeAllowNonEmpty),
+      volumeReadProbePath: this.form.field(fields.aliyun.volumeReadProbePath),
       timeoutAction, autoResume,
       apiKey: this.form.field(names.apiKey).text,
       credentialConfigured: credential?.configured ?? false,

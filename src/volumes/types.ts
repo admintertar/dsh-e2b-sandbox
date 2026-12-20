@@ -9,12 +9,14 @@ export interface VolumeMountPreset {
   /** The expected mode is checked after mounting. Named mounts do not send this field. */
   readonly accessMode: VolumeAccessMode
   readonly allowNonEmpty?: boolean
+  readonly readProbePath?: string
 }
 
 export interface VolumeMountRecord {
   readonly name: string
   readonly path: string
   readonly accessMode?: VolumeAccessMode
+  readonly readProbePath?: string
 }
 
 export interface VolumeMountConflict {
@@ -29,6 +31,7 @@ export interface VolumeMountState {
   readonly mount?: VolumeMountRecord
   readonly conflict?: VolumeMountConflict
   readonly reason?: string
+  readonly requestApplied?: boolean
   readonly updatedAt: number
 }
 

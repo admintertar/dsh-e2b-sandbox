@@ -7,6 +7,8 @@ import { PLUGIN_ID } from '../plugin-id.js'
 import { createConfiguration, createNetwork } from './configuration.js'
 import { view, type SandboxView } from './metadata.js'
 import { serviceFailure } from './service-errors.js'
+import { classifyVolumeFailure } from '../volumes/aliyun.js'
+import { verifyVolumeAccess } from '../volumes/verification.js'
 
 export interface SandboxListFilter {
   readonly nextToken?: string
@@ -79,10 +81,14 @@ export class SandboxProvisioning {
           ...(Object.keys(envs).length ? { envs } : {}),
           ...(configuration.allowInternetAccess === undefined ? {} : { allowInternetAccess: configuration.allowInternetAccess }),
           ...(network ? { network } : {}),
+          ...(configuration.volumeMounts ? { volumeMounts: configuration.volumeMounts } : {}),
           ...(lifecycle ? { lifecycle } : {}), signal,
         })
       } catch (error) {
-        if (!this.uncertain(error)) throw serviceFailure(error, redact, 'creating a sandbox')
+        if (!this.uncertain(error)) {
+          if (configuration.volumeMounts) throw classifyVolumeFailure(error, redact(error))
+          throw serviceFailure(error, redact, 'creating a sandbox')
+        }
         this.uncertainCreates.set(fence, supportsMetadataLookup ? operationId : undefined)
         const recovered = supportsMetadataLookup
           ? await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed).catch(() => undefined)
@@ -94,7 +100,13 @@ export class SandboxProvisioning {
         const guidance = supportsMetadataLookup ? 'Check operation ' + operationId + ' before retrying.' : 'Verify the result with the service before retrying.'
         throw new Error(PLUGIN_ID + ': creation result is not confirmed. ' + guidance + ' ' + redact(error).message)
       }
-      try { return await this.hooks.select(agent, sandbox, connection, signal, undefined, sessionId, allowed) }
+      try {
+        const selected = await this.hooks.select(agent, sandbox, connection, signal, undefined, sessionId, allowed)
+        if (configuration.volumeMounts && settings.volumeName && settings.volumePath) {
+          await verifyVolumeAccess(sandbox, settings.volumePath, settings.volumeAccessMode ?? 'readWrite', settings.volumeReadProbePath, signal)
+        }
+        return selected
+      }
       catch (error) {
         try { await sandbox.kill({ requestTimeoutMs: 10_000 }) }
         catch { this.hooks.warnCleanup(sandbox.sandboxId) }
@@ -141,4 +153,5 @@ export class SandboxProvisioning {
     return error.name === 'AbortError' || error.name === 'TimeoutError' || status === undefined
       || status === 408 || status === 429 || status >= 500
   }
+
 }

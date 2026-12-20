@@ -3,6 +3,7 @@ import { isIP } from 'node:net'
 import type { SandboxNetworkInfo, SandboxNetworkUpdate } from 'e2b'
 import type { ResolvedConfig } from '../config.js'
 import { PLUGIN_ID } from '../plugin-id.js'
+import { buildCreateVolumeMounts } from '../volumes/validation.js'
 
 export interface CreateConfiguration {
   readonly projectId?: string
@@ -11,6 +12,7 @@ export interface CreateConfiguration {
   readonly allowInternetAccess?: boolean
   readonly allowOut?: readonly string[]
   readonly denyOut?: readonly string[]
+  readonly volumeMounts?: Record<string, string>
 }
 
 export interface EgressUpdate {
@@ -52,6 +54,10 @@ export function createConfiguration(settings: ResolvedConfig): CreateConfigurati
     ...(settings.allowInternetAccess === undefined ? {} : { allowInternetAccess: settings.allowInternetAccess }),
     ...(allowOut.length ? { allowOut } : {}),
     ...(denyOut.length ? { denyOut } : {}),
+    ...(settings.provider === 'aliyun' && settings.volumeName?.trim() ? { volumeMounts: buildCreateVolumeMounts({
+      provider: 'aliyun', name: settings.volumeName, path: settings.volumePath ?? '', accessMode: settings.volumeAccessMode ?? 'readWrite',
+      ...(settings.volumeReadProbePath ? { readProbePath: settings.volumeReadProbePath } : {}),
+    }, settings.volumeAllowNonEmpty === true) } : {}),
   }
 }
 

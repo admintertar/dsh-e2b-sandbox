@@ -8,6 +8,7 @@ import type { PanelSnapshot, PanelState } from './panel.js'
 import { panelDescriptors, panelService, type PanelAction, type PanelResult } from './panel-wire.js'
 import type { SandboxListFilter } from './runtime/provisioning.js'
 import type { SandboxView } from './runtime/metadata.js'
+import type { VolumeMountPreset } from './volumes/types.js'
 import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
@@ -40,7 +41,8 @@ export async function* panelStream(panel: PanelState, sessionId: string, signal:
 class PanelController extends TypertRemoteService {
   private readonly lifetime = new AbortController()
 
-  constructor(ctx: Context, private readonly runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>) {
+  constructor(ctx: Context, private readonly runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>
+    & Partial<Pick<SandboxRuntime, 'mountVolumeForSession'>>) {
     super(ctx, panelService)
     ctx.effect(() => () => this.lifetime.abort(), 'E2B panel streams')
   }
@@ -86,10 +88,23 @@ class PanelController extends TypertRemoteService {
     if (!allowed()) throw new Error('Session access denied')
     return this.runtime.createForSession(sessionId, lifetime, allowed)
   }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async mountVolume(sessionId: SessionId, sandboxId: string, selectionId: string, mount: VolumeMountPreset,
+    confirmNonEmpty: boolean, confirmationId: string | undefined, signal: AbortSignal) {
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(120_000)])
+    const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
+    if (!allowed()) throw new Error('Session access denied')
+    if (!this.runtime.mountVolumeForSession) throw new Error('Volume mounting is unavailable on this Host')
+    const state = await this.runtime.mountVolumeForSession(sessionId, sandboxId, selectionId, mount, lifetime, allowed, confirmNonEmpty, confirmationId)
+    if (!allowed()) throw new Error('Session access denied')
+    return { ok: state.status === 'mounted', state, ...(state.reason ? { error: state.reason } : {}) }
+  }
 }
 
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */
-export function servePanel(ctx: Context, runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>): void {
+export function servePanel(ctx: Context, runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>
+  & Partial<Pick<SandboxRuntime, 'mountVolumeForSession'>>): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PanelController(scope, runtime)
     scope.typert.register({

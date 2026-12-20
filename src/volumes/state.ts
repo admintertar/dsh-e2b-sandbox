@@ -8,6 +8,7 @@ export class VolumeMountStateStore {
   get(key: string): VolumeMountState | undefined { return this.states.get(key) }
 
   check(key: string, conflict?: VolumeMountConflict): VolumeMountState {
+    if (this.locks.has(key)) return this.states.get(key) ?? { status: 'mounting', updatedAt: Date.now() }
     const state: VolumeMountState = conflict
       ? { status: 'conflict', conflict, updatedAt: Date.now() }
       : { status: 'checking', updatedAt: Date.now() }
@@ -22,15 +23,15 @@ export class VolumeMountStateStore {
     return true
   }
 
-  mounted(key: string, mount: VolumeMountState['mount']): VolumeMountState {
-    const state: VolumeMountState = { status: 'mounted', mount, updatedAt: Date.now() }
+  mounted(key: string, mount: VolumeMountState['mount'], requestApplied = false): VolumeMountState {
+    const state: VolumeMountState = { status: 'mounted', mount, requestApplied, updatedAt: Date.now() }
     this.states.set(key, state)
     this.locks.delete(key)
     return state
   }
 
-  failed(key: string, reason: string): VolumeMountState {
-    const state: VolumeMountState = { status: 'failed', reason, updatedAt: Date.now() }
+  failed(key: string, reason: string, requestApplied = false, mount?: VolumeMountState['mount']): VolumeMountState {
+    const state: VolumeMountState = { status: 'failed', reason, requestApplied, ...(mount ? { mount } : {}), updatedAt: Date.now() }
     this.states.set(key, state)
     this.locks.delete(key)
     return state

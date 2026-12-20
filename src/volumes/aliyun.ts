@@ -25,20 +25,33 @@ export interface AppendVolumeResult {
 export class AliyunVolumeAdapter {
   constructor(private readonly options: AliyunVolumeAdapterOptions) {}
 
-  createPayload(mount: VolumeMountPreset): { volumeMounts: Record<string, string> } {
-    return { volumeMounts: buildCreateVolumeMounts(mount) }
+  createPayload(mount: VolumeMountPreset, nonEmptyConfirmed: boolean): { volumeMounts: Record<string, string> } {
+    return { volumeMounts: buildCreateVolumeMounts(mount, nonEmptyConfirmed) }
   }
 
   async append(sandboxId: string, mount: VolumeMountPreset, signal: AbortSignal): Promise<AppendVolumeResult> {
     const conflict = validateVolumeMount(mount)
     if (conflict) throw new VolumeMountError(conflict.kind === 'path' || conflict.kind === 'duplicate' ? 'path-conflict' : 'unsupported', conflict.message)
-    const response = await this.options.request({
-      method: 'POST', signal, path: `/sandboxes/${encodeURIComponent(sandboxId)}/fc-volume-mounts`,
-      body: { namedVolumeMounts: [{ name: mount.name, path: mount.path }] },
-    })
+    let response: VolumeHttpResponse
+    try {
+      response = await this.options.request({
+        method: 'POST', signal, path: `/sandboxes/${encodeURIComponent(sandboxId)}/fc-volume-mounts`,
+        body: { namedVolumeMounts: [{ name: mount.name, path: mount.path }] },
+      })
+    } catch (error) {
+      if (signal.aborted) throw error
+      throw new VolumeMountError('network-unreachable', 'the volume mount service could not be reached')
+    }
     if (response.status !== 204) throw classifyVolumeResponse(response)
     return { status: 204, mount: { name: mount.name, path: mount.path, accessMode: mount.accessMode } }
   }
+}
+
+export function classifyVolumeFailure(error: unknown, safe: Error): VolumeMountError {
+  const status = (error as { statusCode?: number; status?: number } | null)?.statusCode
+    ?? (error as { status?: number } | null)?.status
+  if (status === undefined) return new VolumeMountError('service-error', safe.message)
+  return classifyVolumeResponse({ status, body: safe.message })
 }
 
 export function classifyVolumeResponse(response: VolumeHttpResponse): VolumeMountError {
@@ -48,7 +61,7 @@ export function classifyVolumeResponse(response: VolumeHttpResponse): VolumeMoun
     if (/team|project|belong|permission/u.test(text)) return new VolumeMountError('cross-team', 'the volume is not available to the current Team', response.status)
     return new VolumeMountError('unauthorized', 'the service denied access to the volume mount', response.status)
   }
-  if (response.status === 404 || /volume[^a-z]+not found|not found/u.test(text)) return new VolumeMountError('volume-not-found', 'the Team volume was not found or is unavailable', response.status)
+  if (response.status === 404 || /volume[^a-z]+not found|not found/u.test(text)) return new VolumeMountError('volume-not-found', 'volume not found in the current Team; verify the volume name, Team and region', response.status)
   if (/function role|ram role|role required|assume/u.test(text)) return new VolumeMountError('missing-role', 'the sandbox is missing the RAM role required by the volume', response.status)
   if (/ossfs|mount client|storage client|alinas|nfs-common/u.test(text)) return new VolumeMountError('missing-client', 'the template is missing the storage client required by the volume', response.status)
   if (/vpc|vswitch|security group|network|unreachable|timed out|timeout/u.test(text)) return new VolumeMountError('network-unreachable', 'the volume network or access point is unreachable', response.status)

@@ -7,6 +7,7 @@ export type E2bSettingsKey =
   | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'clearKey'
   | 'projectId' | 'projectIdHint' | 'invalidProjectId' | 'cpuCount' | 'memoryMB' | 'sizeHint' | 'invalidSize'
   | 'environment' | 'environmentHint'
+  | 'volumePreset' | 'volumeName' | 'volumeNameHint' | 'volumePath' | 'volumePathHint' | 'volumeAccessMode' | 'volumeReadOnly' | 'volumeReadWrite' | 'volumeNonEmptyConfirm' | 'invalidVolumeMount'
   | 'allowInternetAccess' | 'allowOut' | 'denyOut' | 'networkTargetsHint' | 'customCapabilitiesUnknown'
   | 'panel.paused' | 'panel.unknown' | 'panel.operations' | 'panel.target' | 'panel.region' | 'panel.endAt'
   | 'panel.status' | 'panel.remaining' | 'panel.current' | 'panel.lastState' | 'panel.retrying'
@@ -32,6 +33,11 @@ export const en: Record<E2bSettingsKey, string> = {
   projectId: 'Project marker', projectIdHint: 'Non-secret metadata used to find this project’s sandboxes.', invalidProjectId: 'Use a project marker no longer than 256 characters.',
   cpuCount: 'CPU count', memoryMB: 'Memory (MiB)', sizeHint: 'Positive integer. The service validates availability and quota.', invalidSize: 'Enter a positive integer.',
   environment: 'Environment variables', environmentHint: 'One NAME=value per line. For secrets, use NAME=@credential:DSH_REFERENCE.',
+  volumePreset: 'Persistent workspace', volumeName: 'Existing Team volume name', volumeNameHint: 'Use an existing Alibaba Team volume name, not its ID.',
+  volumePath: 'Sandbox mount path', volumePathHint: 'Normalized absolute path under /home, /mnt, /data or /tmp.', volumeAccessMode: 'Expected access mode',
+  volumeReadOnly: 'Read only', volumeReadWrite: 'Read and write',
+  volumeNonEmptyConfirm: 'I understand mounting may temporarily hide files already in this directory. The volume must be configured to allow a non-empty target.',
+  invalidVolumeMount: 'Enter a Team volume name and supported normalized absolute path, then review the mount conflict and access mode.',
   allowInternetAccess: 'Allow public internet access', allowOut: 'Allowed outbound targets', denyOut: 'Denied outbound targets',
   networkTargetsHint: 'Comma- or space-separated hostnames, IP addresses or CIDR ranges. The service validates the targets.',
   customCapabilitiesUnknown: 'Capabilities for this custom service are unverified. Template availability is checked when creating a sandbox. Size and network controls are hidden.',
@@ -85,6 +91,11 @@ export const zh: Record<E2bSettingsKey, string> = {
   projectId: '项目标记', projectIdHint: '仅用于查找项目沙箱的非敏感 metadata。', invalidProjectId: '项目标记不能超过 256 个字符。',
   cpuCount: 'CPU 数量', memoryMB: '内存（MiB）', sizeHint: '填写正整数，可用规格和配额由服务校验。', invalidSize: '请输入正整数。',
   environment: '环境变量', environmentHint: '每行一个 NAME=value。敏感值使用 NAME=@credential:DSH_REFERENCE 引用 DSH 凭据。',
+  volumePreset: '持久化工作区', volumeName: '已有 Team 卷名称', volumeNameHint: '填写阿里云同一 Team 的已有卷名称，不要填卷 ID。',
+  volumePath: '沙箱挂载路径', volumePathHint: '填写 /home、/mnt、/data 或 /tmp 下规范的绝对路径。', volumeAccessMode: '预期访问模式',
+  volumeReadOnly: '只读', volumeReadWrite: '读写',
+  volumeNonEmptyConfirm: '我已了解挂载可能暂时遮蔽此目录中的现有文件。卷本身必须配置为允许挂载到非空目录。',
+  invalidVolumeMount: '请输入卷名称和受支持的规范绝对路径，并确认挂载冲突及访问模式。',
   allowInternetAccess: '允许访问公网', allowOut: '允许出站目标', denyOut: '拒绝出站目标',
   networkTargetsHint: '以逗号或空格分隔主机名、IP 地址或 CIDR 网段，服务将校验目标。',
   customCapabilitiesUnknown: '自定义服务的能力尚未验证。创建时由服务检查模板可用性，暂不开放规格和网络配置。',

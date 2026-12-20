@@ -5,7 +5,7 @@ const base = { provider: 'aliyun' as const, name: 'workspace', path: '/mnt/works
 
 describe('volume mount validation', () => {
   it('builds the SDK map without sending named-mount options', () => {
-    expect(buildCreateVolumeMounts(base)).toEqual({ '/mnt/workspace': 'workspace' })
+    expect(buildCreateVolumeMounts(base, true)).toEqual({ '/mnt/workspace': 'workspace' })
   })
 
   it.each(['/mnt/../data', '/mnt//data', '/mnt/.cache', '/bin/tools', '/', 'relative'])('rejects unsafe mount path %s', path => {
@@ -25,6 +25,12 @@ describe('volume mount validation', () => {
     expect(conflict).toMatchObject({ kind: 'non-empty', path: base.path })
     expect(conflict?.confirmationId).toEqual(expect.any(String))
     expect(validateVolumeMount({ ...base, allowNonEmpty: true }, [], true)).toBeUndefined()
+  })
+
+  it('requires a readable probe file inside read-only mounts', () => {
+    expect(validateVolumeMount({ ...base, accessMode: 'readOnly' })?.message).toMatch(/known file/)
+    expect(validateVolumeMount({ ...base, accessMode: 'readOnly', readProbePath: '/mnt/workspace/seed.txt' })).toBeUndefined()
+    expect(validateVolumeMount({ ...base, accessMode: 'readOnly', readProbePath: '/home/seed.txt' })?.kind).toBe('unsupported')
   })
 
   it('does not let a custom provider build an Alibaba payload', () => {

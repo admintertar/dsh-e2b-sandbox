@@ -29,6 +29,6 @@ describe('Alibaba volume adapter', () => {
     const adapter = new AliyunVolumeAdapter({ request })
     await expect(adapter.append('sbx', { ...mount, path: '/mnt/../bad' }, new AbortController().signal)).rejects.toBeInstanceOf(VolumeMountError)
     expect(request).not.toHaveBeenCalled()
-    expect(() => adapter.createPayload({ ...mount, provider: 'custom' })).toThrow()
+    expect(() => adapter.createPayload({ ...mount, provider: 'custom' }, true)).toThrow()
   })
 })
