@@ -44,6 +44,7 @@ export class AliyunVolumeAdapter {
 export function classifyVolumeResponse(response: VolumeHttpResponse): VolumeMountError {
   const text = String(response.body ?? '').toLowerCase()
   if (response.status === 401 || response.status === 403) {
+    if (/function role|ram role|role required|assume/u.test(text)) return new VolumeMountError('missing-role', 'the sandbox is missing the RAM role required by the volume', response.status)
     if (/team|project|belong|permission/u.test(text)) return new VolumeMountError('cross-team', 'the volume is not available to the current Team', response.status)
     return new VolumeMountError('unauthorized', 'the service denied access to the volume mount', response.status)
   }

@@ -15,7 +15,8 @@ describe('Alibaba volume adapter', () => {
   })
 
   it('classifies provider failures without returning response secrets', () => {
-    expect(classifyVolumeResponse({ status: 403, body: 'Function role missing for Team project' })).toMatchObject({ code: 'cross-team' })
+    expect(classifyVolumeResponse({ status: 403, body: 'Function role missing' })).toMatchObject({ code: 'missing-role' })
+    expect(classifyVolumeResponse({ status: 403, body: 'volume belongs to a different Team' })).toMatchObject({ code: 'cross-team' })
     expect(classifyVolumeResponse({ status: 400, body: 'duplicate mount path /mnt/workspace' })).toMatchObject({ code: 'duplicate' })
     expect(classifyVolumeResponse({ status: 500, body: 'ossfs2 client is missing' })).toMatchObject({ code: 'missing-client' })
     const error = classifyVolumeResponse({ status: 504, body: 'VPC network timeout and x-api-key secret' })
