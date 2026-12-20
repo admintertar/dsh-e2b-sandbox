@@ -158,17 +158,18 @@
 | 2026-12-20 | Box 全量验证 | main1 Primary 从 GitHub fetch 分支，npm ci、目标专项、npm test、npm run build 通过；最终 SHA 8182cb2294f6f72718a24c4af83628232e508dbd 重跑测试/build 后 dist 无漂移；构建产物 SHA 与本地核对一致 | npm test 9 文件/83 测试通过；typecheck 通过；Box 没有 DSH_E2B_API_KEY | Desktop FIFO 真实会话/UI 验收；云端快照场景保持未验证 |
 | 2026-12-20 | Desktop 真实会话与 UI 验收 | 按 FIFO 运行约 16 分钟并从 Box 通过的 tarball 安装。真实 DSH Agent 创建 running 沙箱、写入标记文件并启动后台进程，保存和列出快照；两个不同 ID 副本分别显式连接后核对文件和进程，修改 A 后 B 保持原值；同名重试返回 HTTP 409 already exists。会话面板显示沙箱运行和操作状态 | snapshotId `69ce9557-b93a-4ed7-ae00-cf58656d628a`；副本 `sbx-e4248be3-1d80-4e55-85dc-1e445c654960` / `sbx-a69b1687-130a-4fec-acf7-259d9a63d9b4`；tarball SHA-256 `1221cf5da2384ada57a034bf49e70e744c78401101d1ec2cb6577a1c76fd9ae3` | 删除确认 UI、真实过期/服务忙、300 秒超时核实及流中断恢复没有完整现场证据；按 inconclusive 收尾 |
 | 2026-12-20 | 最新主线同步与冲突修复 | 在原分支合入 `e8778778026f90f10ec5cefbb2028f720ad9852a`，保留 #5 后台任务、沙箱选择器和 Runtime 变更；把快照 UI 接入现有“更多”菜单，并修复 RemoteResult 解包、按当前 session/sandbox/selection 精确删除和 SDK 默认别名匹配测试 | 快速测试 5 文件/37 测试通过；`npm run typecheck` 与 `git diff --check` 通过；生产文件 `src/runtime.ts` 398 行 | 提交并推送同步后的分支，申请 Box 复验 |
+| 2026-12-20 | main2 Box 最终代码复验 | main2/apple 从 GitHub fetch 最终代码提交 `1d5b4d9c6603c1af2c600841561aed2c72e231d1`。`npm ci`、快照专项和完整测试通过，`npm run build` 内含 typecheck；生成的 dist 已取回并提交为该代码版本的一部分，Box 对最终远端 SHA 重跑后无产物漂移。main2 已停止任务进程并释放，#15 回读为空闲 | 专项 5 文件/37 测试；完整 20 文件/170 测试；typecheck/build 通过；dist SHA-256 `index.js 898a8dc1…`、`index.d.ts e54d39be…`、`client.js 9ecc86a9…`、`client.d.ts 472216a6…` | 等调度确认 FIFO 队首后执行 Desktop 真实 Agent/UI 检查；Box 未配置真实 E2B 服务验证 |
 
 ## 交接结论
 
 - 本机轻量检查  专项 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过
-- Box 最终复验 SHA  `8182cb2294f6f72718a24c4af83628232e508dbd`（9 文件/83 测试通过，build/typecheck 通过，dist 无漂移）
-- Box 产物 SHA-256  `index.js 715d726c…`；`index.d.ts 3bb3fed1…`；`client.js 888f06e7…`；`client.d.ts de4df623…`
+- Box 最终代码复验 SHA  `1d5b4d9c6603c1af2c600841561aed2c72e231d1`（快照专项 5 文件/37 测试，完整 20 文件/170 测试，build/typecheck 通过，dist 无漂移）
+- Box 最终产物 SHA-256  `index.js 898a8dc11298117713e804793769d892b73c49d003fdedaa81d670de9ccbe512`；`index.d.ts e54d39be712a99de07210372e1e07232a1dfdf5b98d9b6bed68eba70d20325b2`；`client.js 9ecc86a914294cb5c6db1c464abb0e776d339b069b61b1c8b4dfb5537e06abc6`；`client.d.ts 472216a69c0c866fe972640ad013572bbc48b951c032d0ac6b1094fc032dd503`
 - 真实云端快照 smoke  `已实测保存、同名冲突、两个副本、文件/进程恢复和隔离；其余服务边界未验证`
 - 最终提交 SHA  `待填写`
 - 远端分支  `codex/issue-10-c15de870`
 - Draft PR  `待填写`
 - Box 机器和验证 SHA  `待填写`
-- 测试和构建结果  `待填写`
+- 测试和构建结果  `main2 已 release 且 #15 回读空闲；Box 专项 37/37、完整 170/170、typecheck/build 通过，dist 无漂移`
 - 需求矩阵结论  `1 未验证；2 通过；3 未验证`
-- 未验证项和下一步  `未实测过期/服务忙/300 秒超时后的列表核实；未打开删除确认名称及 ID 的对话框；本轮快照操作没有造成流中断，断流后的重连或重开提示未验证。Desktop 已登记 inconclusive 并释放。目标未全部通过，不创建 PR。`
+- 未验证项和下一步  `Box 没有真实 E2B 服务端场景，目标 1 的过期、忙碌、300 秒超时后列表核实未验证。目标 3 的删除确认取消/确认顺序与真实流中断后的重连或重开提示仍待本机验收。目标 2 沿用此前真实 DSH Agent 证据。FIFO vc15de870r2 保留队首，等待调度明确唤醒后按 30 分钟计划验收；当前不创建 PR。`
