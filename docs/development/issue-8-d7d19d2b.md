@@ -137,7 +137,7 @@
 
 ## 风险和未验证项
 
-- 依赖事实：调度已确认 PR #25（Issue #9）仍 Open/Draft，尚未合入 main。本轮回读 #15 已更新为待验收，仍需调度确认合并和主线验证完成。创建分支时的基线为 `c2e1368c06c25423e7609db4082976692884d649`。后续回读 `origin/main=874bc8582fbec69576fb9e2085245be76b86b455`，新增的 PR #29 仅改动 issue-development / issue-orchestrator 流程文件，没有应用源码、测试或 dist 变更。按调度安排，等 #9 合入后再同步最新 main。差异回传保留明确待接入边界，不复制或扩大 #9 实现。#9 合并并主线验证后，由调度通知本会话同步最新 main、接回回传并重新申请 Box。
+- 依赖事实：调度已确认 PR #25（Issue #9）仍 Open/Draft，尚未合入 main。本轮回读 #15 已更新为待验收，仍需调度确认合并和主线验证完成。创建分支时的基线为 `c2e1368c06c25423e7609db4082976692884d649`。后续回读 `origin/main=caa13f180b611edabe942f82ad5ccf3a069a018b`，PR #29 和 #30 仅改动 issue-development / issue-orchestrator 流程文件及脚本，没有应用源码、测试或 dist 变更。按调度安排，等 #9 合入后再同步最新 main。差异回传保留明确待接入边界，不复制或扩大 #9 实现。#9 合并并主线验证后，由调度通知本会话同步最新 main、接回回传并重新申请 Box。
 - DSH FS 的原子二进制写接口一次接收完整缓冲区且没有 mkdir。下载限定 256 MiB，并要求单文件目标父目录已存在；目录以 TAR 保存相对路径、空目录、mode 和 mtime。暂停/过期和权限错误分类已由独立模块 smoke 覆盖，E2B/Remote 集成场景仍待 Vitest 与 Box 验证。
 - 实际 DSH 文件面板验证须由独立验收会话完成。本执行会话不启动 Desktop。
 - 差异回传尚未实现；全量 npm test、typecheck、build 未运行；`dist/` 未由 Box 更新；Desktop 验收未运行。
@@ -153,7 +153,7 @@
 | 2026-12-20 | 分支中心流程调整 | Box 后续 fetch 本任务远端分支最新头；#9 合入并主线验证后同步 main、接回差异回传 | 调度线程确认 | 当前仅推送浏览/下载模块，最终接入回传后申请 Box |
 | 2026-12-20 | 独立模块复核 | 修复归档测试中的 5 个实际 NUL 字节及路径测试中的反斜杠转义，补充沙箱祖先链接检查、畸形目录项拒绝、工作区身份复核、取消/卸载处理与生命周期错误分类 | Node TS 语法检查、NUL 扫描、TAR 和错误分类 smoke、差异空白检查通过；7 个文件专项 72/72 通过 | 推送修正和文档，等待 #9 依赖回执 |
 
-| 2026-12-20 | 依赖状态复核 | 回读最新 main、#9 PR、Issue #9 与 #15；确认 main 新增 PR #29 仅修改流程文件，#9 仍未合并且位于 Desktop FIFO | `origin/main=874bc8582fbec69576fb9e2085245be76b86b455`；`git diff c2e1368..origin/main --name-only` 仅 4 个流程文件；PR #25 OPEN/DRAFT、无 mergeCommit | 等 #9 合并和主线验证后同步 main，接回差异回传 |
+| 2026-12-20 | 依赖状态复核 | 回读最新 main、#9 PR、Issue #9 与 #15；确认 main 新增 PR #29 和 #30 仅修改流程文件，#9 仍未合并且位于 Desktop FIFO | `origin/main=caa13f180b611edabe942f82ad5ccf3a069a018b`；`git diff c2e1368..origin/main --name-only` 仅 6 个流程文件；PR #25 OPEN/DRAFT、无 mergeCommit；FIFO 为 #2 使用中、#3 排队、#9 排队 | 等 #9 合并和主线验证后同步 main，接回差异回传 |
 
 ## 当前阶段检查结果
 
