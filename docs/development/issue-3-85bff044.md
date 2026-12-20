@@ -5,7 +5,7 @@
 - 分支 `codex/issue-3-85bff044`
 - Worktree 为调度分配的 Issue #3 专属 worktree
 - 执行会话 `执行会话 #3 · 复制 CLI 连接命令 · 85bff044`
-- 文档状态 待 Box 最终分支复验
+- 文档状态 待合并
 
 ## 需求目标
 
@@ -148,29 +148,29 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 
 ### 本机实现与轻量检查
 
-+- 已在详情挂载 `SandboxCli`，将命令生成和交互分置于独立模块。快照端点取自 `select()` 最后复核的连接配置。
-+- `cli-command.test.ts` 和 `panel-cli.test.tsx` 共 45 项通过，覆盖两种 Shell 的 argv/环境往返、完整 ID/端点、私有字段忽略、旧快照、不可用状态、Clipboard 拒绝/缺失、完整文本全选、复制等待/成功和点击边界过期。
-+- `runtime.test.ts` 增加公开端点投影、凭据隔离及配置切换后更新端点断言。
-+- 本机执行 `npx --no-install vitest run test/cli-command.test.ts test/panel-cli.test.tsx test/runtime.test.ts test/client-panel.test.ts`，4 个文件 59 项通过，用时 1.20 秒。
-+- `git diff --check` 通过，源码和测试行数均在约束内。使用克隆已有依赖的临时链接，提交前移除。本机全量测试、typecheck/build 待 Box。
-+- R1–R4 的自动化专项已通过，实际 DSH 入口交互和 UI 布局仍未验证。R5 CLI 服务联调、R6 Box 验证及 R7 draft PR 尚待执行。
-+- UI 专项使用真实组件回调和轻量 hook store，无 DOM 依赖。实际浏览器/原生面板观察单独在 Box 记录。
+- 已在详情挂载 `SandboxCli`，将命令生成和交互分置于独立模块。快照端点取自 `select()` 最后复核的连接配置。
+- `cli-command.test.ts` 和 `panel-cli.test.tsx` 共 45 项通过，覆盖两种 Shell 的 argv/环境往返、完整 ID/端点、私有字段忽略、旧快照、不可用状态、Clipboard 拒绝/缺失、完整文本全选、复制等待/成功和点击边界过期。
+- `runtime.test.ts` 增加公开端点投影、凭据隔离及配置切换后更新端点断言。
+- 本机执行 `npx --no-install vitest run test/cli-command.test.ts test/panel-cli.test.tsx test/runtime.test.ts test/client-panel.test.ts`，4 个文件 59 项通过，用时 1.20 秒。
+- `git diff --check` 通过，源码和测试行数均在约束内。使用克隆已有依赖的临时链接，提交前移除。本机全量测试、typecheck/build 待 Box。
+- R1–R4 的自动化专项已通过，实际 DSH 入口交互和 UI 布局仍未验证。R5 CLI 服务联调、R6 Box 验证及 R7 draft PR 尚待执行。
+- UI 专项使用真实组件回调和轻量 hook store，无 DOM 依赖。实际浏览器/原生面板观察单独在 Box 记录。
 
 ### Box 首轮验证
 
 - main1 在 `/workspace/e2b/3-85bff044` 从 GitHub fetch 分支并 checkout `810ce73cfbbccc6f646ae54a0cefe46ab57c97a5`。HEAD 和 `origin/codex/issue-3-85bff044` tree 一致，工作树初始干净。
 - `npm ci` 通过。npm 报告当前锁定依赖含 2 项 moderate、3 项 high 漏洞。本任务未运行修复或变更锁文件。
 - Box 装 zsh 后运行 Issue 专项 59 项通过、完整 `npm test` 98 项通过、`npm run typecheck` 和 `npm run build` 通过。
-- Box build 更新四个跟踪产物，均已通过压缩 Git 二进制差异取回。`dist/client.js` 增加 CLI 面板，index 和声明包含公开端点字段。待提交后由 Box 拉取最终分支复验 `git diff --exit-code -- dist`。
+- Box build 更新四个跟踪产物，均通过压缩 Git 二进制差异取回并已提交。最终分支头 4ca5bbaf4c169bbe9dcb38cf8e8e46cac4ede6c6 上专项 59、全量 98、typecheck、build 全通过，build 后 dist 无漂移检查通过。
 - 隔离 DSH profile 的 `dsh web --dump-config` 能识别插件包。仅安装 CLI/preset 的试验 profile 缺少基础 settings/credentials 等 Host 服务，插件无法进入可用状态，未显示详情面板。该 Box 环境无法据此完成实际面板布局、复制反馈和 paused/expired 的 UI 人工观察。组件入口与交互回调自动化专项通过。
-- R1–R4、R6 的代码及自动化/构建证据已通过；实际完整 DSH 面板观察和 R5 云沙箱 CLI 文件往返仍未验证，原因是隔离 profile 缺 Host 服务且 Box 未配置同 Team 的 E2B API Key。Desktop 最终验收按调度独立会话安排。
+- R1–R4、R6 的代码及自动化/构建证据已通过；实际完整 DSH 面板观察未验证，原因是隔离 profile 缺 Host settings/credentials 服务，Box 未配置同 Team 的 E2B API Key，R5 CLI 文件往返无法执行。Desktop 最终验收按调度独立会话安排。main1 已停止任务并释放，#15 回读为空闲。
 
 ## 交接结论
 
-- Box 首轮输入 SHA `810ce73cfbbccc6f646ae54a0cefe46ab57c97a5`，最终分支 SHA 待 dist 与文档提交后复验
+- Box 最终分支头 4ca5bbaf4c169bbe9dcb38cf8e8e46cac4ede6c6 已完成专项、完整套件、typecheck、build 和 dist 无漂移复验
 - 远端分支 `codex/issue-3-85bff044`
-- Draft PR 待 Box 通过后创建
-- Box main1 首轮测试通过，最终分支复验待执行
-- 首轮测试和构建通过，最终提交 dist 无漂移待验证
-- 需求矩阵结论 R1–R4、R6 自动化/构建已通过，实际 DSH UI 与 R5 CLI 联调未验证
-- 下一步 推送源码候选提交后申请 Box，执行完整验证并取回 dist
+- Draft PR 面向 main，创建后填写链接
+- Box main1 已复验最终分支头并释放
+- 最终分支头测试、构建与 dist 无漂移全部通过
+- 需求矩阵结论 R2、R6 通过；R1、R3、R4 自动化通过但实际 DSH UI 未验证；R5 环境缺凭据未验证；R7 交接通过
+- 下一步 创建 draft PR，保留 UI/R5 未验证项供后续验收
