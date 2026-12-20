@@ -28718,7 +28718,13 @@ def save(folder, value):
 def tcp_listeners():
     sockets = {}
     for name in ('tcp', 'tcp6'):
-        with open('/proc/net/' + name, encoding='ascii') as source:
+        try:
+            source = open('/proc/net/' + name, encoding='ascii')
+        except FileNotFoundError:
+            if name == 'tcp6':
+                continue
+            raise
+        with source:
             for row in list(source)[1:]:
                 fields = row.split()
                 if len(fields) > 9 and fields[3] == '0A':
@@ -28730,13 +28736,16 @@ def task_ports(group):
     for name in os.listdir('/proc'):
         if not name.isdigit():
             continue
+        process_path = '/proc/' + name
         try:
-            with open('/proc/' + name + '/stat', encoding='utf-8') as source:
+            if os.getpgid(int(name)) != group:
+                continue
+            with open(process_path + '/stat', encoding='utf-8') as source:
                 row = source.read()
             if int(row[row.rfind(')') + 2:].split()[2]) != group:
                 continue
-            for fd in os.listdir('/proc/' + name + '/fd'):
-                link = os.readlink('/proc/' + name + '/fd/' + fd)
+            for fd in os.listdir(process_path + '/fd'):
+                link = os.readlink(process_path + '/fd/' + fd)
                 if link.startswith('socket:[') and link[8:-1] in sockets:
                     ports.add(sockets[link[8:-1]])
         except (FileNotFoundError, ProcessLookupError):
