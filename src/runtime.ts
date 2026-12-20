@@ -11,6 +11,7 @@ import { resolveDeployment } from './runtime/deployment.js'
 import { isMissingSandbox, timestamp, view, type SandboxView } from './runtime/metadata.js'
 import { SandboxSelections } from './runtime/selection-store.js'
 import { SandboxLifecycle, type AuthorizedSelection } from './runtime/lifecycle.js'
+import type { CodeAccess, CodeTarget } from './code-interpreter/types.js'
 
 export type { SandboxView } from './runtime/metadata.js'
 
@@ -182,6 +183,34 @@ export class SandboxRuntime extends Service {
 
   async selected(agent: Agent, signal: AbortSignal): Promise<Sandbox> {
     return (await this.selection(agent, signal)).sandbox
+  }
+
+  /** Reuse selection authorization without exposing credentials to the code service. */
+  async authorizeCode(sessionId: string, signal: AbortSignal, target?: CodeTarget): Promise<CodeAccess> {
+    const selected = await this.resolveSelection(sessionId, signal)
+    const { sandboxId, selectionId, templateId } = selected.info
+    if (!selectionId || (target && (target.sandboxId !== sandboxId || target.selectionId !== selectionId))) {
+      throw new Error('Sandbox selection changed. Refresh code contexts before retrying.')
+    }
+    const active = await this.deployment(signal)
+    const assert = async () => {
+      this.assertActive(signal)
+      const current = await this.resolveSelection(sessionId, signal)
+      if (current.connection !== selected.connection || current.info.selectionId !== selectionId) {
+        throw new Error('Sandbox selection changed. Refresh code contexts before retrying.')
+      }
+    }
+    await assert()
+    return {
+      sessionId, sandboxId, selectionId, templateId, connection: selected.connection,
+      sandbox: selected.sandbox, redact: active.redact, assert,
+      connect: () => this.afterRequest(sessionId, selected, signal, async () => {
+        await assert()
+        const client = await active.connectInterpreter(sandboxId)
+        await assert()
+        return client
+      }),
+    }
   }
 
   private async afterRequest<T>(

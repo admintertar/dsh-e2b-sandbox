@@ -8,6 +8,9 @@ import { createElement } from 'react'
 import { SandboxDetails, SandboxStatus, type PanelFace } from './panel-details.tsx'
 import { panelItems } from './panel-projection.js'
 import { PLUGIN_ID } from '../plugin-id.js'
+import type { CodeRemote } from '../code-interpreter/wire.js'
+import type { CodeSnapshot } from '../code-interpreter/types.js'
+import { codeSource } from './code-source.js'
 
 export { panelItems, panelToolLabel, type PanelTranslate } from './panel-projection.js'
 
@@ -19,11 +22,15 @@ function PanelActivityIcon() {
 export function registerPanel(
   ctx: Context,
   observe: (sessionId: string) => ObservableSnapshot<PanelSnapshot | undefined>,
+  code: CodeRemote,
 ): void {
   const t = ctx.locale.bind('settings.e2bSandbox')
   const sources = new Map<string, ObservableSnapshot<PanelSnapshot | undefined>>()
+  const codeSources = new Map<string, ObservableSnapshot<CodeSnapshot | undefined>>()
   const inject = (id: string): PanelFace => ({
     keyedHooks: { panel: key => sources.get(key) },
+    keyedCode: { panel: key => codeSources.get(key) },
+    code,
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
   })
@@ -58,6 +65,8 @@ export function registerPanel(
           getSnapshot: read,
           subscribe: listener => {
             sources.set(String(sessionId), source)
+            const codeSnapshot = codeSource(code, String(sessionId))
+            codeSources.set(String(sessionId), codeSnapshot)
             let timer: ReturnType<typeof setInterval> | undefined
             function syncTimer() {
               const frame = source.getSnapshot()
@@ -72,12 +81,15 @@ export function registerPanel(
               }
             }
             const offSource = source.subscribe(() => { syncTimer(); listener() })
+            const offCode = codeSnapshot.subscribe(listener)
             syncTimer()
             const offLocale = ctx.locale.subscribe(listener)
             return () => {
               clearInterval(timer)
               sources.delete(String(sessionId))
+              codeSources.delete(String(sessionId))
               offSource()
+              offCode()
               offLocale()
             }
           },

@@ -7,9 +7,11 @@ import { registerSandboxTools } from './tools/sandbox.js'
 import { registerCommandTools } from './tools/commands.js'
 import { registerFileTools } from './tools/files.js'
 import { createWorkspaceUploadState, registerWorkspaceUploadTools } from './tools/workspace-upload.js'
+import { registerCodeTools } from './tools/code-interpreter.js'
+import type { CodeInterpreterService } from './code-interpreter/service.js'
 import { trackTool } from './tools/tracking.js'
 
-export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
+export function registerTools(ctx: Context, runtime: SandboxRuntime, code: CodeInterpreterService): void {
   const state = createWorkspaceUploadState()
   const registrations: Array<() => void> = []
   const register: ToolRegistrar = tool => {
@@ -22,6 +24,7 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
   registerCommandTools(register, runtime)
   registerFileTools(register, runtime, state.uploadLocks)
   registerWorkspaceUploadTools(register, runtime, state, ctx)
+  registerCodeTools(register, runtime, code)
   ctx.effect(() => () => {
     for (const dispose of registrations.reverse()) dispose()
     state.pendingScans.clear()

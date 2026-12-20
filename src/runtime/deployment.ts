@@ -43,6 +43,11 @@ export async function resolveDeployment(
     connection,
     settings,
     client: new E2B({ apiKey: key.value, apiUrl, domain }),
+    connectInterpreter: async (sandboxId: string) => {
+      const { E2B: CodeInterpreter } = await import('@e2b/code-interpreter')
+      assertActive()
+      return new CodeInterpreter({ apiKey: key.value, apiUrl, domain }).Sandbox.connect(sandboxId, { signal, requestTimeoutMs: 25_000 })
+    },
     redact: (error: unknown) => {
       signal.throwIfAborted()
       return sanitizeError(error, key.value)

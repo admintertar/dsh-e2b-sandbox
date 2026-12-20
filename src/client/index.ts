@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type {} from '@deepseek-ai/dsh-client-store'
 import type { Context } from '@deepseek-ai/cordis'
 import { E2bSettingsCard } from './settings-card.tsx'
@@ -16,6 +17,10 @@ import { panelDescriptors } from '../panel-wire.js'
 import { registerPanel } from './session-panel.js'
 import { panelSource } from './panel-source.js'
 import { PLUGIN_ID } from '../plugin-id.js'
+import { CodeToolview } from './code-toolview.tsx'
+import type { CodeSnapshot } from '../code-interpreter/types.js'
+import { codeSource } from './code-source.js'
+import { codeDescriptors } from '../code-interpreter/wire.js'
 
 export const NS = 'settings.e2bSandbox'
 export const inject = ['slots', 'locale', 'remote', 'remote.credentials', 'configForms']
@@ -33,9 +38,23 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), `${PLUGIN_ID}: dictionaries`)
   // Let the panel own its Remote mount and subscriptions in Web profiles.
   ctx.inject(['sessionPanelActivities'], async scope => {
-    await scope.remote.$mount({ package: PLUGIN_ID, descriptors: panelDescriptors })
+    await scope.remote.$mount({ package: PLUGIN_ID, descriptors: [...panelDescriptors, ...codeDescriptors] })
     scope.inject(['remote.e2bSandboxPanel'], client => {
-      registerPanel(client, id => panelSource(client.remote.e2bSandboxPanel, id))
+      scope.inject(['remote.e2bCodeInterpreter'], codeClient => {
+        registerPanel(client, id => panelSource(client.remote.e2bSandboxPanel, id), codeClient.remote.e2bCodeInterpreter)
+        const sources = new Map<string, ReturnType<typeof codeSource>>()
+        client.slots.inject('tool.call.toolview', () => client.slots.register({
+          name: 'tool.call.toolview', key: 'e2b_run_code', locale: NS,
+          inject: sessionId => {
+            let source = sources.get(String(sessionId))
+            if (!source) {
+              source = codeSource(codeClient.remote.e2bCodeInterpreter, String(sessionId))
+              sources.set(String(sessionId), source)
+            }
+            return { keyedCode: { code: (_id: string) => source } }
+          },
+        }, CodeToolview))
+      })
     })
   })
   const config = ctx.configForms.get<E2bConfigView>(PLUGIN_ID)

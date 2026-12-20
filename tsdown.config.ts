@@ -20,7 +20,7 @@ export default defineConfig([
     outputOptions: { comments: { jsdoc: false, legal: true } },
     // DSH links local folders without installing their dependencies. Only peers come from the Host.
     deps: {
-      alwaysBundle: ['@deepseek-ai/schemastery', 'e2b'],
+      alwaysBundle: ['@deepseek-ai/schemastery', 'e2b', '@e2b/code-interpreter'],
       neverBundle: [/^@deepseek-ai[/](?:cordis|dsh-)/],
       dts: { neverBundle: [/^@deepseek-ai[/]/, 'e2b'] },
     },

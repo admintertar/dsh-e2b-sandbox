@@ -6,13 +6,18 @@ import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
 import type { E2bSettingsKey } from './locales.ts'
 import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
+import type { CodeRemote } from '../code-interpreter/wire.js'
+import type { CodeSnapshot } from '../code-interpreter/types.js'
+import { CodeContexts } from './code-contexts.tsx'
 
 export { duration } from './panel-projection.js'
 
 export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
+  keyedCode: { panel: (id: string) => ObservableSnapshot<CodeSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
+  code: CodeRemote
 }
 
 type StatusProps = PropsRuntime<'conversation.session.panel.activity.item.status'> & InjectFace<PanelFace>
@@ -25,8 +30,10 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, useCode, manage, code, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
+  const codeFrame = useCode(panelSessionId)
+  const [codeOpen, setCodeOpen] = useState(false)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
   const ticking = sandbox?.state === 'running' || frame?.activities.some(item => item.status === 'running')
@@ -85,6 +92,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
         <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
           run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
       )}
+      {selectionId && <Button onClick={() => setCodeOpen(true)}>{t('code.title')}</Button>}
+      {codeOpen && <CodeContexts sessionId={frame.sessionId} snapshot={codeFrame} remote={code} t={t} close={() => setCodeOpen(false)} />}
     </div>
   )
 }

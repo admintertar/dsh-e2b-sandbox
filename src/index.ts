@@ -10,6 +10,8 @@ import { SandboxRuntime } from './runtime.js'
 import { registerTools } from './tools.js'
 import { servePanel } from './panel-remote.js'
 import { PLUGIN_ID } from './plugin-id.js'
+import { CodeInterpreterService } from './code-interpreter/service.js'
+import { serveCode } from './code-interpreter/remote.js'
 import { readConfig, type Config } from './config.js'
 
 export { Config, readConfig, validateConfig, type ResolvedConfig } from './config.js'
@@ -26,9 +28,13 @@ export const inject = ['tools', 'settings', 'credentials', 'workingDirectory', '
  */
 export function apply(ctx: Context, config: Config): void {
   const runtime = new SandboxRuntime(ctx, () => readConfig(config))
+  const code = new CodeInterpreterService((sessionId, signal, target) => runtime.authorizeCode(sessionId, signal, target))
+  ctx.on('session/disposed', session => code.forget(String(session.id)))
+  ctx.effect(() => () => code.dispose(), PLUGIN_ID + ': code interpreter')
   ctx.effect(() => async () => { await runtime.dispose() }, `${PLUGIN_ID}: runtime`)
-  registerTools(ctx, runtime)
+  registerTools(ctx, runtime, code)
   servePanel(ctx, runtime)
+  serveCode(ctx, code)
   ctx.inject(['settings'], child => {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
   })

@@ -6,7 +6,7 @@ export const remoteDecorators = {
   enforce: 'pre' as const,
   transform(code: string, id: string) {
     const fileName = id.split('?', 1)[0]
-    if (!fileName.endsWith('panel-remote.ts')) return
+    if (!fileName.endsWith('panel-remote.ts') && !fileName.endsWith('code-interpreter/remote.ts')) return
     const result = ts.transpileModule(code, {
       fileName,
       compilerOptions: {
