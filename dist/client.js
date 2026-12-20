@@ -276,6 +276,43 @@ const en = {
 	"panel.write": "Write file",
 	"panel.upload": "Upload workspace",
 	"panel.other": "E2B operation",
+	"code.title": "Code execution contexts",
+	"code.close": "Close",
+	"code.sandbox": "Sandbox",
+	"code.noSandbox": "Select a sandbox to manage contexts.",
+	"code.select": "Select context",
+	"code.name": "Context name",
+	"code.language": "Language",
+	"code.create": "Create context",
+	"code.refresh": "Refresh contexts",
+	"code.empty": "No contexts in this session and sandbox.",
+	"code.restart": "Restart",
+	"code.release": "Release",
+	"code.cancel": "Cancel",
+	"code.confirm": "Confirm context operation",
+	"code.confirmRestart": "Restart context",
+	"code.confirmRelease": "Release context",
+	"code.restartWarning": "Restart clears all variables in",
+	"code.releaseWarning": "Release deletes",
+	"code.created": "Context created.",
+	"code.restarted": "Context restarted. Variables were cleared.",
+	"code.released": "Context released.",
+	"code.refreshed": "Contexts refreshed.",
+	"code.failed": "Code execution failed",
+	"code.ready": "Ready",
+	"code.running": "Running",
+	"code.restarting": "Restarting",
+	"code.releasing": "Releasing",
+	"code.missing": "Missing",
+	"code.verified": "verified",
+	"code.unavailable": "unavailable",
+	"code.unknown": "not verified",
+	"code.preparing": "Preparing code",
+	"code.run": "Code execution",
+	"code.source": "Code",
+	"code.traceback": "Traceback",
+	"code.truncated": "Output was truncated.",
+	"code.artifact": "Saved artifact",
 	save: "Save",
 	saving: "Saving…",
 	saveFailed: "The settings were not accepted. Review them and retry.",
@@ -379,6 +416,43 @@ const zh = {
 	"panel.write": "写入文件",
 	"panel.upload": "上传工作区",
 	"panel.other": "E2B 操作",
+	"code.title": "代码执行上下文",
+	"code.close": "关闭",
+	"code.sandbox": "沙箱",
+	"code.noSandbox": "请先选择沙箱。",
+	"code.select": "选择上下文",
+	"code.name": "上下文名称",
+	"code.language": "语言",
+	"code.create": "创建上下文",
+	"code.refresh": "刷新上下文",
+	"code.empty": "当前会话和沙箱没有上下文。",
+	"code.restart": "重启",
+	"code.release": "释放",
+	"code.cancel": "取消",
+	"code.confirm": "确认上下文操作",
+	"code.confirmRestart": "确认重启",
+	"code.confirmRelease": "确认释放",
+	"code.restartWarning": "重启将清空以下上下文中的变量",
+	"code.releaseWarning": "确定删除以下上下文",
+	"code.created": "上下文已创建。",
+	"code.restarted": "上下文已重启，变量已清空。",
+	"code.released": "上下文已释放。",
+	"code.refreshed": "上下文已刷新。",
+	"code.failed": "代码执行失败",
+	"code.ready": "可用",
+	"code.running": "执行中",
+	"code.restarting": "重启中",
+	"code.releasing": "释放中",
+	"code.missing": "已丢失",
+	"code.verified": "已验证",
+	"code.unavailable": "不可用",
+	"code.unknown": "待验证",
+	"code.preparing": "准备代码",
+	"code.run": "代码执行",
+	"code.source": "代码",
+	"code.traceback": "错误堆栈",
+	"code.truncated": "输出过长，已截断。",
+	"code.artifact": "保存的文件",
 	save: "保存",
 	saving: "保存中…",
 	saveFailed: "设置未被接受，请检查后重试。",
@@ -724,7 +798,7 @@ function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
-function parameter(name, typeSymbol, parse = identifier, acceptsUndefined = false) {
+function parameter$1(name, typeSymbol, parse = identifier, acceptsUndefined = false) {
 	return {
 		name,
 		wire: name,
@@ -751,7 +825,7 @@ const panelDescriptors = [{
 	method: "watch",
 	mode: "stream",
 	invocation: { kind: "direct" },
-	parameters: [parameter("sessionId", "SessionId")],
+	parameters: [parameter$1("sessionId", "SessionId")],
 	cancellation: { parameter: "signal" },
 	result: {
 		mode: "strict",
@@ -765,11 +839,11 @@ const panelDescriptors = [{
 	method: "manage",
 	invocation: { kind: "direct" },
 	parameters: [
-		parameter("sessionId", "SessionId"),
-		parameter("sandboxId", "string"),
-		parameter("selectionId", "string"),
-		parameter("action", "PanelAction", action),
-		parameter("timeoutMs", "number", timeout, true)
+		parameter$1("sessionId", "SessionId"),
+		parameter$1("sandboxId", "string"),
+		parameter$1("selectionId", "string"),
+		parameter$1("action", "PanelAction", action),
+		parameter$1("timeoutMs", "number", timeout, true)
 	],
 	cancellation: { parameter: "signal" },
 	result: {
@@ -891,6 +965,201 @@ function panelItems(snapshot, t, locale) {
 		}
 	}];
 }
+// src/client/code-contexts.tsx
+function CodeContexts({ sessionId, snapshot, remote, close, t }) {
+	const [selected, setSelected] = (0, react.useState)("");
+	const [name, setName] = (0, react.useState)("");
+	const [language, setLanguage] = (0, react.useState)("python");
+	const [confirm, setConfirm] = (0, react.useState)();
+	const [message, setMessage] = (0, react.useState)("");
+	const [pending, setPending] = (0, react.useState)(false);
+	const target = snapshot?.target;
+	(0, react.useEffect)(() => {
+		setSelected("");
+		setConfirm(void 0);
+	}, [target?.sandboxId, target?.selectionId]);
+	async function run(action, contextId) {
+		if (!target || pending) return;
+		setPending(true);
+		setMessage("");
+		try {
+			const result = await remote.manage(sessionId, target.sandboxId, target.selectionId, action, contextId, name, language, AbortSignal.timeout(35e3));
+			if ("error" in result) throw result.error;
+			setMessage(action === "create" ? t("code.created") : action === "restart" ? t("code.restarted") : action === "release" ? t("code.released") : t("code.refreshed"));
+			setConfirm(void 0);
+			if (action === "create") setName("");
+		} catch (error) {
+			setMessage(error instanceof Error ? error.message : t("code.failed"));
+		} finally {
+			setPending(false);
+		}
+	}
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+		role: "dialog",
+		"aria-modal": "true",
+		"aria-label": t("code.title"),
+		style: {
+			position: "fixed",
+			inset: 0,
+			zIndex: 1500,
+			background: "var(--dsw-alias-fill-mask, #0008)",
+			display: "grid",
+			placeItems: "center",
+			padding: 20
+		},
+		children: /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+			style: {
+				width: "min(720px, 96vw)",
+				maxHeight: "85vh",
+				overflow: "auto",
+				background: "var(--dsw-alias-fill-surface, Canvas)",
+				color: "var(--dsw-alias-label-primary, CanvasText)",
+				borderRadius: 16,
+				padding: 20,
+				display: "grid",
+				gap: 12
+			},
+			children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
+					style: {
+						display: "flex",
+						justifyContent: "space-between",
+						alignItems: "center"
+					},
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("code.title") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						onClick: close,
+						children: t("code.close")
+					})]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: target ? target.sandboxId + " · " + target.templateId : t("code.noSandbox") }),
+				snapshot?.languages.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+					item.language,
+					": ",
+					t("code." + item.status)
+				] }, item.language)),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: {
+						display: "grid",
+						gap: 6
+					},
+					children: [snapshot?.contexts.map((context) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: {
+							display: "grid",
+							gridTemplateColumns: "24px 1fr 1fr auto",
+							gap: 8,
+							alignItems: "center"
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								"aria-label": t("code.select"),
+								type: "radio",
+								checked: selected === context.id,
+								onChange: () => setSelected(context.id)
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: context.name }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+								context.language,
+								" · ",
+								t("code." + context.status)
+							] }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+								style: {
+									display: "flex",
+									gap: 4
+								},
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+									disabled: pending || context.status !== "ready",
+									onClick: () => {
+										setSelected(context.id);
+										setConfirm("restart");
+									},
+									children: t("code.restart")
+								}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+									disabled: pending || context.status === "running",
+									onClick: () => {
+										setSelected(context.id);
+										setConfirm("release");
+									},
+									children: t("code.release")
+								})]
+							})
+						]
+					}, context.id)), !snapshot?.contexts.length && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("code.empty") })]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: {
+						display: "flex",
+						flexWrap: "wrap",
+						gap: 8
+					},
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							"aria-label": t("code.name"),
+							value: name,
+							maxLength: 80,
+							placeholder: t("code.name"),
+							onChange: (event) => setName(event.currentTarget.value)
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("select", {
+							"aria-label": t("code.language"),
+							value: language,
+							onChange: (event) => setLanguage(event.currentTarget.value),
+							children: snapshot?.languages.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("option", {
+								value: item.language,
+								children: [
+									item.language,
+									" · ",
+									t("code." + item.status)
+								]
+							}, item.language))
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							disabled: pending || !name.trim(),
+							onClick: () => void run("create"),
+							children: t("code.create")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							disabled: pending || !target,
+							onClick: () => void run("refresh"),
+							children: t("code.refresh")
+						})
+					]
+				}),
+				confirm && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					role: "alertdialog",
+					"aria-label": t("code.confirm"),
+					style: {
+						display: "grid",
+						gap: 8
+					},
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+						confirm === "restart" ? t("code.restartWarning") : t("code.releaseWarning"),
+						" ",
+						snapshot?.contexts.find((item) => item.id === selected)?.name
+					] }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", {
+						style: {
+							display: "flex",
+							gap: 8
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							disabled: pending,
+							onClick: () => setConfirm(void 0),
+							children: t("code.cancel")
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							disabled: pending,
+							onClick: () => void run(confirm, selected),
+							children: confirm === "restart" ? t("code.confirmRestart") : t("code.confirmRelease")
+						})]
+					})]
+				}),
+				message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: message
+				})
+			]
+		})
+	});
+}
 // src/client/panel-details.tsx
 function SandboxStatus({ panelSessionId, usePanel, status }) {
 	const state = usePanel(panelSessionId, (frame) => frame?.sandbox?.state) ?? status;
@@ -902,8 +1171,10 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
+function SandboxDetails({ panelSessionId, usePanel, useCode, manage, code, t }) {
 	const frame = usePanel(panelSessionId);
+	const codeFrame = useCode(panelSessionId);
+	const [codeOpen, setCodeOpen] = (0, react.useState)(false);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
 	const [, tick] = (0, react.useState)(0);
@@ -969,7 +1240,18 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 				endAt: sandbox.endAt,
 				id: sandbox.sandboxId,
 				run: (action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)
-			}, selectionId)
+			}, selectionId),
+			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				onClick: () => setCodeOpen(true),
+				children: t("code.title")
+			}),
+			codeOpen && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CodeContexts, {
+				sessionId: frame.sessionId,
+				snapshot: codeFrame,
+				remote: code,
+				t,
+				close: () => setCodeOpen(false)
+			})
 		]
 	});
 }
@@ -1198,16 +1480,79 @@ function Controls({ run, state, endAt, t, id }) {
 		})
 	] });
 }
+// src/client/code-source.ts
+/** Session-scoped remote subscription shared by the context manager and execution cards. */
+function codeSource(remote, sessionId) {
+	const listeners = /* @__PURE__ */ new Set();
+	let latest;
+	let owner;
+	let retry;
+	let delay = 500;
+	const notify = () => {
+		for (const listener of listeners) listener();
+	};
+	const clear = () => {
+		latest = void 0;
+		notify();
+	};
+	async function connect(signal) {
+		try {
+			for await (const frame of remote.watch(sessionId, signal)) {
+				if (signal.aborted) return;
+				if (frame.sessionId !== sessionId || frame.version < (latest?.version ?? -1)) continue;
+				if (frame.version === latest?.version && frame.target?.selectionId === latest.target?.selectionId) continue;
+				delay = 500;
+				latest = frame;
+				notify();
+			}
+		} catch (error) {
+			if (signal.aborted) return;
+			if (error?.code === "remote-access/denied") {
+				clear();
+				return;
+			}
+		}
+		if (signal.aborted) return;
+		clear();
+		retry = setTimeout(() => {
+			connect(signal);
+		}, delay);
+		delay = Math.min(15e3, delay * 2);
+	}
+	return {
+		getSnapshot: () => latest,
+		subscribe(listener) {
+			listeners.add(listener);
+			if (!owner) {
+				owner = new AbortController();
+				connect(owner.signal);
+			}
+			return () => {
+				listeners.delete(listener);
+				if (listeners.size) return;
+				clearTimeout(retry);
+				owner?.abort();
+				owner = void 0;
+				latest = void 0;
+			};
+		}
+	};
+}
 // src/client/session-panel.ts
 function PanelActivityIcon() {
 	return (0, react.createElement)(_deepseek_ai_dsh_client_ui_primitives_client.IconTerminalOutlineRegular, { size: 16 });
 }
 /** Register the E2B activity group and its Session Island icon. */
-function registerPanel(ctx, observe) {
+function registerPanel(ctx, observe, code) {
 	const t = ctx.locale.bind("settings.e2bSandbox");
 	const sources = /* @__PURE__ */ new Map();
+	const codeSources = /* @__PURE__ */ new Map();
 	const inject = (id) => ({
-		keyedHooks: { panel: (key) => sources.get(key) },
+		keyedHooks: {
+			panel: (key) => sources.get(key),
+			code: (key) => codeSources.get(key)
+		},
+		code,
 		panelSessionId: id,
 		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args)
 	});
@@ -1247,6 +1592,8 @@ function registerPanel(ctx, observe) {
 					getSnapshot: read,
 					subscribe: (listener) => {
 						sources.set(String(sessionId), source);
+						const codeSnapshot = codeSource(code, String(sessionId));
+						codeSources.set(String(sessionId), codeSnapshot);
 						let timer;
 						function syncTimer() {
 							const frame = source.getSnapshot();
@@ -1264,12 +1611,15 @@ function registerPanel(ctx, observe) {
 							syncTimer();
 							listener();
 						});
+						const offCode = codeSnapshot.subscribe(listener);
 						syncTimer();
 						const offLocale = ctx.locale.subscribe(listener);
 						return () => {
 							clearInterval(timer);
 							sources.delete(String(sessionId));
+							codeSources.delete(String(sessionId));
 							offSource();
+							offCode();
 							offLocale();
 						};
 					}
@@ -1337,6 +1687,203 @@ function panelSource(remote, id) {
 		}
 	};
 }
+// src/client/execution-card.tsx
+function CodeExecutionCard({ execution, t }) {
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			display: "grid",
+			gap: 8,
+			overflowWrap: "anywhere"
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				execution.language,
+				" · ",
+				execution.contextName,
+				" · ",
+				t("code." + execution.status),
+				" · ",
+				Math.max(0, ((execution.endedAt ?? Date.now()) - execution.startedAt) / 1e3).toFixed(1),
+				"s"
+			] }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("summary", { children: t("code.source") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+				style: { whiteSpace: "pre-wrap" },
+				children: execution.code
+			})] }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				role: "log",
+				"aria-live": "polite",
+				style: {
+					maxHeight: 260,
+					overflow: "auto"
+				},
+				children: [execution.logs.map((log, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("pre", {
+					style: {
+						whiteSpace: "pre-wrap",
+						color: log.stream === "stderr" ? "var(--dsw-alias-label-danger, #b22)" : void 0
+					},
+					children: [
+						log.stream,
+						" ",
+						log.text
+					]
+				}, index)), execution.truncated && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("code.truncated") })]
+			}),
+			execution.results.map((result, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+				style: { whiteSpace: "pre-wrap" },
+				children: result.json ?? (result.data ? JSON.stringify(result.data, null, 2) : result.text ?? result.formats.join(", "))
+			}, index)),
+			execution.error && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				role: "alert",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: execution.error.message }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: execution.error.hint }),
+					execution.traceback && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("summary", { children: t("code.traceback") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+						style: { whiteSpace: "pre-wrap" },
+						children: execution.traceback
+					})] })
+				]
+			}),
+			execution.warnings.map((warning, index) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: warning
+			}, index)),
+			execution.artifacts.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t("code.artifact"),
+				" ",
+				item.path,
+				" · ",
+				item.size,
+				" B"
+			] }, item.path))
+		]
+	});
+}
+// src/client/code-toolview.tsx
+function CodeToolview({ phase, block, toolName, callId, useDisclosure, useCode, t }) {
+	const { expanded, toggle } = useDisclosure();
+	const executionId = (phase === "result" ? block.meta : void 0)?.executionId ?? callId;
+	const snapshot = useCode(executionId);
+	const execution = (0, react.useMemo)(() => snapshot?.executions.find((item) => item.id === executionId), [snapshot, executionId]);
+	const title = phase === "preparing" ? t("code.preparing") : phase === "result" ? t(block.isError ? "code.failed" : "code.run") : t("code.running");
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		style: {
+			display: "grid",
+			gap: 8,
+			borderInlineStart: "2px solid var(--dsw-alias-line-tertiary, #8884)",
+			padding: "8px 12px"
+		},
+		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+			type: "button",
+			onClick: toggle,
+			"aria-expanded": expanded,
+			style: {
+				textAlign: "start",
+				border: 0,
+				background: "transparent",
+				color: "inherit",
+				cursor: "pointer"
+			},
+			children: [
+				title,
+				" · ",
+				toolName
+			]
+		}), expanded && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(react_jsx_runtime.Fragment, { children: execution ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CodeExecutionCard, {
+			execution,
+			t
+		}) : phase === "result" && block.content.map((item, index) => item.type === "text" ? /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+			style: { whiteSpace: "pre-wrap" },
+			children: item.text
+		}, index) : null) })]
+	});
+}
+// src/code-interpreter/wire.ts
+const codeService = "e2bCodeInterpreter";
+function codec(typeSymbol, parse = (value) => {
+	if (typeof value !== "string" || !value || value.length > 64e3) throw new TypeError("Invalid code interpreter string");
+	return value;
+}) {
+	return {
+		mode: "strict",
+		typeSymbol,
+		create: () => ({ parse })
+	};
+}
+function parameter(name, acceptsUndefined = false) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		...acceptsUndefined ? { acceptsUndefined: true } : {},
+		codec: codec("string")
+	};
+}
+function descriptor(name, parameters, streaming = false) {
+	return {
+		id: PLUGIN_ID + "#e2bCodeInterpreter/" + name,
+		service: codeService,
+		namespace: codeService,
+		method: name,
+		...streaming ? { mode: "stream" } : {},
+		invocation: { kind: "direct" },
+		parameters,
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: name === "run" ? "CodeExecution" : "CodeSnapshot",
+			create: () => ({ parse: (value) => {
+				if (!value || typeof value !== "object") throw new TypeError("Invalid code interpreter response");
+				return value;
+			} })
+		}
+	};
+}
+const session = {
+	...parameter("sessionId"),
+	codec: codec("SessionId", (value) => {
+		if (typeof value !== "string" || !value || value.length > 256) throw new TypeError("Invalid DSH session ID");
+		return value;
+	})
+};
+const target = [parameter("sandboxId"), parameter("selectionId")];
+const codeDescriptors = [
+	descriptor("watch", [session], true),
+	descriptor("manage", [
+		session,
+		...target,
+		{
+			...parameter("action"),
+			codec: codec("CodeAction", (value) => {
+				if (value !== "create" && value !== "restart" && value !== "release" && value !== "refresh") throw new TypeError("Invalid context operation");
+				return value;
+			})
+		},
+		parameter("contextId", true),
+		parameter("name", true),
+		parameter("language", true)
+	]),
+	descriptor("run", [
+		session,
+		...target,
+		parameter("contextId"),
+		parameter("code"),
+		parameter("executionId"),
+		{
+			name: "artifacts",
+			wire: "artifacts",
+			source: "json",
+			codec: {
+				mode: "strict",
+				typeSymbol: "string[]",
+				create: () => ({ parse: (value) => {
+					if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) throw new TypeError("Invalid artifact paths");
+					return value;
+				} })
+			}
+		}
+	])
+];
 // src/client/index.ts
 const NS = "settings.e2bSandbox";
 const inject = [
@@ -1356,10 +1903,26 @@ function apply(ctx) {
 	ctx.inject(["sessionPanelActivities"], async (scope) => {
 		await scope.remote.$mount({
 			package: PLUGIN_ID,
-			descriptors: panelDescriptors
+			descriptors: [...panelDescriptors, ...codeDescriptors]
 		});
 		scope.inject(["remote.e2bSandboxPanel"], (client) => {
-			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id));
+			scope.inject(["remote.e2bCodeInterpreter"], (codeClient) => {
+				registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id), codeClient.remote.e2bCodeInterpreter);
+				const sources = /* @__PURE__ */ new Map();
+				client.slots.inject("tool.call.toolview", () => client.slots.register({
+					name: "tool.call.toolview",
+					key: "e2b_run_code",
+					locale: NS,
+					inject: (sessionId) => {
+						let source = sources.get(String(sessionId));
+						if (!source) {
+							source = codeSource(codeClient.remote.e2bCodeInterpreter, String(sessionId));
+							sources.set(String(sessionId), source);
+						}
+						return { keyedHooks: { code: (_id) => source } };
+					}
+				}, CodeToolview));
+			});
 		});
 	});
 	const controller = new E2bSettingsController(ctx, ctx.configForms.get(PLUGIN_ID));

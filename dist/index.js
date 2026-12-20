@@ -9,9 +9,11 @@ import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import { ToolArgsError, ToolContextUnavailableError, defineTool } from "@deepseek-ai/dsh-tools";
 import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 // \0rolldown/runtime.js
+var __create$1 = Object.create;
 var __defProp$1 = Object.defineProperty;
 var __getOwnPropDesc$1 = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames$1 = Object.getOwnPropertyNames;
+var __getProtoOf$1 = Object.getPrototypeOf;
 var __hasOwnProp$1 = Object.prototype.hasOwnProperty;
 var __esmMin = (fn, res, err) => () => {
 	if (err) throw err[0];
@@ -41,10 +43,14 @@ var __copyProps$1 = (to, from, except, desc) => {
 	}
 	return to;
 };
+var __toESM$1 = (mod, isNodeMode, target) => (target = mod != null ? __create$1(__getProtoOf$1(mod)) : {}, __copyProps$1(isNodeMode || !mod || !mod.__esModule || !__hasOwnProp$1.call(mod, "default") ? __defProp$1(target, "default", {
+	value: mod,
+	enumerable: true
+}) : target, mod));
 var __toCommonJS = (mod) => __hasOwnProp$1.call(mod, "module.exports") ? mod["module.exports"] : __copyProps$1(__defProp$1({}, "__esModule", { value: true }), mod);
 var __require = /* #__PURE__ */ (() => createRequire(import.meta.url))();
 // node_modules/openapi-fetch/dist/index.cjs
-var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
+var require_dist$2 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
 	const PATH_PARAM_RE = /\{[^{}]+\}/g;
 	const supportsRequestInitExt = () => {
@@ -21145,8 +21151,8 @@ var require_main = /* @__PURE__ */ __commonJSMin(((exports) => {
 		DockerfileParser.parse = parse;
 	})(DockerfileParser || (exports.DockerfileParser = DockerfileParser = {}));
 }));
-// src/panel.ts
-var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
+// node_modules/e2b/dist/index.js
+var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperties(exports, {
 		__esModule: { value: true },
 		[Symbol.toStringTag]: { value: "Module" }
@@ -21171,7 +21177,7 @@ var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
 		value: mod,
 		enumerable: true
 	}) : target, mod));
-	let openapi_fetch = require_dist$1();
+	let openapi_fetch = require_dist$2();
 	openapi_fetch = __toESM(openapi_fetch);
 	let platform = require_platform();
 	platform = __toESM(platform);
@@ -26538,7 +26544,9 @@ var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.waitForProcess = waitForProcess;
 	exports.waitForTimeout = waitForTimeout;
 	exports.waitForURL = waitForURL;
-})))();
+}));
+// src/panel.ts
+var import_dist = require_dist$1();
 var PanelState = class {
 	sessions = /* @__PURE__ */ new Map();
 	revision = 0;
@@ -27589,6 +27597,613 @@ function validateConfig(config) {
 		apiUrl: apiUrl.href.replace(/\/$/u, "")
 	};
 }
+// node_modules/@e2b/code-interpreter/dist/index.js
+var require_dist = /* @__PURE__ */ __commonJSMin(((exports) => {
+	Object.defineProperties(exports, {
+		__esModule: { value: true },
+		[Symbol.toStringTag]: { value: "Module" }
+	});
+	let e2b = require_dist$1();
+	function _typeof(o) {
+		"@babel/helpers - typeof";
+		return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o) {
+			return typeof o;
+		} : function(o) {
+			return o && "function" == typeof Symbol && o.constructor === Symbol && o !== Symbol.prototype ? "symbol" : typeof o;
+		}, _typeof(o);
+	}
+	function toPrimitive(t, r) {
+		if ("object" != _typeof(t) || !t) return t;
+		var e = t[Symbol.toPrimitive];
+		if (void 0 !== e) {
+			var i = e.call(t, r || "default");
+			if ("object" != _typeof(i)) return i;
+			throw new TypeError("@@toPrimitive must return a primitive value.");
+		}
+		return ("string" === r ? String : Number)(t);
+	}
+	function toPropertyKey(t) {
+		var i = toPrimitive(t, "string");
+		return "symbol" == _typeof(i) ? i : i + "";
+	}
+	function _defineProperty(e, r, t) {
+		return (r = toPropertyKey(r)) in e ? Object.defineProperty(e, r, {
+			value: t,
+			enumerable: !0,
+			configurable: !0,
+			writable: !0
+		}) : e[r] = t, e;
+	}
+	function ownKeys(e, r) {
+		var t = Object.keys(e);
+		if (Object.getOwnPropertySymbols) {
+			var o = Object.getOwnPropertySymbols(e);
+			r && (o = o.filter(function(r) {
+				return Object.getOwnPropertyDescriptor(e, r).enumerable;
+			})), t.push.apply(t, o);
+		}
+		return t;
+	}
+	function _objectSpread2(e) {
+		for (var r = 1; r < arguments.length; r++) {
+			var t = null != arguments[r] ? arguments[r] : {};
+			r % 2 ? ownKeys(Object(t), !0).forEach(function(r) {
+				_defineProperty(e, r, t[r]);
+			}) : Object.getOwnPropertyDescriptors ? Object.defineProperties(e, Object.getOwnPropertyDescriptors(t)) : ownKeys(Object(t)).forEach(function(r) {
+				Object.defineProperty(e, r, Object.getOwnPropertyDescriptor(t, r));
+			});
+		}
+		return e;
+	}
+	async function extractError(res, includeDiagnostics = false) {
+		if (res.ok) return;
+		const traceId = includeDiagnostics ? res.headers.get("X-E2B-Trace-ID") : null;
+		const traceSuffix = traceId ? ` (trace_id=${traceId})` : "";
+		switch (res.status) {
+			case 502: {
+				const body = await res.text();
+				return new e2b.TimeoutError(`${body}: This error is likely due to sandbox timeout. You can modify the sandbox timeout by passing 'timeoutMs' when starting the sandbox or calling '.setTimeout' on the sandbox with the desired timeout.${traceSuffix}`);
+			}
+			case 404: {
+				const body = await res.text();
+				return new e2b.NotFoundError(`${body}${traceSuffix}`);
+			}
+			default: {
+				if (!includeDiagnostics) return new e2b.SandboxError(`${res.status} ${res.statusText}`);
+				const body = (await res.text()).trim();
+				return new e2b.SandboxError(`${res.status} ${res.statusText}${body ? `: ${body}` : ""}${traceSuffix}`);
+			}
+		}
+	}
+	var ExecutionError = class {
+		constructor(name, value, traceback) {
+			this.name = name;
+			this.value = value;
+			this.traceback = traceback;
+		}
+	};
+	var Result = class {
+		constructor(rawData, isMainResult) {
+			this.isMainResult = isMainResult;
+			_defineProperty(this, "text", void 0);
+			_defineProperty(this, "html", void 0);
+			_defineProperty(this, "markdown", void 0);
+			_defineProperty(this, "svg", void 0);
+			_defineProperty(this, "png", void 0);
+			_defineProperty(this, "jpeg", void 0);
+			_defineProperty(this, "pdf", void 0);
+			_defineProperty(this, "latex", void 0);
+			_defineProperty(this, "json", void 0);
+			_defineProperty(this, "javascript", void 0);
+			_defineProperty(this, "data", void 0);
+			_defineProperty(this, "chart", void 0);
+			_defineProperty(this, "extra", void 0);
+			_defineProperty(this, "raw", void 0);
+			const data = _objectSpread2({}, rawData);
+			delete data["type"];
+			delete data["is_main_result"];
+			this.text = data["text"];
+			this.html = data["html"];
+			this.markdown = data["markdown"];
+			this.svg = data["svg"];
+			this.png = data["png"];
+			this.jpeg = data["jpeg"];
+			this.pdf = data["pdf"];
+			this.latex = data["latex"];
+			this.json = data["json"];
+			this.javascript = data["javascript"];
+			this.isMainResult = isMainResult;
+			this.raw = data;
+			this.data = data["data"];
+			this.chart = data["chart"];
+			this.extra = {};
+			for (const key of Object.keys(data)) if (![
+				"plain",
+				"html",
+				"markdown",
+				"svg",
+				"png",
+				"jpeg",
+				"pdf",
+				"latex",
+				"json",
+				"javascript",
+				"data",
+				"chart",
+				"extra",
+				"text"
+			].includes(key)) this.extra[key] = data[key];
+		}
+		formats() {
+			const formats = [];
+			if (this.html) formats.push("html");
+			if (this.markdown) formats.push("markdown");
+			if (this.svg) formats.push("svg");
+			if (this.png) formats.push("png");
+			if (this.jpeg) formats.push("jpeg");
+			if (this.pdf) formats.push("pdf");
+			if (this.latex) formats.push("latex");
+			if (this.json) formats.push("json");
+			if (this.javascript) formats.push("javascript");
+			if (this.data) formats.push("data");
+			for (const key of Object.keys(this.extra)) formats.push(key);
+			return formats;
+		}
+		toJSON() {
+			return _objectSpread2({
+				text: this.text,
+				html: this.html,
+				markdown: this.markdown,
+				svg: this.svg,
+				png: this.png,
+				jpeg: this.jpeg,
+				pdf: this.pdf,
+				latex: this.latex,
+				json: this.json,
+				javascript: this.javascript
+			}, Object.keys(this.extra).length > 0 ? { extra: this.extra } : {});
+		}
+	};
+	var Execution = class {
+		constructor(results = [], logs = {
+			stdout: [],
+			stderr: []
+		}, error, executionCount) {
+			this.results = results;
+			this.logs = logs;
+			this.error = error;
+			this.executionCount = executionCount;
+		}
+		get text() {
+			for (const data of this.results) if (data.isMainResult) return data.text;
+		}
+		toJSON() {
+			return {
+				results: this.results,
+				logs: this.logs,
+				error: this.error
+			};
+		}
+	};
+	async function parseOutput(execution, line, onStdout, onStderr, onResult, onError) {
+		const msg = JSON.parse(line);
+		switch (msg.type) {
+			case "result": {
+				const result = new Result(_objectSpread2(_objectSpread2({}, msg), {}, {
+					type: void 0,
+					is_main_result: void 0
+				}), msg.is_main_result);
+				execution.results.push(result);
+				if (onResult) await onResult(result);
+				break;
+			}
+			case "stdout":
+				execution.logs.stdout.push(msg.text);
+				if (onStdout) await onStdout({
+					error: false,
+					line: msg.text,
+					timestamp: (/* @__PURE__ */ new Date()).getTime() * 1e3
+				});
+				break;
+			case "stderr":
+				execution.logs.stderr.push(msg.text);
+				if (onStderr) await onStderr({
+					error: true,
+					line: msg.text,
+					timestamp: (/* @__PURE__ */ new Date()).getTime() * 1e3
+				});
+				break;
+			case "error":
+				execution.error = new ExecutionError(msg.name, msg.value, msg.traceback);
+				if (onError) await onError(execution.error);
+				break;
+			case "number_of_executions": execution.executionCount = msg.execution_count;
+		}
+	}
+	function _OverloadYield(e, d) {
+		this.v = e, this.k = d;
+	}
+	function _awaitAsyncGenerator(e) {
+		return new _OverloadYield(e, 0);
+	}
+	function _wrapAsyncGenerator(e) {
+		return function() {
+			return new AsyncGenerator(e.apply(this, arguments));
+		};
+	}
+	function AsyncGenerator(e) {
+		var r, t;
+		function resume(r, t) {
+			try {
+				var n = e[r](t), o = n.value, u = o instanceof _OverloadYield;
+				Promise.resolve(u ? o.v : o).then(function(t) {
+					if (u) {
+						var i = "return" === r ? "return" : "next";
+						if (!o.k || t.done) return resume(i, t);
+						t = e[i](t).value;
+					}
+					settle(n.done ? "return" : "normal", t);
+				}, function(e) {
+					resume("throw", e);
+				});
+			} catch (e) {
+				settle("throw", e);
+			}
+		}
+		function settle(e, n) {
+			switch (e) {
+				case "return":
+					r.resolve({
+						value: n,
+						done: !0
+					});
+					break;
+				case "throw":
+					r.reject(n);
+					break;
+				default: r.resolve({
+					value: n,
+					done: !1
+				});
+			}
+			(r = r.next) ? resume(r.key, r.arg) : t = null;
+		}
+		this._invoke = function(e, n) {
+			return new Promise(function(o, u) {
+				var i = {
+					key: e,
+					arg: n,
+					resolve: o,
+					reject: u,
+					next: null
+				};
+				t ? t = t.next = i : (r = t = i, resume(e, n));
+			});
+		}, "function" != typeof e["return"] && (this["return"] = void 0);
+	}
+	AsyncGenerator.prototype["function" == typeof Symbol && Symbol.asyncIterator || "@@asyncIterator"] = function() {
+		return this;
+	}, AsyncGenerator.prototype.next = function(e) {
+		return this._invoke("next", e);
+	}, AsyncGenerator.prototype["throw"] = function(e) {
+		return this._invoke("throw", e);
+	}, AsyncGenerator.prototype["return"] = function(e) {
+		return this._invoke("return", e);
+	};
+	function formatRequestTimeoutError(error) {
+		if (error instanceof Error && error.name === "AbortError") return new e2b.TimeoutError("Request timed out — the 'requestTimeoutMs' option can be used to increase this timeout");
+		return error;
+	}
+	function formatExecutionTimeoutError(error) {
+		if (error instanceof Error && error.name === "AbortError") return new e2b.TimeoutError("Execution timed out — the 'timeoutMs' option can be used to increase this timeout");
+		return error;
+	}
+	const CONNECTION_CLOSED_CODES = [
+		"ECONNRESET",
+		"EPIPE",
+		"UND_ERR_SOCKET"
+	];
+	const CONNECTION_CLOSED_MESSAGES = [
+		"error reading a body from connection",
+		"connection closed before message completed",
+		"connection reset by peer",
+		"network connection lost"
+	];
+	function isConnectionClosedError(error) {
+		if (!(error instanceof Error)) return false;
+		const code = error.code;
+		if (typeof code === "string" && CONNECTION_CLOSED_CODES.includes(code)) return true;
+		if (error.name === "ConnectionReset" || error.name === "ConnectionClosed") return true;
+		const message = error.message.toLowerCase();
+		if (CONNECTION_CLOSED_MESSAGES.some((m) => message.includes(m))) return true;
+		if (error.cause) return isConnectionClosedError(error.cause);
+		return false;
+	}
+	function readLines(_x) {
+		return _readLines.apply(this, arguments);
+	}
+	function _readLines() {
+		_readLines = _wrapAsyncGenerator(function* (stream) {
+			const reader = stream.getReader();
+			let buffer = "";
+			try {
+				while (true) {
+					const { done, value } = yield _awaitAsyncGenerator(reader.read());
+					if (value !== void 0) buffer += new TextDecoder().decode(value);
+					if (done) {
+						if (buffer.length > 0) yield buffer;
+						break;
+					}
+					let newlineIdx = -1;
+					do {
+						newlineIdx = buffer.indexOf("\n");
+						if (newlineIdx !== -1) {
+							yield buffer.slice(0, newlineIdx);
+							buffer = buffer.slice(newlineIdx + 1);
+						}
+					} while (newlineIdx !== -1);
+				}
+			} finally {
+				reader.releaseLock();
+			}
+		});
+		return _readLines.apply(this, arguments);
+	}
+	const DEFAULT_TIMEOUT_MS = 6e4;
+	const JUPYTER_PORT = 49999;
+	function _asyncIterator(r) {
+		var n, t, o, e = 2;
+		for ("undefined" != typeof Symbol && (t = Symbol.asyncIterator, o = Symbol.iterator); e--;) {
+			if (t && null != (n = r[t])) return n.call(r);
+			if (o && null != (n = r[o])) return new AsyncFromSyncIterator(n.call(r));
+			t = "@@asyncIterator", o = "@@iterator";
+		}
+		throw new TypeError("Object is not async iterable");
+	}
+	function AsyncFromSyncIterator(r) {
+		function AsyncFromSyncIteratorContinuation(r) {
+			if (Object(r) !== r) return Promise.reject(/* @__PURE__ */ new TypeError(r + " is not an object."));
+			var n = r.done;
+			return Promise.resolve(r.value).then(function(r) {
+				return {
+					value: r,
+					done: n
+				};
+			});
+		}
+		return AsyncFromSyncIterator = function AsyncFromSyncIterator(r) {
+			this.s = r, this.n = r.next;
+		}, AsyncFromSyncIterator.prototype = {
+			s: null,
+			n: null,
+			next: function next() {
+				return AsyncFromSyncIteratorContinuation(this.n.apply(this.s, arguments));
+			},
+			"return": function _return(r) {
+				var n = this.s["return"];
+				return void 0 === n ? Promise.resolve({
+					value: r,
+					done: !0
+				}) : AsyncFromSyncIteratorContinuation(n.apply(this.s, arguments));
+			},
+			"throw": function _throw(r) {
+				var n = this.s["return"];
+				return void 0 === n ? Promise.reject(r) : AsyncFromSyncIteratorContinuation(n.apply(this.s, arguments));
+			}
+		}, new AsyncFromSyncIterator(r);
+	}
+	var Sandbox = class extends e2b.Sandbox {
+		get jupyterUrl() {
+			return this.connectionConfig.getSandboxDirectUrl(this.sandboxId, {
+				sandboxDomain: this.sandboxDomain,
+				envdPort: JUPYTER_PORT
+			});
+		}
+		getJupyterRequestUrl(path) {
+			const url = `${this.jupyterUrl}${path}`;
+			const source = this.connectionConfig.requestSource;
+			if (!source) return url;
+			return `${url}${url.includes("?") ? "&" : "?"}source=${encodeURIComponent(source)}`;
+		}
+		get includeDiagnostics() {
+			return this.connectionConfig.requestSource === "ci";
+		}
+		async runCode(code, opts) {
+			var _this = this;
+			var _opts$requestTimeoutM;
+			if ((opts === null || opts === void 0 ? void 0 : opts.context) && (opts === null || opts === void 0 ? void 0 : opts.language)) throw new e2b.InvalidArgumentError("You can provide context or language, but not both at the same time.");
+			const controller = new AbortController();
+			const requestTimeout = (_opts$requestTimeoutM = opts === null || opts === void 0 ? void 0 : opts.requestTimeoutMs) !== null && _opts$requestTimeoutM !== void 0 ? _opts$requestTimeoutM : _this.connectionConfig.requestTimeoutMs;
+			const reqTimer = requestTimeout ? setTimeout(() => {
+				controller.abort();
+			}, requestTimeout) : void 0;
+			const headers = {
+				"Content-Type": "application/json",
+				"E2b-Sandbox-Id": _this.sandboxId,
+				"E2b-Sandbox-Port": JUPYTER_PORT.toString()
+			};
+			if (_this.trafficAccessToken) headers["E2B-Traffic-Access-Token"] = _this.trafficAccessToken;
+			if (_this.envdAccessToken) headers["X-Access-Token"] = _this.envdAccessToken;
+			try {
+				var _opts$context, _opts$timeoutMs;
+				const res = await fetch(_this.getJupyterRequestUrl("/execute"), {
+					method: "POST",
+					headers,
+					body: JSON.stringify({
+						code,
+						context_id: opts === null || opts === void 0 || (_opts$context = opts.context) === null || _opts$context === void 0 ? void 0 : _opts$context.id,
+						language: opts === null || opts === void 0 ? void 0 : opts.language,
+						env_vars: opts === null || opts === void 0 ? void 0 : opts.envs
+					}),
+					signal: controller.signal,
+					keepalive: true
+				});
+				const error = await extractError(res, _this.includeDiagnostics);
+				if (error) throw error;
+				if (!res.body) throw new Error(`No response body: ${res.statusText} ${await (res === null || res === void 0 ? void 0 : res.text())}`);
+				clearTimeout(reqTimer);
+				const bodyTimeout = (_opts$timeoutMs = opts === null || opts === void 0 ? void 0 : opts.timeoutMs) !== null && _opts$timeoutMs !== void 0 ? _opts$timeoutMs : DEFAULT_TIMEOUT_MS;
+				const bodyTimer = bodyTimeout ? setTimeout(() => {
+					controller.abort();
+				}, bodyTimeout) : void 0;
+				const execution = new Execution();
+				try {
+					var _iteratorAbruptCompletion = false;
+					var _didIteratorError = false;
+					var _iteratorError;
+					try {
+						for (var _iterator = _asyncIterator(readLines(res.body)), _step; _iteratorAbruptCompletion = !(_step = await _iterator.next()).done; _iteratorAbruptCompletion = false) {
+							const chunk = _step.value;
+							await parseOutput(execution, chunk, opts === null || opts === void 0 ? void 0 : opts.onStdout, opts === null || opts === void 0 ? void 0 : opts.onStderr, opts === null || opts === void 0 ? void 0 : opts.onResult, opts === null || opts === void 0 ? void 0 : opts.onError);
+						}
+					} catch (err) {
+						_didIteratorError = true;
+						_iteratorError = err;
+					} finally {
+						try {
+							if (_iteratorAbruptCompletion && _iterator.return != null) await _iterator.return();
+						} finally {
+							if (_didIteratorError) throw _iteratorError;
+						}
+					}
+				} catch (error) {
+					throw formatExecutionTimeoutError(error);
+				} finally {
+					clearTimeout(bodyTimer);
+				}
+				return execution;
+			} catch (error) {
+				throw await _this.handleRequestError(error);
+			}
+		}
+		async createCodeContext(opts) {
+			var _this2 = this;
+			try {
+				const headers = {
+					"Content-Type": "application/json",
+					"E2b-Sandbox-Id": _this2.sandboxId,
+					"E2b-Sandbox-Port": JUPYTER_PORT.toString()
+				};
+				if (_this2.trafficAccessToken) headers["E2B-Traffic-Access-Token"] = _this2.trafficAccessToken;
+				const res = await fetch(_this2.getJupyterRequestUrl("/contexts"), {
+					method: "POST",
+					headers,
+					body: JSON.stringify({
+						language: opts === null || opts === void 0 ? void 0 : opts.language,
+						cwd: opts === null || opts === void 0 ? void 0 : opts.cwd
+					}),
+					keepalive: true,
+					signal: _this2.connectionConfig.getSignal(opts === null || opts === void 0 ? void 0 : opts.requestTimeoutMs)
+				});
+				const error = await extractError(res, _this2.includeDiagnostics);
+				if (error) throw error;
+				return await res.json();
+			} catch (error) {
+				throw await _this2.handleRequestError(error);
+			}
+		}
+		async removeCodeContext(context) {
+			var _this3 = this;
+			try {
+				const id = typeof context === "string" ? context : context.id;
+				const headers = {
+					"Content-Type": "application/json",
+					"E2b-Sandbox-Id": _this3.sandboxId,
+					"E2b-Sandbox-Port": JUPYTER_PORT.toString()
+				};
+				if (_this3.trafficAccessToken) headers["E2B-Traffic-Access-Token"] = _this3.trafficAccessToken;
+				const error = await extractError(await fetch(_this3.getJupyterRequestUrl(`/contexts/${id}`), {
+					method: "DELETE",
+					headers,
+					keepalive: true,
+					signal: _this3.connectionConfig.getSignal(_this3.connectionConfig.requestTimeoutMs)
+				}), _this3.includeDiagnostics);
+				if (error) throw error;
+			} catch (error) {
+				throw await _this3.handleRequestError(error);
+			}
+		}
+		async listCodeContexts() {
+			var _this4 = this;
+			try {
+				const headers = {
+					"Content-Type": "application/json",
+					"E2b-Sandbox-Id": _this4.sandboxId,
+					"E2b-Sandbox-Port": JUPYTER_PORT.toString()
+				};
+				if (_this4.trafficAccessToken) headers["E2B-Traffic-Access-Token"] = _this4.trafficAccessToken;
+				const res = await fetch(_this4.getJupyterRequestUrl("/contexts"), {
+					method: "GET",
+					headers,
+					keepalive: true,
+					signal: _this4.connectionConfig.getSignal(_this4.connectionConfig.requestTimeoutMs)
+				});
+				const error = await extractError(res, _this4.includeDiagnostics);
+				if (error) throw error;
+				return await res.json();
+			} catch (error) {
+				throw await _this4.handleRequestError(error);
+			}
+		}
+		async restartCodeContext(context) {
+			var _this5 = this;
+			try {
+				const id = typeof context === "string" ? context : context.id;
+				const headers = {
+					"Content-Type": "application/json",
+					"E2b-Sandbox-Id": _this5.sandboxId,
+					"E2b-Sandbox-Port": JUPYTER_PORT.toString()
+				};
+				if (_this5.trafficAccessToken) headers["E2B-Traffic-Access-Token"] = _this5.trafficAccessToken;
+				const error = await extractError(await fetch(_this5.getJupyterRequestUrl(`/contexts/${id}/restart`), {
+					method: "POST",
+					headers,
+					keepalive: true,
+					signal: _this5.connectionConfig.getSignal(_this5.connectionConfig.requestTimeoutMs)
+				}), _this5.includeDiagnostics);
+				if (error) throw error;
+			} catch (error) {
+				throw await _this5.handleRequestError(error);
+			}
+		}
+		async handleRequestError(error) {
+			var _this6 = this;
+			if (isConnectionClosedError(error) && await _this6.isRunning().catch(() => true) === false) return new e2b.TimeoutError("The sandbox was killed while the request was in progress. This can happen when the sandbox times out or is killed manually. You can modify the sandbox timeout by passing 'timeoutMs' when starting the sandbox or calling '.setTimeout' on the sandbox with the desired timeout.");
+			return formatRequestTimeoutError(error);
+		}
+	};
+	_defineProperty(Sandbox, "defaultTemplate", "code-interpreter-v1");
+	var E2B = class {
+		constructor(opts) {
+			var _Class;
+			_defineProperty(this, "Sandbox", void 0);
+			_defineProperty(this, "Volume", void 0);
+			_defineProperty(this, "Template", void 0);
+			_defineProperty(this, "Secret", void 0);
+			const boundOpts = _objectSpread2({}, opts !== null && opts !== void 0 ? opts : {});
+			delete boundOpts.signal;
+			if (boundOpts.headers) boundOpts.headers = _objectSpread2({}, boundOpts.headers);
+			if (boundOpts.apiHeaders) boundOpts.apiHeaders = _objectSpread2({}, boundOpts.apiHeaders);
+			this.Sandbox = (_Class = class extends Sandbox {}, _defineProperty(_Class, "boundOpts", boundOpts), _Class);
+			const core = new e2b.E2B(boundOpts);
+			this.Volume = core.Volume;
+			this.Template = core.Template;
+			this.Secret = core.Secret;
+		}
+	};
+	var src_default = Sandbox;
+	exports.E2B = E2B;
+	exports.Sandbox = Sandbox;
+	exports.default = src_default;
+	Object.keys(e2b).forEach(function(k) {
+		if (k !== "default" && !Object.prototype.hasOwnProperty.call(exports, k)) Object.defineProperty(exports, k, {
+			enumerable: true,
+			get: function() {
+				return e2b[k];
+			}
+		});
+	});
+}));
 // src/runtime/deployment.ts
 function sanitizeError(error, secret) {
 	const text = (value) => String(value).split(secret).join("[redacted]");
@@ -27626,6 +28241,18 @@ async function resolveDeployment(ctx, config, signal, assertActive) {
 			apiUrl,
 			domain
 		}),
+		connectInterpreter: async (sandboxId) => {
+			const { E2B: CodeInterpreter } = await Promise.resolve().then(() => /* @__PURE__ */ __toESM$1(require_dist(), 1));
+			assertActive();
+			return new CodeInterpreter({
+				apiKey: key.value,
+				apiUrl,
+				domain
+			}).Sandbox.connect(sandboxId, {
+				signal,
+				requestTimeoutMs: 25e3
+			});
+		},
 		redact: (error) => {
 			signal.throwIfAborted();
 			return sanitizeError(error, key.value);
@@ -28080,6 +28707,34 @@ var SandboxRuntime = class extends Service {
 	}
 	async selected(agent, signal) {
 		return (await this.selection(agent, signal)).sandbox;
+	}
+	async authorizeCode(sessionId, signal, target) {
+		const selected = await this.resolveSelection(sessionId, signal);
+		const { sandboxId, selectionId, templateId } = selected.info;
+		if (!selectionId || target && (target.sandboxId !== sandboxId || target.selectionId !== selectionId)) throw new Error("Sandbox selection changed. Refresh code contexts before retrying.");
+		const active = await this.deployment(signal);
+		const assert = async () => {
+			this.assertActive(signal);
+			const current = await this.resolveSelection(sessionId, signal);
+			if (current.connection !== selected.connection || current.info.selectionId !== selectionId) throw new Error("Sandbox selection changed. Refresh code contexts before retrying.");
+		};
+		await assert();
+		return {
+			sessionId,
+			sandboxId,
+			selectionId,
+			templateId,
+			connection: selected.connection,
+			sandbox: selected.sandbox,
+			redact: active.redact,
+			assert,
+			connect: () => this.afterRequest(sessionId, selected, signal, async () => {
+				await assert();
+				const client = await active.connectInterpreter(sandboxId);
+				await assert();
+				return client;
+			})
+		};
 	}
 	async afterRequest(id, selected, signal, request) {
 		const waking = selected.info.state === "paused" || selected.info.state === "unknown" && selected.info.lastState === "paused";
@@ -28936,6 +29591,142 @@ function registerWorkspaceUploadTools(register, runtime, state, ctx) {
 		}
 	}));
 }
+// src/code-interpreter/types.ts
+const CODE_WORKSPACE = "/home/user/workspace";
+function codeSessionWorkspace(sessionId) {
+	return "/home/user/workspace/.dsh-code/" + createHash("sha256").update(sessionId).digest("hex").slice(0, 24);
+}
+const CODE_LANGUAGES = [
+	"python",
+	"javascript",
+	"typescript"
+];
+// src/tools/code-interpreter.ts
+function stringify(value) {
+	return JSON.stringify(value, null, 2);
+}
+function toJsonValue(value) {
+	return JSON.parse(JSON.stringify(value) ?? "null");
+}
+function registerCodeTools(register, runtime, service) {
+	register(defineTool({
+		name: "e2b_code_contexts",
+		description: "Create, list, restart, or release a persistent code execution context in the sandbox selected for this DSH session. Use the returned opaque context_id for every run. Supported languages to test are python, javascript, typescript. Contexts never use the SDK default context. Restart clears variables.",
+		parameters: {
+			action: {
+				type: "string",
+				required: true,
+				enum: [
+					"create",
+					"refresh",
+					"restart",
+					"release"
+				],
+				description: "Context lifecycle operation."
+			},
+			context_id: {
+				type: "string",
+				description: "Opaque ID returned for an owned context. Required for restart or release."
+			},
+			name: {
+				type: "string",
+				description: "Unique readable name required for create."
+			},
+			language: {
+				type: "string",
+				enum: [...CODE_LANGUAGES],
+				description: "Language required for create."
+			}
+		},
+		output: {
+			schema: { type: "json" },
+			render: (_args, value) => [{
+				type: "text",
+				text: stringify(value.snapshot)
+			}]
+		},
+		host: "independent",
+		timeoutMs: 6e4,
+		async execute(args, exec) {
+			const agent = exec.agent;
+			if (!agent) throw new Error("Code interpreter requires an active Agent session.");
+			const target = await runtime.authorizeCode(String(agent.session.id), exec.signal);
+			return toJsonValue({ snapshot: await service.manage(String(agent.session.id), {
+				action: args.action,
+				sandboxId: target.sandboxId,
+				selectionId: target.selectionId,
+				contextId: args.context_id,
+				name: args.name,
+				language: args.language
+			}, exec.signal) });
+		}
+	}));
+	register(defineTool({
+		name: "e2b_run_code",
+		description: "Run Python, JavaScript, or TypeScript in an existing e2b_code_contexts context owned by this DSH session and selected sandbox. Always provide its opaque context_id. Variables persist across calls using that ID. Save charts explicitly to /home/user/workspace and list their absolute paths in artifacts. On errors the context remains available.",
+		parameters: {
+			context_id: {
+				type: "string",
+				required: true,
+				description: "Opaque ID returned by e2b_code_contexts create/refresh."
+			},
+			code: {
+				type: "string",
+				required: true,
+				description: "Code to execute in the persistent context."
+			},
+			artifacts: {
+				type: "array",
+				items: { type: "string" },
+				description: "Absolute ordinary file paths generated by this code under /home/user/workspace."
+			}
+		},
+		output: {
+			schema: { type: "json" },
+			render: (_args, value) => [{
+				type: "text",
+				text: stringify(value.execution)
+			}],
+			presentationMeta: (args, value) => {
+				const result = value.execution;
+				return {
+					executionId: result.id ?? "",
+					contextId: String(args.context_id ?? ""),
+					contextName: result.contextName ?? "",
+					language: result.language ?? "",
+					status: result.status ?? "failed",
+					error: result.error?.message ?? "",
+					artifacts: result.artifacts?.map((item) => item.path) ?? []
+				};
+			}
+		},
+		host: "independent",
+		timeoutMs: 12e4,
+		presentCall: (args) => ({
+			card: "generic",
+			title: "Run code · " + String(args.context_id).slice(0, 12),
+			kind: "execute",
+			content: [{
+				type: "text",
+				text: String(args.code).slice(0, 2e3)
+			}]
+		}),
+		presentResult: (_args, result) => ({
+			card: "generic",
+			title: result.isError ? "Code execution failed" : "Code execution",
+			content: result.content
+		}),
+		async execute(args, exec) {
+			const agent = exec.agent;
+			if (!agent) throw new Error("Code interpreter requires an active Agent session.");
+			const id = exec.callId ?? randomUUID();
+			const target = await runtime.authorizeCode(String(agent.session.id), exec.signal);
+			const paths = args.artifacts ?? [];
+			for (const path of paths) if (!path.startsWith("/home/user/workspace/")) throw new Error("Artifact paths must be under " + CODE_WORKSPACE);
+			return toJsonValue({ execution: await service.run(String(agent.session.id), target, args.context_id, args.code, id, paths, exec.signal) });
+		}
+	}));
+}
 // src/tools/tracking.ts
 function safeCommandPreview(args) {
 	const value = args?.command;
@@ -28977,7 +29768,7 @@ async function trackTool(runtime, tool, args, exec, execute) {
 	}
 }
 // src/tools.ts
-function registerTools(ctx, runtime) {
+function registerTools(ctx, runtime, code) {
 	const state = createWorkspaceUploadState();
 	const registrations = [];
 	const register = (tool) => {
@@ -28990,6 +29781,7 @@ function registerTools(ctx, runtime) {
 	registerCommandTools(register, runtime);
 	registerFileTools(register, runtime, state.uploadLocks);
 	registerWorkspaceUploadTools(register, runtime, state, ctx);
+	registerCodeTools(register, runtime, code);
 	ctx.effect(() => () => {
 		for (const dispose of registrations.reverse()) dispose();
 		state.pendingScans.clear();
@@ -29014,7 +29806,7 @@ function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
-function parameter(name, typeSymbol, parse = identifier, acceptsUndefined = false) {
+function parameter$1(name, typeSymbol, parse = identifier, acceptsUndefined = false) {
 	return {
 		name,
 		wire: name,
@@ -29040,7 +29832,7 @@ const panelDescriptors = [{
 	method: "watch",
 	mode: "stream",
 	invocation: { kind: "direct" },
-	parameters: [parameter("sessionId", "SessionId")],
+	parameters: [parameter$1("sessionId", "SessionId")],
 	cancellation: { parameter: "signal" },
 	result: {
 		mode: "strict",
@@ -29054,11 +29846,11 @@ const panelDescriptors = [{
 	method: "manage",
 	invocation: { kind: "direct" },
 	parameters: [
-		parameter("sessionId", "SessionId"),
-		parameter("sandboxId", "string"),
-		parameter("selectionId", "string"),
-		parameter("action", "PanelAction", action),
-		parameter("timeoutMs", "number", timeout, true)
+		parameter$1("sessionId", "SessionId"),
+		parameter$1("sandboxId", "string"),
+		parameter$1("selectionId", "string"),
+		parameter$1("action", "PanelAction", action),
+		parameter$1("timeoutMs", "number", timeout, true)
 	],
 	cancellation: { parameter: "signal" },
 	result: {
@@ -29069,12 +29861,12 @@ const panelDescriptors = [{
 	}
 }];
 // src/panel-remote.ts
-var __runInitializers = function(thisArg, initializers, value) {
+var __runInitializers$1 = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
 	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
 	return useValue ? value : void 0;
 };
-var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+var __esDecorate$1 = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
 	function accept(f) {
 		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
 		return f;
@@ -29147,7 +29939,7 @@ let PanelController = (() => {
 				resources: { session: (sessionId) => sessionId }
 			})];
 			_manage_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
-			__esDecorate(this, null, _watch_decorators, {
+			__esDecorate$1(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
 				static: false,
@@ -29158,7 +29950,7 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _manage_decorators, {
+			__esDecorate$1(this, null, _manage_decorators, {
 				kind: "method",
 				name: "manage",
 				static: false,
@@ -29176,7 +29968,7 @@ let PanelController = (() => {
 				value: _metadata
 			});
 		}
-		runtime = __runInitializers(this, _instanceExtraInitializers);
+		runtime = __runInitializers$1(this, _instanceExtraInitializers);
 		lifetime = new AbortController();
 		constructor(ctx, runtime) {
 			super(ctx, panelService);
@@ -29223,6 +30015,709 @@ function servePanel(ctx, runtime) {
 		});
 	});
 }
+// src/code-interpreter/state.ts
+const MAX_CODE_TEXT = 64e3;
+var CodeState = class {
+	sessions = /* @__PURE__ */ new Map();
+	listeners = /* @__PURE__ */ new Map();
+	version = 0;
+	scope(sessionId, connection, sandboxId) {
+		let scopes = this.sessions.get(sessionId);
+		if (!scopes) this.sessions.set(sessionId, scopes = /* @__PURE__ */ new Map());
+		const key = JSON.stringify([connection, sandboxId]);
+		let scope = scopes.get(key);
+		if (!scope) {
+			scope = {
+				contexts: /* @__PURE__ */ new Map(),
+				languages: /* @__PURE__ */ new Map(),
+				executions: [],
+				creating: false
+			};
+			scopes.set(key, scope);
+		}
+		return scope;
+	}
+	snapshot(sessionId, target, scope) {
+		return structuredClone({
+			version: this.version,
+			sessionId,
+			target,
+			contexts: scope ? [...scope.contexts.values()].map((item) => item.view) : [],
+			languages: CODE_LANGUAGES.map((language) => ({
+				language,
+				status: scope?.languages.get(language) ?? "unknown"
+			})),
+			executions: scope?.executions ?? []
+		});
+	}
+	publish(sessionId) {
+		this.version++;
+		for (const listener of this.listeners.get(sessionId) ?? []) listener();
+	}
+	subscribe(sessionId, listener) {
+		let listeners = this.listeners.get(sessionId);
+		if (!listeners) this.listeners.set(sessionId, listeners = /* @__PURE__ */ new Set());
+		listeners.add(listener);
+		return () => {
+			listeners.delete(listener);
+			if (!listeners.size) this.listeners.delete(sessionId);
+		};
+	}
+	forget(sessionId) {
+		this.sessions.delete(sessionId);
+		this.publish(sessionId);
+	}
+	dispose() {
+		this.sessions.clear();
+		for (const sessionId of this.listeners.keys()) this.publish(sessionId);
+		this.listeners.clear();
+	}
+};
+function appendLog(execution, stream, text) {
+	const used = execution.logs.reduce((total, item) => total + item.text.length, 0);
+	const remaining = Math.max(0, MAX_CODE_TEXT - used);
+	if (text.length > remaining) execution.truncated = true;
+	if (remaining > 0 && text) {
+		const last = execution.logs.at(-1);
+		if (last?.stream === stream) last.text += text.slice(0, remaining);
+		else execution.logs.push({
+			stream,
+			text: text.slice(0, remaining)
+		});
+	}
+}
+// src/code-interpreter/errors.ts
+var CodeFault = class extends Error {
+	issue;
+	constructor(issue) {
+		super(issue.message + " " + issue.hint);
+		this.issue = issue;
+	}
+};
+function codeIssue(error) {
+	if (error instanceof CodeFault) return error.issue;
+	const message = (error instanceof Error ? error.message : String(error)).slice(0, 4e3);
+	if (/401|403|unauthori[sz]ed|forbidden|permission denied/iu.test(message)) return {
+		kind: "permission",
+		message,
+		hint: "Check the current Host credential and sandbox permissions, then retry."
+	};
+	if (/kernel.*(not found|unsupported|unavailable)|unsupported.*language|language.*(not found|not supported)|No such kernel/iu.test(message)) return {
+		kind: "language",
+		message,
+		hint: "Choose a verified language or select a template with the required language kernel. Shell commands remain available."
+	};
+	if (/404|502|503|ECONNREFUSED|jupyter|code interpreter.*(missing|unavailable)|not a code interpreter/iu.test(message)) return {
+		kind: "environment",
+		message,
+		hint: "Select a code-interpreter-compatible template such as code-interpreter-v1, or use e2b_run_command."
+	};
+	return {
+		kind: "connection",
+		message,
+		hint: "Check the selected sandbox and connection, refresh contexts, then retry. Existing contexts are retained."
+	};
+}
+function fault(kind, message, hint) {
+	throw new CodeFault({
+		kind,
+		message,
+		hint
+	});
+}
+// src/code-interpreter/artifacts.ts
+function artifactPaths(paths) {
+	if (paths.length > 16) fault("invalid", "At most 16 artifact paths are allowed.", "Provide only files generated by this execution.");
+	for (const path of paths) if (path.includes(String.fromCharCode(0)) || !path.startsWith("/home/user/workspace/") || posix.normalize(path) !== path) fault("invalid", "Artifact must be a normalized file path inside " + CODE_WORKSPACE, "Save the chart in the sandbox workspace and pass its absolute path.");
+	return [...new Set(paths)];
+}
+async function inspectArtifact(access, path, signal) {
+	const parts = path.split("/").filter(Boolean);
+	let current = "";
+	for (let index = 0; index < parts.length; index++) {
+		await access.assert();
+		current += "/" + parts[index];
+		const info = await access.sandbox.files.getInfo(current, { signal });
+		const expected = index === parts.length - 1 ? "file" : "dir";
+		if (info.type !== expected) throw new Error("Artifact path must contain ordinary directories and a regular file: " + current);
+		if (expected === "file") return {
+			path,
+			size: info.size
+		};
+	}
+	throw new Error("Missing artifact file");
+}
+// src/code-interpreter/execution.ts
+function projectResult(result, execution) {
+	const projected = {
+		...result.text === void 0 ? {} : { text: result.text.slice(0, MAX_CODE_TEXT) },
+		...result.json === void 0 ? {} : { json: result.json.slice(0, MAX_CODE_TEXT) },
+		...result.data === void 0 ? {} : { data: result.data },
+		formats: result.formats()
+	};
+	const used = JSON.stringify(execution.results).length;
+	if (JSON.stringify(projected).length + used > 64e3 || execution.results.length >= 32) {
+		execution.truncated = true;
+		return;
+	}
+	return structuredClone(projected);
+}
+async function executeCode(client, access, owned, execution, paths, signal, publish) {
+	const live = () => {
+		signal.throwIfAborted();
+		publish();
+	};
+	try {
+		await access.assert();
+		const result = await client.runCode(execution.code, {
+			context: owned.sdk,
+			timeoutMs: 6e4,
+			requestTimeoutMs: 25e3,
+			onStdout: (output) => {
+				signal.throwIfAborted();
+				appendLog(execution, "stdout", output.line);
+				live();
+			},
+			onStderr: (output) => {
+				signal.throwIfAborted();
+				appendLog(execution, "stderr", output.line);
+				live();
+			},
+			onResult: (value) => {
+				signal.throwIfAborted();
+				const projected = projectResult(value, execution);
+				if (projected) execution.results.push(projected);
+				live();
+			},
+			onError: (error) => {
+				signal.throwIfAborted();
+				execution.error = {
+					kind: "execution",
+					message: (error.name + ": " + error.value).slice(0, MAX_CODE_TEXT),
+					hint: "Correct the code and run it again in this context, or restart this context to clear variables."
+				};
+				execution.traceback = error.traceback.slice(0, MAX_CODE_TEXT);
+				live();
+			}
+		});
+		await access.assert();
+		if (!execution.logs.length) {
+			appendLog(execution, "stdout", result.logs.stdout.join(""));
+			appendLog(execution, "stderr", result.logs.stderr.join(""));
+		}
+		if (!execution.results.length) for (const value of result.results) {
+			const projected = projectResult(value, execution);
+			if (projected) execution.results.push(projected);
+		}
+		if (result.error && !execution.error) {
+			execution.error = {
+				kind: "execution",
+				message: (result.error.name + ": " + result.error.value).slice(0, MAX_CODE_TEXT),
+				hint: "Correct the code and retry in the retained context."
+			};
+			execution.traceback = result.error.traceback.slice(0, MAX_CODE_TEXT);
+		}
+		execution.status = execution.error ? "failed" : "done";
+		const detected = [...paths];
+		for (const value of result.results) {
+			if (!value.png || value.png.length > 12e6) continue;
+			try {
+				await access.assert();
+				const base64 = value.png.startsWith("data:image/png;base64,") ? value.png.slice(22) : value.png;
+				const bytes = Buffer.from(base64, "base64");
+				if (!bytes.length || bytes.length > 8e6) continue;
+				const path = CODE_WORKSPACE + "/chart-" + randomUUID() + ".png";
+				await access.sandbox.files.write(path, new Uint8Array(bytes).buffer, { signal });
+				detected.push(path);
+			} catch (error) {
+				signal.throwIfAborted();
+				execution.warnings.push("Could not save chart image: " + access.redact(error).message.slice(0, 1e3));
+			}
+		}
+		for (const path of new Set(detected)) try {
+			execution.artifacts.push(await inspectArtifact(access, path, signal));
+		} catch (error) {
+			signal.throwIfAborted();
+			execution.warnings.push("Artifact unavailable: " + access.redact(error).message.slice(0, 1e3));
+		}
+		await access.assert();
+	} catch (error) {
+		execution.status = signal.aborted ? "canceled" : "failed";
+		if (!signal.aborted) execution.error = codeIssue(access.redact(error));
+	} finally {
+		execution.endedAt = Date.now();
+		owned.view.status = "ready";
+		publish();
+	}
+}
+// src/code-interpreter/service.ts
+var CodeInterpreterService = class {
+	resolve;
+	state = new CodeState();
+	lifetime = new AbortController();
+	constructor(resolve) {
+		this.resolve = resolve;
+	}
+	async access(sessionId, signal, target) {
+		const lifetime = AbortSignal.any([signal, this.lifetime.signal]);
+		lifetime.throwIfAborted();
+		const access = await this.resolve(sessionId, lifetime, target);
+		return {
+			access,
+			signal: lifetime,
+			scope: this.state.scope(sessionId, access.connection, access.sandboxId)
+		};
+	}
+	async snapshot(sessionId, signal, target) {
+		const { access, scope } = await this.access(sessionId, signal, target);
+		return this.state.snapshot(sessionId, {
+			sandboxId: access.sandboxId,
+			selectionId: access.selectionId,
+			templateId: access.templateId
+		}, scope);
+	}
+	owned(scope, id) {
+		const context = id && scope.contexts.get(id);
+		if (!context) fault("invalid", "Context does not belong to this session and selected sandbox.", "Refresh contexts and choose a context from the current sandbox.");
+		return context;
+	}
+	idle(context) {
+		if (context.view.status !== "ready" && context.view.status !== "missing") fault("busy", "This context is busy.", "Wait for its current operation to finish, then retry.");
+	}
+	async manage(sessionId, request, signal, allowed = () => true) {
+		const { access, scope } = await this.access(sessionId, signal, request);
+		const assert = async () => {
+			if (!allowed()) fault("permission", "Session access was revoked.", "Reconnect with permission to this DSH session.");
+			await access.assert();
+		};
+		await assert();
+		const client = await access.connect();
+		await assert();
+		try {
+			if (request.action === "create") {
+				if (scope.creating) fault("busy", "A context is being created.", "Wait and refresh contexts.");
+				const name = request.name?.trim();
+				const language = request.language ?? "python";
+				if (!name || name.length > 80 || !CODE_LANGUAGES.includes(language)) fault("invalid", "Provide a context name (1–80 characters) and Python, JavaScript or TypeScript.", "Choose the desired language and enter a context name.");
+				if ([...scope.contexts.values()].some((item) => item.view.name === name)) fault("invalid", "A context with this name already exists.", "Choose another name or reuse the existing context ID.");
+				if (scope.contexts.size >= 32) fault("invalid", "This session already owns 32 contexts in this sandbox.", "Release an unused context first.");
+				scope.creating = true;
+				try {
+					await assert();
+					const cwd = codeSessionWorkspace(sessionId);
+					for (const path of [
+						CODE_WORKSPACE,
+						CODE_WORKSPACE + "/.dsh-code",
+						cwd
+					]) if (!await access.sandbox.files.exists(path, { signal })) await access.sandbox.files.makeDir(path, { signal });
+					await assert();
+					const sdk = await client.createCodeContext({
+						language,
+						cwd,
+						requestTimeoutMs: 25e3
+					});
+					try {
+						await assert();
+					} catch (error) {
+						await client.removeCodeContext(sdk).catch(() => void 0);
+						throw error;
+					}
+					if (!sdk.id || sdk.language !== language || sdk.cwd !== cwd) {
+						await client.removeCodeContext(sdk).catch(() => void 0);
+						fault("invalid", "Interpreter returned an unexpected context.", "Refresh the sandbox and verify its interpreter template.");
+					}
+					const id = randomUUID();
+					scope.contexts.set(id, {
+						sdk,
+						view: {
+							id,
+							name,
+							language,
+							cwd: sdk.cwd,
+							status: "ready"
+						}
+					});
+					scope.languages.set(language, "verified");
+				} catch (error) {
+					if (codeIssue(error).kind === "language") scope.languages.set(language, "unavailable");
+					throw error;
+				} finally {
+					scope.creating = false;
+				}
+			} else if (request.action === "refresh") {
+				const contexts = await client.listCodeContexts();
+				await assert();
+				const owned = contexts.filter((item) => item.cwd === codeSessionWorkspace(sessionId));
+				const ids = new Set(owned.map((item) => item.id));
+				for (const owned of scope.contexts.values()) if (owned.view.status === "ready" || owned.view.status === "missing") owned.view.status = ids.has(owned.sdk.id) ? "ready" : "missing";
+				for (const sdk of owned) {
+					if ([...scope.contexts.values()].some((item) => item.sdk.id === sdk.id)) continue;
+					const id = randomUUID();
+					scope.contexts.set(id, {
+						sdk,
+						view: {
+							id,
+							name: "context-" + sdk.id.slice(0, 8),
+							language: sdk.language,
+							cwd: sdk.cwd,
+							status: "ready"
+						}
+					});
+					scope.languages.set(sdk.language, "verified");
+				}
+			} else {
+				const owned = this.owned(scope, request.contextId);
+				this.idle(owned);
+				const previous = owned.view.status;
+				owned.view.status = request.action === "restart" ? "restarting" : "releasing";
+				this.state.publish(sessionId);
+				try {
+					await assert();
+					if (request.action === "restart") await client.restartCodeContext(owned.sdk);
+					else if (request.action === "release") await client.removeCodeContext(owned.sdk);
+					else fault("invalid", "Unknown context operation.", "Refresh the contexts panel.");
+					if (request.action === "release") scope.contexts.delete(owned.view.id);
+					else owned.view.status = "ready";
+					await assert();
+				} catch (error) {
+					owned.view.status = previous;
+					throw error;
+				}
+			}
+		} catch (error) {
+			if (error instanceof CodeFault) throw error;
+			throw new CodeFault(codeIssue(access.redact(error)));
+		} finally {
+			this.state.publish(sessionId);
+		}
+		return this.snapshot(sessionId, signal, request);
+	}
+	async run(sessionId, target, contextId, code, id, paths, signal) {
+		const artifacts = artifactPaths(paths);
+		if (!code.trim() || code.length > 64e3) fault("invalid", "Code must contain 1–64000 characters.", "Split large code into cells using the same context ID.");
+		const { access, scope, signal: lifetime } = await this.access(sessionId, signal, target);
+		const owned = this.owned(scope, contextId);
+		this.idle(owned);
+		if (owned.view.status === "missing") fault("invalid", "This context is missing from the interpreter.", "Release it and create a new context.");
+		owned.view.status = "running";
+		const execution = {
+			id,
+			sandboxId: access.sandboxId,
+			contextId,
+			contextName: owned.view.name,
+			language: owned.view.language,
+			code,
+			status: "running",
+			startedAt: Date.now(),
+			logs: [],
+			results: [],
+			artifacts: [],
+			warnings: [],
+			truncated: false
+		};
+		scope.executions.push(execution);
+		while (scope.executions.length > 12) {
+			const index = scope.executions.findIndex((item) => item.status !== "running");
+			if (index < 0) break;
+			scope.executions.splice(index, 1);
+		}
+		this.state.publish(sessionId);
+		try {
+			await executeCode(await access.connect(), access, owned, execution, artifacts, lifetime, () => this.state.publish(sessionId));
+		} catch (error) {
+			owned.view.status = "ready";
+			execution.status = lifetime.aborted ? "canceled" : "failed";
+			execution.endedAt = Date.now();
+			if (!lifetime.aborted) execution.error = codeIssue(access.redact(error));
+			this.state.publish(sessionId);
+		}
+		lifetime.throwIfAborted();
+		return structuredClone(execution);
+	}
+	forget(sessionId) {
+		this.state.forget(sessionId);
+	}
+	dispose() {
+		this.lifetime.abort();
+		this.state.dispose();
+	}
+};
+// src/code-interpreter/wire.ts
+const codeService = "e2bCodeInterpreter";
+function codec(typeSymbol, parse = (value) => {
+	if (typeof value !== "string" || !value || value.length > 64e3) throw new TypeError("Invalid code interpreter string");
+	return value;
+}) {
+	return {
+		mode: "strict",
+		typeSymbol,
+		create: () => ({ parse })
+	};
+}
+function parameter(name, acceptsUndefined = false) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		...acceptsUndefined ? { acceptsUndefined: true } : {},
+		codec: codec("string")
+	};
+}
+function descriptor(name, parameters, streaming = false) {
+	return {
+		id: PLUGIN_ID + "#e2bCodeInterpreter/" + name,
+		service: codeService,
+		namespace: codeService,
+		method: name,
+		...streaming ? { mode: "stream" } : {},
+		invocation: { kind: "direct" },
+		parameters,
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: name === "run" ? "CodeExecution" : "CodeSnapshot",
+			create: () => ({ parse: (value) => {
+				if (!value || typeof value !== "object") throw new TypeError("Invalid code interpreter response");
+				return value;
+			} })
+		}
+	};
+}
+const session = {
+	...parameter("sessionId"),
+	codec: codec("SessionId", (value) => {
+		if (typeof value !== "string" || !value || value.length > 256) throw new TypeError("Invalid DSH session ID");
+		return value;
+	})
+};
+const target = [parameter("sandboxId"), parameter("selectionId")];
+const codeDescriptors = [
+	descriptor("watch", [session], true),
+	descriptor("manage", [
+		session,
+		...target,
+		{
+			...parameter("action"),
+			codec: codec("CodeAction", (value) => {
+				if (value !== "create" && value !== "restart" && value !== "release" && value !== "refresh") throw new TypeError("Invalid context operation");
+				return value;
+			})
+		},
+		parameter("contextId", true),
+		parameter("name", true),
+		parameter("language", true)
+	]),
+	descriptor("run", [
+		session,
+		...target,
+		parameter("contextId"),
+		parameter("code"),
+		parameter("executionId"),
+		{
+			name: "artifacts",
+			wire: "artifacts",
+			source: "json",
+			codec: {
+				mode: "strict",
+				typeSymbol: "string[]",
+				create: () => ({ parse: (value) => {
+					if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) throw new TypeError("Invalid artifact paths");
+					return value;
+				} })
+			}
+		}
+	])
+];
+// src/code-interpreter/remote.ts
+var __runInitializers = function(thisArg, initializers, value) {
+	var useValue = arguments.length > 2;
+	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
+	return useValue ? value : void 0;
+};
+var __esDecorate = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+	function accept(f) {
+		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
+		return f;
+	}
+	var kind = contextIn.kind, key = kind === "getter" ? "get" : kind === "setter" ? "set" : "value";
+	var target = !descriptorIn && ctor ? contextIn["static"] ? ctor : ctor.prototype : null;
+	var descriptor = descriptorIn || (target ? Object.getOwnPropertyDescriptor(target, contextIn.name) : {});
+	var _, done = false;
+	for (var i = decorators.length - 1; i >= 0; i--) {
+		var context = {};
+		for (var p in contextIn) context[p] = p === "access" ? {} : contextIn[p];
+		for (var p in contextIn.access) context.access[p] = contextIn.access[p];
+		context.addInitializer = function(f) {
+			if (done) throw new TypeError("Cannot add initializers after decoration has completed");
+			extraInitializers.push(accept(f || null));
+		};
+		var result = (0, decorators[i])(kind === "accessor" ? {
+			get: descriptor.get,
+			set: descriptor.set
+		} : descriptor[key], context);
+		if (kind === "accessor") {
+			if (result === void 0) continue;
+			if (result === null || typeof result !== "object") throw new TypeError("Object expected");
+			if (_ = accept(result.get)) descriptor.get = _;
+			if (_ = accept(result.set)) descriptor.set = _;
+			if (_ = accept(result.init)) initializers.unshift(_);
+		} else if (_ = accept(result)) {
+			if (kind === "field") initializers.unshift(_);
+			else descriptor[key] = _;
+		}
+	}
+	if (target) Object.defineProperty(target, contextIn.name, descriptor);
+	done = true;
+};
+let CodeController = (() => {
+	let _classSuper = TypertRemoteService;
+	let _instanceExtraInitializers = [];
+	let _watch_decorators;
+	let _manage_decorators;
+	let _run_decorators;
+	return class CodeController extends _classSuper {
+		static {
+			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+			_watch_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (sessionId) => sessionId }
+			})];
+			_manage_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_run_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			__esDecorate(this, null, _watch_decorators, {
+				kind: "method",
+				name: "watch",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "watch" in obj,
+					get: (obj) => obj.watch
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _manage_decorators, {
+				kind: "method",
+				name: "manage",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "manage" in obj,
+					get: (obj) => obj.manage
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _run_decorators, {
+				kind: "method",
+				name: "run",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "run" in obj,
+					get: (obj) => obj.run
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			if (_metadata) Object.defineProperty(this, Symbol.metadata, {
+				enumerable: true,
+				configurable: true,
+				writable: true,
+				value: _metadata
+			});
+		}
+		service = __runInitializers(this, _instanceExtraInitializers);
+		lifetime = new AbortController();
+		constructor(ctx, service) {
+			super(ctx, "e2bCodeInterpreter");
+			this.service = service;
+			ctx.effect(() => () => this.lifetime.abort(), PLUGIN_ID + ": code interpreter streams");
+		}
+		async *watch(sessionId, signal) {
+			const lifetime = AbortSignal.any([signal, this.lifetime.signal]);
+			const allowed = () => this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+			const push = () => this.service.snapshot(String(sessionId), lifetime).catch(() => this.service.state.snapshot(String(sessionId), null));
+			let changed = true;
+			let wake;
+			const notify = () => {
+				changed = true;
+				wake?.();
+			};
+			const unsubscribe = this.service.state.subscribe(String(sessionId), notify);
+			lifetime.addEventListener("abort", notify, { once: true });
+			let previousVersion = -1;
+			let previousTarget = "";
+			try {
+				while (!lifetime.aborted && allowed()) {
+					if (!changed) await new Promise((resolve) => {
+						const timer = setTimeout(() => {
+							wake = void 0;
+							resolve();
+						}, 1e3);
+						wake = () => {
+							clearTimeout(timer);
+							resolve();
+						};
+					});
+					wake = void 0;
+					if (lifetime.aborted || !allowed()) return;
+					changed = false;
+					const frame = await push();
+					if (!frame) continue;
+					const target = frame.target ? frame.target.sandboxId + ":" + frame.target.selectionId : "";
+					if (frame.version <= previousVersion && target === previousTarget) continue;
+					previousVersion = frame.version;
+					previousTarget = target;
+					yield frame;
+				}
+			} finally {
+				lifetime.removeEventListener("abort", notify);
+				unsubscribe();
+			}
+		}
+		async manage(sessionId, sandboxId, selectionId, action, contextId, name, language, signal) {
+			const allowed = () => this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+			return this.service.manage(String(sessionId), {
+				action,
+				sandboxId,
+				selectionId,
+				contextId,
+				name,
+				language
+			}, signal, allowed);
+		}
+		async run(sessionId, sandboxId, selectionId, contextId, code, executionId, artifacts, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) throw new Error("Session access denied.");
+			return this.service.run(String(sessionId), {
+				sandboxId,
+				selectionId
+			}, contextId, code, executionId, artifacts, signal);
+		}
+	};
+})();
+function serveCode(ctx, service) {
+	ctx.inject(["typert", "remoteAccess"], (scope) => {
+		new CodeController(scope, service);
+		scope.typert.register({
+			package: PLUGIN_ID,
+			face: "host",
+			schemas: [],
+			invocations: [...codeDescriptors],
+			model: {
+				services: [],
+				events: [],
+				objects: []
+			}
+		});
+	});
+}
 // src/index.ts
 const name = PLUGIN_ID;
 const inject = [
@@ -29234,11 +30729,15 @@ const inject = [
 ];
 function apply(ctx, config) {
 	const runtime = new SandboxRuntime(ctx, () => readConfig(config));
+	const code = new CodeInterpreterService((sessionId, signal, target) => runtime.authorizeCode(sessionId, signal, target));
+	ctx.on("session/disposed", (session) => code.forget(String(session.id)));
+	ctx.effect(() => () => code.dispose(), PLUGIN_ID + ": code interpreter");
 	ctx.effect(() => async () => {
 		await runtime.dispose();
 	}, `${PLUGIN_ID}: runtime`);
-	registerTools(ctx, runtime);
+	registerTools(ctx, runtime, code);
 	servePanel(ctx, runtime);
+	serveCode(ctx, code);
 	ctx.inject(["settings"], (child) => {
 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
 	});
