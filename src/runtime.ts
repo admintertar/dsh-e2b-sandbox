@@ -21,6 +21,8 @@ import type { VolumeMountPreset, VolumeMountState } from './volumes/types.js'
 import { validateVolumeMount } from './volumes/validation.js'
 import { verifyVolumeAccess } from './volumes/verification.js'
 
+type ActiveDeployment = Awaited<ReturnType<typeof resolveDeployment>>
+
 export type { SandboxView } from './runtime/metadata.js'
 
 /** Keep selection per DSH Session. Authorization is provided by the active Host credential. */
@@ -153,7 +155,7 @@ export class SandboxRuntime extends Service {
     if (!selected || selected.sandbox.sandboxId !== sandboxId || selected.info.selectionId !== selectionId || !allowed()) {
       return { status: 'failed', reason: 'sandbox selection changed or session access was revoked', updatedAt: Date.now() }
     }
-    let deployment
+    let deployment: ActiveDeployment
     try { deployment = await this.deployment(signal) }
     catch (error) { return { status: 'failed', reason: error instanceof Error ? error.message : 'deployment is unavailable', updatedAt: Date.now() } }
     if (deployment.settings.provider !== 'aliyun' || deployment.connection !== selected.connection) {
