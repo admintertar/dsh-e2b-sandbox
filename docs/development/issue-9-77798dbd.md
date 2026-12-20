@@ -210,27 +210,29 @@ Agent 工具：e2b_upload_workspace
 | Box 全量 | 锁文件依赖、完整测试、类型和构建 | `npm ci`、`npm test`、`npm run build` | 8 个文件 68 项通过，typecheck/build 通过 | main1 上 `eeb02d5a5ff3f7ea9b76201cab1884a9f53a6213` 已通过 |
 | Box 产物 | build 更新的追踪文件与构建输入一致 | 比较 Box 产物 SHA 并取回 `dist/index.js` | 取回内容与 Box SHA 相同，大小 1,147,763 字节 | dist 已提交并在 `f40af799b48d96260f924f03c9ca2ac4b23d8e18` 复验通过 |
 | Box 复验 | 包含 #4 合入主线后的专属分支头 | Box 从 GitHub 获取最新分支头，运行 `npm ci`、上传专项、全量测试和 build/typecheck，比较产物 | 上传专项 30 项、全量 96 项、typecheck/build 通过，跟踪产物不漂移 | main2 已在 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 通过；后续仅文档记录提交未重复验证 |
-| 返修专项 | 新增及覆盖应答、停止、清理失败、部分成功及迟到的取消 | 上传工具、PanelState 和客户端面板专项 | 确认字节随应答增长，清理完再显示取消，部分失败有准确状态，旧快照隔离 | 本机 60/60 通过；Box 待排队 |
-| 返修 Box | 最新专属分支 | npm ci、上传与面板专项、npm test、npm run typecheck、npm run build、dist 核对 | 取回并核对变更产物，推送后复验无漂移 | 返修推送后申请，预计 10–20 分钟 |
+| 返修专项 | 新增及覆盖应答、停止、清理失败、部分成功及迟到的取消 | 上传工具、PanelState 和客户端面板专项 | 确认字节随应答增长，清理完再显示取消，部分失败有准确状态，旧快照隔离 | 本机 60/60 通过；main3 对候选 `457a4b56c2a49a46cd056d650736b1dc5126ae10` 的 Box 专项 60/60 通过 |
+| 返修 Box | 最新专属分支 | npm ci、上传与面板专项、npm test、npm run build（含 typecheck）、dist 核对 | 取回并核对变更产物，推送后复验无漂移 | main3 候选 `457a4b56c2a49a46cd056d650736b1dc5126ae10` 的专项 60/60、全量 102/102 与 build/typecheck 通过，四个 dist 文件已取回；含 dist 和验证文档的最终 SHA 待 Box 复验 |
 | Desktop 复验 | 已验证安装包、真实 Agent、会话面板和 DSH 停止 | 原执行会话重新排 FIFO，限时 30 分钟，传输中停止一次，检查远端原文件、临时清单及面板 | 复用首轮有效证据，按三项目标记录结论并释放。停止未命中则记未验证 | Box 通过后申请 |
 
 ## 云沙箱验证计划
 
-- 用途为依赖安装、专项及全量测试、类型检查、build 和追踪产物核对，目标约 10–20 分钟。已由调度将 main1 分配到 #15，并通过 `sandbox.py start/check` 回读。
+- 用途为依赖安装、专项及全量测试、类型检查、build 和追踪产物核对，目标约 10–20 分钟。最新返修轮由调度将 main3 分配到 #15，并通过 `sandbox.py start/check` 回读。
 - 任务目录 `/workspace/e2b/9-77798dbd`。Box 从 GitHub fetch `codex/issue-9-77798dbd` 并先后 checkout 候选 `b57a345a99d1187edd446bb46187ef0075ac2f65` 和修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3`。
 - 候选 SHA `b57a345a99d1187edd446bb46187ef0075ac2f65` 上的 `npm ci`、28 项上传专项、`npm test` 的 66 项和 `npm run build` 均通过。build 更新了 `dist/index.js`，已核对摘要并取回。
 - 新增 workspace 复核与目标目录竞态保护后，本地专项 30 项通过，typecheck 和 `git diff --check` 通过。修订候选的 30 项专项、68 项全量测试和 build/typecheck 均通过，更新的 `dist/index.js` 已取回。
 - PR #29 流程变更合并提交 `00a123f0608fe4c865ba8284b1af8cfeeced36e9` 已同步到专属分支，只含验收流程文件，不改变应用源码、测试和 dist。Box main2 在 #4 合入后代码分支头 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 通过上传专项、全量测试、build/typecheck 和 dist 核对。现在使用同步后的 `verification.py` 登记本机分支验收。源码只从远端 Git 拉取，本地未上传源码归档。
+- 返修分支 head `457a4b56c2a49a46cd056d650736b1dc5126ae10` 已由 main3 从 GitHub fetch 并精确 checkout，tree 为 `e87e61fcb3d20ef4e2ece6d60fc9aa93278d98e3`。上传和面板专项 60/60、全量测试 102/102、`npm run build`（含 typecheck）通过。第二次独立 build 也通过，生成的四个追踪产物已取回并逐个核对 SHA-256。`npm ci` 成功，npm audit 报告 2 moderate 和 3 high 项。
+- main3 生成的 dist 摘要分别为 `dist/client.d.ts` `fb97404c0d3e8a84aa1cc0e16c21be48e336746a09f437ab7815ac5f2b8bde8b`、`dist/client.js` `0890063653018c1e4e94238661b6670f36fd17e1a7f9befb3eee2997a7f70032`、`dist/index.d.ts` `ee545846c0ded277243afb6e8f1f3abab80ee9cb1496823981b72d8bdeaa7496`、`dist/index.js` `ff67a3c18460639e1509e8a9db06c8b26648c02b765c8cba957e62f562e28c61`。构建前次运行留下的四项 dist 变化已核对并保留，构建再次运行后摘要一致。
 - 验证结束后停止进程、清理本轮临时传输文件、按 #15 release 并回读空闲。draft PR 前记录 Box 别名、最终验证 SHA、命令结果和产物核对结论。
 
 ## 风险和未验证项
 
-- 返修候选尚未经过 Box 构建或 Desktop 实测。Box 自测通过后再沿用 b84d270872d4c4d8 与 v77798dbd 按 FIFO 复验。当前 Desktop 唯一活动项是 #6，本任务不轮询队列，等待调度明确唤醒。
+- main3 上返修候选的 Box 专项、全量测试、build/typecheck 已通过，最终提交复验仍待完成。首轮 Desktop 真实停止未命中，UI 进度展示缺口已有实现修订，但真实取消和实际 UI 状态仍须按调度登记的新 FIFO 验收项复验。
 - sandbox selection generation 切换仍按现有 PanelState 规则删除旧沙箱活动。停止或进度更新后若同时切换选择，面板不保留旧沙箱摘要。该行为不纳入本轮返修。
 - 阿里云限制描述为 HTTP 单请求请求体约 32 MiB。SDK `files.write` 还有 multipart 封装，因此每次 8 MiB 是为请求体余量选择的实现阈值，不等同于后端保证的最大单文件。深圳实测验证了支持范围内文件的分块上传。
 - 沙箱内 `commands.run`、`cat`、`mv -fT` 的可用性及同目录替换语义经内存 mock 验证，深圳模板已实测通过。命令只接收由 Host 生成并 shell 引用的路径。
 - 客户端在成功替换后、响应确认前断线会产生结果不确定性。恢复逻辑应重新读取正式目标指纹，区分已替换、原目标仍在及发生外部修改，并避免自动重放旧覆盖确认。
-- 网关精确拒绝阈值与 10,000 文件直接边界未测。首轮真实停止未命中，UI 进度缺失，等待原分支修复复验。
+- 网关精确拒绝阈值与 10,000 文件直接边界未测。首轮真实停止未命中，Box mock 测试不能代替传输中真实取消和 DSH 面板呈现的 Desktop 证据。
 
 ## 开发记录
 
@@ -253,10 +255,11 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | 受阻状态回填 | 核对 #9 dispatch blocked、Issue 标签受阻、#15 执行行受阻及 Desktop 待修复/已释放 | #2 验收以 inconclusive 结束，其 Box 和 Desktop 已释放；dispatch 与 #15 当前开发状态一致。按调度指示仅同步文档和 Issue，不启动 Box/Desktop | 等调度会话后续唤醒 |
 
 | 2026-12-20 | 原分支恢复验证 | 按调度恢复 running；将 origin/main 23dd80db918f9462ee0f16ebf4dc624b558d9f76 合入原分支 | merge commit 78d11be841210c6592baa8ce32599ca10af423fa；PR #31 仅含 3 个流程 skill 文件，无应用源码、测试或 dist 变化 | 推送最新分支，#15 同步验证中，并向调度申请 Box |
+| 2026-12-20 | main3 返修候选 Box 检查 | 从 GitHub fetch 并 checkout 分支头 `457a4b56c2a49a46cd056d650736b1dc5126ae10` | `npm ci`、上传与面板专项 60/60、全量 102/102、`npm run build`（含 typecheck）通过；单独重跑 build 成功。四个 dist 产物已取回，SHA-256 与 Box 构建一致 | 提交 dist 与本轮验证记录，然后在 main3 fetch 最新 SHA 重跑全部检查并核对 dist 不漂移 |
 
 ## 交接结论
 
-- 远端分支 codex/issue-9-77798dbd，Draft PR [#25](https://github.com/admintertar/dsh-e2b-sandbox/pull/25) 开发中。
+- 远端分支 codex/issue-9-77798dbd，Draft PR [#25](https://github.com/admintertar/dsh-e2b-sandbox/pull/25) 保持 OPEN/DRAFT。
 - 首轮 Box main2 上传专项 30/30、全量 96/96、build/typecheck 通过，四份追踪产物无漂移，已释放。
-- 当前本机局部测试 60/60、TypeScript 检查和差异检查通过。新同步的 PR #31 只变更流程 skill 文件。返修候选尚未 Box 或 Desktop 验证。
-- 首轮 Desktop 目标一通过，目标二真实取消未验证，目标三进度 UI 未通过。名额释放后先 Box 复验，再由原会话按原 FIFO 排队。
+- 当前返修候选在 main3 上上传与面板专项 60/60、全量 102/102、build/typecheck 通过。dist 生成摘要已取回，最终提交 SHA 尚待 Box 复验。
+- 首轮 Desktop 目标一通过，目标二真实取消未验证，目标三进度 UI 未通过。返修后的目标二和目标三等待调度登记新的 FIFO 项后由原执行会话复验。

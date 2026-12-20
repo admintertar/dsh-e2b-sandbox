@@ -26548,7 +26548,10 @@ var PanelState = class {
 			sessionId,
 			version: state?.version ?? 0,
 			sandbox: state?.sandbox ? { ...state.sandbox } : null,
-			activities: state ? Array.from(state.activities, (item) => ({ ...item })) : []
+			activities: state ? Array.from(state.activities, (item) => ({
+				...item,
+				...item.upload && { upload: { ...item.upload } }
+			})) : []
 		};
 	}
 	subscribe(id, listener) {
@@ -26568,6 +26571,19 @@ var PanelState = class {
 		}
 		state.sandbox = sandbox;
 		this.changed(id, state);
+	}
+	updateUpload(id, callId, update) {
+		const state = this.sessions.get(id);
+		if (!state) return;
+		for (const item of state.activities) {
+			if (item.id !== callId || item.status !== "running" || !item.upload) continue;
+			item.upload = {
+				...item.upload,
+				...update
+			};
+			this.changed(id, state);
+			return;
+		}
 	}
 	start(id, call) {
 		const state = this.session(id);
@@ -26590,9 +26606,10 @@ var PanelState = class {
 				...outcome ? { outcome } : {}
 			};
 			state.activities.add(result);
+			const retainUpload = result.upload && (status !== "done" || result.upload.cancelRequested);
 			state.timer = setTimeout(() => {
 				if (state.activities.delete(result)) this.changed(id, state);
-			}, 4e3).unref();
+			}, retainUpload ? 3e4 : 4e3).unref();
 			this.changed(id, state);
 		};
 	}
@@ -28700,7 +28717,7 @@ function sameRemoteManifest(before, after) {
 }
 // src/tools/workspace-upload/transfer-file.ts
 const MAX_UPLOAD_CHUNK_BYTES = 8388608;
-async function uploadFileAtomically(sandbox, path, bytes, expectedHash, expectedRemote, signal, checkWorkspace) {
+async function uploadFileAtomically(sandbox, path, bytes, expectedHash, expectedRemote, signal, checkWorkspace, report) {
 	const temporaryBase = (path.slice(0, path.lastIndexOf("/")) || "/home/user/workspace") + "/.dsh-upload-" + randomUUID();
 	const assemblyPath = temporaryBase + ".assembled";
 	const temporaryPaths = [];
@@ -28711,6 +28728,7 @@ async function uploadFileAtomically(sandbox, path, bytes, expectedHash, expected
 	let status = "failed";
 	let failure = "The file was not replaced. Rescan the workspace before retrying.";
 	try {
+		report(stage, confirmedBytes);
 		for (let offset = 0, index = 0; offset < bytes.byteLength; index += 1) {
 			signal.throwIfAborted();
 			checkWorkspace();
@@ -28721,10 +28739,12 @@ async function uploadFileAtomically(sandbox, path, bytes, expectedHash, expected
 			await sandbox.files.write(chunkPath, new Uint8Array(chunk).buffer, { signal });
 			offset += chunk.byteLength;
 			confirmedBytes = offset;
+			report(stage, confirmedBytes);
 		}
-		stage = "assemble";
 		signal.throwIfAborted();
 		checkWorkspace();
+		stage = "assemble";
+		report(stage, confirmedBytes);
 		temporaryPaths.push(assemblyPath);
 		const assemble = chunkPaths.length === 0 ? ": > " + shellQuote(assemblyPath) : "cat -- " + chunkPaths.map(shellQuote).join(" ") + " > " + shellQuote(assemblyPath);
 		await sandbox.commands.run(assemble, {
@@ -28732,9 +28752,11 @@ async function uploadFileAtomically(sandbox, path, bytes, expectedHash, expected
 			timeoutMs: 115e3
 		});
 		stage = "verify";
+		report(stage, confirmedBytes);
 		const assembled = await remoteFingerprint(sandbox, assemblyPath, signal);
 		if (!assembled || assembled.kind !== "file" || assembled.size !== bytes.byteLength || assembled.hash !== expectedHash) throw new Error("assembled file did not match the scanned source");
 		stage = "recheck";
+		report(stage, confirmedBytes);
 		signal.throwIfAborted();
 		checkWorkspace();
 		const currentRemote = await remoteFingerprint(sandbox, path, signal);
@@ -28742,6 +28764,8 @@ async function uploadFileAtomically(sandbox, path, bytes, expectedHash, expected
 		checkWorkspace();
 		if (!sameFingerprint$1(expectedRemote, currentRemote)) throw new Error("remote target changed during upload");
 		stage = "replace";
+		report(stage, confirmedBytes);
+		signal.throwIfAborted();
 		await sandbox.commands.run("mv -fT -- " + shellQuote(assemblyPath) + " " + shellQuote(path), {
 			signal,
 			timeoutMs: 115e3
@@ -28763,6 +28787,7 @@ async function uploadFileAtomically(sandbox, path, bytes, expectedHash, expected
 		}
 		if (error instanceof Error && !signal.aborted && status === "failed" && targetWasPreserved) failure += " Transfer failed during " + stage + ".";
 	} finally {
+		report("cleanup", confirmedBytes);
 		for (const temporaryPath of temporaryPaths) {
 			const cleanupSignal = new AbortController().signal;
 			try {
@@ -28800,11 +28825,12 @@ async function uploadWorkspace(ctx, runtime, state, scanId, overwritePaths, exec
 		return withUploadLock(state.uploadLocks, sandbox.sandboxId, async () => {
 			if (ctx.workingDirectory.host(agent.session)) throw new ToolArgsError(["select a local DSH workspace before uploading"]);
 			if (await runtime.selected(agent, exec.signal) !== sandbox) throw new ToolArgsError(["the selected sandbox changed while waiting to upload. Scan again"]);
-			return uploadWorkspaceLocked(ctx, sandbox, state.pendingScans, scanId, overwritePaths, agent, exec);
+			const report = (update) => runtime.panel.updateUpload(String(agent.session.id), exec.callId, update);
+			return uploadWorkspaceLocked(ctx, sandbox, state.pendingScans, scanId, overwritePaths, agent, exec, report);
 		});
 	});
 }
-async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwritePaths, agent, exec) {
+async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwritePaths, agent, exec, report) {
 	exec.signal.throwIfAborted();
 	const sessionId = String(agent.session.id);
 	prunePendingScans(pendingScans);
@@ -28833,19 +28859,39 @@ async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwri
 	const files = [];
 	await collectFiles(ctx, root, root, files, { totalBytes: 0 }, exec.signal);
 	checkWorkspace();
+	const current = new Map(files.map((file) => [file.path, file]));
 	if (pending) {
-		const current = new Map(files.map((file) => [file.path, file]));
+		report({ stage: "recheck" });
 		if (!sameManifest(pending.files, current)) throw new ToolArgsError(["the workspace changed since the scan; scan again before uploading"]);
 		await verifyWorkspaceParents(sandbox, files, exec.signal);
-		const expectedRemote = pending.existing;
-		if (!sameRemoteManifest(expectedRemote, await inspectRemotePaths(sandbox, files.map((file) => file.path), exec.signal))) throw new ToolArgsError(["the sandbox files changed since the scan; scan again before uploading"]);
-		let uploaded = 0;
-		const uploadedPaths = [];
-		let confirmedBytes = 0;
-		const failures = [];
-		for (const [index, path] of [...requested].entries()) {
-			if (exec.signal.aborted) {
-				for (const remaining of [...requested].slice(index)) failures.push({
+	} else {
+		await ensureWorkspaceDirectory(sandbox, exec.signal);
+		for (const file of files) await ensureWorkspaceParents(sandbox, file.path, exec.signal);
+	}
+	const existing = await inspectRemotePaths(sandbox, files.map((file) => file.path), exec.signal);
+	if (pending && !sameRemoteManifest(pending.existing, existing)) throw new ToolArgsError(["the sandbox files changed since the scan; scan again before uploading"]);
+	const paths = [...requested];
+	const unchangedPaths = [];
+	const conflictingPaths = [];
+	const blockedPaths = [];
+	if (!pending) for (const file of files) {
+		const remote = existing.get(file.path);
+		if (!remote) paths.push(file.path);
+		else if (remote.kind === "other") blockedPaths.push(file.path);
+		else if (remote.hash === file.hash) unchangedPaths.push(file.path);
+		else conflictingPaths.push(file.path);
+	}
+	const uploaded = [];
+	const failures = [];
+	let confirmedBytes = 0;
+	let failed = 0;
+	let canceled = 0;
+	let cleanupFailed = 0;
+	let failureStage;
+	for (const [index, path] of paths.entries()) {
+		if (exec.signal.aborted) {
+			for (const remaining of paths.slice(index)) {
+				failures.push({
 					path: remaining,
 					status: "cancelled",
 					confirmed_bytes: 0,
@@ -28853,28 +28899,57 @@ async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwri
 					cleanup_failed_paths: [],
 					failure: "Upload cancelled before this file started."
 				});
-				break;
+				canceled++;
 			}
-			const previous = pending.files.get(path);
-			const local = current.get(path);
-			const expectedFingerprint = expectedRemote.get(path);
-			if (previous === void 0 || local === void 0 || expectedFingerprint === void 0) {
-				failures.push({
-					path,
-					status: "stale_confirmation",
-					confirmed_bytes: 0,
-					stage: "recheck",
-					cleanup_failed_paths: [],
-					failure: "The confirmation no longer matches the scanned workspace."
-				});
-				continue;
-			}
-			const outcome = await attemptUploadFile(ctx, sandbox, local, expectedFingerprint, pending.expiresAt, exec.signal, checkWorkspace);
-			confirmedBytes += outcome.confirmedBytes;
-			if (outcome.status === "uploaded") {
-				uploaded += 1;
-				uploadedPaths.push(path);
-			} else failures.push({
+			report({
+				canceled,
+				fileCount: paths.length
+			});
+			break;
+		}
+		const file = current.get(path);
+		const expected = pending?.existing.get(path);
+		if (!file || pending && !expected) {
+			failures.push({
+				path,
+				status: "stale_confirmation",
+				confirmed_bytes: 0,
+				stage: "recheck",
+				cleanup_failed_paths: [],
+				failure: "The confirmation no longer matches the scanned workspace."
+			});
+			failureStage ??= "recheck";
+			report({
+				failed: ++failed,
+				failureStage
+			});
+			continue;
+		}
+		report({
+			stage: "recheck",
+			fileIndex: index + 1,
+			fileCount: paths.length,
+			fileBytes: file.size,
+			fileConfirmedBytes: 0
+		});
+		const outcome = await attemptUploadFile(ctx, sandbox, file, expected, pending?.expiresAt, exec.signal, checkWorkspace, (stage, fileConfirmedBytes) => report({
+			stage,
+			fileConfirmedBytes,
+			confirmedBytes: confirmedBytes + fileConfirmedBytes
+		}));
+		confirmedBytes += outcome.confirmedBytes;
+		if (outcome.status === "uploaded") {
+			uploaded.push(path);
+			existing.set(path, {
+				kind: "file",
+				size: file.size,
+				hash: file.hash
+			});
+		} else {
+			if (outcome.status === "cancelled") canceled++;
+			else failed++;
+			failureStage ??= outcome.stage;
+			failures.push({
 				path,
 				status: outcome.status,
 				confirmed_bytes: outcome.confirmedBytes,
@@ -28882,7 +28957,11 @@ async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwri
 				cleanup_failed_paths: outcome.cleanupFailedPaths,
 				failure: outcome.failure
 			});
-			for (const temporaryPath of outcome.cleanupFailedPaths) failures.push({
+		}
+		for (const temporaryPath of outcome.cleanupFailedPaths) {
+			cleanupFailed++;
+			failureStage ??= "cleanup";
+			failures.push({
 				path,
 				status: "cleanup_failed",
 				confirmed_bytes: outcome.confirmedBytes,
@@ -28890,93 +28969,39 @@ async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwri
 				cleanup_failed_paths: [temporaryPath],
 				failure: "Temporary upload data could not be removed."
 			});
-			if (exec.signal.aborted) {
-				for (const remaining of [...requested].slice(index + 1)) failures.push({
-					path: remaining,
-					status: "cancelled",
-					confirmed_bytes: 0,
-					stage: "chunks",
-					cleanup_failed_paths: [],
-					failure: "Upload cancelled before this file started."
-				});
-				break;
-			}
 		}
+		report({
+			uploaded: uploaded.length,
+			failed,
+			canceled,
+			cleanupFailed,
+			failureStage
+		});
+	}
+	const transfer = {
+		...destination,
+		uploaded: uploaded.length,
+		uploaded_paths: uploaded,
+		confirmed_bytes: confirmedBytes,
+		failed_files: failures
+	};
+	if (pending) {
 		const skippedPaths = [
 			...pending.unchangedPaths,
 			...pending.conflictingPaths,
 			...pending.blockedPaths
 		].filter((path) => !requested.has(path)).sort();
-		const unchangedPaths = pending.unchangedPaths.filter((path) => !requested.has(path));
+		const unchanged = pending.unchangedPaths.filter((path) => !requested.has(path));
 		return {
+			...transfer,
 			status: failures.length ? "partial" : "uploaded",
-			...destination,
-			uploaded,
-			uploaded_paths: uploadedPaths,
-			unchanged: unchangedPaths.length,
-			confirmed_bytes: confirmedBytes,
-			failed_files: failures,
-			unchanged_paths: unchangedPaths,
+			unchanged: unchanged.length,
+			unchanged_paths: unchanged,
 			skipped_paths: skippedPaths,
 			conflicts: [],
 			blocked_paths: pending.blockedPaths,
 			message: failures.length ? "Some selected files did not complete. Review failed_files and rescan before retrying." : "Selected duplicate files were replaced. All other duplicate files were skipped."
 		};
-	}
-	const uploaded = [];
-	const unchangedPaths = [];
-	const conflictingPaths = [];
-	const blockedPaths = [];
-	await ensureWorkspaceDirectory(sandbox, exec.signal);
-	for (const file of files) await ensureWorkspaceParents(sandbox, file.path, exec.signal);
-	const existing = await inspectRemotePaths(sandbox, files.map((file) => file.path), exec.signal);
-	let confirmedBytes = 0;
-	const failures = [];
-	for (const [index, file] of files.entries()) {
-		if (exec.signal.aborted) {
-			for (const remaining of files.slice(index)) failures.push({
-				path: remaining.path,
-				status: "cancelled",
-				confirmed_bytes: 0,
-				stage: "chunks",
-				cleanup_failed_paths: [],
-				failure: "Upload cancelled before this file started."
-			});
-			break;
-		}
-		"" + file.path;
-		const remote = existing.get(file.path);
-		if (!remote) {
-			const outcome = await attemptUploadFile(ctx, sandbox, file, void 0, void 0, exec.signal, checkWorkspace);
-			confirmedBytes += outcome.confirmedBytes;
-			if (outcome.status === "uploaded") {
-				uploaded.push(file.path);
-				existing.set(file.path, {
-					kind: "file",
-					size: file.size,
-					hash: file.hash
-				});
-			} else failures.push({
-				path: file.path,
-				status: outcome.status,
-				confirmed_bytes: outcome.confirmedBytes,
-				stage: outcome.stage,
-				cleanup_failed_paths: outcome.cleanupFailedPaths,
-				failure: outcome.failure
-			});
-			for (const temporaryPath of outcome.cleanupFailedPaths) failures.push({
-				path: file.path,
-				status: "cleanup_failed",
-				confirmed_bytes: outcome.confirmedBytes,
-				stage: outcome.stage,
-				cleanup_failed_paths: [temporaryPath],
-				failure: "Temporary upload data could not be removed."
-			});
-			continue;
-		}
-		if (remote.kind === "other") blockedPaths.push(file.path);
-		else if (remote.hash === file.hash) unchangedPaths.push(file.path);
-		else conflictingPaths.push(file.path);
 	}
 	const skipped = [
 		...unchangedPaths,
@@ -28984,11 +29009,7 @@ async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwri
 		...blockedPaths
 	].sort();
 	const result = {
-		...destination,
-		uploaded: uploaded.length,
-		uploaded_paths: uploaded,
-		confirmed_bytes: confirmedBytes,
-		failed_files: failures,
+		...transfer,
 		unchanged: unchangedPaths.length,
 		unchanged_paths: unchangedPaths,
 		skipped_paths: skipped,
@@ -29010,7 +29031,7 @@ async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwri
 		sessionId,
 		sandbox: new WeakRef(sandbox),
 		rootKey: root.targetKey,
-		files: new Map(files.map((file) => [file.path, file])),
+		files: current,
 		existing,
 		unchangedPaths: [...unchangedPaths],
 		conflictingPaths: [...conflictingPaths],
@@ -29025,18 +29046,18 @@ async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwri
 		message: failures.length ? "Some files did not complete. Review failed_files. To replace selected conflicts, confirm this scan_id and exact overwrite_paths after reviewing the partial results." : "Skipped duplicates. To replace selected files within 10 minutes, pass overwrite_scan_id and exact overwrite_paths from conflicts or unchanged_paths. Blocked paths cannot be replaced."
 	};
 }
-async function uploadConfirmedFile(ctx, sandbox, file, expectedRemote, expiresAt, signal, checkWorkspace) {
+async function uploadConfirmedFile(ctx, sandbox, file, expectedRemote, expiresAt, signal, checkWorkspace, report) {
 	const bytes = await ctx.fs.readBytes(file.target, signal, MAX_WORKSPACE_FILE_BYTES);
 	if (hashBytes(bytes) !== file.hash) throw new ToolArgsError(["local file changed since the scan: " + file.path + "; scan again before upload"]);
 	if (expiresAt !== void 0 && Date.now() >= expiresAt) throw new ToolArgsError(["overwrite confirmation expired; scan again before upload"]);
 	const targetPath = WORKSPACE_DIR + "/" + file.path;
 	if (!sameFingerprint(expectedRemote, await remoteFingerprint(sandbox, targetPath, signal))) throw new ToolArgsError(["remote file changed since the scan: " + file.path + "; scan again before upload"]);
 	await ensureWorkspaceParents(sandbox, file.path, signal);
-	return uploadFileAtomically(sandbox, targetPath, bytes, file.hash, expectedRemote, signal, checkWorkspace);
+	return uploadFileAtomically(sandbox, targetPath, bytes, file.hash, expectedRemote, signal, checkWorkspace, report);
 }
-async function attemptUploadFile(ctx, sandbox, file, expectedRemote, expiresAt, signal, checkWorkspace) {
+async function attemptUploadFile(ctx, sandbox, file, expectedRemote, expiresAt, signal, checkWorkspace, report) {
 	try {
-		return await uploadConfirmedFile(ctx, sandbox, file, expectedRemote, expiresAt, signal, checkWorkspace);
+		return await uploadConfirmedFile(ctx, sandbox, file, expectedRemote, expiresAt, signal, checkWorkspace, report);
 	} catch {
 		return {
 			status: signal.aborted ? "cancelled" : "failed",
@@ -29190,18 +29211,35 @@ async function trackTool(runtime, tool, args, exec, execute) {
 	} else if (tool !== "e2b_create_sandbox" && tool !== "e2b_list_sandboxes") sandboxId = runtime.panel.snapshot(sessionId).sandbox?.sandboxId;
 	exec.signal.throwIfAborted();
 	const commandPreview = sandboxId && tool === "e2b_run_command" ? safeCommandPreview(args) : void 0;
+	const upload = tool === "e2b_upload_workspace" ? {
+		stage: "scan",
+		confirmedBytes: 0,
+		uploaded: 0,
+		failed: 0,
+		canceled: 0,
+		cleanupFailed: 0,
+		fileIndex: 0,
+		fileCount: 0,
+		fileBytes: 0,
+		fileConfirmedBytes: 0
+	} : void 0;
 	const finish = runtime.panel.start(sessionId, {
 		id: exec.callId ?? randomUUID(),
 		tool,
 		...sandboxId ? { sandboxId } : {},
-		...commandPreview ? { commandPreview } : {}
+		...commandPreview ? { commandPreview } : {},
+		...upload && { upload }
 	});
-	const abort = () => finish("canceled");
+	const abort = () => {
+		if (upload) runtime.panel.updateUpload(sessionId, exec.callId, { cancelRequested: true });
+		else finish("canceled");
+	};
 	exec.signal.addEventListener("abort", abort, { once: true });
 	try {
 		const value = await execute();
 		const result = value;
-		if (value === false || result.exitCode || result.status === "blocked" || result.status === "conflict") finish("failed");
+		if (upload && result.failed_files?.some((file) => file.status === "cancelled")) finish("canceled");
+		else if (value === false || result.exitCode || result.status === "blocked" || result.status === "conflict" || result.status === "partial") finish("failed");
 		else finish("done", result.status === "duplicates" ? "duplicates" : "ok");
 		return value;
 	} catch (error) {
