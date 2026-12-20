@@ -6,6 +6,8 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import type { PanelSnapshot, PanelState } from './panel.js'
 import { panelDescriptors, panelService, type PanelAction, type PanelResult } from './panel-wire.js'
+import type { SandboxListFilter } from './runtime/provisioning.js'
+import type { SandboxView } from './runtime/metadata.js'
 import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
@@ -38,7 +40,7 @@ export async function* panelStream(panel: PanelState, sessionId: string, signal:
 class PanelController extends TypertRemoteService {
   private readonly lifetime = new AbortController()
 
-  constructor(ctx: Context, private readonly runtime: Pick<SandboxRuntime, 'panel' | 'manage'>) {
+  constructor(ctx: Context, private readonly runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>) {
     super(ctx, panelService)
     ctx.effect(() => () => this.lifetime.abort(), 'E2B panel streams')
   }
@@ -59,10 +61,35 @@ class PanelController extends TypertRemoteService {
     const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(30_000)])
     return this.runtime.manage(sessionId, sandboxId, selectionId, action, timeoutMs ?? 0, lifetime, allowed)
   }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async list(sessionId: SessionId, filter: SandboxListFilter, signal: AbortSignal) {
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(30_000)])
+    if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) throw new Error('Session access denied')
+    const page = await this.runtime.listPage(lifetime, filter)
+    if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) throw new Error('Session access denied')
+    return page
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async connect(sessionId: SessionId, sandboxId: string, signal: AbortSignal): Promise<SandboxView> {
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(60_000)])
+    const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
+    if (!allowed()) throw new Error('Session access denied')
+    return this.runtime.connectForSession(sessionId, sandboxId, lifetime, undefined, allowed)
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async create(sessionId: SessionId, signal: AbortSignal): Promise<SandboxView> {
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(180_000)])
+    const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
+    if (!allowed()) throw new Error('Session access denied')
+    return this.runtime.createForSession(sessionId, lifetime, allowed)
+  }
 }
 
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */
-export function servePanel(ctx: Context, runtime: Pick<SandboxRuntime, 'panel' | 'manage'>): void {
+export function servePanel(ctx: Context, runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PanelController(scope, runtime)
     scope.typert.register({

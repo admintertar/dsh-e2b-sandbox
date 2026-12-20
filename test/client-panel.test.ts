@@ -43,7 +43,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
 }))
 
 /** Execute the actual component event handlers while keeping hook state without a browser renderer. */
-function renderDetails(read: () => PanelSnapshot, manage: Function) {
+function renderDetails(read: () => PanelSnapshot, manage: Function, actions: Record<string, Function> = {}) {
   type Element = ReactElement<Record<string, unknown>>
   type Frame = Parameters<typeof componentHooks.begin>[0] & { type: unknown, key: unknown }
   const frames = new Map<string, Frame>()
@@ -74,8 +74,11 @@ function renderDetails(read: () => PanelSnapshot, manage: Function) {
   const view = {
     render() {
       elements = []
+      const list = actions.list ?? vi.fn(async () => ({ ok: true, value: { items: [], nextToken: undefined } }))
+      const connect = actions.connect ?? vi.fn(async () => ({ ok: true, value: {} }))
+      const create = actions.create ?? vi.fn(async () => ({ ok: true, value: {} }))
       visit(createElement(SandboxDetails, {
-        panelSessionId: 's1', usePanel: read, manage, t,
+        panelSessionId: 's1', usePanel: read, manage, list, connect, create, t,
       } as never), 'root')
       frames.forEach(frame => frame.effects.forEach(effect => {
         if (!effect.run) return
@@ -98,7 +101,7 @@ function renderDetails(read: () => PanelSnapshot, manage: Function) {
       const field = elements.find(element => element.props.id === id)
       expect(field, id).toBeDefined()
       const onChange = field!.props.onChange as (event: { target: { value: string } }) => unknown
-      onChange({ target: { value } })
+      onChange({ target: { value }, currentTarget: { value } })
       view.render()
     },
     value(id: string) { return elements.find(element => element.props.id === id)?.props.value },
@@ -120,6 +123,42 @@ const snapshot: PanelSnapshot = {
 const run: PanelActivity = { id: 'cmd', tool: 'e2b_run_command', startedAt: 123, status: 'running', sandboxId: 'sbx-A' }
 
 describe('E2B session activity', () => {
+  it('filters sandbox pages and manually connects a selected result', async () => {
+    const item = { sandboxId: 'sbx-B', templateId: 'base', state: 'running', endAt: '', cpuCount: 2, memoryMB: 4096 }
+    const list = vi.fn(async () => ({ ok: true, value: { items: [item], nextToken: undefined } }))
+    const connect = vi.fn(async () => ({ ok: true, value: item }))
+    const view = renderDetails(() => snapshot, vi.fn(), { list, connect })
+    try {
+      view.click(t('panel.selectSandbox'))
+      await Promise.resolve()
+      view.render()
+      expect(view.content()).toContain('sbx-B')
+      view.change('e2b-project-filter', 'project-a')
+      view.click(t('panel.search'))
+      await Promise.resolve()
+      view.render()
+      expect(list).toHaveBeenCalledTimes(2)
+      expect(list).toHaveBeenLastCalledWith('s1', { projectId: 'project-a' }, expect.any(AbortSignal))
+      view.click(t('panel.connect'))
+      await Promise.resolve()
+      expect(connect).toHaveBeenCalledWith('s1', 'sbx-B', expect.any(AbortSignal))
+    } finally { view.dispose() }
+  })
+
+  it('allows creating from the saved preset before a session has a selected sandbox', async () => {
+    const create = vi.fn(async () => ({ ok: true, value: { sandboxId: 'sbx-new' } }))
+    const empty = { ...snapshot, sandbox: null }
+    const view = renderDetails(() => empty, vi.fn(), { create })
+    try {
+      view.click(t('panel.selectSandbox'))
+      await Promise.resolve()
+      view.render()
+      view.click(t('panel.createFromPreset'))
+      await Promise.resolve()
+      expect(create).toHaveBeenCalledWith('s1', expect.any(AbortSignal))
+    } finally { view.dispose() }
+  })
+
   it('requires confirmation when renewal shortens or the current expiry is unknown', () => {
     const now = Date.parse('2026-12-19T12:00:00Z')
     const expiry = new Date(now + 45 * 60_000).toISOString()
