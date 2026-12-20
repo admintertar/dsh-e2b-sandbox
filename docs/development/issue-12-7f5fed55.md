@@ -1,0 +1,166 @@
+# Issue #12 开发文档
+
+- 任务码  `7f5fed55`
+- 基线  `origin/main` `caa13f180b611edabe942f82ad5ccf3a069a018b`
+- 分支  `codex/issue-12-7f5fed55`
+- Worktree  `../e2b-issue-12-7f5fed55`
+- 执行会话  `执行会话 #12 · 沙箱配置与预设 · 7f5fed55`
+- 文档状态  设计完成，源码尚未修改
+
+## 需求目标
+
+在 DSH 的 E2B 设置和 Agent 沙箱操作中按当前 endpoint、凭据、模板与服务能力配置创建参数、查找和选择沙箱。凭据只由 Host 的凭据服务持有。兼容已有设置文档和默认值。
+
+## 需求矩阵
+
+| 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 创建后核对真实模板、服务公开规格、项目 metadata 和网络范围，升级旧设置仍可用，按能力启用字段 | DSH 设置 / E2B 沙箱，创建工具和 SDK 请求 | 保存旧格式设置后读取有效；创建请求携带经服务确认的模板、timeout、业务 metadata 与支持的网络配置；规格仅显示服务返回值 | 请求或界面出现未确认规格、业务 metadata 未传递或出现在凭据位置、旧设置无法读取 | config/controller/runtime 测试、HTTP mock 捕获创建 body、`npm test` / build、Box 服务检查、Desktop 截图/真实会话 | 未验证 |
+| 2 | 列表分页、状态和业务标记筛选、手动选择；连接失败/无权保留既有选择；创建超时核实结果不重复创建 | `e2b_list_sandboxes`、`e2b_connect_sandbox`、`e2b_create_sandbox` 和设置中的沙箱入口 | 连续获取页并保留筛选；只有服务确认新目标后才替换选择；创建请求超时后按请求标记查询，命中返回既有结果且不再次 POST | 只取固定首 50 条、连接失败清空选择、未知创建结果自动重发创建 | 分页/过滤/竞态与超时测试、Box 服务日志、Desktop 列表和失败状态 | 未验证 |
+| 3 | 服务校验允许/拒绝网络清单；策略更新展示完整 diff，保留凭证规则；原规则未知时禁止清空 | 设置中的网络策略编辑和确认操作 | 按服务能力验证格式；确认前显示旧值、新值及凭证规则；旧规则读取失败时保存禁用；Host 的服务适配层提交完整策略 | 清空策略或丢弃凭证规则、无权限和后端不支持被伪装为成功 | 策略单元测试、HTTP/OpenAPI mock、Desktop diff 确认画面、Box 服务验证 | 未验证 |
+| 4 | 区分未开通、缺少授权、后端不支持、临时失败；metadata 只检索；凭据只在 Host | 端点和 capability 状态、列表/创建操作及错误提示 | 每种状态使用独立错误码/文案和重试条件；metadata 是非敏感业务标签，SDK/API key 在 Host 解析，不进入客户端投影或业务 metadata | 错误合并成通用成功/空值、密钥到客户端或 metadata、临时错误触发不可逆变更 | 分类器测试、远端请求断言、dist 投影检查、Desktop 错误状态 | 未验证 |
+
+## 当前实现审计
+
+### 已实现
+
+- `src/config.ts` 已有 Aliyun/custom 双 profile、模板、timeout、暂停策略和自动恢复默认值。`readConfig` 兼容缺省字段，并在 Host 解析独立凭据引用。
+- `src/runtime/deployment.ts` 每次操作在 Host 解析凭据，基于 endpoint 与 credential 绑定 SDK handle，并清理服务错误中的密钥。
+- `src/runtime.ts` 仅在服务 `getInfo` 确认后提交会话选择；每个 DSH session 独立选择。
+- `src/client/settings-controller.ts` 和 `src/client/settings-card.tsx` 提供两个服务 profile 的设置页和 revision-fenced 表单。
+
+### 部分实现
+
+- `SandboxRuntime.list` 仅拉取 SDK 第一页最多 50 项，工具没有分页/筛选参数或手动选择 UI。
+- `e2b_create_sandbox` 支持可选模板覆盖，创建请求仅传模板、timeout 和生命周期。未提供 metadata、env、规格或网络策略。
+- 创建成功后 `select` 才替换当前 session 选择，连接失败可保留旧选择；创建服务超时后无幂等核查或结果查找。
+- `src/runtime/metadata.ts` 将 ID、模板、状态和到期投影给调用方。没有业务 metadata 的查询或网络规则记录。
+- `dist/` 存在追踪产物，但须在 Box 构建后核对是否需更新。
+
+### 缺失
+
+- 持久预设及结构化创建参数，metadata 的命名/筛选约定。
+- 游标分页、状态与业务标记过滤和设置内手动选择。
+- 基于服务能力的网络读写适配及完整规则变更确认。
+- 未开通、缺授权、后端不支持和临时故障的显式分类及结果核实。
+
+### 未验证
+
+- Issue 未指定实际 E2B/阿里账号、地域、模板和服务能力。SDK 版本为 `e2b@2.51.0`，当前工作树没有安装 node_modules。公开代码/旧 dist 审计不构成目标服务验证。
+- 旧配置升级、构建产物无漂移、真实 DSH Desktop 和 Box 服务端点均待验证。
+
+## 修改范围
+
+### 纳入本任务
+
+- `src/config.ts` 增加默认安全的可选预设/创建配置，并兼容现有文档；将静态能力状态和验证边界集中维护。
+- `src/runtime.ts`、`src/runtime/metadata.ts` 与新建的能力/策略模块处理创建选项、请求状态核实、业务 metadata、分页筛选、规则校验和服务错误映射。
+- `src/tools/sandbox.ts` 扩充已存在 list/create/connect 入口，保持旧参数可用。
+- `src/client/settings-controller.ts`、`src/client/settings-card.tsx`、`src/client/locales.ts` 展示配置、能力状态、查找列表和策略 diff。
+- `test/` 增加相关覆盖；Box 产出 `dist/` 后与源码一同提交。
+
+### 共享入口接线
+
+- 插件入口沿用 `src/index.ts` 已注册的 Settings、Tools、Credentials 和 Panel，不扩展插件对外入口。
+- 从现有 settings form 注入配置操作；网络适配按 endpoint/profile 能力判断，未知能力禁用对应操作并给出原因。
+
+### 明确排除
+
+- 不新增云服务商、凭据体系、公开插件包入口或环境矩阵。
+- 不变更无关生命周期/命令/文件工具，不执行发布流程或 PR 合并。
+
+## 模块和接口设计
+
+- 配置层保存非秘密的预设：模板、timeout、可选 CPU/内存、envs、业务 metadata 与网络目标；API key 只引用 DSH credential-ref。环境变量敏感值单独走 Host 凭据解析，不序列化到 metadata。旧 profile 缺新字段时沿用现有默认行为。
+- Host capability adapter 按 provider、API URL/domain、凭据引用与 SDK/运行时版本生成 capability snapshot。成功响应只启用有实际读写接口的能力。401/403 表示授权不足，明确服务侧 feature-disabled 响应表示未开通，接口缺失/不支持响应表示后端不支持，网络/5xx/限流等短暂故障保留重试状态。
+- List 接口接收 cursor、状态和 metadata key/value，迭代 SDK paginator；不支持的字段返回显式状态。选择操作等 `getInfo` 成功后提交新选择，所有连接失败路径保留旧选择。
+- Create 先生成 Host-only operation ID，作为服务可查询的业务标记；请求超时后先按该标记查找，结果唯一时复用，多条或查询不可用时返回“结果待核实”并阻止自动重试。
+- 网络策略编辑器在保存前读取完整当前策略，构造确认 diff；保存时提交完整新策略并包含原凭证规则。无法读取完整当前策略时不调用写接口。服务端错误不改变本地已选目标。
+- 新生产模块按单文件 400 行上限拆分，测试文件保持 600 行以内。
+
+## 保留行为
+
+- 既有 `Config` profile 字段、默认模板、timeout 与生命周期设置继续生效。
+- API key 始终由 DSH credential service 解析并保留现有错误脱敏。
+- 连接/创建只有在服务确认公开 metadata 后更改会话选择。
+- 既有 Agent 工具名与 list/create/connect 基本调用兼容。
+
+## UI 示意图
+
+### 创建预设与网络策略完整变更
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ 设置 / E2B 沙箱 / 创建预设                                           │
+│ 服务 [阿里云极速版]   地域 cn-shenzhen     能力 已确认                 │
+│ 预设名 [project-development                  ]                      │
+│ 模板   [code-interpreter-v1 ▼] 规格 [服务未提供可用规格]             │
+│ 生命周期 [300000 ms]  [暂停 ▼]  环境变量 [新增] 业务标记 [编辑]      │
+│ 网络范围 允许 [api.example.com]  拒绝 [0.0.0.0/0]  状态 [未验证]      │
+│ 服务能力  模板✓  metadata✓  规格?  网络策略?                        │
+│                                                                      │
+│ 策略变更确认                                                         │
+│                  当前                           保存后               │
+│ 公网             允许                           限定                 │
+│ 允许列表         无                             api.example.com      │
+│ 拒绝列表         无                             0.0.0.0/0            │
+│ 凭证规则         2 条                           保留 2 条            │
+│ [取消]  [确认应用完整策略]                                           │
+└──────────────────────────────────────────────────────────────────────┘
+````
+
+### 查找和手动选择已有沙箱
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ 选择沙箱                                           [关闭]            │
+│ 状态 [运行中 ▼]  业务标记 [project_id = my-project] [查询]           │
+│                                                                      │
+│ ID          模板                 状态       业务标记       操作       │
+│ sbx-a8f32b  code-interpreter-v1  当前       my-project    [详情]     │
+│ sbx-c7a128  code-interpreter-v1  运行中     my-project    [连接]     │
+│ [加载更多]                                                          │
+│                                                                      │
+│ 连接中… → 已连接，切换当前目标                                       │
+│ 无权/临时失败 → 保留 sbx-a8f32b [重试]                              │
+│ 创建超时 → 查询请求标记，结果不明时禁止再次创建                     │
+└──────────────────────────────────────────────────────────────────────┘
+````
+
+## 测试计划
+
+| 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
+| --- | --- | --- | --- | --- |
+| 快速检查 | config 默认与旧格式解析、错误分类、metadata 清理、分页过滤、创建结果核实、失败时保留选择、网络策略 diff/拒绝清空 | 对应 Vitest 文件和 `git diff --check` | 聚焦测试通过，生产文件≤400行、测试文件≤600行 | 本机 |
+| 专项测试 | HTTP mock 捕获 create/list/network 请求；分页/权限/超时/重试/授权泄漏 | `npm test -- <相关测试>` | 请求/响应和一次创建语义符合矩阵 | Box |
+| 全量测试 | 全量单测、typecheck/build，核对 `dist/` 无漂移 | `npm ci && npm test && npm run build && git diff --exit-code -- dist` | 全部通过且构建后 dist 干净 | Box |
+| Desktop 验收 | 真实 Agent 创建配置沙箱、筛选/连接、拒绝无权操作、核对错误类别与敏感值边界 | DSH Desktop、真实 Agent 消息与设置 UI | 对照两张界面草图核查成功和失败状态，metadata 可检索且凭据不出现 | 本机 FIFO 队首 |
+
+## 云沙箱验证计划
+
+- 在候选分支推送并回读远端后向调度会话申请 main3 或其他空闲 Box，估计 15 分钟，用于依赖安装、Issue 专项、全量测试、typecheck、build 和 dist 核对。
+- Box 只从 GitHub fetch `codex/issue-12-7f5fed55` 最新头，在 `/workspace/e2b/12-7f5fed55` checkout。禁止上传本机源码归档。
+- 运行 `npm ci`、聚焦测试、`npm test`、`npm run build`；把必要 dist 产物取回 worktree、提交推送后，Box 拉取最终 SHA 重跑并核对产物。
+- 若没有目标服务账号或接口能力，记录 Box 的 API/mock 证据并将真实服务项目标为未验证。停止任务并按调度流程 release 后回读空闲。
+
+## 风险和未验证项
+
+- `e2b@2.51.0` 公共 SDK 对不同兼容服务可支持的创建字段、分页参数和网络策略接口不同。能力判断必须绑定服务，不得因一次故障关闭选项。
+- 目标服务是否提供策略读取及完整写入契约尚待核查。无法还原规则时默认拒绝写入。
+- Issue 描述涉及“创建预设”和“选择列表”，当前插件仅有 Agent 工具和 settings card，UI 扩展需要在既有 DSH UI slot 内实现并在 Desktop 验收。
+
+## 开发记录
+
+| 时间 | 阶段 | 变化 | 证据 | 下一步 |
+| --- | --- | --- | --- | --- |
+| 2026-12-20 | 需求梳理、审计、设计 | 从最新 main 建立分支和 worktree；对照 #12、#1、#15、源码、测试和 dist 完成首版矩阵 | 基线 `caa13f180b611edabe942f82ad5ccf3a069a018b`；审计记录如上 | 先推送此文档并同步 Issue，再实现 |
+
+## 交接结论
+
+- 最终提交 SHA  `待填写`
+- 远端分支  `codex/issue-12-7f5fed55`
+- Draft PR  `待本机 Desktop 验收后创建`
+- Box 机器和验证 SHA  `待填写`
+- 测试和构建结果  `待填写`
+- 需求矩阵结论  `逐项填写通过 / 未通过 / 未验证`
+- 未验证项和下一步  `待填写`
