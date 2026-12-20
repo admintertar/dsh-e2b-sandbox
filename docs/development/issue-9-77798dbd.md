@@ -228,7 +228,7 @@ Agent 工具：e2b_upload_workspace
 
 ## 风险和未验证项
 
-- main3 上返修最终 SHA 的专项、全量测试、build/typecheck 和 dist 不漂移核对已通过。首轮 Desktop 真实停止未命中，UI 进度展示缺口已有实现修订，但真实取消和实际 UI 状态仍须按调度登记的新 FIFO 验收项复验。
+- main3 上返修最终 SHA `05844f11932dbb2ebe7c913bda71783a3d1aa29d` 的专项、全量测试、build/typecheck 和 dist 不漂移核对已通过。本轮 Desktop FIFO 项 `9fc465f6e959c204`（`v77798dbdr2`）在 30 分钟预算到达后以 inconclusive 结案。目标一沿用首轮边界字节证据并通过。目标二未验证真实取消、旧目标保留、临时清理和部分结果，本轮三次 64 MiB 覆盖调用均完整成功返回 `confirmed_bytes=67108864`、`failed_files=[]`，停止点击未命中请求窗口。冲突重扫每次产生新 `scan_id` 并再次发现冲突。目标三沿用首轮总量、敏感文件和双限制文档证据，但本轮 DSH 面板未捕获实时确认字节、组装或校验阶段反馈，故 UI 目标未验证。Agent 轮次已完成且输入区空闲。销毁调用返回 `no sandbox is selected`，随后同一沙箱查询返回 `not found`，当前无可见沙箱实例；本地验收目录及 tarball 已移除。
 - sandbox selection generation 切换仍按现有 PanelState 规则删除旧沙箱活动。停止或进度更新后若同时切换选择，面板不保留旧沙箱摘要。该行为不纳入本轮返修。
 - 阿里云限制描述为 HTTP 单请求请求体约 32 MiB。SDK `files.write` 还有 multipart 封装，因此每次 8 MiB 是为请求体余量选择的实现阈值，不等同于后端保证的最大单文件。深圳实测验证了支持范围内文件的分块上传。
 - 沙箱内 `commands.run`、`cat`、`mv -fT` 的可用性及同目录替换语义经内存 mock 验证，深圳模板已实测通过。命令只接收由 Host 生成并 shell 引用的路径。
@@ -258,10 +258,12 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | 原分支恢复验证 | 按调度恢复 running；将 origin/main 23dd80db918f9462ee0f16ebf4dc624b558d9f76 合入原分支 | merge commit 78d11be841210c6592baa8ce32599ca10af423fa；PR #31 仅含 3 个流程 skill 文件，无应用源码、测试或 dist 变化 | 推送最新分支，#15 同步验证中，并向调度申请 Box |
 | 2026-12-20 | main3 返修候选 Box 检查 | 从 GitHub fetch 并 checkout 分支头 `457a4b56c2a49a46cd056d650736b1dc5126ae10` | `npm ci`、上传与面板专项 60/60、全量 102/102、`npm run build`（含 typecheck）通过；单独重跑 build 成功。四个 dist 产物已取回，SHA-256 与 Box 构建一致 | 提交 dist 与本轮验证记录，然后在 main3 fetch 最新 SHA 重跑全部检查并核对 dist 不漂移 |
 | 2026-12-20 | main3 最终 SHA 复验 | fetch 并精确 checkout `05844f11932dbb2ebe7c913bda71783a3d1aa29d`，tree `d7915afc3119d77a310d6224340f6af566b6cdbe` | `npm ci` 成功；上传与面板专项 60/60、`npm test` 8 个文件 102/102、`npm run build`（含 typecheck）通过；四个 dist SHA 与提交一致，工作树干净。main3 已 release 并回读空闲 | 同步 Issue 与 PR 进度，等待调度登记新的 Desktop FIFO 项 |
+| 2026-12-20 | Desktop 返修复验 | 原执行会话在 FIFO 项 `9fc465f6e959c204` / 验证码 `v77798dbdr2` 上使用已验证分支包，30 分钟预算到达后停止新增操作 | 目标一通过，沿用首轮 37 B、32 MiB−1 B、32 MiB、40 MiB、64 MiB 逐字节证据及 64 MiB+1 B 拒绝证据。目标二未验证，冲突重扫生成新 `scan_id`，64 MiB 覆盖确认三次完整返回 67,108,864 B 且无失败，三次停止窗口均未产生取消/部分结果；目标三未验证，本轮面板未显示确认字节和组装/校验进度。Agent 已完成，沙箱查询 not found，本机测试目录及 tarball 不存在 | 发布验收评论，以 `inconclusive --desktop-released` 释放 FIFO 并同步 #15 / dispatch；PR 继续保持 draft |
 
 ## 交接结论
 
 - 远端分支 codex/issue-9-77798dbd，Draft PR [#25](https://github.com/admintertar/dsh-e2b-sandbox/pull/25) 保持 OPEN/DRAFT。
 - 首轮 Box main2 上传专项 30/30、全量 96/96、build/typecheck 通过，四份追踪产物无漂移，已释放。
 - 最终 SHA `05844f11932dbb2ebe7c913bda71783a3d1aa29d` 在 main3 通过上传与面板专项 60/60、全量 102/102、build/typecheck 和 dist 不漂移核对。main3 已释放。
-- 首轮 Desktop 目标一通过，目标二真实取消未验证，目标三进度 UI 未通过。返修后的目标二和目标三等待调度登记新的 FIFO 项后由原执行会话复验。
+- Desktop 返修复验 `v77798dbdr2` 已按时限结案为 inconclusive，目标一通过，目标二和三未验证。Desktop 测试进程已结束，沙箱查询不存在，本轮临时安装目录与 tarball 已移除。
+- Issue #9 保持待验收，PR #25 保持 OPEN/DRAFT。本轮没有代码、测试或 dist 变化，调度需据真实取消与面板阶段证据缺口决定后续是否安排新的最小验收。
