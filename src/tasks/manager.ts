@@ -260,6 +260,28 @@ export class BackgroundTaskManager {
     return projectTask(record, context.endAt, reason)
   }
 
+  /** Host-only port query with process identity and authorization checks under the task lock. */
+  async ports(sessionId: string, taskRef: string, selectionId: string, signal: AbortSignal, allowed?: Guard) {
+    const context = await this.context(sessionId, signal, allowed)
+    if (context.selectionId !== selectionId) throw new Error('Preview selection is no longer current')
+    return this.serial(taskRef, async () => {
+      const record = await this.lookup(sessionId, taskRef, context)
+      this.assertCurrent(context, signal)
+      if (TERMINAL_TASK_STATES.has(record.status) || record.status === 'stopping' || !record.identity) {
+        return { status: record.status, ports: [], portsVerified: false }
+      }
+      const snapshot = await createProcess(context.sandbox).inspect(record, 'snapshot', undefined, signal, context.isCurrent)
+      this.assertCurrent(context, signal)
+      verifySnapshot(record, snapshot)
+      const portsVerified = snapshot.status === 'running' && snapshot.portsVerified === true
+      return {
+        status: snapshot.status,
+        ports: portsVerified ? snapshot.ports ?? [] : [],
+        portsVerified,
+      }
+    })
+  }
+
   private async control(
     record: TaskRecord, context: TaskContext, action: TaskAction, input: string, signal: AbortSignal,
   ): Promise<TaskResult> {

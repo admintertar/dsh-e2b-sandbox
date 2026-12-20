@@ -224,6 +224,52 @@ describe('durable background task manager', () => {
     expect((await manager.list('one', signal)).tasks.every(task => task.status === 'stopped')).toBe(true)
   })
 
+  it('projects only freshly verified task-owned ports through the Host query', async () => {
+    const { manager, start, signal, states } = await fixture()
+    const { task } = await start('serve')
+    const state = states.get(task.taskRef)!
+    await expect(manager.ports('one', task.taskRef, 'choice', signal)).resolves.toEqual({
+      status: 'running', ports: [], portsVerified: false,
+    })
+    state.ports = [{ port: 5173, state: 'listening' }]
+    state.portsVerified = true
+
+    await expect(manager.ports('one', task.taskRef, 'choice', signal)).resolves.toEqual({
+      status: 'running', ports: [{ port: 5173, state: 'listening' }], portsVerified: true,
+    })
+    expect(process.inspect.mock.calls.at(-1)?.[1]).toBe('snapshot')
+    expect(task).not.toHaveProperty('ports')
+
+    state.ports = []
+    state.portsVerified = false
+    await expect(manager.ports('one', task.taskRef, 'choice', signal)).resolves.toEqual({
+      status: 'running', ports: [], portsVerified: false,
+    })
+  })
+
+  it('refuses Host port queries after selection, authorization or task identity changes', async () => {
+    const { manager, start, signal, rotateSelection, revoke } = await fixture()
+    const first = await start('serve-selection')
+    rotateSelection()
+    await expect(manager.ports('one', first.task.taskRef, 'choice', signal)).rejects.toThrow(/selection/)
+
+    const second = await start('serve-auth')
+    revoke()
+    await expect(manager.ports('one', second.task.taskRef, 'choice', signal)).rejects.toThrow(/authorization/)
+
+    const thirdFixture = await fixture()
+    const third = await thirdFixture.start('serve-connection')
+    thirdFixture.rotateConnection()
+    await expect(thirdFixture.manager.ports('one', third.task.taskRef, 'choice', thirdFixture.signal)).rejects.toThrow(/unavailable/)
+  })
+
+  it('refuses a port query when the runner no longer proves the registered process identity', async () => {
+    const { manager, start, signal, states } = await fixture()
+    const { task } = await start('serve-identity')
+    states.get(task.taskRef)!.identity.startTicks = '999'
+    await expect(manager.ports('one', task.taskRef, 'choice', signal)).rejects.toThrow(/identity/)
+  })
+
   it('aborts only a wait subscription when the caller cancels or authorization changes', async () => {
     const { manager, start, signal, revoke } = await fixture()
     const { task } = await start('sleep 180')

@@ -55,6 +55,37 @@ it('records bounded UTF-8 output and a terminal exit result', () => {
   rmSync(join('/tmp/dsh-e2b-tasks', value.taskId), { recursive: true, force: true })
 })
 
+it.skipIf(!existsSync('/proc/self/stat'))('separates current listeners from historical cleanup ports', () => {
+  const value = spec(`python3 -c 'import socket,time
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+s.listen()
+print(s.getsockname()[1], flush=True)
+time.sleep(0.6)
+s.close()
+time.sleep(0.6)'`, 4000)
+  const folder = join('/tmp/dsh-e2b-tasks', value.taskId)
+  // Capture actual published ticks as well as the final state.
+  const script = runnerScript.replace('            save(folder, state)', [
+    '            save(folder, state)',
+    '            with open(folder + "/ticks", "a") as log:',
+    '                print(json.dumps(state), file=log)',
+  ].join('\n'))
+  try {
+    const result = run(script, value)
+    expect(result.status, result.stderr).toBe(0)
+    const ticks = readFileSync(join(folder, 'ticks'), 'utf8').trim().split('\n').map(line => JSON.parse(line))
+    const final = ticks.at(-1)
+    const port = Number(final.stdout.text.trim())
+    const listening = ticks.findIndex(tick => tick.status === 'running' && tick.portsVerified && tick.ports[0]?.port === port)
+    expect(listening).toBeGreaterThan(0)
+    expect(ticks.slice(listening + 1)).toContainEqual(expect.objectContaining({ status: 'running', portsVerified: true, ports: [] }))
+    expect(final).toMatchObject({ status: 'completed', portsVerified: true, ports: [{ port, state: 'closed' }] })
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
+
 it.skipIf(!existsSync('/proc/self/stat'))('publishes the identity even if the template lacks TCP tables', () => {
   const value = spec('printf ready', 3000)
   const folder = join('/tmp/dsh-e2b-tasks', value.taskId)

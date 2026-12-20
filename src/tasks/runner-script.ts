@@ -114,7 +114,8 @@ def main():
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
         state = {key: spec[key] for key in ('owner', 'sessionId', 'taskId', 'nonce', 'connection', 'sandboxId',
                                            'commandDigest', 'kind', 'stdinEnabled', 'taskTimeoutMs')}
-        state.update({'cwd': cwd, 'identity': own_identity, 'startedAt': int(time.time() * 1000), 'status': 'running'})
+        state.update({'cwd': cwd, 'identity': own_identity, 'startedAt': int(time.time() * 1000), 'status': 'running',
+                      'ports': [], 'portsVerified': False})
         buffers, totals, decoders, peers, pending_input = {}, {}, {}, {}, bytearray()
         for name, stream in (('stdout', child.stdout), ('stderr', child.stderr)):
             os.set_blocking(stream.fileno(), False)
@@ -142,15 +143,26 @@ def main():
             while buffers[name] and buffers[name][0] & 0xc0 == 0x80:
                 del buffers[name][0]
 
+        def update_ports():
+            nonlocal ports_ok
+            try:
+                current = task_ports(child.pid)
+                known_ports.update(current)
+                if len(current) <= 256:
+                    state['ports'] = [{'port': port, 'state': 'listening'} for port in sorted(current)]
+                    state['portsVerified'] = True
+                    return
+            except (OSError, ValueError, IndexError):
+                pass
+            ports_ok = False
+            state['ports'], state['portsVerified'] = [], False
+
         def stop(reason):
-            nonlocal stop_reason, ports_ok
+            nonlocal stop_reason
             if stop_reason:
                 return
             stop_reason, state['status'] = reason, 'stopping'
-            try:
-                known_ports.update(task_ports(child.pid))
-            except OSError:
-                ports_ok = False
+            update_ports()
             publish()
             # Until waitpid reaps this child its PID cannot identify a reused process group.
             if child.poll() is None:
@@ -164,10 +176,13 @@ def main():
             state.update({'status': status, 'exitCode': code, 'endedAt': int(time.time() * 1000)})
             try:
                 listening = set(tcp_listeners().values())
-            except OSError:
+            except (OSError, ValueError, IndexError):
                 ports_ok, listening = False, set()
-            state['ports'] = [{'port': port, 'state': ('listening' if port in listening else 'closed') if ports_ok else 'unverified'}
-                              for port in sorted(known_ports)]
+            if len(known_ports) > 256:
+                state['ports'], ports_ok = [], False
+            else:
+                state['ports'] = [{'port': port, 'state': ('listening' if port in listening else 'closed') if ports_ok else 'unverified'}
+                                  for port in sorted(known_ports)]
             state['portsVerified'] = ports_ok
             publish()
 
@@ -243,6 +258,8 @@ def main():
                                 finish(stop_reason or ('completed' if code == 0 else 'failed'), code)
                         elif action != 'snapshot':
                             raise RuntimeError('identity: unsupported task control action')
+                        elif state['status'] == 'running':
+                            update_ports()
                         publish()
                         peer.settimeout(0.5)
                         peer.sendall(json.dumps(state, separators=(',', ':'), ensure_ascii=False).encode() + b'\n')
@@ -271,10 +288,7 @@ def main():
                     finish(stop_reason or ('completed' if code == 0 else 'failed'), code)
                     break
             if now - last_save >= 0.1:
-                try:
-                    known_ports.update(task_ports(child.pid))
-                except OSError:
-                    ports_ok = False
+                update_ports()
                 publish()
                 last_save = now
     finally:
