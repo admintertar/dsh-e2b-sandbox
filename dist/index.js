@@ -27941,6 +27941,7 @@ const RECORD_FIELDS = /* @__PURE__ */ new Set([
 	"kind",
 	"cwd",
 	"identity",
+	"launchPid",
 	"sdkCommandDigest",
 	"startedAt",
 	"endedAt",
@@ -28039,9 +28040,12 @@ function nonce(value) {
 function timestamp(value, label) {
 	if (!Number.isSafeInteger(value) || value < 0) throw new TaskIdentityError(`Invalid task ${label}`);
 }
+function validatePid(pid) {
+	if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0 || pid > 2147483647) throw new TaskIdentityError("Invalid process identity");
+}
 function processIdentity(value) {
 	if (!object$1(value) || !onlyFields(value, IDENTITY_FIELDS)) throw new TaskIdentityError("Invalid process identity");
-	if (!Number.isSafeInteger(value.pid) || value.pid <= 0 || value.pid > 2147483647) throw new TaskIdentityError("Invalid process identity");
+	validatePid(value.pid);
 	uuid(value.bootId, "boot identifier");
 	if (typeof value.startTicks !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value.startTicks)) throw new TaskIdentityError("Invalid process start time");
 	if (!Number.isSafeInteger(value.uid) || value.uid < 0 || value.uid > 4294967295) throw new TaskIdentityError("Invalid process identity");
@@ -28066,6 +28070,10 @@ function validateRecord(value) {
 	if (value.cwd !== void 0) absoluteCwd(value.cwd, "cwd");
 	if (value.identity !== void 0) processIdentity(value.identity);
 	if (value.sdkCommandDigest !== void 0) digest(value.sdkCommandDigest, "SDK command digest");
+	if (value.launchPid !== void 0) {
+		validatePid(value.launchPid);
+		if (!value.sdkCommandDigest || value.identity && value.identity.pid !== value.launchPid) throw new TaskIdentityError("Inconsistent SDK launch identity");
+	}
 	timestamp(value.startedAt, "start time");
 	if (value.endedAt !== void 0) {
 		timestamp(value.endedAt, "end time");
@@ -28097,6 +28105,7 @@ function validateRecord(value) {
 		taskTimeoutMs: value.taskTimeoutMs,
 		kind: "command",
 		...value.cwd === void 0 ? {} : { cwd: value.cwd },
+		...value.launchPid === void 0 ? {} : { launchPid: value.launchPid },
 		...value.identity === void 0 ? {} : { identity: { ...value.identity } },
 		...value.sdkCommandDigest === void 0 ? {} : { sdkCommandDigest: value.sdkCommandDigest },
 		startedAt: value.startedAt,
@@ -28148,10 +28157,10 @@ function verifySnapshot(recordValue, snapshotValue) {
 	const snapshot = snapshotValue;
 	if (record.owner !== snapshot.owner || record.sessionId !== snapshot.sessionId || record.taskId !== snapshot.taskId || record.nonce !== snapshot.nonce || record.connection !== snapshot.connection || record.sandboxId !== snapshot.sandboxId || record.commandDigest !== snapshot.commandDigest || record.kind !== snapshot.kind || record.stdinEnabled !== snapshot.stdinEnabled || record.taskTimeoutMs !== snapshot.taskTimeoutMs) throw new TaskIdentityError("Runner task binding does not match the host record");
 	if (record.requestedCwd !== void 0 && posix.resolve(record.requestedCwd) !== posix.resolve(snapshot.cwd)) throw new TaskIdentityError("Runner cwd does not match the requested cwd");
-	if (record.cwd === void 0 && record.identity === void 0) return;
-	if (record.cwd !== snapshot.cwd || !record.identity || record.startedAt !== snapshot.startedAt || record.identity.pid !== snapshot.identity.pid || record.identity.bootId !== snapshot.identity.bootId || record.identity.startTicks !== snapshot.identity.startTicks || record.identity.uid !== snapshot.identity.uid || record.identity.executable !== snapshot.identity.executable || record.identity.cmdlineDigest !== snapshot.identity.cmdlineDigest) throw new TaskIdentityError("Runner process identity does not match the host record");
-	if (record.sdkCommandDigest !== void 0 && snapshot.sdkCommandDigest !== void 0 && record.sdkCommandDigest !== snapshot.sdkCommandDigest) throw new TaskIdentityError("Runner SDK command identity does not match the host record");
-	if (record.sdkCommandDigest !== void 0 && snapshot.sdkCommandDigest === void 0 && (snapshot.status === "running" || snapshot.status === "stopping")) throw new TaskIdentityError("Runner omitted the SDK command identity");
+	if (record.launchPid !== void 0 && record.launchPid !== snapshot.identity.pid) throw new TaskIdentityError("Runner PID does not match its SDK launch");
+	if (record.sdkCommandDigest !== void 0 && record.sdkCommandDigest !== snapshot.sdkCommandDigest && (snapshot.sdkCommandDigest !== void 0 || snapshot.status === "running" || snapshot.status === "stopping")) throw new TaskIdentityError("Runner SDK command identity does not match the host record");
+	if (record.identity === void 0) return;
+	if (record.cwd !== snapshot.cwd || record.startedAt !== snapshot.startedAt || record.identity.pid !== snapshot.identity.pid || record.identity.bootId !== snapshot.identity.bootId || record.identity.startTicks !== snapshot.identity.startTicks || record.identity.uid !== snapshot.identity.uid || record.identity.executable !== snapshot.identity.executable || record.identity.cmdlineDigest !== snapshot.identity.cmdlineDigest) throw new TaskIdentityError("Runner process identity does not match the host record");
 }
 function projectTask(recordValue, sandboxEndAt, message) {
 	const record = validateRecord(recordValue);
@@ -28333,6 +28342,7 @@ var TaskRegistry = class {
 					"taskTimeoutMs",
 					"kind"
 				].some((key) => existing[key] !== record[key])) throw new TaskIdentityError("Task binding cannot be replaced");
+				if (existing.launchPid !== void 0 && (existing.launchPid !== record.launchPid || existing.sdkCommandDigest !== record.sdkCommandDigest)) throw new TaskIdentityError("SDK launch identity cannot be replaced");
 				if (existing.identity && (existing.cwd !== record.cwd || existing.startedAt !== record.startedAt || Object.entries(existing.identity).some(([field, value]) => record.identity?.[field] !== value) || existing.sdkCommandDigest !== record.sdkCommandDigest)) throw new TaskIdentityError("Registered process identity cannot be replaced");
 			} else await this.makeRoom(record);
 			await this.writeAtomic(target, JSON.stringify(record));
@@ -28573,13 +28583,15 @@ def main():
     if action not in ('snapshot', 'stdin', 'kill') or str(uuid.UUID(spec['taskId'])) != spec['taskId']:
         raise RuntimeError('identity: invalid task control operation or UUID')
     task_fd, state = None, None
-    limit = time.monotonic() + (3 if request.get('starting') else 0.3)
+    limit = time.monotonic() + 0.3
     while True:
         try:
             task_fd, state = read_state(spec['taskId'])
             break
         except FileNotFoundError:
             if time.monotonic() >= limit:
+                if request.get('starting'):
+                    raise RuntimeError('Runner has not published its first snapshot yet')
                 raise RuntimeError('identity: task result is unavailable')
             time.sleep(0.03)
     try:
@@ -28587,7 +28599,8 @@ def main():
             print(json.dumps(state, separators=(',', ':'), ensure_ascii=False), flush=True)
             return
         if not request.get('allowLive'):
-            raise RuntimeError('identity: live task has no matching SDK identity')
+            # A delayed SDK listing grants no access. A later read can retry the binding.
+            raise RuntimeError('Live task has no matching SDK process yet')
         if identity(state['identity']['pid']) != state['identity']:
             raise RuntimeError('identity: runner PID was reused or process identity changed')
         if state['identity']['uid'] != os.geteuid() or state['identity']['executable'] != os.path.realpath(sys.executable):
@@ -28640,6 +28653,14 @@ def main():
             print(json.dumps(value, separators=(',', ':'), ensure_ascii=False), flush=True)
         finally:
             client.close()
+    except (FileNotFoundError, ProcessLookupError, ConnectionRefusedError, ConnectionResetError, BrokenPipeError):
+        # An exit may replace the live snapshot and remove the socket between
+        # read_state and connect. Re-read the result once, never replay input.
+        newer_fd, newer = read_state(spec['taskId'])
+        os.close(newer_fd)
+        if not check_binding(newer, request) or newer['identity'] != state['identity']:
+            raise
+        print(json.dumps(newer, separators=(',', ':'), ensure_ascii=False), flush=True)
     finally:
         os.close(task_fd)
 
@@ -28769,7 +28790,7 @@ def main():
         if child.stdin is not None:
             os.set_blocking(child.stdin.fileno(), False)
         deadline = time.monotonic() + spec['taskTimeoutMs'] / 1000 if spec['taskTimeoutMs'] else None
-        baseline_ports, stop_reason, known_ports, ports_ok = set(tcp_listeners().values()), None, set(), True
+        stop_reason, known_ports, ports_ok = None, set(), True
         ended, last_save = None, 0
 
         def publish():
@@ -28793,7 +28814,6 @@ def main():
                 return
             stop_reason, state['status'] = reason, 'stopping'
             try:
-                known_ports.update(set(tcp_listeners().values()) - baseline_ports)
                 known_ports.update(task_ports(child.pid))
             except OSError:
                 ports_ok = False
@@ -28810,8 +28830,6 @@ def main():
             state.update({'status': status, 'exitCode': code, 'endedAt': int(time.time() * 1000)})
             try:
                 listening = set(tcp_listeners().values())
-                known_ports.update(set(tcp_listeners().values()) - baseline_ports)
-                known_ports.update(task_ports(child.pid))
             except OSError:
                 ports_ok, listening = False, set()
             state['ports'] = [{'port': port, 'state': ('listening' if port in listening else 'closed') if ports_ok else 'unverified'}
@@ -28820,6 +28838,12 @@ def main():
             publish()
 
         publish()
+        # The SDK stream carries just this receipt. A slow start may outlive
+        # the subscriber, in which case the durable file is still authoritative.
+        try:
+            os.write(1, json.dumps(state, separators=(',', ':')).encode() + b'\n')
+        except BrokenPipeError:
+            pass
         while True:
             now = time.monotonic()
             if deadline is not None and now >= deadline and child.poll() is None:
@@ -28910,18 +28934,7 @@ def main():
                 # Drain pipes briefly even if a detached descendant keeps its inherited fd open.
                 active = any(key.data in ('stdout', 'stderr') for key in selector.get_map().values())
                 if not active or time.monotonic() - ended > 0.5:
-                    state.update({'status': stop_reason or ('completed' if code == 0 else 'failed'),
-                                  'exitCode': code, 'endedAt': int(time.time() * 1000)})
-                    try:
-                        listening = set(tcp_listeners().values())
-                        known_ports.update(set(tcp_listeners().values()) - baseline_ports)
-                        known_ports.update(task_ports(child.pid))
-                    except OSError:
-                        ports_ok, listening = False, set()
-                    state['ports'] = [{'port': port, 'state': ('listening' if port in listening else 'closed') if ports_ok else 'unverified'}
-                                      for port in sorted(known_ports)]
-                    state['portsVerified'] = ports_ok
-                    publish()
+                    finish(stop_reason or ('completed' if code == 0 else 'failed'), code)
                     break
             if now - last_save >= 0.1:
                 try:
@@ -28961,6 +28974,7 @@ const MARKERS = {
 	commandDigest: "DSH_E2B_TASK_COMMAND"
 };
 const MAX_FRAME = 196608;
+const START_RECEIPT_MS = 1e3;
 function sha256(value) {
 	return createHash("sha256").update(value).digest("hex");
 }
@@ -29098,27 +29112,42 @@ var TaskProcess = class {
 			envs: markers(spec),
 			cwd: spec.requestedCwd
 		});
-		await handle.disconnect();
-		signal.throwIfAborted();
-		if (!guard()) throw new Error("authorization changed");
-		const sdkCommandDigest = sdkDigest(command);
-		const snapshot = await this.inspectRecord({
-			...record,
-			sdkCommandDigest
-		}, "snapshot", void 0, signal, handle.pid, guard);
-		return {
-			cwd: snapshot.cwd,
-			identity: snapshot.identity,
-			sdkCommandDigest,
-			snapshot
-		};
+		try {
+			validatePid(handle.pid);
+			const launch = {
+				launchPid: handle.pid,
+				sdkCommandDigest: sdkDigest(command)
+			};
+			const deadline = performance.now() + START_RECEIPT_MS;
+			while (!handle.stdout.includes("\n") && handle.exitCode === void 0 && performance.now() < deadline) {
+				if (!guard()) throw new Error("authorization changed");
+				await setTimeout$1(20, void 0, { signal });
+			}
+			signal.throwIfAborted();
+			if (!guard()) throw new Error("authorization changed");
+			const end = handle.stdout.indexOf("\n");
+			if (end < 0) {
+				if (handle.exitCode !== void 0) throw new TaskIdentityError("Runner exited before publishing its identity");
+				return launch;
+			}
+			const snapshot = parseSnapshot$1(parseResponse(handle.stdout.slice(0, end)));
+			snapshot.sdkCommandDigest = launch.sdkCommandDigest;
+			verifySnapshot({
+				...record,
+				...launch
+			}, snapshot);
+			return {
+				...launch,
+				snapshot
+			};
+		} finally {
+			await handle.disconnect();
+		}
 	}
-	inspect(record, operation, data, signal, guard = () => true) {
-		return this.inspectRecord(record, operation, data, signal, void 0, guard);
-	}
-	async inspectRecord(value, operation, data, signal, initialPid, guard = () => true) {
+	async inspect(value, operation, data, signal, guard = () => true) {
 		const record = validateRecord(value);
 		if (record.sandboxId !== this.sandbox.sandboxId) throw new TaskIdentityError("Task sandbox selection changed");
+		if (operation !== "snapshot" && (!record.identity || !record.sdkCommandDigest || record.status !== "running")) throw new TaskIdentityError("Task control requires a verified running process");
 		if (operation === "stdin" && (!record.stdinEnabled || data === void 0 || Buffer.byteLength(data) > 16384)) throw new TaskIdentityError("Task stdin is disabled or the input exceeds 16 KiB");
 		signal.throwIfAborted();
 		if (!guard()) throw new Error("authorization changed");
@@ -29133,9 +29162,9 @@ var TaskProcess = class {
 		const process = candidates[0];
 		const digest = record.sdkCommandDigest ?? sdkDigest(pythonCommand(runnerScript, taskSpec(record)));
 		if (process) verifySdkProcess(process, record, digest);
-		if (initialPid !== void 0 && process && process.pid !== initialPid) throw new TaskIdentityError("Started runner PID does not match its SDK handle");
-		if (record.identity && process && record.identity.pid !== process.pid) throw new TaskIdentityError("SDK PID does not match the persisted runner identity");
-		const matchingPid = initialPid ?? process?.pid ?? record.identity?.pid;
+		const pid = record.launchPid ?? record.identity?.pid;
+		if (pid !== void 0 && process && pid !== process.pid) throw new TaskIdentityError("SDK PID does not match the persisted runner identity");
+		const matchingPid = pid ?? process?.pid;
 		signal.throwIfAborted();
 		const request = {
 			spec: taskSpec(record),
@@ -29143,9 +29172,9 @@ var TaskProcess = class {
 			cwd: record.cwd,
 			startedAt: record.identity ? record.startedAt : void 0,
 			pid: matchingPid,
-			allowLive: process !== void 0 || initialPid !== void 0,
-			starting: record.identity === void 0,
-			action: operation,
+			allowLive: process !== void 0,
+			starting: record.identity === void 0 && (record.launchPid !== void 0 || process !== void 0),
+			action: process ? operation : "snapshot",
 			...data === void 0 ? {} : { data }
 		};
 		if (!guard()) throw new Error("authorization changed");
@@ -29153,11 +29182,10 @@ var TaskProcess = class {
 		signal.throwIfAborted();
 		if (!guard()) throw new Error("authorization changed");
 		const snapshot = parseSnapshot$1(parseResponse(result.stdout));
-		if (record.sdkCommandDigest !== void 0) snapshot.sdkCommandDigest = digest;
+		snapshot.sdkCommandDigest = digest;
 		verifySnapshot(record, snapshot);
-		if (record.sdkCommandDigest === void 0) snapshot.sdkCommandDigest = digest;
 		if (matchingPid !== void 0 && snapshot.identity.pid !== matchingPid) throw new TaskIdentityError("SDK process PID does not match runner identity");
-		if ((snapshot.status === "running" || snapshot.status === "stopping") && !process && initialPid === void 0) throw new TaskIdentityError("Live runner has no matching SDK process record");
+		if ((snapshot.status === "running" || snapshot.status === "stopping") && !process) throw new TaskIdentityError("Live runner has no matching SDK process record");
 		return snapshot;
 	}
 	async runHelper(command, signal) {
@@ -29570,14 +29598,14 @@ var BackgroundTaskManager = class {
 				try {
 					this.assertCurrent(context, signal);
 					const started = await createProcess(context.sandbox).start(record, signal, context.isCurrent);
-					verifySnapshot(record, started.snapshot);
-					Object.assign(record, {
-						cwd: started.cwd,
-						identity: started.identity,
-						sdkCommandDigest: started.sdkCommandDigest,
-						startedAt: started.snapshot.startedAt
-					});
-					await this.accept(record, context, started.snapshot, true, signal);
+					record.launchPid = started.launchPid;
+					record.sdkCommandDigest = started.sdkCommandDigest;
+					if (started.snapshot) await this.accept(record, context, started.snapshot, true, signal);
+					else {
+						record.historyGap = true;
+						await this.registry.save(record);
+						this.assertCurrent(context, signal);
+					}
 					return { task: projectTask(record, context.endAt) };
 				} catch (error) {
 					record.status = identityFailure(error) ? "invalid" : "disconnected";
@@ -29755,8 +29783,8 @@ var BackgroundTaskManager = class {
 			};
 		}
 		let cleanup;
-		if (!TERMINAL_TASK_STATES.has(record.status) && (action === "kill" || action === "sendStdin")) {
-			if (action === "sendStdin" && (!record.stdinEnabled || record.status !== "running")) throw new Error("This task is not accepting stdin");
+		if (record.status === "running" && (action === "kill" || action === "sendStdin")) {
+			if (action === "sendStdin" && !record.stdinEnabled) throw new Error("This task is not accepting stdin");
 			this.assertCurrent(context, signal);
 			try {
 				let snapshot = await createProcess(context.sandbox).inspect(record, action === "kill" ? "kill" : "stdin", input, signal, context.isCurrent);
