@@ -155,18 +155,18 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 ## 最新验证记录
 
 - 2026-12-20：拆分 watch 与 xterm surface，补 source disconnect、最后 observer 清理 lease、终端退出码传递和高频输出授权缓存；修复 reconnect lifecycle 时序用例。
-- main2 对远端头 0ef08e7 完成 npm ci、PTY 专项 12 个文件 85 项、全量测试 17 个文件 129 项、typecheck 与 build，全部退出 0。构建更新四个受跟踪 dist 文件，尚需取回并对最终分支头复验。
-- 首轮产物审查发现客户端仍引用外部 xterm 包。客户端打包增加覆盖 @xterm 包及 CSS 子路径的 alwaysBundle 规则，最终 Box 构建将检查 JS/CSS 已内联。
+- main2 对远端头 0ef08e7 曾完成 npm ci、PTY 专项 12 个文件 85 项、全量测试 17 个文件 129 项、typecheck 与 build。构建更新四个受跟踪 dist 文件。
+- 首轮产物审查发现客户端仍引用外部 xterm 包。客户端打包增加覆盖 @xterm 包及 CSS 子路径的 alwaysBundle 规则，构建产物已确认 JS/CSS 内联。
 - 客户端补齐暂停后的显式重连、终态和退出码保留、旧 lease generation 回放拒绝、迟到 acquire/release 回复保护，以及输入 RPC 串行发送与失效队列取消。PTY source 专项 18 项通过。
 - 本机重新运行 PTY/Remote/lifecycle 专项 12 个文件、97 项通过，npm run typecheck 与 git diff --check 通过。
-- 生产源码最大 370 行，测试文件最大 496 行。最终 Box 复验、dist 无漂移与 Desktop 真实验收仍待完成。
+- 生产源码最大 370 行，测试文件最大 496 行。最终 Box 复验通过并确认 dist 无漂移。Desktop 真实验收待 FIFO。
 
 ### main2 产物验证
 
-- 源码输入为远端分支 2b59a1d8ab01a1de5e7e4ad14ecaa7d08f93d86c。npm ci、PTY 专项 12 个文件 97 项、全量 npm test 17 个文件 141 项、npm run typecheck 和 npm run build 均退出 0。
+- 最终源码输入为远端分支 5d8bc58c6a33fc4913ac271b68f929f288c28bb2。main2 再次执行 npm ci、PTY 专项 12 个文件 97 项、全量 npm test 17 个文件 141 项、npm run typecheck 和 npm run build，全部退出 0。
 - dist/client.js 为 729328 字节，包含 xterm JS 与 CSS，外部 xterm require 检查通过。
 - 四个受跟踪 dist 文件通过 Box read_file 分片取回。压缩归档及各文件 SHA-256 均已在本机核对，git diff --check 通过。
-- 最终远端分支头将在提交产物后由 main2 重跑同一套命令，并执行 git diff --exit-code -- dist。复验结果记录在 Issue #6 的 Box 完成评论。
+- build 后 `git diff --exit-code HEAD -- dist` 通过，四个文件 SHA-256 与已提交产物一致。验证日志保留于 main2 `/workspace/evidence/issue-6-8a0c6e8b/final-5d8bc58/`。
 
 | 产物 | SHA-256 |
 | --- | --- |
@@ -184,14 +184,21 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 | 3 独占输入租约 | 未验证 | 第二写入者拒绝、代际、迟到 acquire/release/send、串行字节与只读取消专项通过 | Desktop 接管/交还、只读观察、关闭页面保留 PTY |
 | 4 生命周期清理 | 未验证 | pause/resume/destroy/dispose、selection/credential fencing 与既有命令回归通过 | 真实暂停/恢复及切换后旧连接失效 |
 | 5 Remote 与 UI | 未验证 | 字节序、heartbeat、close、重连、全部 UI 状态 harness 通过 | Desktop 状态可见性与真实 Remote 传输 |
-| 6 模块边界与兼容 | 通过 | 生产最大 370 行、测试最大 496 行，typecheck/build、141 项回归通过 | 最终产物无漂移复验 |
+| 6 模块边界与兼容 | 通过 | 生产最大 370 行、测试最大 496 行，typecheck/build、141 项回归通过，最终 dist 无漂移 | Desktop 真实会话仍待验收 |
+
+### 早期装饰器 SyntaxError 证据
+
+- 当前保留的 Box 专项和全量测试日志都是通过结果。没有找到首轮 SyntaxError 错误输出，因此无法从证据确认用户指出的三个 SyntaxError 各自对应哪个测试文件和行号。
+- Git 历史可核实当时 `decorators.ts:9` 的转换器只匹配 `panel-remote.ts`，没有处理新加入的 `pty-remote.ts`。该模块首个 `@Remote` 位于 `src/pty-remote.ts:34`。直接测试导入点为 `test/pty-remote.test.ts:10`。
+- `test/runtime.test.ts:6`、`test/panel-lifecycle.test.ts:6` 与 `test/credential-refs.test.ts:3` 通过 `src/index.ts` 间接加载 `pty-remote.ts`。它们是可能受同一 decorator transform 缺口影响的导入入口，现有日志没有证明它们就是那三个报错测试。
+- 该根因已通过让 `decorators.ts` 同时转换 `pty-remote.ts` 修复；当前上述 4 个 Remote/runtime/lifecycle/credential 套件及 17 个文件全量测试均通过。
 
 ## 交接结论
 
-- 实现验证输入  2b59a1d8ab01a1de5e7e4ad14ecaa7d08f93d86c
+- Box 与 Desktop 验收版本  5d8bc58c6a33fc4913ac271b68f929f288c28bb2
 - 远端分支  codex/issue-6-8a0c6e8b
 - Draft PR  Desktop 真实验收完成后交接
-- Box 机器和验证输入  main2，远端分支 2b59a1d8ab01a1de5e7e4ad14ecaa7d08f93d86c
+- Box 机器和验证输入  main2，远端分支 5d8bc58c6a33fc4913ac271b68f929f288c28bb2
 - 测试和构建结果  本机专项 97 项与 typecheck 通过，main2 npm ci、专项 97 项、全量 141 项、typecheck/build 和 xterm bundle 检查通过
 - 需求矩阵结论  目标 1–5 的真实 Desktop 场景未验证，目标 6 通过；各项自动化证据见上表
-- 未验证项和下一步  提交 dist 后在 main2 复验最终远端头、确认 dist 无漂移、保存证据并释放，随后由本执行会话进入 Desktop FIFO
+- 未验证项和下一步  桌面多 PTY、中文/粘贴/ANSI/Ctrl+C/resize、超过 60 秒、断线恢复、接管/交还、失效、暂停和过期真实交互待 Desktop FIFO。早期三个 SyntaxError 的实际测试文件归属缺少原始日志，现仅能核实装饰器根因位置。
