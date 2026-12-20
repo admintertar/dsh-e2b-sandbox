@@ -28005,6 +28005,7 @@ var SandboxLifecycle = class {
 // src/runtime/service-errors.ts
 function serviceFailure(error, redact, operation) {
 	const safe = redact(error);
+	if (isMissingSandbox(error)) return safe;
 	const status = error?.statusCode ?? error?.status;
 	const message = safe.message;
 	let kind;
