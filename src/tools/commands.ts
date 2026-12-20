@@ -25,6 +25,7 @@ export function registerCommandTools(register: ToolRegistrar, runtime: SandboxRu
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
     host: 'independent',
+    isConcurrencySafe: () => true,
     timeoutMs: 120_000,
     async execute(args, exec) {
       if (args.cwd !== undefined && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(['cwd must be an absolute path inside the sandbox'])

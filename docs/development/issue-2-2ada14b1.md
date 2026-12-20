@@ -18,10 +18,10 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 分片 stdout/stderr、中文、未换行半行及结束前错误输出可见 | `e2b_run_command` → E2B 命令句柄回调 → Remote command stream → 会话面板详情 | 运行中首个分片可见；stdout/stderr 顺序、UTF-8 字符和半行保持；最终显示真实退出码、错误尾部及准确截断状态 | 只有工具结束后才显示，中文替换字符，丢失尾部错误、退出码或截断状态不准确 | Box SHA `a7fb8f6` 的命令输出、运行时、Remote/client 专项 49/49 和全量测试 76/76 通过，输出缓冲和 Remote 分别有单测；无真实 SDK 字节流/Host 首帧验证 | 未验证（实现和自动化测试通过，真实 SDK/Host/UI 可见性未验证） |
-| 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行；真实服务检查命令子进程 | A 的取消使 B、其子进程或沙箱失效；关闭详情 kill 命令 | Box SHA `a7fb8f6` 的运行时命令、Remote/client 和面板生命周期专项 49/49 通过；无真实配置，未测远端 A/B 和 shell 子进程 | 未验证（mock 覆盖通过，真实服务和进程树未验证） |
-| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别前置或内部缺片，字符级裁剪有独立标记；撤权后结束订阅且不再下发；过期选择的命令不能更新缓存、回传输出或通过 Stop 操作 | 重开空白或遗漏缺片提示；撤权后仍能看或停；切换选择后旧调用污染新选择状态 | Box SHA `a7fb8f6` 的输出 store、Remote 授权和旧选择专项通过；无真实 Host/客户端组件重开与撤权操作验证 | 未验证（自动化分层覆盖通过，真实 UI/Remote 时序未验证） |
-| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 `CommandHandle` 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲各有明确上限和高输出断言；stdout 单独输出仍保留旧容量，失败保留 stderr 尾部；注明未知的最大入站分片与瞬时 RSS | 只限制 Remote 快照或工具返回，而 SDK 私有累积、插件历史或订阅对象仍随输出/订阅数量增长 | Box SHA `a7fb8f6` 的输出容量专项、`npm test`、typecheck、build 通过；模块模拟 25.6 MB 输入时常驻逻辑上界 40,960,000 UTF-16 单元。无真实 SDK 实例或进程 RSS 测量 | 未验证（缓存上限和构建验证通过，真实 SDK/RSS 峰值未验证） |
+| 1 | 分片 stdout/stderr、中文、未换行半行及结束前错误输出可见 | `e2b_run_command` → E2B 命令句柄回调 → Remote command stream → 会话面板详情 | 运行中首个分片可见；stdout/stderr 顺序、UTF-8 字符和半行保持；最终显示真实退出码、错误尾部及准确截断状态 | 只有工具结束后才显示，中文替换字符，丢失尾部错误、退出码或截断状态不准确 | Box SHA `a7fb8f6` 的命令输出、运行时、Remote/client 专项 49/49 和全量测试 76/76 通过，输出缓冲和 Remote 分别有单测；无真实 SDK 字节流/Host 首帧验证 | 未通过（真实 DSH 中 B 的错误尾部、退出码和部分中文输出可见，A/B 未并行） |
+| 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行；真实服务检查命令子进程 | A 的取消使 B、其子进程或沙箱失效；关闭详情 kill 命令 | Box SHA `a7fb8f6` 的运行时命令、Remote/client 和面板生命周期专项 49/49 通过；无真实配置，未测远端 A/B 和 shell 子进程 | 未通过（真实 DSH 中 A 超时后 B 才启动，未点击 Stop，停止隔离仍未验证） |
+| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别前置或内部缺片，字符级裁剪有独立标记；撤权后结束订阅且不再下发；过期选择的命令不能更新缓存、回传输出或通过 Stop 操作 | 重开空白或遗漏缺片提示；撤权后仍能看或停；切换选择后旧调用污染新选择状态 | Box SHA `a7fb8f6` 的输出 store、Remote 授权和旧选择专项通过；无真实 Host/客户端组件重开与撤权操作验证 | 未通过（重开缺片提示已观察到，授权撤销和选择切换时序未完成） |
+| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 `CommandHandle` 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲各有明确上限和高输出断言；stdout 单独输出仍保留旧容量，失败保留 stderr 尾部；注明未知的最大入站分片与瞬时 RSS | 只限制 Remote 快照或工具返回，而 SDK 私有累积、插件历史或订阅对象仍随输出/订阅数量增长 | Box SHA `a7fb8f6` 的输出容量专项、`npm test`、typecheck、build 通过；模块模拟 25.6 MB 输入时常驻逻辑上界 40,960,000 UTF-16 单元。无真实 SDK 实例或进程 RSS 测量 | 未验证（未完成 SDK/缓存内存真实观测） |
 
 ## 起始审计（提交开发文档时）
 
@@ -189,3 +189,13 @@ E2B 沙箱                                                    ①
 - 当前已运行测试和构建  `main1 在 a7fb8f6 上专项 49/49、npm test 76/76、typecheck、build 通过；build 后 dist 无漂移。后续仅文档/进度提交未改变这些被测内容`
 - 需求矩阵结论  `自动化测试、缓存上限和构建通过；四个用户目标的真实服务验收未验证，矩阵按项列出证据范围`
 - 未验证项和下一步  `缺少 E2B API key，未测真实 A/B 服务端并行、kill 与 shell 子进程；未实例化 SDK 2.51 CommandHandle 验证字节级 UTF-8；真实 Remote/Host/UI 及本机 Desktop 验收待后续验收`
+
+## Desktop 返修记录
+
+本机 DSH 真实会话在同一 Agent 批次中显示 A/B 命令串行。A 运行至超时后 B 才启动。没有点击 Stop，因此单独停止 A 的目标未验证。授权撤销和切换选择后的旧调用访问也未验证。四项目标结论保留在[验收失败评论](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7879387313)，Issue #2 标签与 #15 执行行已改回返修状态，沿用任务码 2ada14b1 与原分支。
+
+对照 DSH 工具调度包 0.3.0-rc.4，未显式声明并发安全的工具默认归为 exclusive。命令管理器原本分别维护每个命令句柄，A/B 串行由工具管线调度引起。本轮已给 e2b_run_command 声明独立调用可并行，并补注册工具 classifier 断言。
+
+最新 origin/main 为 caa13f180b611edabe942f82ad5ccf3a069a018b。返修分支已合入该主线，并保留 Issue #4 的 lifecycle 管理与 Issue #2 的命令输出、Remote、UI 的功能联合。恢复命令在 selection 校验期间提前登记，Remote stream 取消仅取消订阅，命令 Stop 仍对单个 CommandHandle 执行。真实输出缓存、SDK 累积、授权与进程树行为尚待重验。
+
+当前工作树没有 node_modules。Issue #2 专项、npm test、typecheck、build 和 dist 无漂移均未重跑。当前 dist 是冲突合并时存在的 lifecycle-only 产物，须由 Box 从最终联合源码重新 build。旧 a7fb8f6 的 Box 证据不覆盖本轮源码和 dist。下一步先完成本机轻量差异检查，推送返修候选，再申请 Box 重跑专项、全量测试、typecheck/build 和 dist 核对。修复通过后才重新申请 Desktop 复验。

@@ -20,7 +20,7 @@ describe('session-authorized E2B panel stream', () => {
     await access
     const gateway = ctx.plugin(TypertGatewayService)
     await gateway
-    const manage = vi.fn(async (_session, _sandbox, _selection, _action, _signal, allowed) => {
+    const manage = vi.fn(async (_session, _sandbox, _selection, _action, _timeoutMs, _signal, allowed) => {
       return allowed() ? 'ok' as const : 'stale' as const
     })
     const commandFrame = {
@@ -46,7 +46,7 @@ describe('session-authorized E2B panel stream', () => {
     const request = { namespace: 'e2bSandboxPanel', method: 'watch', args: { sessionId: 'one' }, signal }
     const denied = ctx.typertGateway.stream({ ...request, peer: { principal: { kind: 'guest' }, signal } })
     await expect(denied).rejects.toMatchObject({ code: 'remote-access/denied' })
-    const args = { sessionId: 'one', sandboxId: 'A', selectionId: 'choice', action: 'destroy' }
+    const args = { sessionId: 'one', sandboxId: 'A', selectionId: 'choice', action: 'destroy', timeoutMs: 0 }
     const mutation = { ...request, method: 'manage', args }
     await expect(ctx.typertGateway.invoke({ ...mutation, peer: { principal: { kind: 'guest' }, signal } }))
       .rejects.toMatchObject({ code: 'remote-access/denied' })
@@ -58,6 +58,12 @@ describe('session-authorized E2B panel stream', () => {
     await expect(ctx.typertGateway.invoke({ ...request, method: 'stopCommand', args: commandArgs,
       peer: { principal: { kind: 'guest' }, signal } })).rejects.toMatchObject({ code: 'remote-access/denied' })
     expect(manage).not.toHaveBeenCalled()
+    expect(panelDescriptors[1].parameters[4].acceptsUndefined).toBe(true)
+    await expect(ctx.typertGateway.invoke({ ...mutation,
+      args: { sessionId: 'one', sandboxId: 'A', selectionId: 'choice', action: 'pause' },
+      peer: { principal: { kind: 'owner' }, signal },
+    })).resolves.toBe('ok')
+    expect(manage).toHaveBeenLastCalledWith('one', 'A', 'choice', 'pause', 0, expect.any(AbortSignal), expect.any(Function))
     // Bridge the real Client Remote and Host Gateway in memory, without a WebSocket.
     const client = new Context()
     const clientRegistry = client.plugin(TypertRegistry)
@@ -83,8 +89,8 @@ describe('session-authorized E2B panel stream', () => {
     const clientService = client.plugin(clientGateway)
     await clientService
     const unmount = await client.remote.$mount({ package: 'dsh-e2b-sandbox', descriptors: panelDescriptors })
-    await expect(client.remote.e2bSandboxPanel.manage('one', 'A', 'choice', 'pause', signal)).resolves.toEqual({ ok: true, value: 'ok' })
-    expect(manage).toHaveBeenCalledWith('one', 'A', 'choice', 'pause', expect.any(AbortSignal), expect.any(Function))
+    await expect(client.remote.e2bSandboxPanel.manage('one', 'A', 'choice', 'pause', 0, signal)).resolves.toEqual({ ok: true, value: 'ok' })
+    expect(manage).toHaveBeenCalledWith('one', 'A', 'choice', 'pause', 0, expect.any(AbortSignal), expect.any(Function))
     await expect(client.remote.e2bSandboxPanel.stopCommand('one', 'A', 'choice', 'command', signal))
       .resolves.toEqual({ ok: true, value: 'ok' })
     const commandFrames = client.remote.e2bSandboxPanel.watchCommand('one', 'A', 'choice', 'command', signal)[Symbol.asyncIterator]()
@@ -178,5 +184,23 @@ describe('session-authorized E2B panel stream', () => {
   it('rejects malformed session IDs', () => {
     const codec = panelDescriptor.parameters[0].codec
     expect(() => codec.create().parse({})).toThrow()
+  })
+
+  it('validates lifecycle actions and timeout values at the wire boundary', () => {
+    const actionCodec = panelDescriptors[1].parameters[3].codec
+    const timeoutCodec = panelDescriptors[1].parameters[4].codec
+    expect(actionCodec.create().parse('resume')).toBe('resume')
+    expect(actionCodec.create().parse('renew')).toBe('renew')
+    expect(() => actionCodec.create().parse('connect')).toThrow()
+    expect(timeoutCodec.create().parse(0)).toBe(0)
+    expect(timeoutCodec.create().parse(undefined)).toBe(0)
+    expect(timeoutCodec.create().parse(86_400_000)).toBe(86_400_000)
+    expect(timeoutCodec.create().parse(86_400_001)).toBe(86_400_001)
+    for (const value of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, Infinity, '60000']) {
+      expect(() => timeoutCodec.create().parse(value)).toThrow()
+    }
+    for (const value of ['denied', 'rejected', 'offline']) {
+      expect(panelDescriptors[1].result.create().parse(value)).toBe(value)
+    }
   })
 })

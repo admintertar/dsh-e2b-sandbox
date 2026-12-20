@@ -5,7 +5,7 @@ import { RemoteResult } from "@deepseek-ai/dsh-typert-protocol";
 import { FileSystem } from "@deepseek-ai/dsh-fs";
 import { WorkingDirectoryService } from "@deepseek-ai/dsh-working-directory";
 import { Agent } from "@deepseek-ai/dsh-agent";
-import { Sandbox } from "e2b";
+import { CommandExitError, Sandbox } from "e2b";
 import z from "@deepseek-ai/schemastery";
 /** Persistent E2B settings resolved by DSH. */
 interface Config {
@@ -15,6 +15,8 @@ interface Config {
   customDomain: Volatile<string>;
   customTemplate: Volatile<string>;
   customTimeoutMs: Volatile<number>;
+  customTimeoutAction: Volatile<'kill' | 'pause'>;
+  customAutoResume: Volatile<boolean>;
   customApiKeyRef: Volatile<string | undefined>;
   /** Selected API base URL. */
   apiUrl: Volatile<string>;
@@ -24,6 +26,8 @@ interface Config {
   template: Volatile<string>;
   /** Default sandbox timeout in milliseconds. */
   timeoutMs: Volatile<number>;
+  timeoutAction: Volatile<'kill' | 'pause'>;
+  autoResume: Volatile<boolean>;
   /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
   apiKeyRef: Volatile<string | undefined>;
 }
@@ -34,11 +38,15 @@ interface ConfigInput {
   customDomain?: string;
   customTemplate?: string;
   customTimeoutMs?: number;
+  customTimeoutAction?: 'kill' | 'pause';
+  customAutoResume?: boolean;
   customApiKeyRef?: string;
   apiUrl?: string;
   domain?: string;
   template?: string;
   timeoutMs?: number;
+  timeoutAction?: 'kill' | 'pause';
+  autoResume?: boolean;
   apiKeyRef?: string;
 }
 /** DSH schema, with fields that can be edited in the settings page. */
@@ -54,6 +62,10 @@ interface ResolvedConfig {
   readonly template: string;
   /** Default sandbox lifetime in milliseconds. */
   readonly timeoutMs: number;
+  /** Action applied when a newly created sandbox reaches its timeout. */
+  readonly timeoutAction?: 'kill' | 'pause';
+  /** Resume a paused sandbox on incoming requests when supported by the service. */
+  readonly autoResume?: boolean;
   /** Credential reference containing the API key. */
   readonly apiKeyRef: string;
   /** Omitted when this profile already has a saved reference. */
@@ -63,36 +75,6 @@ interface ResolvedConfig {
 declare function readConfig(config: Config): ResolvedConfig;
 /** Validate a current runtime config and normalize the API URL. */
 declare function validateConfig(config: ResolvedConfig): ResolvedConfig;
-interface CommandChunk {
-  /** First output callback represented by this retained chunk. */
-  readonly sequence: number;
-  /** Last output callback represented by this retained chunk. */
-  readonly lastSequence: number;
-  readonly stream: 'stdout' | 'stderr';
-  readonly text: string;
-}
-type CommandStatus = 'running' | 'stopping' | 'done' | 'failed' | 'canceled';
-/** Session-authorized view of one bounded command history. */
-interface CommandSnapshot {
-  readonly sessionId: string;
-  readonly sandboxId: string;
-  readonly selectionId: string;
-  readonly commandId: string;
-  readonly status: CommandStatus;
-  readonly startedAt: number;
-  readonly endedAt?: number;
-  readonly exitCode?: number;
-  readonly firstSequence: number;
-  readonly nextSequence: number;
-  readonly chunks: readonly CommandChunk[];
-  readonly historyTruncated: boolean;
-}
-interface CommandTarget {
-  readonly sessionId: string;
-  readonly sandboxId: string;
-  readonly selectionId: string;
-  readonly commandId: string;
-}
 /** The complete wire shape for one authorized session. */
 interface PanelSandbox {
   readonly sandboxId: string;
@@ -117,91 +99,38 @@ interface PanelActivity {
   readonly endedAt?: number;
   readonly outcome?: 'ok' | 'duplicates';
 }
-interface PanelCommandRef {
-  readonly commandId: string;
-  readonly status: CommandStatus;
-  readonly startedAt: number;
-  readonly endedAt?: number;
-  readonly exitCode?: number;
-  readonly historyTruncated: boolean;
-}
 interface PanelSnapshot {
   readonly version: number;
   readonly sessionId: string;
   readonly sandbox: PanelSandbox | null;
   readonly activities: readonly PanelActivity[];
-  readonly commands: readonly PanelCommandRef[];
 }
 /** Stores public metadata separately from the runtime's authorized handles. */
 declare class PanelState {
   private readonly sessions;
   private revision;
-  private commandSnapshots;
-  setCommandSnapshotProvider(provider: (id: string, selectionId?: string) => readonly PanelCommandRef[]): void;
   snapshot(sessionId: string): PanelSnapshot;
   subscribe(id: string, listener: () => void): () => void;
   select(id: string, sandbox: PanelSandbox | null): void;
   /** Keep all concurrent calls, and only the most recent short-lived result. */
   start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId' | 'commandPreview'>): (status: Exclude<PanelActivity["status"], "running">, outcome?: PanelActivity["outcome"]) => void;
   clear(id: string): void;
-  refresh(id: string): void;
   dispose(): void;
   private clearResult;
   private session;
   private changed;
   private release;
 }
-type PanelAction = 'pause' | 'destroy';
-type PanelResult = 'ok' | 'stale' | 'failed' | 'busy';
-type CommandStopResult = 'ok' | 'pending' | 'finished' | 'stale' | 'failed';
+type PanelAction = 'pause' | 'resume' | 'renew' | 'destroy';
+type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 'offline';
 interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
-  manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
-  watchCommand(sessionId: string, sandboxId: string, selectionId: string, commandId: string, signal: AbortSignal): AsyncIterable<CommandSnapshot>;
-  stopCommand(sessionId: string, sandboxId: string, selectionId: string, commandId: string, signal: AbortSignal): Promise<RemoteResult<CommandStopResult>>;
+  manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceMap {
     e2bSandboxPanel: PanelRemote;
   }
-}
-/** Keeps a recent, ordered output window. Slow or disconnected readers never buffer frames. */
-declare class CommandOutputStore {
-  private readonly entries;
-  private changeListener;
-  onChange(listener: (sessionId: string) => void): void;
-  begin(target: CommandTarget): CommandSnapshot;
-  append(target: CommandTarget, stream: CommandChunk['stream'], text: string): void;
-  status(target: CommandTarget, status: CommandStatus, exitCode?: number): void;
-  snapshot(target: CommandTarget): CommandSnapshot | undefined;
-  list(sessionId: string, selectionId?: string): CommandSnapshot[];
-  summaries(sessionId: string, selectionId?: string): {
-    commandId: string;
-    status: CommandStatus;
-    startedAt: number;
-    endedAt: number | undefined;
-    exitCode: number | undefined;
-    historyTruncated: boolean;
-  }[];
-  summary(sessionId: string, selectionId: string, commandId: string): {
-    status: CommandStatus;
-    historyTruncated: boolean;
-  } | undefined;
-  watch(target: CommandTarget, signal: AbortSignal): AsyncGenerator<CommandSnapshot>;
-  clearSession(sessionId: string): void;
-  clearOtherSelections(sessionId: string, selectionId: string): void;
-  private removeCompleted;
-  private removeOldestCompleted;
-  private count;
-  private addChars;
-  private trimStream;
-  private dropChunk;
-  private delete;
-  private remove;
-  private changed;
-  private notify;
-  private snapshotEntry;
-  private key;
 }
 /** The only sandbox metadata projected into Agent results. */
 interface SandboxView {
@@ -214,13 +143,10 @@ interface SandboxView {
 declare class SandboxRuntime extends Service {
   private readonly config;
   readonly panel: PanelState;
-  readonly commandOutput: CommandOutputStore;
-  private readonly commands;
   private readonly selections;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
-  /** Serialize panel lifecycle actions per remote sandbox. */
-  private readonly management;
+  private readonly lifecycle;
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private revalidate;
@@ -237,28 +163,18 @@ declare class SandboxRuntime extends Service {
   private selection;
   private resolveSelection;
   selected(agent: Agent, signal: AbortSignal): Promise<Sandbox>;
-  getInfo(sandboxId: string, signal: AbortSignal, expectedConnection?: string): Promise<SandboxView>;
-  /** A lost lifecycle response gives no assurance about the remote resource. */
-  private lifecycleFailure;
+  private afterRequest;
+  /** Recheck the public state after requests that can wake a paused selection. */
+  withSelected<T>(agent: Agent, signal: AbortSignal, request: (sandbox: Sandbox) => Promise<T>): Promise<T>;
+  getInfo(sandboxId: string, signal: AbortSignal, expectedConnection?: string, allowDuringLifecycle?: boolean): Promise<SandboxView>;
   pause(agent: Agent, signal: AbortSignal): Promise<boolean>;
-  private changeState;
-  /** Connecting a paused sandbox refreshes its data-plane credentials. */
   resume(agent: Agent, signal: AbortSignal): Promise<SandboxView>;
-  /** Forget every local selection referring to a deleted resource. */
+  renew(agent: Agent, timeoutMs: number, signal: AbortSignal): Promise<SandboxView>;
   destroy(agent: Agent, signal: AbortSignal): Promise<boolean>;
-  /** Perform a panel lifecycle action only against the exact session selection shown to the user. */
-  manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, signal: AbortSignal, allowed: () => boolean): Promise<PanelResult>;
-  /** Run one independently stoppable process and publish bounded output while it runs. */
-  run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, commandId?: string): Promise<{
-    exitCode: number;
-    stdout: string;
-    stderr: string;
-    truncated: boolean;
-  }>;
-  stopCommand(sessionId: string, sandboxId: string, selectionId: string, commandId: string, signal: AbortSignal, allowed: () => boolean): Promise<'ok' | 'pending' | 'finished' | 'stale' | 'failed'>;
-  watchCommand(target: CommandTarget, signal: AbortSignal, allowed: () => boolean): AsyncIterable<CommandSnapshot>;
-  isTargetSelected(target: CommandTarget): boolean;
-  private stopSessionCommands;
+  /** Keep existing direct callers compatible with the original no-duration actions. */
+  manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutOrSignal: number | AbortSignal, signalOrAllowed: AbortSignal | (() => boolean), maybeAllowed?: () => boolean): Promise<PanelResult>;
+  /** The SDK throws on non-zero process exits. Preserve exit status and both output streams. */
+  run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal): Promise<import("e2b").CommandResult | CommandExitError>;
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
   dispose(): void;
 }

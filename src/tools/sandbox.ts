@@ -60,6 +60,15 @@ export function registerSandboxTools(register: ToolRegistrar, runtime: SandboxRu
     async execute(_args, exec) { return sandboxView(await runtime.resume(requireAgent(exec), exec.signal)) },
   }))
   register(defineTool({
+    name: 'e2b_renew_sandbox',
+    description: 'Extend the selected sandbox lifetime from now and return the service-confirmed expiry. Check the current expiry before choosing a duration because a shorter duration can shorten the remaining lifetime.',
+    parameters: { timeout_ms: { type: 'number', required: true, description: 'Total lifetime from now in milliseconds, as an integer of at least 1000. This may shorten the current remaining lifetime. Service account limits apply.' } },
+    output: { schema: RESULT_OBJECT, render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }] },
+    host: 'independent',
+    timeoutMs: 60_000,
+    async execute(args, exec) { return sandboxView(await runtime.renew(requireAgent(exec), args.timeout_ms, exec.signal)) },
+  }))
+  register(defineTool({
     name: 'e2b_destroy_sandbox',
     description: 'Permanently destroy the sandbox selected in this session.',
     parameters: {},

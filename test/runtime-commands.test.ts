@@ -46,6 +46,34 @@ it('runs two commands independently and stops only the selected handle', async (
   expect(output.snapshot(second)?.status).toBe('done')
 })
 
+it('keeps a command running when its output watcher closes', async () => {
+  const output = new CommandOutputStore()
+  const manager = new CommandManager(output)
+  const wait = Promise.withResolvers<{ exitCode: number; stdout: string; stderr: string }>()
+  const kill = vi.fn(async () => true)
+  let onStdout!: (text: string) => void
+  const sandbox = { commands: { async start(_command: string, options: { onStdout(text: string): void }) {
+    onStdout = options.onStdout
+    return { _stdout: '', _stderr: '', kill, wait: () => wait.promise }
+  } } } as unknown as Sandbox
+  const target: CommandTarget = { sessionId: 's', sandboxId: 'A', selectionId: 'sel', commandId: 'watcher-detach' }
+  const command = manager.run(sandbox, target, 'A', undefined, new AbortController().signal, () => true,
+    error => error instanceof Error ? error : new Error(String(error)))
+  await vi.waitFor(() => expect(onStdout).toBeDefined())
+  const controller = new AbortController()
+  const watcher = manager.watch(target, controller.signal, () => true, () => true)[Symbol.asyncIterator]()
+  expect((await watcher.next()).value?.status).toBe('running')
+
+  controller.abort()
+  await watcher.next()
+  onStdout('still running after details close')
+  expect(output.snapshot(target)?.chunks[0].text).toBe('still running after details close')
+  expect(kill).not.toHaveBeenCalled()
+
+  wait.resolve({ exitCode: 0, stdout: '', stderr: '' })
+  await expect(command).resolves.toMatchObject({ exitCode: 0 })
+})
+
 it('waits for a command handle before stopping a process that is still starting', async () => {
   const output = new CommandOutputStore()
   const manager = new CommandManager(output)

@@ -13,6 +13,8 @@ export interface Config {
   customDomain: Volatile<string>
   customTemplate: Volatile<string>
   customTimeoutMs: Volatile<number>
+  customTimeoutAction: Volatile<'kill' | 'pause'>
+  customAutoResume: Volatile<boolean>
   customApiKeyRef: Volatile<string | undefined>
   /** Selected API base URL. */
   apiUrl: Volatile<string>
@@ -22,6 +24,8 @@ export interface Config {
   template: Volatile<string>
   /** Default sandbox timeout in milliseconds. */
   timeoutMs: Volatile<number>
+  timeoutAction: Volatile<'kill' | 'pause'>
+  autoResume: Volatile<boolean>
   /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
   apiKeyRef: Volatile<string | undefined>
 }
@@ -33,11 +37,15 @@ interface ConfigInput {
   customDomain?: string
   customTemplate?: string
   customTimeoutMs?: number
+  customTimeoutAction?: 'kill' | 'pause'
+  customAutoResume?: boolean
   customApiKeyRef?: string
   apiUrl?: string
   domain?: string
   template?: string
   timeoutMs?: number
+  timeoutAction?: 'kill' | 'pause'
+  autoResume?: boolean
   apiKeyRef?: string
 }
 
@@ -48,11 +56,15 @@ export const Config: z<ConfigInput, Config> = z.object({
   customDomain: z.string().default('e2b.app').volatile(),
   customTemplate: z.string().default('base').volatile(),
   customTimeoutMs: z.number().step(1).min(1000).default(300_000).volatile(),
+  customTimeoutAction: z.union(['kill', 'pause']).default('kill').volatile(),
+  customAutoResume: z.boolean().default(false).volatile(),
   customApiKeyRef: z.string().role('credential-ref').volatile(),
   apiUrl: z.string().default('https://api.cn-hangzhou.sandbox.aliyuncs.com').volatile(),
   domain: z.string().default('cn-hangzhou.sandbox.aliyuncs.com').volatile(),
   template: z.string().default('code-interpreter-v1').volatile(),
   timeoutMs: z.number().step(1).min(1000).default(300_000).volatile(),
+  timeoutAction: z.union(['kill', 'pause']).default('kill').volatile(),
+  autoResume: z.boolean().default(false).volatile(),
   apiKeyRef: z.string().role('credential-ref').volatile(),
 })
 
@@ -67,6 +79,10 @@ export interface ResolvedConfig {
   readonly template: string
   /** Default sandbox lifetime in milliseconds. */
   readonly timeoutMs: number
+  /** Action applied when a newly created sandbox reaches its timeout. */
+  readonly timeoutAction?: 'kill' | 'pause'
+  /** Resume a paused sandbox on incoming requests when supported by the service. */
+  readonly autoResume?: boolean
   /** Credential reference containing the API key. */
   readonly apiKeyRef: string
   /** Omitted when this profile already has a saved reference. */
@@ -83,6 +99,7 @@ export function readConfig(config: Config): ResolvedConfig {
     return {
       provider: 'custom', apiUrl: config.customApiUrl.get(), domain: config.customDomain.get(),
       template: config.customTemplate.get(), timeoutMs: config.customTimeoutMs.get(),
+      timeoutAction: config.customTimeoutAction?.get() ?? 'kill', autoResume: config.customAutoResume?.get() ?? false,
       ...credentialRefs('custom', refs),
     }
   }
@@ -95,6 +112,7 @@ export function readConfig(config: Config): ResolvedConfig {
     provider: 'aliyun', apiUrl, domain,
     template: config.template.get(),
     timeoutMs: config.timeoutMs.get(),
+    timeoutAction: config.timeoutAction?.get() ?? 'kill', autoResume: config.autoResume?.get() ?? false,
     ...credentialRefs('aliyun', refs),
   }
 }
@@ -117,6 +135,17 @@ export function validateConfig(config: ResolvedConfig): ResolvedConfig {
   if (!Number.isSafeInteger(config.timeoutMs) || config.timeoutMs < 1_000) {
     throw new Error(`${PLUGIN_ID}: timeoutMs must be an integer of at least 1000`)
   }
+  const timeoutAction = config.timeoutAction === undefined ? 'kill' : config.timeoutAction
+  const autoResume = config.autoResume === undefined ? false : config.autoResume
+  if (timeoutAction !== 'kill' && timeoutAction !== 'pause') {
+    throw new Error(`${PLUGIN_ID}: timeoutAction must be kill or pause`)
+  }
+  if (typeof autoResume !== 'boolean') {
+    throw new Error(`${PLUGIN_ID}: autoResume must be a boolean`)
+  }
+  if (timeoutAction === 'kill' && autoResume) {
+    throw new Error(`${PLUGIN_ID}: autoResume requires timeoutAction pause`)
+  }
   credentialRef(config.apiKeyRef)
-  return { ...config, apiUrl: apiUrl.href.replace(/\/$/u, '') }
+  return { ...config, timeoutAction, autoResume, apiUrl: apiUrl.href.replace(/\/$/u, '') }
 }
