@@ -2,11 +2,11 @@
 
 - 任务码  `2ada14b1`
 - 派发基线  `de2420c10a4af428c26e3912d75345841a59ca27`
-- 当前同步主线  `origin/main` `caa13f180b611edabe942f82ad5ccf3a069a018b`，已合入分支
+- 当前同步主线  `origin/main` `23dd80db918f9462ee0f16ebf4dc624b558d9f76`，已合入分支
 - 分支  `codex/issue-2-2ada14b1`
 - Worktree  `e2b-issue-2-2ada14b1`
 - 执行会话  `执行会话 #2 · 命令实时输出与停止 · 2ada14b1`
-- 文档状态  已暂停。Desktop 第二轮结案为 `inconclusive`，目标一、二通过，目标三、四未验证。原执行会话保留责任，等待调度安排最小补验。
+- 文档状态  开发中。本轮沿用 Desktop 第二轮目标一、二的通过证据，补目标三的真实 Host/Remote 授权与选择代际，以及目标四的真实 SDK 句柄、插件缓存和内存测量。
 
 ## 需求目标
 
@@ -167,6 +167,42 @@ E2B 沙箱                                                    ①
 - 真实 Remote 撤权与选择代际切换、SDK 私有内存和进程 RSS 未完成真实验收。Desktop 观察结果见末尾复验记录。
 
 ## 开发记录
+
+### 本轮目标三、四补证计划
+
+本轮保留原任务码、分支、worktree 和 draft PR #26。已同步最新主线 `23dd80d`，合入内容为流程技能，源码、测试和 dist 与 Box 通过的 `17520bf` 一致。第二轮真实会话目标一、二的结论继续沿用。
+
+| 目标 | 入口与方法 | 本轮通过条件 | 当前状态 |
+| --- | --- | --- | --- |
+| 3 · 撤权 | 真实 DSH 0.3.0-rc.4 Client Remote → Host Gateway → PanelController → SandboxRuntime，使用 guest 的真实 session policy，撤销 binding 后 invalidate | 已打开命令流在空闲撤权或下一输出前结束，新 watch、Stop 和 manage 拒绝，副作用前撤权的在途 Stop 不 kill | 待执行 |
+| 3 · 选择代际 | 真实 SandboxRuntime 重连同一 sandbox ID，观察 selectionId 更新，再经 Remote 访问旧 target | 旧 watcher 结束，旧 target 的读取、Stop 和 manage 失效，旧 callback 不改新选择或缓存，新命令仍可运行 | 待执行 |
+| 4 · SDK 与缓存 | 使用锁定 e2b 2.51.0 的真实 Commands.start 与 CommandHandle，以受控 Connect Transport 逐片输入字节，经 CommandManager 正常回调处理 | SDK 真实 `_stdout/_stderr`、工具结果、Host 保留窗口及慢订阅快照均在逻辑限额内，stderr 尾部、UTF-8 和截断准确 | 待执行 |
+| 4 · 内存观测 | 输入分阶段增长至固定总量，记录每阶段实际保留字符、分片数、采样 heapUsed/RSS、GC 后保留量和最大入站片段 | 记录实际数值、采样间隔及测量边界，区分缓存逻辑上界、采样峰值和入站暂态 | 待执行 |
+
+生产模块沿用现有 `src/runtime/commands.ts`、`src/commands/*` 和 `src/panel-remote.ts`。新增测试限定为真实策略与 SDK 实例缺口，分别放入独立测试文件，并遵守文件行数限制。若观测到生产缺陷，在上述模块内最小修复。重型测试和高输出采样按技能申请 Box，由 Box fetch 本分支最新远端头执行。
+
+撤销某个 Remote peer 的授权后，该 peer 的输出读取和控制按当前策略拒绝。Agent 前台命令由原工具调用持有，继续通过有界缓存完成既有结果契约。切换选择通过 selectionId 同时拒绝旧调用读写，并清理旧输出。测试将分别观察这两个边界。
+
+受控 Transport 提供 SDK 协议字节事件，实际 SDK 处理解码、累积、回调和 wait。测量对象为真实 SDK 与插件实例。云后端传输层的最大分片、真实服务进程树及服务端内存继续以已有证据范围记录。
+
+Desktop 补验保持短消息和实际面板操作，计划在取得 FIFO 名额并明确唤醒后执行。
+
+```text
+专属 DSH 会话
+  短消息  在当前沙箱运行 25 秒，每秒输出一条带序号的中文
+  面板    展开命令详情，确认运行中的新分片
+  短消息  重新连接当前沙箱
+  面板    选择代际更新，旧详情关闭或清空，旧 Stop 失效
+  短消息  输出“新选择可用”
+  面板    新命令输出可读，当前选择仍可用
+
+撤权佐证
+  真实 Client Remote / Host Gateway 的受控 policy 测试
+  授权 → 已打开详情 → 撤销 binding → 旧流结束
+  旧 watch / Stop / manage → denied，SDK 副作用不增加
+```
+
+完成补证后更新本文件、Issue #2 和 #15，向调度申请 Desktop FIFO，再结束本轮并等待明确唤醒。
 
 | 时间 | 阶段 | 变化 | 证据 | 下一步 |
 | --- | --- | --- | --- | --- |
