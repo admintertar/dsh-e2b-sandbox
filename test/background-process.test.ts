@@ -70,6 +70,34 @@ it.skipIf(!existsSync('/proc/self/stat'))('publishes the identity even if the te
   }
 })
 
+it.skipIf(!existsSync('/proc/self/stat'))('ignores an inaccessible unrelated proc entry while checking task ports', () => {
+  const value = spec('printf ready', 3000)
+  const folder = join('/tmp/dsh-e2b-tasks', value.taskId)
+  const injectedProcess = [
+    'import builtins, types',
+    'original_listdir, original_stat, original_open = os.listdir, os.stat, open',
+    'def injected_listdir(path):',
+    "    entries = original_listdir(path)",
+    "    return entries + ['99999999'] if path == '/proc' else entries",
+    'def injected_stat(path, *args, **kwargs):',
+    "    if path == '/proc/99999999': return types.SimpleNamespace(st_uid=os.geteuid() + 1)",
+    '    return original_stat(path, *args, **kwargs)',
+    'def injected_open(path, *args, **kwargs):',
+    "    if path == '/proc/99999999/stat': raise PermissionError('inaccessible unrelated PID')",
+    '    return original_open(path, *args, **kwargs)',
+    'os.listdir, os.stat, builtins.open = injected_listdir, injected_stat, injected_open',
+  ].join('\n')
+  const script = runnerScript.replace('try:\n    main()', injectedProcess + '\ntry:\n    main()')
+  try {
+    const result = run(script, value)
+    expect(result.status, result.stderr).toBe(0)
+    const state = JSON.parse(readFileSync(join(folder, 'state.json'), 'utf8'))
+    expect(state).toMatchObject({ status: 'completed', exitCode: 0, ports: [], portsVerified: true })
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
+
 function launchFixture(stdinEnabled = false) {
   const task = { ...spec('sleep 125', 180_000), stdinEnabled }
   const identity = { pid: 132, uid: 1000, startTicks: '42', bootId: randomUUID(),

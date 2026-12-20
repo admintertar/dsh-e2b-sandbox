@@ -179,11 +179,23 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - 最终四个 dist SHA-256 为 `index.js 9f2f85aff1ec02e4a0885f8980c113daf2eed319c1507b7550ea53a9539749e7`、`index.d.ts 509fe396ad4112f1b274519ccd8bcbc67c91567164e9b3d0e21524e87bf8d585`、`client.js 235b9c1df617d766884aadc924e2c3344e43538d6b3fab3d9fbf530533fff2d2`、`client.d.ts 4cf09dba552be48d7505bc307400344904e997c1d2f111dadb203ad993dc3d0b`。前两项从 main2 取回并提交，最终头 build 后四项均无漂移。
 - 收尾检查未发现本轮 `sleep 125`/Vitest 进程或 `/tmp/dsh-e2b-tasks` 条目；本轮 `/tmp/issue5-dist-82b2381.tar.gz` 临时导出归档已移除。`sandbox.py release main2` 后 `sandbox.py status` 显示 main1、main2、main3 均空闲。
 
+## Desktop FIFO 验收（第 2 轮）
+
+- Cycle 2 v81a2e49b 于 2026-12-20 08:05 UTC 开始，登记 30 分钟。本轮加载分支 codex/issue-5-565f7b8d 的安装包 SHA-256 为 7008b078adb3cd9d6399722d572848e6eb021c6224c9f1662249bb86a0f6e850。分支头 cf981485569f7879dca0c94356eb0afd766915f1 在已通过 Box 的代码/dist 头 bc62156bb4f116dd9d48631480e4a865fe6e4b3e 后只增加文档提交。
+- 目标一通过。真实 DSH Agent 的 sleep 125; printf ... 以 background=true 立即拿到 taskRef ae8728e2-3fd8-43a9-83bc-6b2a82b5037c，首次状态 running、elapsedMs=0。wait 1000ms 返回 waitTimedOut=true 且任务仍运行，最终 125010ms 后以 exitCode=0 完成。另一个 task_timeout_ms=2000 的任务返回 timed_out、exitCode=-9。沙箱 endAt 独立返回，销毁后同 ID 查询为 not found。
+- 目标二通过。stdin=true 任务接收 issue5-input-中文 并以 exitCode=0 完成。stdin=false 任务不发送输入，任务面板显示当前任务未开启标准输入。列表和详情呈现状态、耗时、输出和退出码。单独停止目标 c7ab47ef-4b7b-4fa7-825c-f21a2c4c8a4f 返回 stopped、exitCode=-9，其它任务状态与随后 list 一致。
+- 目标三通过。真实 Agent 的 list/connect/wait 针对稳定 taskRef 工作，connect 显示 historyGap。Box Linux 自动化测试 test/background-handshake.test.ts 重建 manager 后连接同一 runner 并断言 running/historyGap，使用同一个 PID 并修改 startTicks 后断言 TaskIdentityError。test/background-manager.test.ts 断言共享沙箱内另一 session 和旧 connection 不能控制或 kill 任务。此处区分真实 Agent 证据与 Linux 自动化证据。
+- 目标四未通过。后台 python3 -m http.server 18765 --bind 0.0.0.0 经 curl 实际响应 HTTP 200。随后只 kill server taskRef 65aa4044-3c31-4f1c-b5d8-74df352907f6，任务变为 stopped、exitCode=-9，但返回 cleanup.ports=[]、portsVerified=false，无法确认端口清理。其它任务状态仍与 list 一致。
+- 收尾时只销毁本轮沙箱一次，E2B 返回 Destroyed: true，再次查询为 Sandbox not found。DSH Desktop 主进程起初未因 UI 退出操作结束，随后对确认的应用主进程发送 TERM，进程复查没有 Desktop 或 Host 匹配项。verification.py fail 以四项逐目标结案并设置 --desktop-released。验收评论为 https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340，#15 与 Issue 状态已同步到开发中。
+- 端口失败最小返修范围与当前实现。静态审计显示 src/tasks/runner-script.ts 的 task_ports() 遍历 /proc/net/tcp* 和进程 fd。一般 OSError 会进入 stop() 与后台扫描的失败分支并保持 portsVerified=false，runner 再返回空 ports。实测没有捕获异常 errno 或阶段，当前不能确认失败由 PermissionError、缺失可选 TCP6 表还是其它 OSError 导致。当前修改在读取 proc stat 前依据进程目录 owner 跳过其他 UID 进程，缺失 tcp6 表作为 IPv6 不可用处理。必需 TCP 表和目标进程 fd 无法读取时继续 fail-closed。
+- 新增回归在 runner 中注入其他 UID 的不可访问 proc 条目，断言有效普通命令完成且 portsVerified=true。现有缺失 TCP 表用例继续断言 portsVerified=false。这个测试将在 Linux Box 运行。
+- 本机检查通过 node --experimental-strip-types --check 对 runner 和测试文件检查，Python runner compile 和 git diff --check 通过。Vitest 与 tsc 本机不可运行，工作树没有 node_modules；未在本机安装依赖，留待分支推送后由 Box 执行专项、全量和 typecheck/build。
+
 ## 风险和未验证项
 
 - #2 公共输出接口已由调度会话确认并在本分支以独立实例接线，未修改 #2 分支。
-- 第一轮 Desktop 真实长命令启动在身份核验阶段返回 identity_unconfirmed。返修后本机轻量和 main2 Linux runner/Host Box 自测通过，真实 E2B 和 UI 仍须按 FIFO 检查。
-- Box 已验证延迟启动恢复、Host 重启、启动 PID/身份不符拒绝、stdin、终态和有界日志。真实 Desktop 上超过 120 秒后 Agent 可继续工作的表现、共享沙箱任务互不影响、真实服务端口回读及任务面板交互仍未验证。
+- 第一轮 Desktop 曾在启动身份核验阶段失败。cycle 2 已真实通过长任务及时返回、状态和 stdin、重连三项目标，并观察任务面板输出与结果。端口清理目标未通过，完整结果见上方第二轮记录。
+- Box 已通过启动恢复、Host 重启、同 PID 不同 startTicks 拒绝、共享沙箱授权隔离、stdin、终态和有界日志。真实服务端口清理仍未通过实机验收，必须修复并再次 Box 验证，之后重新申请 Desktop FIFO。
 
 ## 开发记录
 
@@ -198,12 +210,14 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | 返修恢复 | 按调度恢复同一任务码和分支，开始诊断 TaskProcess.start 的 runner/SDK 身份握手与 taskRef 交接；计划新增集成专项覆盖状态清单/SDK 可见性顺序 | 首轮真实 Agent 错误 task result is unavailable；manager 测试此前 mock 掉 process adapter | 完成最小实现和专项，本机轻量验证后推送 |
 | 2026-12-20 | 启动交接返修 | 初始原子快照与 SDK 回执、持久启动绑定、双延迟恢复、自然退出只读恢复完成；未核实控制继续拒绝，新增真实 runner 集成专项 | 本机 82 项通过、2 项 Linux 专项跳过，typecheck/diff-check 通过 | 推送本分支，申请约 20 分钟 Box 执行 Linux 专项、全量、build 和 dist 核对 |
 | 2026-12-20 | Box 返修自测 | main2 对最终代码与 dist 头复跑 npm ci、Linux 专项、全量测试、typecheck/build 和产物核对，随后检查临时文件/runner 并释放 | 84/84 专项、149/149 全量、typecheck/build/dist 无漂移通过，main2 已空闲 | 按当前 FIFO 自行入队，若非队首则等待调度唤醒 |
+| 2026-12-20 | Desktop FIFO 第 2 轮 | 目标一至三通过，端口清理目标未通过；单独停止实际 HTTP 服务器后端口结果仍未核实，沙箱和 Desktop 已安全清理，验收名额已释放 | verification.py fail 逐项记录；Issue #5 cycle 2 验收评论 https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340 | 修复 runner 端口扫描异常边界，完成轻量检查和 Box 复验后重新申请 FIFO |
+| 2026-12-20 | 端口清理返修 | 分开检查 proc 目录 owner 和 stat/fd，缺失 TCP6 表可选处理，并新增无关 UID PermissionError 回归 | Node TS 语法检查、Python runner compile、git diff --check 通过；Vitest 与 typecheck 因本机未安装 node_modules 未运行 | 推送候选分支并申请 Box 运行 Linux 专项、npm test、typecheck/build 和 dist 核对 |
 
 ## 交接结论
 
-- 最终远端分支  codex/issue-5-565f7b8d，返修后 Box 自测通过，等待 Desktop FIFO 本轮验收
+- 最终远端分支  codex/issue-5-565f7b8d，Box 已验证代码/dist 头 bc62156bb4f116dd9d48631480e4a865fe6e4b3e；cycle 2 Desktop 已按 repair_required 结案，返修仍在原分支进行
 - Draft PR  本轮验收未通过，修复并重新验收前不创建
-- Box  main2 自测通过并释放，最终代码/dist SHA `bc62156bb4f116dd9d48631480e4a865fe6e4b3e`
-- Desktop  测试沙箱已销毁并核实为 not found，DSH Desktop 主进程和 Host 子进程均已退出；已在 04:41 UTC 按 repair_required 结案并释放名额
-- 需求矩阵结论  B1 首轮 Desktop 未通过，返修 Box Linux 专项通过；B2–B8 Desktop 未验证；B9 Box typecheck/build/dist 通过
-- 下一步  本人按 FIFO 入队。前有排队时保持已验收分支和文档待命，取得队首后再启动 Desktop，逐项目标记录结论和证据
+- Box  main2 自测通过并释放，最终代码/dist SHA bc62156bb4f116dd9d48631480e4a865fe6e4b3e
+- Desktop  本轮沙箱已销毁并核实为 not found，DSH Desktop 主进程和 Host 子进程经进程复查均已退出；cycle 2 以 repair_required 结案并释放名额
+- 目标结论  目标一、二、三通过，目标四未通过。端口停止后的 cleanup.ports 为空且 portsVerified=false
+- 下一步  在原分支修复端口扫描边界并补回归，进行本机轻量检查、Box 复验和新的 FIFO Desktop 验收。完成前不创建 draft PR
