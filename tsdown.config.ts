@@ -17,7 +17,7 @@ export default defineConfig([
     entry: { index: 'src/index.ts' },
     plugins: [remoteDecorators],
     format: 'esm',
-    outputOptions: { comments: { jsdoc: false, legal: true } },
+    outputOptions: { codeSplitting: false, comments: { jsdoc: false, legal: true } },
     // DSH links local folders without installing their dependencies. Only peers come from the Host.
     deps: {
       alwaysBundle: ['@deepseek-ai/schemastery', 'e2b', '@e2b/code-interpreter'],
