@@ -5,7 +5,7 @@
 - 分支  `codex/issue-12-7f5fed55`
 - Worktree  `../e2b-issue-12-7f5fed55`
 - 执行会话  `执行会话 #12 · 沙箱配置与预设 · 7f5fed55`
-- 文档状态  四项目标通过，main3 和 Desktop 已释放，待合并审查
+- 文档状态  返修开发中；目标 4 的创建后查询错误脱敏正在重新验证
 
 ## 需求目标
 
@@ -18,7 +18,7 @@
 | 1 | 创建后核对真实模板、服务公开规格、项目 metadata 和网络范围，升级旧设置仍可用，按能力启用字段 | DSH 设置 / E2B 沙箱预设，Session Panel 创建和 SDK 请求 | 保存旧格式设置后读取有效；创建请求携带经服务确认的模板、timeout、业务 metadata 与支持的网络配置；可选 CPU/内存输入仅对阿里云开放，创建结果显示服务确认值 | 请求或界面出现未确认规格、业务 metadata 未传递或出现在凭据位置、旧设置无法读取 | 旧配置和 SDK 创建模拟测试、完整构建、Box 远端头验证 | 通过，见第 2 轮实测 |
 | 2 | 列表分页、状态和业务标记筛选、手动选择；连接失败/无权保留既有选择；创建超时核实结果不重复创建 | `e2b_list_sandbox_page` 与 Session Panel 的状态/项目筛选、分页和手动连接 | 连续获取页并保留筛选；只有服务确认新目标后才替换选择；创建请求超时后按请求标记查询；命中返回既有结果且不再次 POST；结果未确定时 Host 拒绝下一次创建，直到查询命中 | 只取固定首 50 条、连接失败清空选择、未知创建结果自动重发创建 | 分页/过滤/竞态/超时与无权连接 HTTP mock 测试、全量套件 | 通过，面板与专项联合验证 |
 | 3 | 服务校验允许/拒绝网络清单；策略更新展示完整 diff，保留凭证规则；原规则未知时禁止清空 | `e2b_prepare_network_update` / `e2b_apply_network_update` 两阶段确认工具 | 按服务能力验证格式；确认前显示旧值、新值及凭证规则；旧规则读取失败时保存禁用；Host 的服务适配层提交完整策略 | 清空策略或丢弃凭证规则、无权限和后端不支持被伪装为成功 | 策略单元测试、SDK 模拟、真实阻止写入 | 通过，真实阻止写入与模拟完整策略 |
-| 4 | 区分未开通、缺少授权、后端不支持、临时失败；metadata 只检索；凭据只在 Host | 端点和 capability 状态、列表/创建操作及错误提示 | 每种状态使用独立错误码/文案和重试条件；metadata 是非敏感业务标签，SDK/API key 在 Host 解析，不进入客户端投影或业务 metadata | 错误合并成通用成功/空值、密钥到客户端或 metadata、临时错误触发不可逆变更 | 分类器测试、远端请求断言、dist 投影检查和完整 build | 通过，第 3 轮确认不存在的 ID 显示 not found，面板保留原选择 |
+| 4 | 区分未开通、缺少授权、后端不支持、临时失败；metadata 只检索；凭据只在 Host | 端点和 capability 状态、列表/创建操作及错误提示 | 每种状态使用独立错误码/文案和重试条件；metadata 是非敏感业务标签，SDK/API key 在 Host 解析，不进入客户端投影或业务 metadata | 错误合并成通用成功/空值、密钥到客户端或 metadata、临时错误触发不可逆变更 | 分类器测试、远端请求断言、dist 投影检查和完整 build | 未验证（返修中）：旧错误分类和不存在 ID 的真实验收保留为历史；创建成功后 getInfo 回显 key 的新回归尚待 Box 与 Desktop 复验 |
 
 ## SDK 与服务契约补充核查
 
@@ -152,6 +152,7 @@ sbx-f6…eea7b    template-3nha    running      [连接沙箱]
 
 | 时间 | 阶段 | 变化 | 证据 | 下一步 |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | PR #32 审查返修 | 创建成功后的 `select/getInfo` catch 先清理实例，再通过 `serviceFailure(error, redact, ...)` 复用 Host 脱敏和既有错误分类。新增 Agent 与 Panel session 两个入口的 HTTP 回归，模拟 403 响应回显虚构 API key，并断言错误 message/stack 脱敏、DELETE 清理及原选择保留 | 本机未安装依赖，快速 Vitest 未运行；`git diff --check` 通过，生产文件 144 行、runtime 测试 312 行 | 推送候选头后申请 Box，执行专项、全量、typecheck、build 与 dist 复验 |
 | 2026-12-20 | 需求梳理、审计、设计 | 对照 #12/#1/#15、源码、测试、dist 与锁定 SDK/阿里云接口。修正网络 readback 设计，确认 getInfo 返回完整 egress rules，但 proxy password 不回传 | `e2b@2.51.0` 类型与阿里出网控制资料，设计 SHA `cead678cb556b69f6f437bd99c1881aa48ce8c2c` | 实现并测试 |
 | 2026-12-20 | 实现和本机轻量验证 | 增加 preset 配置与 Host environment credential refs、分页筛选、创建超时 metadata 核实、network 两阶段 diff/确认、错误分类、Session Panel selector Remote | 6 个专项 Vitest 文件 48 tests passed；无权连接的 HTTP mock 保留原选择 | Box 专项/全量验证 |
 | 2026-12-20 | Box 首轮与修复 | main3 从 GitHub checkout `d4312a0`，`npm ci`、专项 48 tests、`npm test` 95 tests 通过。typecheck 报告 SandboxNetworkInfo 没有 allowInternetAccess 字段，以及工具 JSON schema 接口要求 JsonValue | 首轮 typecheck 完整诊断已保存于 Box `/tmp/issue-12-typecheck.log`；修复改为读取 SandboxInfo 顶层 flag，并从 tool 执行器返回 JSON literal projection。随后在本机重跑 48 个专项通过 | 推送修复头并让 main3 对最新 SHA 重跑专项、typecheck、全量测试、build 与 dist 检查 |

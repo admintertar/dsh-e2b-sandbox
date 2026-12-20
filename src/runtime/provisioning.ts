@@ -98,7 +98,7 @@ export class SandboxProvisioning {
       catch (error) {
         try { await sandbox.kill({ requestTimeoutMs: 10_000 }) }
         catch { this.hooks.warnCleanup(sandbox.sandboxId) }
-        throw error
+        throw serviceFailure(error, redact, 'selecting a created sandbox')
       }
     } finally { this.creating.delete(fence) }
   }
