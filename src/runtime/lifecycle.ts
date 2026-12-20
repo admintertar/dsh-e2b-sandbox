@@ -20,6 +20,10 @@ interface LifecycleHooks {
     agent: Agent | undefined, sandbox: Sandbox, connection: string, signal: AbortSignal,
     previous?: Map<string, PanelSandbox>, sessionId?: string,
   ): Promise<SandboxView>
+  pty?: {
+    invalidate(connection: string, sandboxId: string, state: 'paused' | 'expired' | 'invalid', reason?: string): void
+    reconnect(connection: string, sandboxId: string): void
+  }
 }
 
 /** Sanitized SDK errors retain their names and status-bearing messages. */
@@ -97,10 +101,12 @@ export class SandboxLifecycle {
         const paused = await sandbox.pause({ keepMemory: true, signal })
         signal.throwIfAborted()
         this.selections.refresh(connection, sandbox.sandboxId, { state: 'paused', pausedAt: paused ? new Date().toISOString() : undefined }, previous)
+        if (paused) this.hooks.pty?.invalidate(connection, sandbox.sandboxId, 'paused', 'sandbox paused')
         return paused
       }
       const destroyed = await sandbox.kill({ signal })
       signal.throwIfAborted()
+      this.hooks.pty?.invalidate(connection, sandbox.sandboxId, 'expired', 'sandbox destroyed')
       this.selections.refresh(connection, sandbox.sandboxId, null, previous)
       return destroyed
     } catch (error) {
@@ -119,6 +125,7 @@ export class SandboxLifecycle {
       const resumed = await client.Sandbox.connect(sandbox.sandboxId, { signal })
       const result = await this.hooks.select(agent, resumed, connection, signal, previous, id)
       this.selections.replaceHandles(connection, sandbox.sandboxId, previousSelections, resumed)
+      this.hooks.pty?.reconnect(connection, sandbox.sandboxId)
       return result
     } catch (error) {
       this.failure(error, signal, selected, previous)

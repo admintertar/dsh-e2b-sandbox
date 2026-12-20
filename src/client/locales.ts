@@ -15,6 +15,10 @@ export type E2bSettingsKey =
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.renew' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
+  | 'pty.title' | 'pty.tab' | 'pty.new' | 'pty.empty' | 'pty.output' | 'pty.input' | 'pty.inputPlaceholder'
+  | 'pty.takeover' | 'pty.return' | 'pty.close' | 'pty.connecting' | 'pty.connected' | 'pty.disconnected'
+  | 'pty.reconnecting' | 'pty.reconnect' | 'pty.userInput' | 'pty.readOnly' | 'pty.paused' | 'pty.expired' | 'pty.invalid' | 'pty.exited'
+  | 'pty.createFailed' | 'pty.takenOver' | 'pty.leaseHeld' | 'pty.returned' | 'pty.inputRejected' | 'pty.closed'
 
 export const en: Record<E2bSettingsKey, string> = {
   invalidRegion: 'Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.',
@@ -59,6 +63,14 @@ export const en: Record<E2bSettingsKey, string> = {
   'panel.write': 'Write file', 'panel.upload': 'Upload workspace', 'panel.other': 'E2B operation',
   save: 'Save', saving: 'Saving…', saveFailed: 'The settings were not accepted. Review them and retry.', readOnly: 'This deployment stores settings read-only.',
   unavailable: 'The Host plugin is not loaded.', invalidEndpoint: 'Enter an HTTP(S) API URL and a hostname-only sandbox domain.', invalidTimeout: 'Enter a positive integer of at least 1000.',
+  'pty.title': 'Interactive terminals', 'pty.tab': 'PTY', 'pty.new': 'New terminal', 'pty.empty': 'No terminal is open.',
+  'pty.output': 'Terminal output', 'pty.input': 'Terminal input', 'pty.inputPlaceholder': 'Acquire input control to type',
+  'pty.takeover': 'Take over input', 'pty.return': 'Return to Agent', 'pty.close': 'Close terminal',
+  'pty.connecting': 'Connecting…', 'pty.connected': 'Connected', 'pty.disconnected': 'Disconnected', 'pty.reconnecting': 'Reconnecting…', 'pty.reconnect': 'Reconnect',
+  'pty.userInput': 'You control input', 'pty.readOnly': 'Read-only observation', 'pty.paused': 'Sandbox paused', 'pty.expired': 'Terminal expired',
+  'pty.invalid': 'Terminal identity could not be verified', 'pty.exited': 'Terminal exited', 'pty.createFailed': 'Unable to create terminal.',
+  'pty.takenOver': 'Input control acquired.', 'pty.leaseHeld': 'Another input holder is active.', 'pty.returned': 'Input returned to Agent.',
+  'pty.inputRejected': 'Input was rejected because the terminal state changed.', 'pty.closed': 'Terminal closed.',
 }
 
 export const zh: Record<E2bSettingsKey, string> = {
@@ -104,4 +116,12 @@ export const zh: Record<E2bSettingsKey, string> = {
   'panel.write': '写入文件', 'panel.upload': '上传工作区', 'panel.other': 'E2B 操作',
   save: '保存', saving: '保存中…', saveFailed: '设置未被接受，请检查后重试。', readOnly: '此部署的设置为只读。',
   unavailable: 'Host 插件尚未加载。', invalidEndpoint: '请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。', invalidTimeout: '请输入不小于 1000 的正整数。',
+  'pty.title': '交互式终端', 'pty.tab': 'PTY', 'pty.new': '新建终端', 'pty.empty': '尚未打开终端。',
+  'pty.output': '终端输出', 'pty.input': '终端输入', 'pty.inputPlaceholder': '申请接管后输入',
+  'pty.takeover': '申请接管', 'pty.return': '交还 Agent', 'pty.close': '关闭终端',
+  'pty.connecting': '连接中…', 'pty.connected': '已连接', 'pty.disconnected': '已断开', 'pty.reconnecting': '正在重连…', 'pty.reconnect': '重新连接',
+  'pty.userInput': '你控制输入', 'pty.readOnly': '只读观察', 'pty.paused': '沙箱已暂停', 'pty.expired': '终端已过期',
+  'pty.invalid': '无法确认终端身份', 'pty.exited': '终端已退出', 'pty.createFailed': '无法创建终端。',
+  'pty.takenOver': '已接管输入。', 'pty.leaseHeld': '已有其他输入者。', 'pty.returned': '已将输入交还 Agent。',
+  'pty.inputRejected': '终端状态已变化，输入被拒绝。', 'pty.closed': '终端已关闭。',
 }

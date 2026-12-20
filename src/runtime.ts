@@ -6,11 +6,14 @@ import { CommandExitError, type Sandbox } from 'e2b'
 import type { ResolvedConfig } from './config.js'
 import { PanelState, type PanelSandbox } from './panel.js'
 import type { PanelAction, PanelResult } from './panel-wire.js'
+import { decodePtyBytes } from './pty-wire.js'
+import type { PtyDescriptor, PtyFrame, PtyLease, PtyLeaseOwner, PtyResult } from './pty-wire.js'
 import { PLUGIN_ID } from './plugin-id.js'
 import { resolveDeployment } from './runtime/deployment.js'
 import { isMissingSandbox, timestamp, view, type SandboxView } from './runtime/metadata.js'
 import { SandboxSelections } from './runtime/selection-store.js'
 import { SandboxLifecycle, type AuthorizedSelection } from './runtime/lifecycle.js'
+import { PtyPool } from './runtime/pty-pool.js'
 
 export type { SandboxView } from './runtime/metadata.js'
 
@@ -20,10 +23,15 @@ export class SandboxRuntime extends Service {
   private readonly selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args))
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions = new WeakSet<Agent['session']>()
+  private readonly ptys = new PtyPool((id, signal) => this.resolveSelection(id, signal))
   private readonly lifecycle = new SandboxLifecycle(this.selections, {
     resolve: (id, signal) => this.resolveSelection(id, signal),
     info: (id, signal, connection, allowDuringLifecycle) => this.getInfo(id, signal, connection, allowDuringLifecycle),
     select: (...args) => this.select(...args),
+    pty: {
+      invalidate: (connection, sandboxId, state, reason) => this.ptys.invalidateResource(connection, sandboxId, state, reason),
+      reconnect: (connection, sandboxId) => this.ptys.reconnectResource(connection, sandboxId),
+    },
   })
   private disposed = false
 
@@ -32,6 +40,7 @@ export class SandboxRuntime extends Service {
     ctx.on('session/disposed', session => {
       const id = String(session.id)
       this.selections.forget(id)
+      this.ptys.invalidateSession(id)
       this.disposedSessions.add(session)
     })
     ctx.on('credentials/reference-updated', () => { void this.revalidate() })
@@ -47,7 +56,10 @@ export class SandboxRuntime extends Service {
     try { connection = (await this.deployment(new AbortController().signal)).connection }
     catch { /* Missing credentials and invalid settings both invalidate the handle. */ }
     for (const [id, selected] of previous) {
-      if (selected === this.selections.get(id) && selected.connection !== connection) this.selections.forget(id)
+      if (selected === this.selections.get(id) && selected.connection !== connection) {
+        this.ptys.invalidate(id, selected.info.sandboxId, 'invalid', 'credential connection changed')
+        this.selections.forget(id)
+      }
     }
   }
 
@@ -91,6 +103,10 @@ export class SandboxRuntime extends Service {
     const info: PanelSandbox = {
       ...metadata, provider, selectionId: randomUUID(),
       ...(provider === 'aliyun' ? { region: domain.split('.')[0] } : {}),
+    }
+    const previous = this.selections.get(id)
+    if (previous && (previous.connection !== connection || previous.info.sandboxId !== info.sandboxId || previous.info.selectionId !== info.selectionId)) {
+      this.ptys.invalidate(id, previous.info.sandboxId, 'invalid', 'sandbox selection changed')
     }
     this.selections.select(id, { sandbox, connection, info })
     this.selections.refresh(connection, result.sandboxId, metadata)
@@ -238,11 +254,17 @@ export class SandboxRuntime extends Service {
   }
 
   pause(agent: Agent, signal: AbortSignal): Promise<boolean> {
-    return this.lifecycle.pause(agent, signal)
+    return this.lifecycle.pause(agent, signal).then(result => {
+      if (result) this.ptys.invalidate(String(agent.session.id), this.selections.get(String(agent.session.id))?.info.sandboxId ?? '', 'paused')
+      return result
+    })
   }
 
   resume(agent: Agent, signal: AbortSignal): Promise<SandboxView> {
-    return this.lifecycle.resume(agent, signal)
+    return this.lifecycle.resume(agent, signal).then(result => {
+      this.ptys.reconnectSession(String(agent.session.id))
+      return result
+    })
   }
 
   renew(agent: Agent, timeoutMs: number, signal: AbortSignal): Promise<SandboxView> {
@@ -250,8 +272,27 @@ export class SandboxRuntime extends Service {
   }
 
   destroy(agent: Agent, signal: AbortSignal): Promise<boolean> {
-    return this.lifecycle.destroy(agent, signal)
+    const id = String(agent.session.id)
+    const sandboxId = this.selections.get(id)?.info.sandboxId
+    return this.lifecycle.destroy(agent, signal).then(result => {
+      if (sandboxId) this.ptys.invalidate(id, sandboxId, 'expired', 'sandbox destroyed')
+      return result
+    })
   }
+
+  ptyList(sessionId: string, signal: AbortSignal): Promise<readonly PtyDescriptor[]> { return this.ptys.list(sessionId, signal) }
+  ptyCreate(sessionId: string, sandboxId: string, selectionId: string, cwd: string | undefined, cols: number, rows: number, signal: AbortSignal): Promise<PtyDescriptor> {
+    return this.ptys.create(sessionId, sandboxId, selectionId, cwd, cols, rows, signal)
+  }
+  ptyConnect(sessionId: string, ptyId: string, signal: AbortSignal): Promise<PtyDescriptor> { return this.ptys.connect(sessionId, ptyId, signal) }
+  ptyWatch(sessionId: string, ptyId: string, signal: AbortSignal): AsyncIterable<PtyFrame> { return this.ptys.watch(sessionId, ptyId, signal) }
+  ptyAcquireInput(sessionId: string, ptyId: string, owner: PtyLeaseOwner, takeover: boolean, signal: AbortSignal): Promise<PtyLease> { return this.ptys.acquireInput(sessionId, ptyId, owner, takeover, signal) }
+  ptyReleaseInput(sessionId: string, ptyId: string, token: string, signal: AbortSignal): Promise<PtyResult> { return this.ptys.releaseInput(sessionId, ptyId, token, signal) }
+  ptySendInput(sessionId: string, ptyId: string, token: string, data: string, signal: AbortSignal): Promise<PtyResult> {
+    return this.ptys.sendInput(sessionId, ptyId, token, decodePtyBytes(data), signal)
+  }
+  ptyResize(sessionId: string, ptyId: string, cols: number, rows: number, signal: AbortSignal): Promise<PtyResult> { return this.ptys.resize(sessionId, ptyId, cols, rows, signal) }
+  ptyKill(sessionId: string, ptyId: string, signal: AbortSignal): Promise<PtyResult> { return this.ptys.kill(sessionId, ptyId, signal) }
 
   /** Keep existing direct callers compatible with the original no-duration actions. */
   manage(
@@ -281,6 +322,7 @@ export class SandboxRuntime extends Service {
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
   dispose(): void {
     this.disposed = true
+    this.ptys.dispose()
     this.selections.dispose()
     this.lifecycle.dispose()
     this.panel.dispose()
