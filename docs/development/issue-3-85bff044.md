@@ -5,7 +5,7 @@
 - 分支 `codex/issue-3-85bff044`
 - Worktree 为调度分配的 Issue #3 专属 worktree
 - 执行会话 `执行会话 #3 · 复制 CLI 连接命令 · 85bff044`
-- 文档状态 待合并
+- 文档状态 本机预合并验收完成，保留未验证项
 
 ## 需求目标
 
@@ -15,13 +15,13 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| R1 | 完整 ID 和当前端点 | 会话面板 → 沙箱详情 → 本机命令行连接 | 阿里云、自定义配置展示完整 ID/API URL/Domain，选择切换后同步 | ID 截断、端点错配或残留旧目标 | Host 快照专项、实际面板观察 | 部分实现 |
-| R2 | 安全命令和凭据边界 | Shell 选择及只读命令文本 | sh/zsh 精确保留空格、单双引号、换行和 shell 元字符，仅投影公开字段 | shell 注入、转义改变参数、泄露凭据 | sh/zsh argv 往返、快照脱敏断言 | 缺失 |
-| R3 | 复制及降级 | 复制连接命令、全选 | 成功显示反馈，失败或无 Clipboard API 显示错误及完整可全选文本 | 静默失败、命令截断、无法手动复制 | 组件专项、实际 DSH 面板操作 | 缺失 |
-| R4 | 目标可连接性 | 详情中的 CLI 区域 | paused 提示先恢复，expired 提示不可连接，缺失信息/未知状态禁用生成与复制，过期截止时间到达立即停止生成 | 对不可用目标提供可执行命令 | 纯函数与组件状态专项、DSH 状态核对 | 缺失 |
+| R1 | 完整 ID 和当前端点 | 会话面板 → 沙箱详情 → 本机命令行连接 | 阿里云、自定义配置展示完整 ID/API URL/Domain，选择切换后同步 | ID 截断、端点错配或残留旧目标 | Host 快照专项、实际面板观察 | 通过 |
+| R2 | 安全命令和凭据边界 | Shell 选择及只读命令文本 | sh/zsh 精确保留空格、单双引号、换行和 shell 元字符，仅投影公开字段 | shell 注入、转义改变参数、泄露凭据 | sh/zsh argv 往返、快照脱敏断言 | 通过 |
+| R3 | 复制及降级 | 复制连接命令、全选 | 成功显示反馈，失败或无 Clipboard API 显示错误及完整可全选文本 | 静默失败、命令截断、无法手动复制 | 组件专项、实际 DSH 面板操作 | 未验证 |
+| R4 | 目标可连接性 | 详情中的 CLI 区域 | paused 提示先恢复，expired 提示不可连接，缺失信息/未知状态禁用生成与复制，过期截止时间到达立即停止生成 | 对不可用目标提供可执行命令 | 纯函数与组件状态专项、DSH 状态核对 | 未验证 |
 | R5 | 真实连接 | Box CLI → Agent 已连接实例 | CLI 读取 Agent 写入文件，退出后实例仍运行 | 连接到新实例或退出后实例销毁 | CLI 版本和操作证据，有环境限制时说明 | 未验证 |
-| R6 | 模块边界与契约 | 源码、测试和 dist | 生产文件 ≤400 行、测试 ≤600 行，既有工具、权限及文件行为通过回归 | 超限、契约变化、回归失败 | 行数检查、Box 专项/完整测试/typecheck/build/dist 核对 | 未验证 |
-| R7 | 可追溯交付 | 本文、Issue 评论、draft PR | 先推送本文再改源码，冻结最终 SHA 经 Box 验证，逐项记录结论 | 证据与 SHA 不一致 | GitHub 不可变链接、Box 结果和 PR | 进行中 |
+| R6 | 模块边界与契约 | 源码、测试和 dist | 生产文件 ≤400 行、测试 ≤600 行，既有工具、权限及文件行为通过回归 | 超限、契约变化、回归失败 | 行数检查、Box 专项/完整测试/typecheck/build/dist 核对 | 通过 |
+| R7 | 可追溯交付 | 本文、Issue 评论、draft PR | 先推送本文再改源码，冻结最终 SHA 经 Box 验证，逐项记录结论 | 证据与 SHA 不一致 | GitHub 不可变链接、Box 结果和 PR | 未验证 |
 
 ## 当前实现审计
 
@@ -130,7 +130,7 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 - Box 在独立任务目录从 GitHub fetch 后 checkout 精确 SHA，核对 HEAD、tree 和远端 SHA。执行 `npm ci`、专项、`npm test`、`npm run typecheck`、`npm run build`。
 - 取回 Box 生成的 `dist/index.js`、`dist/client.js`、`dist/index.d.ts`、`dist/client.d.ts`，在专属 worktree 提交并推送。
 - Box 再 fetch 最终 SHA 重跑专项、全量、类型检查与构建，用 `git diff --exit-code -- dist` 验证无漂移。
-- 真实 UI 仅使用分配 Box 的隔离 DSH_HOME 和端口。本机 Desktop 留待调度安排。
+- Box 阶段使用隔离 DSH_HOME 和端口。后续按调度 FIFO 在本机 Desktop profile 完成本地预合并验收。
 - 取回证据，停止任务服务及进程，释放 Box 并回读空闲。通过后创建面向 main 的 draft PR。
 
 ## 风险和未验证项
@@ -145,6 +145,7 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 | 时间 | 阶段 | 变化 | 证据 | 下一步 |
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | 需求梳理 | 核对 #1/#3/#15、AGENTS、worktree 和远端基线，登记 goals，完成审计及设计 | main 精确 SHA 见文首，#3 无其他执行认领 | 推送本文及 Issue 认领评论，进入实现 |
+| 2026-12-20 | 本机预合并验收 | 对齐 Desktop profile 分支包 SHA，真实详情检查命令、复制成功、全选和 Shell 选择 | `verification.py loaded` 回执；Desktop 当前运行沙箱详情。复制失败、paused/expired/unknown 状态及 CLI 联调保留未验证 | 追加 Issue 结论评论并安全释放 Desktop |
 
 ### 本机实现与轻量检查
 
@@ -165,6 +166,17 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 - 隔离 DSH profile 的 `dsh web --dump-config` 能识别插件包。仅安装 CLI/preset 的试验 profile 缺少基础 settings/credentials 等 Host 服务，插件无法进入可用状态，未显示详情面板。该 Box 环境无法据此完成实际面板布局、复制反馈和 paused/expired 的 UI 人工观察。组件入口与交互回调自动化专项通过。
 - R1–R4、R6 的代码及自动化/构建证据已通过；实际完整 DSH 面板观察未验证，原因是隔离 profile 缺 Host settings/credentials 服务，Box 未配置同 Team 的 E2B API Key，R5 CLI 文件往返无法执行。Desktop 最终验收按调度独立会话安排。main1 已停止任务并释放，#15 回读为空闲。
 
+## 本机 Desktop 预合并验收
+
+- 验收登记 `f241b7694fc525ea`，执行线程 `01a29122-7bd1-70f1-b4c7-494b33116cf5`，测试分支 SHA `ea4eb9e23dcaf55cf8eab4bb751ba96981f38305`。已用 `loaded` 回报实际加载分支与 tarball SHA-256 `ae4e81417ff537773f67280c87076d9115109bec1e7809d894ee7891499abb1e`。
+- 首次启动时 Desktop 仍装着旧 tarball，实际 `dist/client.js` SHA-256 与分支不符。重新打包、移除旧包后重装并重启 Desktop，profile 内 `dist/client.js` 与分支文件 SHA-256 均为 `439dd2d200b8b1f6f5ed74701142d509e9ad8c0f1b852e85a66629d2c5b6a71d`。之后在真实会话创建运行中沙箱并进入会话面板 → E2B 沙箱 → 当前沙箱详情。
+- 真实面板先显示折叠项“本机命令行连接”。展开后展示完整 ID、当前阿里云 API URL、Domain、POSIX sh/zsh 选择、带单引号参数的完整命令、API Key 本机配置提示、CLI 版本提示、复制按钮和全选按钮。内容在窄侧栏中换行，命令使用等宽文本框并可全选。
+- 点击“复制连接命令”显示“已复制连接命令。”，点击“全选”成功选择整段命令，Shell 可切换至 zsh。界面未记录 API Key 或其他凭据。
+- 真实 Clipboard 拒绝分支没有在 Desktop 强制触发。Box 专项 `panel-cli.test.tsx` 覆盖 Clipboard API 缺失/拒绝、错误文案和完整文本选择路径。
+- 点击真实沙箱的“暂停”返回“操作失败，请稍后重试。”，阿里云函数当前不允许暂停。本机没有构造 expired、unknown 或缺失信息的真实状态。`cli-command` 与 `panel-cli` 专项已覆盖这些禁用提示，但实际 Desktop 状态观察未验证。
+- 本轮没有使用 CLI 连接实例或测试 Agent 文件往返。Box 环境未配置同 Team 的 CLI API Key，R5 保持未验证。
+- R1、R2、R6 通过；R3、R4、R5、R7 未验证。DSH Desktop 已退出并释放。Issue 保持待验收，PR #28 继续 draft。
+
 ## 交接结论
 
 - Box 最终分支头 4ca5bbaf4c169bbe9dcb38cf8e8e46cac4ede6c6 已完成专项、完整套件、typecheck、build 和 dist 无漂移复验
@@ -172,5 +184,5 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 - Draft PR 面向 main，创建后填写链接
 - Box main1 已复验最终分支头并释放
 - 最终分支头测试、构建与 dist 无漂移全部通过
-- 需求矩阵结论 R2、R6 通过；R1、R3、R4 自动化通过但实际 DSH UI 未验证；R5 环境缺凭据未验证；R7 交接通过
-- 下一步 创建 draft PR，保留 UI/R5 未验证项供后续验收
+- 需求矩阵结论 R1、R2、R6 通过；R3、R4、R5、R7 未验证。R3 的组件失败分支有 Box 自动化证据，但实际 DSH Clipboard 拒绝状态未触发。R4 的状态门控自动化通过，当前服务不支持暂停且 Desktop 未构造 expired/unknown。R5 未联调。
+- 下一步 保持 Issue 待验收及 PR #28 draft，向调度回报本机预合并验收结果和未验证项
