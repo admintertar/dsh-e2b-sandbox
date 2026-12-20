@@ -10,6 +10,8 @@ import type { SandboxListFilter } from './runtime/provisioning.js'
 import type { SandboxView } from './runtime/metadata.js'
 import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
+import { TaskController } from './tasks/panel-remote.js'
+import { taskDescriptors } from './tasks/wire.js'
 
 /** Keep only the latest full snapshot when a slow subscriber falls behind. */
 export async function* panelStream(panel: PanelState, sessionId: string, signal: AbortSignal): AsyncGenerator<PanelSnapshot> {
@@ -89,11 +91,16 @@ class PanelController extends TypertRemoteService {
 }
 
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */
-export function servePanel(ctx: Context, runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>): void {
+export function servePanel(
+  ctx: Context,
+  runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>
+    & Partial<Pick<SandboxRuntime, 'tasks'>>,
+): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PanelController(scope, runtime)
+    if (runtime.tasks) new TaskController(scope, { panel: runtime.panel, tasks: runtime.tasks })
     scope.typert.register({
-      package: PLUGIN_ID, face: 'host', schemas: [], invocations: panelDescriptors,
+      package: PLUGIN_ID, face: 'host', schemas: [], invocations: runtime.tasks ? [...panelDescriptors, ...taskDescriptors] : panelDescriptors,
       model: { services: [], events: [], objects: [] },
     })
   })

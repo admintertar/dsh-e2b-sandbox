@@ -204,10 +204,217 @@ interface NetworkPolicyDiff {
   readonly current: ReturnType<typeof networkSummary>;
   readonly updated: ReturnType<typeof networkSummary>;
 }
+/** Host-only task bindings are kept apart from the authorized public projection. */
+type TaskStatus = 'starting' | 'running' | 'stopping' | 'completed' | 'failed' | 'timed_out' | 'stopped' | 'disconnected' | 'invalid' | 'expired';
+interface ProcessIdentity {
+  pid: number;
+  bootId: string;
+  startTicks: string;
+  uid: number;
+  executable: string;
+  cmdlineDigest: string;
+}
+interface TaskSpec {
+  version: 1;
+  owner: string;
+  sessionId: string;
+  taskId: string;
+  nonce: string;
+  connection: string;
+  sandboxId: string;
+  command: string;
+  commandDigest: string;
+  requestedCwd?: string;
+  stdinEnabled: boolean;
+  taskTimeoutMs: number;
+  kind: 'command';
+}
+interface TaskRecord extends TaskSpec {
+  /** PID acknowledged by the SDK, even if the runner's first frame is delayed. */
+  launchPid?: number;
+  cwd?: string;
+  identity?: ProcessIdentity;
+  sdkCommandDigest?: string;
+  startedAt: number;
+  endedAt?: number;
+  status: TaskStatus;
+  exitCode?: number;
+  historyGap: boolean;
+}
+interface TaskPort {
+  port: number;
+  state: 'closed' | 'listening' | 'unverified';
+}
+/** Byte positions describe the bounded retained UTF-8 output window. */
+interface TaskLogWindow {
+  offset: number;
+  total: number;
+  text: string;
+}
+interface RunnerSnapshot {
+  sdkCommandDigest?: string;
+  owner: string;
+  sessionId: string;
+  taskId: string;
+  nonce: string;
+  connection: string;
+  sandboxId: string;
+  commandDigest: string;
+  cwd: string;
+  kind: 'command';
+  stdinEnabled: boolean;
+  taskTimeoutMs: number;
+  identity: ProcessIdentity;
+  startedAt: number;
+  endedAt?: number;
+  status: 'running' | 'stopping' | 'completed' | 'failed' | 'timed_out' | 'stopped';
+  exitCode?: number;
+  stdout: TaskLogWindow;
+  stderr: TaskLogWindow;
+  ports?: TaskPort[];
+  portsVerified?: boolean;
+}
+interface TaskSnapshot {
+  taskRef: string;
+  sandboxId: string;
+  pid?: number;
+  kind: 'command';
+  command: string;
+  cwd?: string;
+  status: TaskStatus;
+  startedAt: number;
+  endedAt?: number;
+  elapsedMs: number;
+  exitCode?: number;
+  stdinEnabled: boolean;
+  taskTimeoutMs: number;
+  sandboxEndAt: string;
+  historyGap: boolean;
+  message?: 'identity_unconfirmed' | 'connection_lost' | 'sandbox_expired' | 'result_unavailable';
+}
+type TaskAction = 'connect' | 'wait' | 'sendStdin' | 'kill';
+interface TaskCleanup {
+  ports: TaskPort[];
+  portsVerified: boolean;
+  others: {
+    taskRef: string;
+    status: TaskStatus;
+  }[];
+}
+interface TaskResult {
+  task: TaskSnapshot;
+  output?: TaskOutputFrame;
+  waitTimedOut?: boolean;
+  cleanup?: TaskCleanup;
+}
+interface TaskOutputFrame {
+  taskRef: string;
+  nextSequence: number;
+  historyGap: boolean;
+  stdout: string;
+  stderr: string;
+  ended: boolean;
+}
+interface TaskListResult {
+  tasks: TaskSnapshot[];
+  issues: {
+    reason: string;
+    taskId?: string;
+  }[];
+}
+interface RegistryIssue {
+  reason: 'missing' | 'corrupt' | 'foreign_owner' | 'limit_exceeded';
+  taskId?: string;
+}
+interface RegistryScan {
+  records: TaskRecord[];
+  issues: RegistryIssue[];
+}
+/** Persist Host-owned task identities without following task-file symlinks. */
+declare class TaskRegistry {
+  readonly directory: string;
+  private ownerPromise?;
+  private knownOwner?;
+  constructor(directory?: string);
+  owner(): Promise<string>;
+  list(sessionId: string): Promise<TaskRecord[]>;
+  scan(sessionId: string): Promise<RegistryScan>;
+  read(taskId: string, sessionId: string): Promise<TaskRecord | undefined>;
+  save(value: TaskRecord): Promise<void>;
+  remove(taskId: string): Promise<void>;
+  private initializeOwner;
+  private readOwner;
+  private readRecord;
+  private readJson;
+  private assertRegularFile;
+  private createSecureFile;
+  private makeRoom;
+  private writeAtomic;
+  private assertRegularFileOrMissing;
+  private syncDirectory;
+  private serialize;
+}
+declare class TaskOutput {
+  private readonly store;
+  private readonly cursors;
+  has(record: TaskRecord, selectionId: string): boolean;
+  sync(record: TaskRecord, selectionId: string, snapshot: RunnerSnapshot, starting: boolean): void;
+  snapshot(record: TaskRecord, selectionId: string): TaskOutputFrame | undefined;
+  markGap(record: TaskRecord, selectionId: string): void;
+  watch(sessionId: string, selectionId: string, taskRef: string, signal: AbortSignal): AsyncGenerator<TaskOutputFrame>;
+  releaseSession(sessionId: string): void;
+  dispose(): void;
+  private append;
+  private frame;
+}
+interface TaskContext {
+  sandbox: Sandbox;
+  connection: string;
+  selectionId: string;
+  endAt: string;
+  isCurrent(): boolean;
+  redact(error: unknown): Error;
+}
+interface StartTaskOptions {
+  command: string;
+  cwd?: string;
+  stdin?: boolean;
+  taskTimeoutMs?: number;
+}
+type Guard = () => boolean;
+/** Serialize only the work that touches a particular task. A long wait never owns the control lock. */
+declare class BackgroundTaskManager {
+  private readonly resolve;
+  private readonly registry;
+  private readonly output;
+  private readonly locks;
+  private readonly subscribers;
+  private disposed;
+  constructor(resolve: (sessionId: string, signal: AbortSignal) => Promise<TaskContext>, registry?: TaskRegistry, output?: TaskOutput);
+  start(sessionId: string, options: StartTaskOptions, signal: AbortSignal): Promise<TaskResult>;
+  list(sessionId: string, signal: AbortSignal, allowed?: Guard): Promise<TaskListResult>;
+  manage(sessionId: string, taskRef: string, action: TaskAction, input: string, waitTimeoutMs: number, signal: AbortSignal, allowed?: Guard): Promise<TaskResult>;
+  /** A watcher owns its requests, never the remote process. The UI list also refreshes idle tasks. */
+  watch(sessionId: string, taskRef: string, signal: AbortSignal, allowed?: Guard): AsyncGenerator<TaskOutputFrame>;
+  releaseSession(sessionId: string): void;
+  releaseAll(): void;
+  dispose(): void;
+  private context;
+  private assertCurrent;
+  private lookup;
+  private view;
+  private control;
+  private refresh;
+  private lost;
+  private accept;
+  private serial;
+}
 /** Keep selection per DSH Session. Authorization is provided by the active Host credential. */
 declare class SandboxRuntime extends Service {
   private readonly config;
   readonly panel: PanelState;
+  private taskAuthorization;
+  readonly tasks: BackgroundTaskManager;
   private readonly selections;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
