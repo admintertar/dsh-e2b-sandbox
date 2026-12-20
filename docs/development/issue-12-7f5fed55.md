@@ -23,8 +23,8 @@
 ## SDK 与服务契约补充核查
 
 - `e2b@2.51.0` 的 Sandbox.list 接受 `query.metadata`、`query.state`、`query.template`、`limit` 和 `nextToken`，适合将游标和业务筛选直接交给服务。Sandbox.create 支持 metadata、timeout、cpuCount/memoryMB、allowInternetAccess 和 network 选项。
-- 阿里云极速版文档确认 `allowInternetAccess`、`allowOut`、`denyOut` 与 `rules`。运行时 `updateNetwork` 是整体替换，省略字段会清空，尤其 `rules`。`allowPublicTraffic` 和 `maskRequestHost` 仅创建时可设。查询操作不返回凭证注入配置，原始凭据策略不能靠 E2B getInfo 恢复。
-- 因而策略编辑器仅允许更新在本 Host 创建且完整策略仍保存在 Host 中的实例；其他实例或 Host 重启后规则未知时，阻止更新，要求用户重新创建并应用完整预设。完整 diff 在确认前展示，`rules` 只显示条数和目标主机，不把凭证注入内容交给客户端。
+- 阿里云极速版文档确认 `allowInternetAccess`、`allowOut`、`denyOut` 与 `rules`。运行时 `updateNetwork` 是整体替换，省略字段会清空，尤其 `rules`。`allowPublicTraffic` 和 `maskRequestHost` 仅创建时可设。`Sandbox.getInfo()` 会返回 `network.rules` 与 `egressProxy`（proxy password 被省略）。`updateNetwork` 只接受 egress 相关字段并整体替换，省略的 allow/deny/rules/proxy 会被清除。
+- 因而策略编辑器在 Host 先读取当前 `network`，只有完整的 allow/deny/rules/proxy 信息可得时才允许更新；读取失败、字段缺失或无法重建 proxy password 时阻止更新。完整 egress diff 在确认前展示，`rules` 只显示条数和目标主机，不把凭证注入内容交给客户端。写入始终包含读取到的完整 rules 和可恢复的 proxy 凭证。
 - 来源：[阿里出网控制](https://help.aliyun.com/zh/agent-sandbox/network-access-control)、[阿里 E2B 兼容说明](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)、[E2B SDK Sandbox API](https://github.com/e2b-dev/E2B/blob/main/packages/js-sdk/src/sandbox/index.ts)。在线文档还需由 Box 对锁定的 `2.51.0` 类型和目标后端复验。
 
 ## 当前实现审计
@@ -82,7 +82,7 @@
 - Host capability adapter 按 provider、API URL/domain、凭据引用与 SDK/运行时版本生成 capability snapshot。成功响应只启用有实际读写接口的能力。401/403 表示授权不足，明确服务侧 feature-disabled 响应表示未开通，接口缺失/不支持响应表示后端不支持，网络/5xx/限流等短暂故障保留重试状态。
 - List 接口接收 cursor、状态和 metadata key/value，迭代 SDK paginator；不支持的字段返回显式状态。选择操作等 `getInfo` 成功后提交新选择，所有连接失败路径保留旧选择。
 - Create 先生成 Host-only operation ID，作为服务可查询的业务标记；请求超时后先按该标记查找，结果唯一时复用，多条或查询不可用时返回“结果待核实”并阻止自动重试。
-- 网络策略编辑器只在完整策略仍由 Host 持有时构造 diff 并提交整体替换。对外部创建或进程重启后规则未知的实例，不伪造“当前值”，阻止更新，并提示以预设重建。凭证规则从不传给 Web 客户端。服务端错误不改变本地已选目标。
+- 网络策略编辑器在 Host 调用 `getInfo()` 读取完整 egress policy，构造 diff 后整体替换；当前策略不完整或含无法恢复的 proxy 密码时阻止写入。凭证规则由 Host 读取并在更新请求中原样保留，摘要才传给 Web 客户端。服务端错误不改变本地已选目标。
 - 新生产模块按单文件 400 行上限拆分，测试文件保持 600 行以内。
 
 ## 保留行为
