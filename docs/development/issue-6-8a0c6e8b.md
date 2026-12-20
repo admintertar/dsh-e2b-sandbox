@@ -165,16 +165,16 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 
 ### main2 产物验证
 
-- 最终源码输入为远端分支 5d8bc58c6a33fc4913ac271b68f929f288c28bb2。main2 再次执行 npm ci、PTY 专项 12 个文件 97 项、全量 npm test 17 个文件 141 项、npm run typecheck 和 npm run build，全部退出 0。
-- dist/client.js 为 729328 字节，包含 xterm JS 与 CSS，外部 xterm require 检查通过。
+- 修复后最终源码输入为远端分支 `1ed7a15df72eb5e5f0618cb915dc3320d35ae990`。main2 再次执行 npm ci、PTY 专项 14 个文件 122 项、全量 npm test 18 个文件 150 项、npm run typecheck 和 npm run build，全部退出 0。
+- dist/client.js 为 729352 字节，包含 xterm JS 与 CSS，`require/from/import @xterm/*` 外部引用检查为 0。
 - 四个受跟踪 dist 文件通过 Box read_file 分片取回。压缩归档及各文件 SHA-256 均已在本机核对，git diff --check 通过。
-- build 后 `git diff --exit-code HEAD -- dist` 通过，四个文件 SHA-256 与已提交产物一致。验证日志保留于 main2 `/workspace/evidence/issue-6-8a0c6e8b/final-5d8bc58/`。
+- build 后 `git diff --exit-code HEAD -- dist` 通过，四个文件 SHA-256 与已提交产物一致。验证日志保留于 main2 `/home/user/evidence/issue-6-8a0c6e8b/final-1ed7a15/`。
 
 | 产物 | SHA-256 |
 | --- | --- |
-| dist/index.js | 4e96b7f0a906297bb428b6764fb3af50b90efb61ba322e002b983cbe0213e1a0 |
+| dist/index.js | 0c6d999f386fcb555373310238893ac953d62ff2cc3ced5194815a891ace98c2 |
 | dist/index.d.ts | 095b64d47f204c84278a93809099324b7d191acf7277149bdce42023c9e9af55 |
-| dist/client.js | ab5a616923dae0e2e5b89f028c41dd1160b787eab7ecf82e3b55cda8347e4e29 |
+| dist/client.js | 87f4f48c292f07986f186e2551de8170919c09cef280d9eb53b6892d55bc06cc |
 | dist/client.d.ts | c91e90486e0cb34d27fb7c5e3d53dc6744e5fe7161fff6361209f9e2a380b47e |
 
 ### 逐项目标当前结论
@@ -198,10 +198,10 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 
 ## 交接结论
 
-- Box 与 Desktop 验收版本  5d8bc58c6a33fc4913ac271b68f929f288c28bb2
+- Box 与下一轮 Desktop 验收版本  1ed7a15df72eb5e5f0618cb915dc3320d35ae990
 - 远端分支  codex/issue-6-8a0c6e8b
 - Draft PR  Desktop 真实验收完成后交接
-- Box 机器和验证输入  main2，远端分支 5d8bc58c6a33fc4913ac271b68f929f288c28bb2
-- 测试和构建结果  本机专项 97 项与 typecheck 通过，main2 npm ci、专项 97 项、全量 141 项、typecheck/build 和 xterm bundle 检查通过
+- Box 机器和验证输入  main2，远端分支 1ed7a15df72eb5e5f0618cb915dc3320d35ae990
+- 测试和构建结果  本机专项 122 项与 typecheck 通过，main2 npm ci、专项 122 项、全量 150 项、typecheck/build 和 xterm bundle 检查通过，dist 无漂移
 - 需求矩阵结论  目标 1–5 的真实 Desktop 场景未验证，目标 6 通过；各项自动化证据见上表
-- 未验证项和下一步  桌面多 PTY、中文/粘贴/ANSI/Ctrl+C/resize、超过 60 秒、断线恢复、接管/交还、失效、暂停和过期真实交互待 Desktop FIFO。早期三个 SyntaxError 的实际测试文件归属缺少原始日志，现仅能核实装饰器根因位置。
+- 未验证项和下一步  Desktop cycle 1 因详情槽空白失败，修复后的桌面多 PTY、中文/粘贴/ANSI/Ctrl+C/resize、超过 60 秒、断线恢复、接管/交还、失效、暂停和过期真实交互待重新进入 FIFO。早期三个 SyntaxError 的实际测试文件归属缺少原始日志，现仅能核实装饰器根因位置。
