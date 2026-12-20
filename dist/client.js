@@ -277,6 +277,7 @@ function E2bSettingsCard(props) {
 }
 // src/client/locales.ts
 const en = {
+	"panel.background": "Manage background tasks",
 	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
 	title: "E2B Sandbox",
 	provider: "Sandbox service",
@@ -400,6 +401,7 @@ const en = {
 	invalidTimeout: "Enter a positive integer of at least 1000."
 };
 const zh = {
+	"panel.background": "管理后台任务",
 	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
 	title: "E2B 沙箱",
 	provider: "沙箱服务",
@@ -895,7 +897,7 @@ var E2bSettingsController = class {
 };
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-function identifier(value) {
+function identifier$1(value) {
 	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
 }
@@ -940,7 +942,7 @@ function sandboxListPage(value) {
 		items: page.items.map(sandboxView)
 	};
 }
-function parameter(name, typeSymbol, parse = identifier, acceptsUndefined = false) {
+function parameter$1(name, typeSymbol, parse = identifier$1, acceptsUndefined = false) {
 	return {
 		name,
 		wire: name,
@@ -957,7 +959,7 @@ function parameter(name, typeSymbol, parse = identifier, acceptsUndefined = fals
 function parseSnapshot(value) {
 	const frame = value;
 	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	identifier(frame.sessionId);
+	identifier$1(frame.sessionId);
 	return frame;
 }
 const panelDescriptors = [
@@ -968,7 +970,7 @@ const panelDescriptors = [
 		method: "watch",
 		mode: "stream",
 		invocation: { kind: "direct" },
-		parameters: [parameter("sessionId", "SessionId")],
+		parameters: [parameter$1("sessionId", "SessionId")],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -983,11 +985,11 @@ const panelDescriptors = [
 		method: "manage",
 		invocation: { kind: "direct" },
 		parameters: [
-			parameter("sessionId", "SessionId"),
-			parameter("sandboxId", "string"),
-			parameter("selectionId", "string"),
-			parameter("action", "PanelAction", action),
-			parameter("timeoutMs", "number", timeout, true)
+			parameter$1("sessionId", "SessionId"),
+			parameter$1("sandboxId", "string"),
+			parameter$1("selectionId", "string"),
+			parameter$1("action", "PanelAction", action),
+			parameter$1("timeoutMs", "number", timeout, true)
 		],
 		cancellation: { parameter: "signal" },
 		result: {
@@ -1003,7 +1005,7 @@ const panelDescriptors = [
 		namespace: panelService,
 		method: "list",
 		invocation: { kind: "direct" },
-		parameters: [parameter("sessionId", "SessionId"), parameter("filter", "SandboxListFilter", listFilter)],
+		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("filter", "SandboxListFilter", listFilter)],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -1018,7 +1020,7 @@ const panelDescriptors = [
 		namespace: panelService,
 		method: "connect",
 		invocation: { kind: "direct" },
-		parameters: [parameter("sessionId", "SessionId"), parameter("sandboxId", "string")],
+		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("sandboxId", "string")],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -1033,13 +1035,144 @@ const panelDescriptors = [
 		namespace: panelService,
 		method: "create",
 		invocation: { kind: "direct" },
-		parameters: [parameter("sessionId", "SessionId")],
+		parameters: [parameter$1("sessionId", "SessionId")],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
 			typeSymbol: "SandboxView",
 			create: () => ({ parse: sandboxView }),
 			decode: sandboxView
+		}
+	}
+];
+// src/tasks/wire.ts
+const taskService = "e2bSandboxTasks";
+const states = /* @__PURE__ */ new Set([
+	"starting",
+	"running",
+	"stopping",
+	"completed",
+	"failed",
+	"timed_out",
+	"stopped",
+	"disconnected",
+	"invalid",
+	"expired"
+]);
+function identifier(value) {
+	if (typeof value !== "string" || !value.trim() || value.length > 512 || value.includes("\0")) throw new TypeError("Invalid task identifier");
+	return value;
+}
+function taskRef(value) {
+	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(identifier(value))) throw new TypeError("Invalid task reference");
+	return value;
+}
+function parseAction(value) {
+	if (value === "connect" || value === "wait" || value === "sendStdin" || value === "kill") return value;
+	throw new TypeError("Invalid background task action");
+}
+function parseInput(value) {
+	if (typeof value !== "string" || new TextEncoder().encode(value).byteLength > 16384) throw new TypeError("Invalid stdin data");
+	return value;
+}
+function parseWait(value) {
+	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > 25e3) throw new TypeError("Invalid wait timeout");
+	return value;
+}
+function parseOutput(value) {
+	const frame = value;
+	taskRef(frame?.taskRef);
+	if (typeof frame.stdout !== "string" || typeof frame.stderr !== "string" || frame.stdout.length + frame.stderr.length > 24e3 || typeof frame.ended !== "boolean" || typeof frame.historyGap !== "boolean" || !Number.isSafeInteger(frame.nextSequence) || frame.nextSequence < 0) throw new TypeError("Invalid background output frame");
+	return frame;
+}
+function parseTask(value) {
+	taskRef(value?.taskRef);
+	identifier(value.sandboxId);
+	if (value.kind !== "command" || !states.has(value.status) || typeof value.command !== "string" || value.command.length > 8192 || typeof value.stdinEnabled !== "boolean" || !Number.isFinite(value.elapsedMs) || !Number.isFinite(value.startedAt) || !Number.isSafeInteger(value.taskTimeoutMs) || typeof value.sandboxEndAt !== "string" || typeof value.historyGap !== "boolean") throw new TypeError("Invalid background task");
+}
+function parseList(value) {
+	const frame = value;
+	if (!Array.isArray(frame?.tasks) || frame.tasks.length > 16 || !Array.isArray(frame.issues) || frame.issues.some((issue) => typeof issue?.reason !== "string")) throw new TypeError("Invalid background task list");
+	frame.tasks.forEach(parseTask);
+	return frame;
+}
+function parseResult(value) {
+	const result = value;
+	parseTask(result?.task);
+	if (result.output && parseOutput(result.output).taskRef !== result.task.taskRef) throw new TypeError("Output target changed");
+	if (result.waitTimedOut !== void 0 && typeof result.waitTimedOut !== "boolean") throw new TypeError("Invalid task wait result");
+	const cleanup = result.cleanup;
+	if (cleanup && (typeof cleanup.portsVerified !== "boolean" || !Array.isArray(cleanup.ports) || !Array.isArray(cleanup.others) || cleanup.ports.some((item) => !Number.isSafeInteger(item.port) || item.port < 1 || item.port > 65535 || ![
+		"closed",
+		"listening",
+		"unverified"
+	].includes(item.state)) || cleanup.others.some((item) => !states.has(item.status) || !taskRef(item.taskRef)))) throw new TypeError("Invalid task cleanup result");
+	return result;
+}
+function parameter(name, typeSymbol, parse = identifier) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse })
+		}
+	};
+}
+const selection = [
+	parameter("sessionId", "SessionId"),
+	parameter("sandboxId", "string"),
+	parameter("selectionId", "string")
+];
+const target = [...selection, parameter("taskRef", "string", taskRef)];
+const descriptor = {
+	namespace: taskService,
+	service: taskService,
+	invocation: { kind: "direct" },
+	cancellation: { parameter: "signal" }
+};
+const taskDescriptors = [
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxTasks/list",
+		method: "list",
+		parameters: selection,
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskListResult",
+			create: () => ({ parse: parseList }),
+			decode: parseList
+		}
+	},
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxTasks/manage",
+		method: "manage",
+		parameters: [
+			...target,
+			parameter("action", "TaskAction", parseAction),
+			parameter("input", "string", parseInput),
+			parameter("waitTimeoutMs", "number", parseWait)
+		],
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskResult",
+			create: () => ({ parse: parseResult }),
+			decode: parseResult
+		}
+	},
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxTasks/watch",
+		method: "watch",
+		mode: "stream",
+		parameters: target,
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskOutputFrame",
+			create: () => ({ parse: parseOutput })
 		}
 	}
 ];
@@ -1082,6 +1215,7 @@ const TOOL_LABELS = {
 	e2b_renew_sandbox: "panel.renew",
 	e2b_destroy_sandbox: "panel.destroy",
 	e2b_run_command: "panel.run",
+	e2b_background_task: "panel.background",
 	e2b_read_file: "panel.read",
 	e2b_write_file: "panel.write",
 	e2b_upload_workspace: "panel.upload"
@@ -1154,6 +1288,601 @@ function panelItems(snapshot, t, locale) {
 			usage: operationDuration === void 0 ? void 0 : { durationMs: operationDuration }
 		}
 	}];
+}
+// src/client/background-tasks.tsx
+const WAIT_TIMEOUT_MS = 2e4;
+const copy = {
+	zh: {
+		title: "后台任务",
+		refresh: "刷新",
+		close: "关闭",
+		loading: "正在加载任务…",
+		empty: "此沙箱暂无受管后台任务",
+		details: "任务详情",
+		view: "查看",
+		running: "运行中",
+		stopping: "正在停止…",
+		completed: "已完成",
+		failed: "失败",
+		timed_out: "任务超时",
+		stopped: "已停止",
+		disconnected: "连接中断，状态待核实",
+		invalid: "目标失效",
+		expired: "沙箱已到期",
+		starting: "启动中",
+		elapsed: "已用",
+		taskDeadline: "任务时限",
+		unlimited: "不限时",
+		waitDeadline: "本次等待上限",
+		sandboxLifetime: "沙箱剩余",
+		cwd: "工作目录",
+		exitCode: "退出码",
+		connect: "重新连接",
+		wait: "等待结果",
+		cancelWait: "取消等待",
+		kill: "停止任务",
+		input: "标准输入",
+		send: "发送一行",
+		noInput: "当前任务未开启标准输入",
+		overflow: "每行最多 16 KiB，包含换行符",
+		historyGap: "较早输出存在缺口",
+		ptyHint: "此处显示普通命令进程，PTY 会话请使用“打开终端”。",
+		ports: "停止后端口核验",
+		portsVerified: "端口已核验",
+		portsUnknown: "端口状态未核实",
+		others: "其它任务",
+		listening: "仍在监听",
+		closed: "已关闭",
+		unverified: "未核实",
+		records: "部分任务记录无法核实，历史可能有缺口。",
+		identity_unconfirmed: "无法确认此进程身份，请刷新任务列表。",
+		connection_lost: "连接中断，任务状态待核实。",
+		sandbox_expired: "沙箱已到期。",
+		result_unavailable: "退出结果暂不可用。",
+		denied: "当前会话无权访问这些任务。",
+		requestFailed: "任务状态待核实，请刷新后重试。",
+		sent: "输入已发送。",
+		waitEnded: "本次等待已超时，后台任务仍可继续运行。"
+	},
+	en: {
+		title: "Background tasks",
+		refresh: "Refresh",
+		close: "Close",
+		loading: "Loading tasks…",
+		empty: "No managed background tasks in this sandbox",
+		details: "Task details",
+		view: "View",
+		running: "Running",
+		stopping: "Stopping…",
+		completed: "Completed",
+		failed: "Failed",
+		timed_out: "Task timed out",
+		stopped: "Stopped",
+		disconnected: "Disconnected, status unverified",
+		invalid: "Invalid target",
+		expired: "Sandbox expired",
+		starting: "Starting",
+		elapsed: "Elapsed",
+		taskDeadline: "Task limit",
+		unlimited: "Unlimited",
+		waitDeadline: "Current wait limit",
+		sandboxLifetime: "Sandbox time left",
+		cwd: "Working directory",
+		exitCode: "Exit code",
+		connect: "Reconnect",
+		wait: "Wait for result",
+		cancelWait: "Cancel wait",
+		kill: "Stop task",
+		input: "Standard input",
+		send: "Send line",
+		noInput: "Standard input is disabled for this task",
+		overflow: "16 KiB maximum per line including newline",
+		historyGap: "Earlier output is missing",
+		ptyHint: "This list shows regular command processes. Use Open terminal for PTY sessions.",
+		ports: "Post-stop port check",
+		portsVerified: "Ports verified",
+		portsUnknown: "Port status unverified",
+		others: "Other tasks",
+		listening: "Still listening",
+		closed: "Closed",
+		unverified: "Unverified",
+		records: "Some task records could not be verified. History may have gaps.",
+		identity_unconfirmed: "Process identity unconfirmed. Refresh the task list.",
+		connection_lost: "Disconnected. Task status needs verification.",
+		sandbox_expired: "Sandbox expired.",
+		result_unavailable: "Exit result is unavailable.",
+		denied: "This session cannot access these tasks.",
+		requestFailed: "Task status is unverified. Refresh and try again.",
+		sent: "Input sent.",
+		waitEnded: "This wait timed out. The background task can continue running."
+	}
+};
+/** A fresh scope releases previous requests, output subscriptions, and drafts before displaying another selection. */
+function BackgroundTasks(props) {
+	const scope = JSON.stringify([
+		props.sessionId,
+		props.sandboxId,
+		props.selectionId
+	]);
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskBrowser, { ...props }, scope);
+}
+function TaskBrowser({ sessionId, sandboxId, selectionId, endAt, remote, renderOutput, onClose, locale = "zh" }) {
+	const text = copy[locale];
+	const [list, setList] = (0, react.useState)();
+	const [selectedRef, setSelectedRef] = (0, react.useState)();
+	const [pending, setPending] = (0, react.useState)();
+	const [message, setMessage] = (0, react.useState)();
+	const [input, setInput] = (0, react.useState)("");
+	const [cleanup, setCleanup] = (0, react.useState)();
+	const [now, setNow] = (0, react.useState)(Date.now());
+	const listing = (0, react.useRef)(void 0);
+	const action = (0, react.useRef)(void 0);
+	const denied = message === "denied";
+	const client = (0, react.useRef)(remote);
+	(0, react.useEffect)(() => {
+		client.current = remote;
+	}, [remote]);
+	const selected = list?.tasks.find((task) => task.taskRef === selectedRef);
+	const format = (ms) => duration(ms, (key) => (locale === "zh" ? zh : en)[key]);
+	const elapsed = (task) => task.status === "running" ? Math.max(task.elapsedMs, now - task.startedAt) : task.elapsedMs;
+	function cancelAction() {
+		action.current?.abort();
+		action.current = void 0;
+		setPending(void 0);
+	}
+	function select(ref) {
+		cancelAction();
+		setSelectedRef(ref);
+		setInput("");
+		setCleanup(void 0);
+		setMessage(void 0);
+	}
+	function failed(error) {
+		if (error?.code === "remote-access/denied") {
+			select();
+			setList(void 0);
+			setMessage("denied");
+		} else setMessage("requestFailed");
+	}
+	async function refresh() {
+		if (listing.current || action.current || denied) return;
+		const request = new AbortController();
+		listing.current = request;
+		try {
+			const result = await client.current.list(sessionId, sandboxId, selectionId, request.signal);
+			if (request.signal.aborted) return;
+			if (!result.ok) return failed(result.error);
+			if (result.value.tasks.some((task) => task.sandboxId !== sandboxId || task.kind !== "command")) return failed(void 0);
+			setList(result.value);
+			setMessage((value) => value === "requestFailed" ? void 0 : value);
+		} catch (error) {
+			if (!request.signal.aborted) failed(error);
+		} finally {
+			if (listing.current === request) listing.current = void 0;
+		}
+	}
+	(0, react.useEffect)(() => {
+		if (denied) return;
+		refresh();
+		const poll = setInterval(() => void refresh(), 2e3);
+		const clock = setInterval(() => setNow(Date.now()), 1e3);
+		return () => {
+			clearInterval(poll);
+			clearInterval(clock);
+			listing.current?.abort();
+			listing.current = void 0;
+			action.current?.abort();
+			action.current = void 0;
+		};
+	}, [denied]);
+	(0, react.useEffect)(() => {
+		if (selectedRef && !selected) select();
+	}, [selectedRef, selected]);
+	async function act(operation, value = "") {
+		if (!selected || action.current || denied) return;
+		listing.current?.abort();
+		listing.current = void 0;
+		const request = new AbortController();
+		action.current = request;
+		setPending(operation);
+		setMessage(void 0);
+		try {
+			const result = await client.current.manage(sessionId, sandboxId, selectionId, selected.taskRef, operation, value, operation === "wait" ? WAIT_TIMEOUT_MS : 0, request.signal);
+			if (request.signal.aborted) return;
+			if (!result.ok) return failed(result.error);
+			const { task, waitTimedOut, cleanup } = result.value;
+			if (task.taskRef !== selected.taskRef || task.sandboxId !== sandboxId || task.kind !== "command") return failed(void 0);
+			setList((current) => current && {
+				...current,
+				tasks: current.tasks.map((item) => item.taskRef === task.taskRef ? task : item)
+			});
+			if (waitTimedOut) setMessage("waitEnded");
+			if (operation === "sendStdin" && task.status === "running" && !task.message) {
+				setMessage("sent");
+				setInput("");
+			}
+			setCleanup(cleanup);
+		} catch (error) {
+			if (!request.signal.aborted) failed(error);
+		} finally {
+			if (action.current === request) {
+				action.current = void 0;
+				setPending(void 0);
+			}
+		}
+	}
+	const inputLine = input + "\n";
+	const oversized = new TextEncoder().encode(inputLine).length > 16384;
+	const running = selected?.status === "running" && message !== "requestFailed";
+	const canSend = running && selected?.stdinEnabled && !!input && !oversized && !pending;
+	const row = {
+		display: "flex",
+		gap: 6,
+		alignItems: "center",
+		flexWrap: "wrap"
+	};
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		"aria-label": text.title,
+		style: {
+			display: "grid",
+			gap: 8,
+			minWidth: 0,
+			overflowWrap: "anywhere"
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
+				style: row,
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", {
+						style: { flex: 1 },
+						children: [
+							text.title,
+							" · ",
+							sandboxId
+						]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "outline",
+						disabled: !!pending,
+						onClick: () => denied ? setMessage(void 0) : void refresh(),
+						children: text.refresh
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "ghost",
+						onClick: onClose,
+						children: text.close
+					})
+				]
+			}),
+			!list && !message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				role: "status",
+				children: text.loading
+			}),
+			message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				role: "status",
+				children: text[message]
+			}),
+			!!list?.issues.length && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				role: "alert",
+				children: text.records
+			}),
+			list?.tasks.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: text.empty }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "list",
+				style: {
+					display: "grid",
+					gap: 6,
+					maxHeight: 240,
+					overflowY: "auto"
+				},
+				children: list?.tasks.map((task) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					role: "listitem",
+					style: {
+						display: "grid",
+						gridTemplateColumns: "minmax(0,1fr) auto",
+						gap: 6
+					},
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: {
+							display: "grid",
+							minWidth: 0
+						},
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", {
+							style: {
+								overflow: "hidden",
+								textOverflow: "ellipsis",
+								whiteSpace: "nowrap"
+							},
+							children: task.command
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+							"PID ",
+							task.pid ?? "—",
+							" · ",
+							text[task.status],
+							" · ",
+							format(elapsed(task))
+						] })]
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "outline",
+						"aria-pressed": task.taskRef === selectedRef,
+						onClick: () => select(task.taskRef),
+						children: text.view
+					})]
+				}, task.taskRef))
+			}),
+			selected && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("article", {
+				style: {
+					display: "grid",
+					gap: 6,
+					minWidth: 0
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("header", {
+						style: row,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+							text.details,
+							" · PID ",
+							selected.pid ?? "—"
+						] }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+							role: "status",
+							children: pending === "kill" ? text.stopping : text[selected.status]
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", {
+						style: {
+							whiteSpace: "pre-wrap",
+							overflowWrap: "anywhere"
+						},
+						children: selected.command
+					}),
+					selected.cwd && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+						text.cwd,
+						" · ",
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: selected.cwd })
+					] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+						text.elapsed,
+						" ",
+						format(elapsed(selected)),
+						selected.exitCode !== void 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+							" · ",
+							text.exitCode,
+							" ",
+							selected.exitCode
+						] })
+					] }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+						text.taskDeadline,
+						" ",
+						selected.taskTimeoutMs ? format(selected.taskTimeoutMs) : text.unlimited,
+						" · ",
+						text.waitDeadline,
+						" ",
+						format(WAIT_TIMEOUT_MS),
+						" · ",
+						text.sandboxLifetime,
+						" ",
+						format(Date.parse(endAt) - now)
+					] }),
+					selected.message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						role: "alert",
+						children: text[selected.message]
+					}),
+					selected.status === "invalid" && !selected.message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						role: "alert",
+						children: text.identity_unconfirmed
+					}),
+					selected.historyGap && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						role: "status",
+						children: text.historyGap
+					}),
+					renderOutput(selected.taskRef),
+					running && selected.stdinEnabled && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: row,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							"aria-label": text.input,
+							placeholder: text.input,
+							value: input,
+							maxLength: 16384,
+							disabled: !!pending,
+							style: {
+								minWidth: 0,
+								flex: 1
+							},
+							onChange: (event) => setInput(event.target.value),
+							onKeyDown: (event) => {
+								if (event.key === "Enter" && !event.nativeEvent.isComposing && canSend) {
+									event.preventDefault();
+									act("sendStdin", inputLine);
+								}
+							}
+						}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: !canSend,
+							onClick: () => void act("sendStdin", inputLine),
+							children: text.send
+						})]
+					}), oversized && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+						role: "alert",
+						children: text.overflow
+					})] }),
+					!selected.stdinEnabled && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: text.noInput }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: row,
+						children: [
+							(running || selected.status === "disconnected" || selected.status === "starting") && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: !!pending,
+								onClick: () => void act("connect"),
+								children: text.connect
+							}),
+							pending === "wait" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								onClick: cancelAction,
+								children: text.cancelWait
+							}),
+							running && pending !== "wait" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: !!pending,
+								onClick: () => void act("wait"),
+								children: text.wait
+							}),
+							running && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: !!pending,
+								onClick: () => void act("kill"),
+								children: pending === "kill" ? text.stopping : text.kill
+							})
+						]
+					}),
+					cleanup && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						role: "status",
+						style: {
+							display: "grid",
+							gap: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+								text.ports,
+								" · ",
+								cleanup.portsVerified ? text.portsVerified : text.portsUnknown
+							] }),
+							cleanup.ports.map((port) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+								port.port,
+								" · ",
+								text[port.state]
+							] }, port.port)),
+							cleanup.others.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: text.others }),
+							cleanup.others.map((other) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+								other.taskRef,
+								" · ",
+								text[other.status]
+							] }, other.taskRef))
+						]
+					})
+				]
+			}, selected.taskRef),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", {
+				style: { color: "var(--dsw-alias-label-secondary)" },
+				children: text.ptyHint
+			})
+		]
+	});
+}
+// src/client/task-menu.tsx
+function TaskMenu(props) {
+	const [view, setView] = (0, react.useState)("closed");
+	const chinese = props.locale === "zh";
+	if (view === "tasks") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackgroundTasks, {
+		...props,
+		onClose: () => setView("closed"),
+		renderOutput: (taskRef) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskOutput, {
+			...props,
+			taskRef
+		}, taskRef)
+	});
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			display: "flex",
+			flexWrap: "wrap",
+			gap: 6
+		},
+		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			variant: "outline",
+			size: "sm",
+			onClick: () => setView(view === "closed" ? "more" : "closed"),
+			children: chinese ? "更多 ⋯" : "More ⋯"
+		}), view === "more" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			variant: "outline",
+			size: "sm",
+			onClick: () => setView("tasks"),
+			children: chinese ? "后台任务" : "Background tasks"
+		})]
+	});
+}
+/** Resubscribe to bounded snapshots after the stream deadline. Closing the panel only aborts that stream. */
+function TaskOutput({ sessionId, sandboxId, selectionId, taskRef, remote, locale }) {
+	const [frame, setFrame] = (0, react.useState)();
+	const [disconnected, setDisconnected] = (0, react.useState)(false);
+	const [gap, setGap] = (0, react.useState)(false);
+	(0, react.useEffect)(() => {
+		const owner = new AbortController();
+		let retry;
+		let backoff = 1e3;
+		async function subscribe() {
+			try {
+				for await (const next of remote.watch(sessionId, sandboxId, selectionId, taskRef, owner.signal)) {
+					if (owner.signal.aborted || next.taskRef !== taskRef) return;
+					setFrame(next);
+					setDisconnected(false);
+					backoff = 1e3;
+					if (next.ended) return;
+				}
+			} catch (error) {
+				if (owner.signal.aborted) return;
+				if (error?.code === "remote-access/denied") {
+					setFrame(void 0);
+					setDisconnected(true);
+					return;
+				}
+			}
+			if (owner.signal.aborted) return;
+			setDisconnected(true);
+			setGap(true);
+			retry = setTimeout(() => void subscribe(), backoff);
+			backoff = Math.min(15e3, backoff * 2);
+		}
+		subscribe();
+		return () => {
+			owner.abort();
+			clearTimeout(retry);
+		};
+	}, [
+		sessionId,
+		sandboxId,
+		selectionId,
+		taskRef,
+		remote
+	]);
+	const chinese = locale === "zh";
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		"aria-label": chinese ? "任务输出" : "Task output",
+		style: { minWidth: 0 },
+		children: [
+			disconnected && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: chinese ? "输出连接中断，正在重连…" : "Output interrupted, reconnecting…"
+			}),
+			(gap || frame?.historyGap) && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: chinese ? "较早输出存在缺口" : "Earlier output may be missing"
+			}),
+			frame && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					maxHeight: 240,
+					overflow: "auto",
+					background: "var(--dsw-alias-bg-secondary)",
+					padding: 8
+				},
+				children: [["stdout", "stderr"].map((stream) => frame[stream] && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: stream }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+					style: {
+						whiteSpace: "pre-wrap",
+						overflowWrap: "anywhere",
+						margin: "4px 0"
+					},
+					children: frame[stream]
+				})] }, stream)), !frame.stdout && !frame.stderr && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: chinese ? "暂无输出" : "No output yet" })]
+			})
+		]
+	});
 }
 // src/client/sandbox-selector.tsx
 /** Session sandbox picker with service-filtered pages and safe explicit selection. */
@@ -1343,7 +2072,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -1427,7 +2156,15 @@ function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, creat
 				endAt: sandbox.endAt,
 				id: sandbox.sandboxId,
 				run: (action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)
-			}, selectionId)
+			}, selectionId),
+			selectionId && taskRemote && sandbox.state === "running" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskMenu, {
+				sessionId: frame.sessionId,
+				sandboxId: sandbox.sandboxId,
+				selectionId,
+				endAt: sandbox.endAt,
+				remote: taskRemote,
+				locale: taskLocale()
+			}, "tasks-" + selectionId)
 		]
 	});
 }
@@ -1670,7 +2407,13 @@ function registerPanel(ctx, observe) {
 		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
 		list: (...args) => ctx.remote.e2bSandboxPanel.list(...args),
 		connect: (...args) => ctx.remote.e2bSandboxPanel.connect(...args),
-		create: (...args) => ctx.remote.e2bSandboxPanel.create(...args)
+		create: (...args) => ctx.remote.e2bSandboxPanel.create(...args),
+		taskRemote: {
+			list: (...args) => ctx.remote.e2bSandboxTasks.list(...args),
+			manage: (...args) => ctx.remote.e2bSandboxTasks.manage(...args),
+			watch: (...args) => ctx.remote.e2bSandboxTasks.watch(...args)
+		},
+		taskLocale: () => ctx.locale.getSnapshot().active.startsWith("zh") ? "zh" : "en"
 	});
 	ctx.slots.inject("conversation.session.panel.activity.item.status", () => ctx.slots.register({
 		name: "conversation.session.panel.activity.item.status",
@@ -1817,9 +2560,9 @@ function apply(ctx) {
 	ctx.inject(["sessionPanelActivities"], async (scope) => {
 		await scope.remote.$mount({
 			package: PLUGIN_ID,
-			descriptors: panelDescriptors
+			descriptors: [...panelDescriptors, ...taskDescriptors]
 		});
-		scope.inject(["remote.e2bSandboxPanel"], (client) => {
+		scope.inject(["remote.e2bSandboxPanel", "remote.e2bSandboxTasks"], (client) => {
 			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id));
 		});
 	});

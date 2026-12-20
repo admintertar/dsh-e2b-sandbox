@@ -11,8 +11,10 @@ import type { SandboxView } from './runtime/metadata.js'
 import type { ObservationRequest } from './observability/types.js'
 import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
+import { TaskController } from './tasks/panel-remote.js'
+import { taskDescriptors } from './tasks/wire.js'
 
-type PanelRuntime = Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'> & Partial<Pick<SandboxRuntime, 'observe'>>
+type PanelRuntime = Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'> & Partial<Pick<SandboxRuntime, 'observe' | 'tasks'>>
 
 /** Keep only the latest full snapshot when a slow subscriber falls behind. */
 export async function* panelStream(panel: PanelState, sessionId: string, signal: AbortSignal): AsyncGenerator<PanelSnapshot> {
@@ -104,8 +106,9 @@ class PanelController extends TypertRemoteService {
 export function servePanel(ctx: Context, runtime: PanelRuntime): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PanelController(scope, runtime)
+    if (runtime.tasks) new TaskController(scope, { panel: runtime.panel, tasks: runtime.tasks })
     scope.typert.register({
-      package: PLUGIN_ID, face: 'host', schemas: [], invocations: panelDescriptors,
+      package: PLUGIN_ID, face: 'host', schemas: [], invocations: runtime.tasks ? [...panelDescriptors, ...taskDescriptors] : panelDescriptors,
       model: { services: [], events: [], objects: [] },
     })
   })
