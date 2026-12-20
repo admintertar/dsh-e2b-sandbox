@@ -355,7 +355,7 @@ main2 从 GitHub 检出 `809f2d87dc92385c300684d9d7dddfcceee718cc`，tree 为 `e
 
 ## main2 最终复验与本轮交接（2026-12-20）
 
-main2 再次从 GitHub fetch `codex/issue-2-2ada14b1` 并检出 `ce3b99e00bea0d13dc61b7f0188db7950ea6c0b2`，tree 为 `a72fb81e4b8f153bc75a476c9b01ad2b5a66d8b8`，远端分支头与检出版本一致。最终复验在 15:15 UTC 完成，工作树 clean，四个受跟踪产物的 SHA-256 与上表一致。后续开发文档更新沿用这一源码、测试和 dist 证据。
+main2 再次从 GitHub fetch `codex/issue-2-2ada14b1` 并检出 `ce3b99e00bea0d13dc61b7f0188db7950ea6c0b2`，tree 为 `a72fb81e4b8f153bc75a476c9b01ad2b5a66d8b8`，远端分支头与检出版本一致。最终复验在 Box 日志 15:15 完成，工作树 clean，四个受跟踪产物的 SHA-256 与上表一致。后续开发文档更新沿用这一源码、测试和 dist 证据。
 
 ```sh
 npm ci
