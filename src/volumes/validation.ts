@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { VolumeMountConflict, VolumeMountPreset, VolumeMountRecord } from './types.js'
 
 const blockedRoots = ['/bin', '/dev', '/opt', '/var']
@@ -17,8 +16,8 @@ export function validateVolumeName(name: string): string | undefined {
 
 export function validateVolumePath(path: string): string | undefined {
   if (!path || !path.startsWith('/') || path === '/') return 'mount path must be a non-root absolute Unix path'
-  if (path !== path.trim() || path.includes('\u0000') || path.includes('//')) return 'mount path must be normalized without spaces or repeated separators'
-  const parts = path.split('/')
+  if (path !== path.trim() || /[\s\u0000-\u001f]/u.test(path) || path.includes('//')) return 'mount path must be normalized without spaces or repeated separators'
+  const parts = path.slice(1).split('/')
   if (parts.some(part => !part || part === '.' || part === '..' || part.startsWith('.'))) {
     return 'mount path must not contain traversal or hidden directory segments'
   }
@@ -44,15 +43,15 @@ export function validateVolumeMount(
   }
   if (mount.accessMode === 'readOnly' && (!mount.readProbePath || validateVolumePath(mount.readProbePath)
     || !mount.readProbePath.startsWith(mount.path + '/'))) {
-    return { kind: 'unsupported', message: 'read-only verification requires an existing file path inside the mounted directory' }
+    return { kind: 'unsupported', message: 'read-only verification requires a known file path inside the mounted directory' }
   }
   const overlap = existing.find(item => isPathOverlap(item.path, mount.path))
   if (overlap) {
     const kind = overlap.name === mount.name && overlap.path === mount.path ? 'duplicate' : 'path'
     return { kind, path: overlap.path, message: kind === 'duplicate' ? 'the volume is already mounted at this path' : `mount path overlaps existing mount ${overlap.path}` }
   }
-  if (targetNonEmpty && !confirmed && !mount.allowNonEmpty) {
-    return { kind: 'non-empty', path: mount.path, confirmationId: randomUUID(), message: `mount path ${mount.path} is not empty; confirm that existing files may be hidden while mounted` }
+  if (targetNonEmpty && !confirmed) {
+    return { kind: 'non-empty', path: mount.path, confirmationId: crypto.randomUUID(), message: `mount path ${mount.path} is not empty; confirm that existing files may be hidden while mounted` }
   }
   return undefined
 }

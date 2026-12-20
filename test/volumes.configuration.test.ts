@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createConfiguration } from '../src/runtime/configuration.js'
 
 const base = { apiUrl: 'https://api.cn-shenzhen.sandbox.aliyuncs.com', domain: 'cn-shenzhen.sandbox.aliyuncs.com',
@@ -30,6 +30,7 @@ it('passes the validated named volume to SandboxProvisioning.create and verifies
   let createOptions: Record<string, unknown> | undefined
   const sandbox = {
     sandboxId: 'sb-volume',
+    getInfo: async () => ({ sandboxId: 'sb-volume', state: 'running', volumeMounts: [{ name: 'workspace', path: '/mnt/workspace' }] }),
     files: {
       write: async (_path: string, value: string) => { sample = value },
       read: async () => sample,
@@ -52,4 +53,23 @@ it('passes the validated named volume to SandboxProvisioning.create and verifies
   await provisioning.create(undefined, undefined, new AbortController().signal, 'session')
   expect(createOptions?.volumeMounts).toEqual({ '/mnt/workspace': 'workspace' })
   expect(sample).toBe('')
+})
+
+it('cleans up an unmounted sandbox before selection or any sample write', async () => {
+  const { SandboxProvisioning } = await import('../src/runtime/provisioning.js')
+  const kill = vi.fn()
+  const select = vi.fn()
+  const write = vi.fn()
+  const sandbox = { sandboxId: 's', kill, files: { write },
+    getInfo: async () => ({ sandboxId: 's', state: 'running', volumeMounts: [] }) }
+  const provisioning = new SandboxProvisioning({
+    deployment: async () => ({ client: { Sandbox: { create: async () => sandbox } } as never,
+      settings: { ...base, provider: 'aliyun', volumeName: 'example', volumePath: '/mnt/a', volumeAllowNonEmpty: true },
+      connection: 'connection', redact: error => error as Error }),
+    resolveEnvironment: async () => ({}), select, assertActive: vi.fn(), warnCleanup: vi.fn(),
+  })
+  await expect(provisioning.create(undefined, undefined, new AbortController().signal, 'session')).rejects.toThrow(/metadata/)
+  expect(kill).toHaveBeenCalledOnce()
+  expect(select).not.toHaveBeenCalled()
+  expect(write).not.toHaveBeenCalled()
 })

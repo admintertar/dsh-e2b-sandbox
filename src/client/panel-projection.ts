@@ -33,6 +33,7 @@ export function renewalEstimate(minutesText: string, endAt: string, now = Date.n
 }
 
 const TOOL_LABELS: Record<string, E2bSettingsKey> = {
+  e2b_mount_volume: 'volumeAppend',
   e2b_create_sandbox: 'panel.create',
   e2b_connect_sandbox: 'panel.connect',
   e2b_list_sandboxes: 'panel.list',

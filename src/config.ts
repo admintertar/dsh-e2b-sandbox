@@ -188,9 +188,9 @@ export function readConfig(config: Config): ResolvedConfig {
     projectId: config.projectId?.get(), cpuCount: config.cpuCount?.get(), memoryMB: config.memoryMB?.get(),
     allowInternetAccess: config.allowInternetAccess?.get(), allowOut: config.allowOut?.get(), denyOut: config.denyOut?.get(),
     environment: config.environment?.get(),
-      volumeName: config.volumeName?.get(), volumePath: config.volumePath?.get(), volumeAccessMode: config.volumeAccessMode?.get(),
-      volumeAllowNonEmpty: config.volumeAllowNonEmpty?.get(),
-      volumeReadProbePath: config.volumeReadProbePath?.get(),
+    volumeName: config.volumeName?.get(), volumePath: config.volumePath?.get(), volumeAccessMode: config.volumeAccessMode?.get(),
+    volumeAllowNonEmpty: config.volumeAllowNonEmpty?.get(),
+    volumeReadProbePath: config.volumeReadProbePath?.get(),
     ...credentialRefs('aliyun', refs),
   }
 }

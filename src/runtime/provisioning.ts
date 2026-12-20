@@ -4,11 +4,12 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { E2B, Sandbox, SandboxState } from 'e2b'
 import type { ResolvedConfig } from '../config.js'
 import { PLUGIN_ID } from '../plugin-id.js'
-import { createConfiguration, createNetwork } from './configuration.js'
+import { createConfiguration, createNetwork, volumePreset } from './configuration.js'
 import { view, type SandboxView } from './metadata.js'
 import { serviceFailure } from './service-errors.js'
 import { classifyVolumeFailure } from '../volumes/aliyun.js'
-import { verifyVolumeAccess } from '../volumes/verification.js'
+import type { VolumeMountPreset } from '../volumes/types.js'
+import { requireReportedMount, verifyVolumeAccess } from '../volumes/verification.js'
 
 export interface SandboxListFilter {
   readonly nextToken?: string
@@ -37,7 +38,7 @@ interface ProvisioningHooks {
 }
 
 export class SandboxProvisioning {
-  private readonly uncertainCreates = new Map<string, string | undefined>()
+  private readonly uncertainCreates = new Map<string, { operationId?: string; mount?: VolumeMountPreset }>()
   private readonly creating = new Set<string>()
 
   constructor(private readonly hooks: ProvisioningHooks) {}
@@ -50,10 +51,11 @@ export class SandboxProvisioning {
     const owner = sessionId ?? (agent ? String(agent.session.id) : 'unknown-session')
     const fence = settings.apiUrl + '|' + settings.domain + '|' + owner
     const supportsMetadataLookup = settings.provider !== 'custom'
-    if (this.uncertainCreates.has(fence)) {
-      const operationId = this.uncertainCreates.get(fence)
+    const pending = this.uncertainCreates.get(fence)
+    if (pending) {
+      const { operationId, mount } = pending
       if (operationId && supportsMetadataLookup) {
-        const recovered = await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed).catch(() => undefined)
+        const recovered = await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed, mount).catch(() => undefined)
         if (recovered) {
           this.uncertainCreates.delete(fence)
           return recovered
@@ -64,6 +66,7 @@ export class SandboxProvisioning {
     if (this.creating.has(fence)) throw new Error(PLUGIN_ID + ': a sandbox creation is already in progress for this session')
     this.creating.add(fence)
     const operationId = randomUUID()
+    const mount = volumePreset(settings)
     const lifecycle = settings.timeoutAction === 'pause'
       ? { onTimeout: { action: 'pause' as const, keepMemory: true }, autoResume: settings.autoResume ?? false }
       : undefined
@@ -89,25 +92,22 @@ export class SandboxProvisioning {
           if (configuration.volumeMounts) throw classifyVolumeFailure(error, redact(error))
           throw serviceFailure(error, redact, 'creating a sandbox')
         }
-        this.uncertainCreates.set(fence, supportsMetadataLookup ? operationId : undefined)
+        this.uncertainCreates.set(fence, { operationId: supportsMetadataLookup ? operationId : undefined, mount })
         const recovered = supportsMetadataLookup
-          ? await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed).catch(() => undefined)
+          ? await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed, mount).catch(() => undefined)
           : undefined
         if (recovered) {
           this.uncertainCreates.delete(fence)
           return recovered
         }
         const guidance = supportsMetadataLookup ? 'Check operation ' + operationId + ' before retrying.' : 'Verify the result with the service before retrying.'
-        throw new Error(PLUGIN_ID + ': creation result is not confirmed. ' + guidance + ' ' + redact(error).message)
+        const cause = mount ? classifyVolumeFailure(error, redact(error)) : redact(error)
+        throw new Error(PLUGIN_ID + ': creation result is not confirmed. ' + guidance + ' ' + cause.message)
       }
       try {
-        const selected = await this.hooks.select(agent, sandbox, connection, signal, undefined, sessionId, allowed)
-        if (configuration.volumeMounts && settings.volumeName && settings.volumePath) {
-          await verifyVolumeAccess(sandbox, settings.volumePath, settings.volumeAccessMode ?? 'readWrite', settings.volumeReadProbePath, signal)
-        }
-        return selected
-      }
-      catch (error) {
+        if (mount) await this.verifyCreated(sandbox, mount, signal, allowed)
+        return await this.hooks.select(agent, sandbox, connection, signal, undefined, sessionId, allowed)
+      } catch (error) {
         try { await sandbox.kill({ requestTimeoutMs: 10_000 }) }
         catch { this.hooks.warnCleanup(sandbox.sandboxId) }
         throw serviceFailure(error, redact, 'selecting a created sandbox')
@@ -137,14 +137,22 @@ export class SandboxProvisioning {
 
   private async findCreated(
     client: E2B, agent: Agent | undefined, connection: string, operationId: string, signal: AbortSignal,
-    sessionId: string | undefined, allowed: () => boolean,
+    sessionId: string | undefined, allowed: () => boolean, mount?: VolumeMountPreset,
   ) {
     const checkSignal = AbortSignal.timeout(10_000)
     const paginator = client.Sandbox.list({ limit: 2, query: { metadata: { dsh_operation_id: operationId } } })
     const matches = paginator.hasNext ? await paginator.nextItems({ signal: checkSignal }) : []
     if (matches.length !== 1 || signal.aborted) return undefined
     const sandbox = await client.Sandbox.connect(matches[0].sandboxId, { signal: checkSignal })
+    if (mount) await this.verifyCreated(sandbox, mount, AbortSignal.any([signal, checkSignal]), allowed)
     return this.hooks.select(agent, sandbox, connection, checkSignal, undefined, sessionId, allowed)
+  }
+
+  private async verifyCreated(sandbox: Sandbox, mount: VolumeMountPreset, signal: AbortSignal, allowed: () => boolean) {
+    const info = await sandbox.getInfo({ signal })
+    if (info.sandboxId !== sandbox.sandboxId || info.state !== 'running' || !allowed()) throw new Error('created sandbox unavailable')
+    requireReportedMount(info.volumeMounts, mount)
+    await verifyVolumeAccess(sandbox, mount.path, mount.accessMode, mount.readProbePath, signal)
   }
 
   private uncertain(error: unknown): boolean {

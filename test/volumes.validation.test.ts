@@ -24,7 +24,8 @@ describe('volume mount validation', () => {
     const conflict = validateVolumeMount(base, [], true)
     expect(conflict).toMatchObject({ kind: 'non-empty', path: base.path })
     expect(conflict?.confirmationId).toEqual(expect.any(String))
-    expect(validateVolumeMount({ ...base, allowNonEmpty: true }, [], true)).toBeUndefined()
+    expect(validateVolumeMount({ ...base, allowNonEmpty: true }, [], true)?.kind).toBe('non-empty')
+    expect(validateVolumeMount(base, [], true, true)).toBeUndefined()
   })
 
   it('requires a readable probe file inside read-only mounts', () => {

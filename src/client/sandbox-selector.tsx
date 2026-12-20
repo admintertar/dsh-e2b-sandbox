@@ -28,6 +28,7 @@ export function SandboxSelector({ sessionId, list, connect, create, t }: {
   const [projectId, setProjectId] = useState('')
   const [items, setItems] = useState<SandboxView[]>([])
   const [nextToken, setNextToken] = useState<string>()
+  const [creating, setCreating] = useState(false)
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -67,11 +68,12 @@ export function SandboxSelector({ sessionId, list, connect, create, t }: {
     setPending(true)
     setMessage('')
     try {
+      setCreating(true)
       const result = await create(sessionId, AbortSignal.timeout(180_000))
       if (!result.ok) throw new Error(failureMessage((result as { error?: unknown }).error, t('panel.manageOffline')))
       setOpen(false)
     } catch (error) { setMessage(failureMessage(error, t('panel.manageOffline'))) }
-    finally { setPending(false) }
+    finally { setCreating(false); setPending(false) }
   }
 
   return <div style={{ display: 'grid', gap: 6 }}>
@@ -98,6 +100,7 @@ export function SandboxSelector({ sessionId, list, connect, create, t }: {
       {nextToken && <Button variant="outline" size="sm" disabled={pending} onClick={() => void load(true)}>{t('panel.loadMore')}</Button>}
       <Button size="sm" disabled={pending} onClick={() => void createFromPreset()}>{t('panel.createFromPreset')}</Button>
     </div>}
+    {creating && <div role="status">{t('volumeCreating')}</div>}
     {message && <div role="alert">{message}</div>}
   </div>
 }

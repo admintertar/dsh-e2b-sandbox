@@ -7,7 +7,7 @@ import { SettingsFormModel, settingsNumberField, settingsTextField } from '@deep
 import type { SettingsFieldSpec, SettingsFieldState, SettingsFormScope, SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { PLUGIN_ID } from '../plugin-id.js'
 import { credentialRefs, refFields, type CredentialSettings } from '../credential-refs.js'
-import { validateVolumeName, validateVolumePath } from '../volumes/validation.js'
+import { validateVolumeMount } from '../volumes/validation.js'
 
 const providers = ['aliyun', 'custom'] as const
 type Provider = typeof providers[number]
@@ -98,9 +98,9 @@ function profileSpecs(provider: Provider): SettingsFieldSpec[] {
     textField(names.template, () => true),
     textField(names.projectId, value => value.length <= 256),
     ...(provider === 'aliyun' ? [settingsTextField(names.volumeName), settingsTextField(names.volumePath), settingsTextField(names.volumeReadProbePath), {
-      ...settingsTextField(names.volumeAccessMode), parse: text => text === 'readOnly' || text === 'readWrite'
+      ...settingsTextField(names.volumeAccessMode), parse: (text: string) => text === 'readOnly' || text === 'readWrite'
         ? { kind: 'set' as const, value: text } : undefined,
-    }, { field: names.volumeAllowNonEmpty, format: value => typeof value === 'boolean' ? String(value) : '', parse: text =>
+    }, { field: names.volumeAllowNonEmpty, format: (value: unknown) => typeof value === 'boolean' ? String(value) : '', parse: (text: string) =>
       text === 'true' || text === 'false' ? { kind: 'set' as const, value: text === 'true' } : undefined,
     }] : []),
     settingsTextField(names.environment),
@@ -311,10 +311,11 @@ export class E2bSettingsController {
     const volumeName = this.form.field(fields.aliyun.volumeName).text
     const volumePath = this.form.field(fields.aliyun.volumePath).text
     const volumeMode = this.form.field(fields.aliyun.volumeAccessMode).text || 'readWrite'
-    const invalidVolumeMount = provider === 'aliyun' && !!volumeName.trim()
-      && (!!validateVolumeName(volumeName) || !!validateVolumePath(volumePath) || (volumeMode !== 'readOnly' && volumeMode !== 'readWrite')
-        || (volumeMode === 'readOnly' && (!this.form.field(fields.aliyun.volumeReadProbePath).text
-          || !this.form.field(fields.aliyun.volumeReadProbePath).text.startsWith(volumePath + '/'))))
+    const invalidVolumeMount = provider === 'aliyun' && volumeName !== '' && (
+      this.form.field(fields.aliyun.volumeAllowNonEmpty).text !== 'true'
+      || (volumeMode !== 'readOnly' && volumeMode !== 'readWrite')
+      || !!validateVolumeMount({ provider, name: volumeName, path: volumePath, accessMode: volumeMode,
+        readProbePath: this.form.field(fields.aliyun.volumeReadProbePath).text }))
     return {
       ...shell, provider, invalidOther, invalidLifecyclePolicy, invalidVolumeMount,
       invalid: shell.invalid || duplicateRef || invalidSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy || invalidVolumeMount,

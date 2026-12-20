@@ -44,9 +44,10 @@ export async function resolveDeployment(
     settings,
     client: new E2B({ apiKey: key.value, apiUrl, domain }),
     volumeRequest: async (path: string, body: unknown, requestSignal: AbortSignal) => {
+      if (settings.provider !== 'aliyun') throw new Error('Named mounts require Alibaba Cloud')
       const base = apiUrl.endsWith('/') ? apiUrl : apiUrl + '/'
       const response = await fetch(new URL(path.replace(/^\//u, ''), base), {
-        method: 'POST', signal: requestSignal,
+        method: 'POST', redirect: 'error', signal: requestSignal,
         headers: { 'X-API-Key': key.value, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
       const text = (await response.text()).split(key.value).join('[redacted]')

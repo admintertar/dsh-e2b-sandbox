@@ -17,23 +17,20 @@ it('verifies read/write content with a temporary sample and removes it', async (
   expect(removed).toBe(true)
 })
 
-it('verifies read-only access by reading the requested file and observing write denial', async () => {
+it('reads only the known file and never writes for read-only presets', async () => {
   let readPath = ''
   const sandbox = { files: {
     read: async (path: string) => { readPath = path; return new Uint8Array() },
-    write: async () => { throw Object.assign(new Error('permission denied'), { statusCode: 403 }) },
   } } as unknown as Sandbox
   await expect(verifyVolumeAccess(sandbox, '/mnt/workspace', 'readOnly', '/mnt/workspace/seed.txt', signal()))
-    .resolves.toEqual({ expected: 'readOnly', verified: 'readOnly' })
+    .resolves.toEqual({ expected: 'readOnly', verified: 'read' })
   expect(readPath).toBe('/mnt/workspace/seed.txt')
 })
 
-it('rejects a read-only expectation when the mounted directory accepts writes', async () => {
+it.each([401, 403])('does not treat an HTTP %s denial as a read-only filesystem', async statusCode => {
   const sandbox = { files: {
-    read: async () => new Uint8Array(),
-    write: async () => undefined,
-    remove: async () => undefined,
+    read: async () => { throw Object.assign(new Error('permission denied'), { statusCode }) },
   } } as unknown as Sandbox
   await expect(verifyVolumeAccess(sandbox, '/mnt/workspace', 'readOnly', '/mnt/workspace/seed.txt', signal()))
-    .rejects.toThrow(/configuration is writable/)
+    .rejects.toThrow(/permission denied/)
 })

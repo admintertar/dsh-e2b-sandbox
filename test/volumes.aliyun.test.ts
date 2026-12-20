@@ -10,11 +10,14 @@ describe('Alibaba volume adapter', () => {
       return { status: 204 }
     })
     await expect(new AliyunVolumeAdapter({ request }).append('sbx/one', mount, new AbortController().signal))
-      .resolves.toMatchObject({ status: 204, mount })
+      .resolves.toEqual({ status: 204, mount: { name: mount.name, path: mount.path, accessMode: mount.accessMode } })
     expect(request).toHaveBeenCalledTimes(1)
   })
 
   it('classifies provider failures without returning response secrets', () => {
+    expect(classifyVolumeResponse({ status: 400, body: 'FC Function execution Role is required' })).toMatchObject({ code: 'missing-role' })
+    expect(classifyVolumeResponse({ status: 403, body: 'request is not allowed by API key policy' })).toMatchObject({ code: 'unauthorized' })
+    expect(classifyVolumeResponse({ status: 500, body: 'ossfs2 not found' })).toMatchObject({ code: 'missing-client' })
     expect(classifyVolumeResponse({ status: 403, body: 'Function role missing' })).toMatchObject({ code: 'missing-role' })
     expect(classifyVolumeResponse({ status: 403, body: 'volume belongs to a different Team' })).toMatchObject({ code: 'cross-team' })
     expect(classifyVolumeResponse({ status: 400, body: 'duplicate mount path /mnt/workspace' })).toMatchObject({ code: 'duplicate' })

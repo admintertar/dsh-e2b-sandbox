@@ -26,7 +26,14 @@ export function registerVolumeTools(register: ToolRegistrar, runtime: SandboxRun
         provider: 'aliyun', name: args.volume_name, path: args.mount_path, accessMode: args.access_mode,
         ...(args.read_probe_path ? { readProbePath: args.read_probe_path } : {}),
       }
-      return runtime.mountVolume(requireAgent(exec), mount, exec.signal, args.confirm_non_empty === true, args.confirmation_id)
+      const state = await runtime.mountVolume(requireAgent(exec), mount, exec.signal, args.confirm_non_empty === true, args.confirmation_id)
+      return {
+        status: state.status, updatedAt: state.updatedAt,
+        ...(state.mount ? { mount: { ...state.mount } } : {}),
+        ...(state.conflict ? { conflict: { ...state.conflict } } : {}),
+        ...(state.reason ? { reason: state.reason } : {}),
+        ...(state.requestApplied ? { requestApplied: true } : {}),
+      }
     },
   }))
 }

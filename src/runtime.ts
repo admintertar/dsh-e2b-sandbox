@@ -9,19 +9,15 @@ import type { PanelAction, PanelResult } from './panel-wire.js'
 import { PLUGIN_ID } from './plugin-id.js'
 import { resolveDeployment } from './runtime/deployment.js'
 import { isMissingSandbox, timestamp, view, type SandboxView } from './runtime/metadata.js'
-import { SandboxSelections } from './runtime/selection-store.js'
+import { SandboxSelections, type SessionSandbox } from './runtime/selection-store.js'
 import { SandboxLifecycle, type AuthorizedSelection } from './runtime/lifecycle.js'
 import { SandboxProvisioning, type SandboxListFilter } from './runtime/provisioning.js'
 import { SandboxNetworkPolicy, type NetworkPolicyDiff } from './runtime/network-policy.js'
 import { serviceFailure } from './runtime/service-errors.js'
 import { resolvePresetEnvironment } from './runtime/environment.js'
-import { AliyunVolumeAdapter, VolumeMountError } from './volumes/aliyun.js'
-import { VolumeMountStateStore } from './volumes/state.js'
+import { appendVolume, mountFailure } from './volumes/append.js'
 import type { VolumeMountPreset, VolumeMountState } from './volumes/types.js'
-import { validateVolumeMount } from './volumes/validation.js'
-import { verifyVolumeAccess } from './volumes/verification.js'
-
-type ActiveDeployment = Awaited<ReturnType<typeof resolveDeployment>>
+import { VolumeMountStateStore } from './volumes/state.js'
 
 export type { SandboxView } from './runtime/metadata.js'
 
@@ -44,7 +40,7 @@ export class SandboxRuntime extends Service {
     warnCleanup: sandboxId => this.ctx.logger.warn(`${PLUGIN_ID}: check cleanup of %s after incomplete creation`, sandboxId),
   })
   private readonly networkPolicy = new SandboxNetworkPolicy((agent, signal) => this.selection(agent, signal))
-  private readonly volumeStates = new VolumeMountStateStore()
+  private readonly volumeStates = new WeakMap<SessionSandbox, VolumeMountStateStore>()
   private disposed = false
 
   constructor(ctx: Context, private readonly config: () => ResolvedConfig) {
@@ -153,73 +149,33 @@ export class SandboxRuntime extends Service {
     signal: AbortSignal, allowed: () => boolean, confirmed = false, confirmationId?: string): Promise<VolumeMountState> {
     const selected = this.selections.get(sessionId)
     if (!selected || selected.sandbox.sandboxId !== sandboxId || selected.info.selectionId !== selectionId || !allowed()) {
-      return { status: 'failed', reason: 'sandbox selection changed or session access was revoked', updatedAt: Date.now() }
+      return mountFailure('sandbox selection changed or session access was revoked')
     }
-    let deployment: ActiveDeployment
-    try { deployment = await this.deployment(signal) }
-    catch (error) { return { status: 'failed', reason: error instanceof Error ? error.message : 'deployment is unavailable', updatedAt: Date.now() } }
-    if (deployment.settings.provider !== 'aliyun' || deployment.connection !== selected.connection) {
-      return { status: 'failed', reason: 'Alibaba volume mounting is unavailable for the active deployment', updatedAt: Date.now() }
+    if (selected.info.provider !== 'aliyun' || selected.info.state !== 'running') {
+      return mountFailure('select a running Alibaba sandbox to mount a Team volume')
     }
-    const key = sessionId + ':' + sandboxId
-    const previous = this.volumeStates.get(key)
-    const mountRecord = { name: mount.name, path: mount.path, accessMode: mount.accessMode }
-    if (previous?.requestApplied && previous.mount?.name === mount.name && previous.mount.path === mount.path) {
-      if (!this.volumeStates.begin(key)) {
-        return { status: 'failed', reason: 'another volume verification is already in progress for this sandbox', updatedAt: Date.now() }
+    const release = this.lifecycle.acquire(selected.connection, sandboxId)
+    if (!release) return mountFailure('another mount or lifecycle operation is already in progress')
+    const states = this.volumeStates.get(selected) ?? new VolumeMountStateStore()
+    this.volumeStates.set(selected, states)
+    const authorize = async () => {
+      const active = await this.deployment(signal)
+      if (!allowed() || selected !== this.selections.get(sessionId) || selected.info.state !== 'running'
+        || active.settings.provider !== 'aliyun' || active.connection !== selected.connection) {
+        throw new Error('the sandbox selection or authorization changed')
       }
-      try {
-        const refreshed = await this.getInfo(sandboxId, signal, selected.connection)
-        if (!refreshed.volumeMounts?.some(item => item.name === mount.name && item.path === mount.path)) {
-          return this.volumeStates.failed(key, 'mount request succeeded but the service did not report the requested mount', true, mountRecord)
-        }
-      } catch (error) {
-        return this.volumeStates.failed(key, 'mount request succeeded but mount metadata could not be verified: ' + deployment.redact(error).message, true, mountRecord)
-      }
-      return await this.verifyVolumeMount(selected.sandbox, mount, signal, key, true, deployment.redact)
-    }
-    let nonEmpty = false
-    try {
-      if (await selected.sandbox.files.exists(mount.path, { signal })) {
-        nonEmpty = (await selected.sandbox.files.list(mount.path, { signal })).length > 0
-      }
-    } catch (error) {
-      return this.volumeStates.failed(key, 'cannot inspect mount path: ' + deployment.redact(error).message)
-    }
-    const conflict = validateVolumeMount(mount, selected.info.volumeMounts ?? [], nonEmpty,
-      confirmed && previous?.conflict?.confirmationId === confirmationId)
-    if (conflict) return this.volumeStates.check(key, conflict)
-    if (!this.volumeStates.begin(key)) {
-      return { status: 'failed', reason: 'another volume mount is already in progress for this sandbox', updatedAt: Date.now() }
+      return active
     }
     try {
-      if (!allowed()) return this.volumeStates.failed(key, 'sandbox session access was revoked before mounting')
-      const adapter = new AliyunVolumeAdapter({ request: async input => deployment.volumeRequest(input.path, input.body, input.signal) })
-      await adapter.append(sandboxId, mount, signal)
-      try {
-        const refreshed = await this.getInfo(sandboxId, signal, selected.connection)
-        if (!refreshed.volumeMounts?.some(item => item.name === mount.name && item.path === mount.path)) {
-          return this.volumeStates.failed(key, 'mount request succeeded but the service did not report the requested mount', true, mountRecord)
-        }
-      }
-      catch (error) {
-        return this.volumeStates.failed(key, 'mount request succeeded but mount metadata could not be verified: ' + deployment.redact(error).message, true, mountRecord)
-      }
-      return await this.verifyVolumeMount(selected.sandbox, mount, signal, key, true, deployment.redact, mountRecord)
-    } catch (error) {
-      return this.volumeStates.failed(key, error instanceof VolumeMountError ? error.message : deployment.redact(error).message)
-    }
-  }
-
-  private async verifyVolumeMount(sandbox: Sandbox, mount: VolumeMountPreset, signal: AbortSignal, key: string,
-    requestApplied: boolean, redact: (error: unknown) => Error,
-    record = { name: mount.name, path: mount.path, accessMode: mount.accessMode }): Promise<VolumeMountState> {
-    try {
-      await verifyVolumeAccess(sandbox, mount.path, mount.accessMode, mount.readProbePath, signal)
-      return this.volumeStates.mounted(key, record, requestApplied)
-    } catch (error) {
-      return this.volumeStates.failed(key, 'mount request succeeded but access verification failed: ' + redact(error).message, requestApplied, record)
-    }
+      return await appendVolume({ sandbox: selected.sandbox, states, authorize, signal,
+        info: () => this.getInfo(sandboxId, signal, selected.connection, true),
+        progress: status => {
+          if (selected === this.selections.get(sessionId) && allowed()) {
+            this.panel.select(sessionId, { ...selected.info, volumeStatus: status })
+          }
+        },
+      }, mount, confirmed ? confirmationId : undefined)
+    } finally { release() }
   }
 
   async connect(agent: Agent, sandboxId: string, signal: AbortSignal): Promise<SandboxView> {

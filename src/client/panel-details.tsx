@@ -96,10 +96,11 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
         <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
           run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
       )}
-      {sandbox.provider === 'aliyun' && sandbox.state === 'running' && selectionId && <VolumeMountPanel mode="running" mounts={sandbox.volumeMounts}
+      {sandbox.provider === 'aliyun' && sandbox.state === 'running' && selectionId && mountVolume && <VolumeMountPanel key={selectionId} mode="running"
+        t={t} mounts={sandbox.volumeMounts} progress={sandbox.volumeStatus}
         onSubmit={async (mount: VolumeMountPreset, confirmed: boolean, confirmationId?: string): Promise<VolumeMountState | void> => {
           const response = await mountVolume(frame.sessionId, sandbox.sandboxId, selectionId, mount, confirmed, confirmationId, AbortSignal.timeout(125_000))
-          if (!response.ok) return { status: 'failed', reason: response.error.message, updatedAt: Date.now() }
+          if (!response.ok) return { status: 'failed', reason: t('panel.manageOffline'), updatedAt: Date.now() }
           return response.value.state
         }} />}
     </div>

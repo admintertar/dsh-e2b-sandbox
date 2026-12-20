@@ -57,10 +57,10 @@ export function E2bSettingsCard(props: Props) {
             overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.allowOut} onEdit={value => props.edit('allowOut', value)} onReset={() => props.reset('allowOut')} />
           <SettingsValueField id="e2b-deny-out" label={props.t('denyOut')} hint={props.t('networkTargetsHint')} invalidLabel={props.t('networkTargetsHint')}
             overriddenLabel={props.t('overridden')} resetLabel={props.t('reset')} disabled={disabled} {...state.denyOut} onEdit={value => props.edit('denyOut', value)} onReset={() => props.reset('denyOut')} />
-          <VolumeMountPanel mode="preset" mount={{ provider: 'aliyun', name: state.volumeName.text, path: state.volumePath.text,
+          <VolumeMountPanel mode="preset" t={props.t} disabled={disabled} mount={{ provider: 'aliyun', name: state.volumeName.text, path: state.volumePath.text,
             accessMode: state.volumeAccessMode.text === 'readOnly' ? 'readOnly' : 'readWrite', allowNonEmpty: state.volumeAllowNonEmpty.text === 'true',
             readProbePath: state.volumeReadProbePath.text }}
-            onSubmit={mount => {
+            onEdit={mount => {
               props.edit('volumeName', mount.name)
               props.edit('volumePath', mount.path)
               props.edit('volumeAccessMode', mount.accessMode)

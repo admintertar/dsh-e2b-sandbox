@@ -11,6 +11,7 @@ export interface PanelSandbox {
   readonly endAt: string
   readonly provider: string
   readonly region?: string
+  readonly volumeStatus?: 'checking' | 'mounting'
   readonly volumeMounts?: readonly { name: string; path: string }[]
 }
 

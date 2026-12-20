@@ -35,7 +35,7 @@ export async function trackTool(
   try {
     const value = await execute()
     const result = value as { exitCode?: number, status?: string }
-    if (value === false || result.exitCode || result.status === 'blocked' || result.status === 'conflict') {
+    if (value === false || result.exitCode || result.status === 'blocked' || result.status === 'conflict' || result.status === 'failed') {
       finish('failed')
     } else {
       finish('done', result.status === 'duplicates' ? 'duplicates' : 'ok')

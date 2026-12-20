@@ -54,7 +54,8 @@ function volumeMount(value: unknown): VolumeMountPreset {
   if (mount.provider !== 'aliyun' || typeof mount.name !== 'string' || typeof mount.path !== 'string'
     || (mount.accessMode !== 'readOnly' && mount.accessMode !== 'readWrite')
     || (mount.readProbePath !== undefined && typeof mount.readProbePath !== 'string')) throw new TypeError('Invalid volume mount request')
-  return mount as unknown as VolumeMountPreset
+  return { provider: 'aliyun', name: mount.name, path: mount.path, accessMode: mount.accessMode,
+    ...(mount.readProbePath ? { readProbePath: mount.readProbePath } : {}) }
 }
 
 function volumeMountResult(value: unknown): VolumeMountRemoteResult {
@@ -69,6 +70,11 @@ function volumeMountResult(value: unknown): VolumeMountRemoteResult {
     if (!['checking', 'conflict', 'mounting', 'mounted', 'failed'].includes(String(state.status))
       || typeof state.updatedAt !== 'number' || !Number.isFinite(state.updatedAt)
       || (state.reason !== undefined && typeof state.reason !== 'string')) throw new TypeError('Invalid volume mount state')
+    if (state.conflict !== undefined) {
+      const conflict = state.conflict as Record<string, unknown>
+      if (!conflict || typeof conflict.message !== 'string' || !['path', 'duplicate', 'non-empty', 'unsupported'].includes(String(conflict.kind))
+        || (conflict.confirmationId !== undefined && typeof conflict.confirmationId !== 'string')) throw new TypeError('Invalid volume conflict')
+    }
     if (state.mount !== undefined) {
       if (!state.mount || typeof state.mount !== 'object') throw new TypeError('Invalid volume mount record')
       const mount = state.mount as Record<string, unknown>

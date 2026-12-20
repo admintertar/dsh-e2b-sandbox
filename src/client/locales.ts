@@ -7,6 +7,8 @@ export type E2bSettingsKey =
   | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'clearKey'
   | 'projectId' | 'projectIdHint' | 'invalidProjectId' | 'cpuCount' | 'memoryMB' | 'sizeHint' | 'invalidSize'
   | 'environment' | 'environmentHint'
+  | 'volumeAppend' | 'volumeDirectories' | 'volumeFile' | 'volumeHint' | 'volumeConfirm' | 'volumeRetry'
+  | 'volumeChecking' | 'volumeMounting' | 'volumeRead' | 'volumeVerified' | 'volumeSave' | 'volumeCreating'
   | 'volumePreset' | 'volumeName' | 'volumeNameHint' | 'volumePath' | 'volumePathHint' | 'volumeAccessMode' | 'volumeReadOnly' | 'volumeReadWrite' | 'volumeNonEmptyConfirm' | 'invalidVolumeMount'
   | 'allowInternetAccess' | 'allowOut' | 'denyOut' | 'networkTargetsHint' | 'customCapabilitiesUnknown'
   | 'panel.paused' | 'panel.unknown' | 'panel.operations' | 'panel.target' | 'panel.region' | 'panel.endAt'
@@ -33,6 +35,11 @@ export const en: Record<E2bSettingsKey, string> = {
   projectId: 'Project marker', projectIdHint: 'Non-secret metadata used to find this project’s sandboxes.', invalidProjectId: 'Use a project marker no longer than 256 characters.',
   cpuCount: 'CPU count', memoryMB: 'Memory (MiB)', sizeHint: 'Positive integer. The service validates availability and quota.', invalidSize: 'Enter a positive integer.',
   environment: 'Environment variables', environmentHint: 'One NAME=value per line. For secrets, use NAME=@credential:DSH_REFERENCE.',
+  volumeAppend: 'Append existing volume', volumeDirectories: 'Mounted directories', volumeFile: 'Existing file to read (absolute path)',
+  volumeHint: 'Access is set on the volume. Check the template storage client, RAM role and network before mounting.',
+  volumeConfirm: 'Confirm and mount', volumeRetry: 'Retry verification', volumeChecking: 'Checking…', volumeMounting: 'Mounting…',
+  volumeRead: 'Mounted · file read succeeded', volumeVerified: 'Mounted · write and read-back succeeded',
+  volumeSave: 'Apply to preset', volumeCreating: 'Creating sandbox and checking preset mounts…',
   volumePreset: 'Persistent workspace', volumeName: 'Existing Team volume name', volumeNameHint: 'Use an existing Alibaba Team volume name, not its ID.',
   volumePath: 'Sandbox mount path', volumePathHint: 'Normalized absolute path under /home, /mnt, /data or /tmp.', volumeAccessMode: 'Expected access mode',
   volumeReadOnly: 'Read only', volumeReadWrite: 'Read and write',
@@ -91,6 +98,11 @@ export const zh: Record<E2bSettingsKey, string> = {
   projectId: '项目标记', projectIdHint: '仅用于查找项目沙箱的非敏感 metadata。', invalidProjectId: '项目标记不能超过 256 个字符。',
   cpuCount: 'CPU 数量', memoryMB: '内存（MiB）', sizeHint: '填写正整数，可用规格和配额由服务校验。', invalidSize: '请输入正整数。',
   environment: '环境变量', environmentHint: '每行一个 NAME=value。敏感值使用 NAME=@credential:DSH_REFERENCE 引用 DSH 凭据。',
+  volumeAppend: '追加已有卷', volumeDirectories: '已挂载目录', volumeFile: '只读验证文件（已有文件的绝对路径）',
+  volumeHint: '访问权限由卷配置决定。挂载前请核对模板存储客户端、RAM 角色和网络条件。',
+  volumeConfirm: '确认遮蔽并挂载', volumeRetry: '重新验证', volumeChecking: '检查中…', volumeMounting: '挂载中…',
+  volumeRead: '已挂载 · 文件读取成功', volumeVerified: '已挂载 · 写入和读回成功',
+  volumeSave: '应用到创建预设', volumeCreating: '正在创建沙箱并复核预设挂载…',
   volumePreset: '持久化工作区', volumeName: '已有 Team 卷名称', volumeNameHint: '填写阿里云同一 Team 的已有卷名称，不要填卷 ID。',
   volumePath: '沙箱挂载路径', volumePathHint: '填写 /home、/mnt、/data 或 /tmp 下规范的绝对路径。', volumeAccessMode: '预期访问模式',
   volumeReadOnly: '只读', volumeReadWrite: '读写',
