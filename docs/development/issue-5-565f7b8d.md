@@ -216,6 +216,7 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | 端口清理返修 Box 复验 | main3 对 `93bc6e9cc40eddafe47c254af45b468bd9e2710d` 重跑 Issue #5 专项、全量测试、typecheck/build，并检查 dist 无漂移与无残留 runner | 专项 8 文件 69 项通过，全量 16 文件 150 项通过，dist/index.js SHA-256 `381cdfb2a10a284c04539f8d769b36d416b48944039a26a77aba1e57010518aa`，main3 已释放 | 等调度登记下一轮 Desktop FIFO，届时只复验 Issue #5 四项目标 |
 | 2026-12-20 | main1 分支头复验 | main1 fresh-clone 最新分支头 `4dd5b63aa0abfec7ee00220c36cb54ddb796cabd`，npm ci 后重跑专项、全量、typecheck/build 和四个 dist 摘要，检查测试进程并释放 | 专项 8 文件 69 项、全量 16 文件 150 项通过；四个 dist 摘要与本地完全一致，工作树无漂移 | 更新最新文档和 Issue/#15 记录，申请新的 Desktop FIFO 周期 |
 | 2026-12-20 | Desktop FIFO cycle 3 入队 | 按调度授权将 Issue #5 当前远端分支登记到新 FIFO 周期，最新入队验证码 `v9f367ffa` | 入队时 active #9，#6、#2、#12 排队；后续回读时 #9 已结束并释放 Desktop，#6、#2、#12 仍排在 #5 前面 | 等待队首可用并由调度明确唤醒后按四项目标实测 |
+| 2026-12-20 | 同步 PR #32 合并后的主线 | 合入 `origin/main` 的 `ab75885bfdbb2bbe507702c9485921a2a4cafd75`，在 #5 原分支解决面板/Remote/runtime 七处源码与 dist 文本冲突，推送候选合并提交 `0e8cca65d01a47dbf40a671b290d19775bf0668a` | 保留 #12 sandbox selector、列表/连接/创建与 #5 task menu；Panel Controller 同时注册两组接口，runtime 同时保留 provisioning/network policy 与 BackgroundTaskManager | 主线含运行时代码和面板源码变化，申请 Box 对合并后分支做完整复验并刷新 dist；FIFO cycle 3 保持原码和队列位置 |
 
 ## Box 验证结果（端口清理返修）
 
@@ -224,6 +225,15 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - 最终头 `npm test` 退出 0，16 个文件、150 项通过。`npm run typecheck` 和 `npm run build` 均退出 0。build 后 `git diff --exit-code -- dist`、`git diff --check` 均通过，Box worktree 干净。`dist/index.js` SHA-256 为 `381cdfb2a10a284c04539f8d769b36d416b48944039a26a77aba1e57010518aa`。
 - 收尾检查未发现测试 runner、任务 runner 或端口测试进程；`/tmp/dsh-e2b-tasks` 存在但为空。main3 按 #15 释放并回读空闲。
 - `npm ci` 输出 npm audit 提示 5 项依赖漏洞，其中 2 项 moderate、3 项 high。
+
+## PR #32 合并后主线同步审计
+
+- 按调度指令等待合并会话完成 PR #32 的 main 复验后，再从 GitHub fetch `origin/main`。PR #32 已以 merge commit `ab75885bfdbb2bbe507702c9485921a2a4cafd75` 合入；合并会话回报精确 main SHA 的 `npm ci`、`npm test` 97/97、typecheck/build、dist 无漂移与干净工作树均通过，main1 已释放。
+- `origin/main` 相对 #5 分支基线包含 #12 的配置/网络策略 service modules、Session Panel sandbox selector 与 list/connect/create Remote、runtime provisioning/error redaction 及对应测试。同步后改动路径包括 `src/runtime.ts`、`src/panel-remote.ts`、`src/client/panel-details.tsx`、`src/client/session-panel.ts`、settings/config modules、Issue #12 tests 和 `dist/`。
+- 合并树有七处内容冲突，涉及 `src/client/panel-details.tsx`、`src/client/session-panel.ts`、`src/panel-remote.ts`、`src/runtime.ts` 及三份冲突 dist 文件。已合并 PanelFace 和面板注入的两组 Remote 属性；Panel Controller 保留 #12 入口并可选注册 #5 task controller；runtime 同时保留 provisioning/network-policy/authorization 校验与 BackgroundTaskManager、selection 释放和任务授权清理。生成文件先保留 #5 侧以避免手工拼接，Box build 将从合并源码重新生成全部 dist。
+- 三方合并没有触及 `src/commands/output-store.ts` 或 `src/commands/types.ts`，这些 #5 分支文件在 main 中不存在，当前没有观察到 #2 输出模块公共接口冲突。
+- 候选合并提交 `0e8cca65d01a47dbf40a671b290d19775bf0668a` 已推送。Box 计划为从 GitHub 拉取最新专属分支、`npm ci`、Issue #5 专项、完整 `npm test`、typecheck/build、取回全部 dist、提交推送最终头，随后让 Box 对最终头复跑并检查 dist 无漂移。源码级变更后不开始 Desktop，直到 Box 自测通过。
+- Desktop FIFO cycle 3 保留验证码 `v9f367ffa` 和原队列位置。源码更新后尚未刷新队列里的测试提交记录，待 Box 通过后的最终分支头再用原 code 更新入队记录。未开始 Desktop。
 - main1 在从 GitHub fresh clone 的分支头 `4dd5b63aa0abfec7ee00220c36cb54ddb796cabd` 重新执行 `npm ci`、8 个文件 69 项专项、16 个文件 150 项 `npm test`、typecheck 和 build。四个 dist SHA-256 为 `index.js 381cdfb2a10a284c04539f8d769b36d416b48944039a26a77aba1e57010518aa`、`index.d.ts 509fe396ad4112f1b274519ccd8bcbc67c91567164e9b3d0e21524e87bf8d585`、`client.js 235b9c1df617d766884aadc924e2c3344e43538d6b3fab3d9fbf530533fff2d2`、`client.d.ts 4cf09dba552be48d7505bc307400344904e997c1d2f111dadb203ad993dc3d0b`，与本地完全一致。`git diff --exit-code -- dist`、`git diff --check` 和干净 worktree 检查通过。
 - main1 收尾未发现测试 runner 或后台 runner 进程，`/tmp/dsh-e2b-tasks` 为空；按 #15 释放并回读空闲。
 
@@ -240,4 +250,5 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 
 - 端口返修代码/dist 在 main3 对提交 `93bc6e9cc40eddafe47c254af45b468bd9e2710d` 复验后，main1 又从 GitHub fresh clone 当前分支头 `4dd5b63aa0abfec7ee00220c36cb54ddb796cabd` 重跑 npm ci、专项、全量测试、typecheck/build 和 dist 核对。main1 已按 #15 释放，当前分支只会再增加验证文档与队列进度记录。
 - 目标一、二、三通过。目标四在 runner 修复后通过 Linux 专项与 Box 全量测试，但真实 HTTP 服务停止后的端口反馈仍未在 Desktop 复验。
-- Desktop FIFO cycle 3 已以验证码 `v9f367ffa` 入队。最新回读时 active 为空，#6、#2、#12 仍排在 #5 前面，#9 已结束并释放 Desktop。当前队列状态为 queued，本轮 Box 复验后未启动 Desktop，也不创建 draft PR。取得队首名额后由本执行会话在原分支按四项目标实测。
+- PR #32 合入后 main 完整复验通过，原分支已同步 main 并推送候选合并提交 `0e8cca65d01a47dbf40a671b290d19775bf0668a`。因包含 Issue #12 源码、测试及 dist 变化，须先经 Box 对同步后的分支复验。
+- Desktop FIFO cycle 3 保留验证码 `v9f367ffa` 与队列位置。同步源码后尚未刷新队列的测试提交记录；Box 通过后的最终分支头再用原 code 更新。当前不启动 Desktop，也不创建 draft PR。
