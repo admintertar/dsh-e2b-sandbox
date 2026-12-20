@@ -5,7 +5,7 @@
 - 分支  `codex/issue-5-565f7b8d`
 - Worktree  `e2b-issue-5-565f7b8d`
 - 执行会话  执行会话 #5 · 后台任务与进程管理 · 565f7b8d
-- 文档状态  实现完成，本机轻量验证通过，等待 Box
+- 文档状态  Box 自测通过，等待 FIFO Desktop
 
 ## 需求目标与授权
 
@@ -17,15 +17,15 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 当前状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| B1 | 超过 120 秒的后台命令 | e2b_run_command background=true | 启动后返回会话任务引用，Agent 可继续工作 | 等待命令完成或受前台 115 秒期限限制 | 工具/manager 专项，Box 与真实长命令 | 本机专项通过，真实未验证 |
-| B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | manager、UI 和真实会话 | 本机专项通过，真实未验证 |
-| B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | manager、registry、Remote 专项 | 本机专项通过，真实未验证 |
-| B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | manager、工具和 UI 专项 | 本机专项通过，真实未验证 |
-| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | 本机专项通过，真实未验证 |
-| B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | 本机专项通过，真实未验证 |
-| B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | 本机专项通过，真实未验证 |
-| B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 本机专项通过，Desktop 未验证 |
-| B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | 本机测试、typecheck 和行数通过，Box 待验证 |
+| B1 | 超过 120 秒的后台命令 | e2b_run_command background=true | 启动后返回会话任务引用，Agent 可继续工作 | 等待命令完成或受前台 115 秒期限限制 | 工具/manager 专项，Box 与真实长命令 | Box 专项通过，真实长命令未验证 |
+| B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | manager、UI 和真实会话 | Box 专项通过，真实 E2B 未验证 |
+| B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | manager、registry、Remote 专项 | Box 专项通过，共享沙箱未验证 |
+| B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | manager、工具和 UI 专项 | Box 专项通过，真实交互未验证 |
+| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | Box 专项通过，真实 Host/PID 场景未验证 |
+| B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | Box 专项通过，真实持续流未验证 |
+| B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | Box 专项通过，真实端口/清理未验证 |
+| B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 组件专项通过，Desktop 未验证 |
+| B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | Box typecheck/build/dist 通过 |
 
 ## 当前实现审计
 
@@ -136,6 +136,13 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - 保存命令结果、精确验证代码版本和产物摘要。Box 产生四个 dist 文件后取回本地任务 worktree，提交推送，再从远端拉取最终代码执行复验并检查 dist 漂移。
 - 结束时核对进程、端口、日志证据与临时凭据清理，通过 #15 释放并回读。
 
+## Box 验证结果
+
+- 机器 `main3`，工作目录 `/workspace/e2b/5-565f7b8d`，分支头 `05b4cb897350e771e1dc13c3e92729ac21e56515`。验证完成后已按 #15 释放。
+- `npm ci` 退出 0。Issue #5 专项为 7 个文件、57 项通过，完整 `npm test` 为 15 个文件、138 项通过。
+- `npm run typecheck` 退出 0，`npm run build` 退出 0。构建后 `git status --short --untracked-files=all` 为空，`git diff --exit-code` 通过。
+- 四个 dist SHA-256 为 `index.js bf788964f2482d6000358b8b8fba72b21d73442abd3db2572d2c387be58569eb`、`index.d.ts 142488f3edde0c3e9fdcffa1bed29fd81ce2231e53edb10898e6fd037201121c`、`client.js 235b9c1df617d766884aadc924e2c3344e43538d6b3fab3d9fbf530533fff2d2`、`client.d.ts 4cf09dba552be48d7505bc307400344904e997c1d2f111dadb203ad993dc3d0b`。本地取回文件摘要一致。
+
 ## 风险和未验证项
 
 - #2 公共输出接口已由调度会话确认并在本分支以独立实例接线，未修改 #2 分支。
@@ -149,13 +156,14 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | 需求梳理 | 读取 #5、#1、#15、AGENTS 和 issue-development，核对最新 main 与独立分支，登记 goals | main caa13f1，#5 无历史认领 | 推送本文档，追加首次进度评论 |
 | 2026-12-20 | 现状审计 | 审查前台 run、连接作用域、Remote、面板、测试与 dist，记录 SDK stdout/stderr 累积及流 deadline 边界 | 上述源码与 SDK 2.51 声明和实现 | 独立模块实现与 #2 最小接口协调 |
 | 2026-12-20 | 实现 | 完成任务 registry、身份核验、runner/probe、manager、Remote、工具和面板 UI，补充旧 connection 历史缺口与输出 markGap 兼容 | `src/tasks/`、`src/tools/background-tasks.ts`、`src/client/background-tasks.tsx`，生产文件均 ≤400 行 | 本机专项和静态检查 |
-| 2026-12-20 | 本机验证 | Issue #5 专项 15 文件 139 项、typecheck 和 diff-check 通过，Mac runner 无 `/proc` 分支 fail-closed | `vitest run --maxWorkers=1 --no-cache`，`tsc --noEmit -p tsconfig.json` | 推送分支并申请 Box |
+| 2026-12-20 | 本机验证 | Issue #5 专项 7 文件 57 项、全量 15 文件 138 项、typecheck 和 diff-check 通过，Mac runner 无 `/proc` 分支 fail-closed | `vitest run --maxWorkers=1 --no-cache`，`tsc --noEmit -p tsconfig.json` | 推送分支并申请 Box |
+| 2026-12-20 | Box 自测 | main3 上 npm ci、Issue #5 专项 57 项、全量 138 项、typecheck、build 和 dist 无漂移通过，取回四个入口并推送最终 SHA | #15 main3 记录，最终分支头 `05b4cb8` | 申请 FIFO Desktop，完成逐项目标验收 |
 
 ## 交接结论
 
-- 最终远端分支  `codex/issue-5-565f7b8d`，验证中
+- 最终远端分支  `codex/issue-5-565f7b8d`，待验收
 - Draft PR  待分支 Desktop 验收通过后创建
-- Box  尚未申请
+- Box  main3 已自测并释放，最终 SHA `05b4cb897350e771e1dc13c3e92729ac21e56515`
 - Desktop  尚未申请和启动
-- 需求矩阵结论  B1–B8 已实现并通过本机专项，真实 E2B/Box/Desktop 未验证，B9 本机契约、typecheck 和行数通过
-- 下一步  提交并推送源码候选，向调度申请 Box，完成全量检查和 dist 核对后申请 FIFO Desktop
+- 需求矩阵结论  B1–B7 Box 专项通过但真实 E2B 场景未验证，B8 组件专项通过且 Desktop 未验证，B9 Box typecheck/build/dist 通过
+- 下一步  申请 FIFO Desktop，按 B1–B9 逐项执行真实 Agent 会话和 UI 验收，完成后创建 draft PR
