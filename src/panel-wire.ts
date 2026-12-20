@@ -1,5 +1,7 @@
 /** Shared Remote descriptor. Both bundles use the same endpoint and cancellation contract. */
 import type { InvocationDescriptor, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { ObservationRequest, ObservationResult } from './observability/types.js'
+import { observationRequest, observationResult } from './observability/wire.js'
 import type { PanelSnapshot } from './panel.js'
 import type { SandboxView } from './runtime/metadata.js'
 import type { SandboxListFilter, SandboxListPage } from './runtime/provisioning.js'
@@ -9,6 +11,7 @@ export const panelService = 'e2bSandboxPanel'
 export type PanelAction = 'pause' | 'resume' | 'renew' | 'destroy'
 export type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 'offline'
 export interface PanelRemote {
+  observe(sessionId: string, sandboxId: string, selectionId: string, request: ObservationRequest, signal: AbortSignal): Promise<RemoteResult<ObservationResult>>
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
   list(sessionId: string, filter: SandboxListFilter, signal: AbortSignal): Promise<RemoteResult<SandboxListPage>>
@@ -144,4 +147,15 @@ export const createDescriptor: InvocationDescriptor = {
   result: { mode: 'strict', typeSymbol: 'SandboxView', create: () => ({ parse: sandboxView }), decode: sandboxView },
 }
 
-export const panelDescriptors = [panelDescriptor, manageDescriptor, listDescriptor, connectDescriptor, createDescriptor]
+export const observeDescriptor: InvocationDescriptor = {
+  id: PLUGIN_ID + '#e2bSandboxPanel/observe', service: panelService, namespace: panelService,
+  method: 'observe', invocation: { kind: 'direct' },
+  parameters: [
+    parameter('sessionId', 'SessionId'), parameter('sandboxId', 'string'), parameter('selectionId', 'string'),
+    parameter('request', 'ObservationRequest', observationRequest),
+  ],
+  cancellation: { parameter: 'signal' },
+  result: { mode: 'strict', typeSymbol: 'ObservationResult', create: () => ({ parse: observationResult }), decode: observationResult },
+}
+
+export const panelDescriptors = [panelDescriptor, manageDescriptor, listDescriptor, connectDescriptor, createDescriptor, observeDescriptor]

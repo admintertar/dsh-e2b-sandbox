@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { E2B } from 'e2b'
+import { queryLogs } from '../observability/e2b.js'
+import type { TimeRange } from '../observability/types.js'
 import { validateConfig, type ResolvedConfig } from '../config.js'
 import { PLUGIN_ID } from '../plugin-id.js'
 
@@ -43,6 +45,8 @@ export async function resolveDeployment(
     connection,
     settings,
     client: new E2B({ apiKey: key.value, apiUrl, domain }),
+    querySandboxLogs: (sandboxId: string, range: TimeRange, keyword: string, requestSignal: AbortSignal) =>
+      queryLogs(apiUrl, key.value, sandboxId, range, keyword, requestSignal),
     redact: (error: unknown) => {
       signal.throwIfAborted()
       return sanitizeError(error, key.value)

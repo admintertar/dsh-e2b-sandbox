@@ -7,6 +7,9 @@ import type { ResolvedConfig } from './config.js'
 import { PanelState, type PanelSandbox } from './panel.js'
 import type { PanelAction, PanelResult } from './panel-wire.js'
 import { PLUGIN_ID } from './plugin-id.js'
+import { observeSandbox } from './observability/observe.js'
+import type { ObservationRequest } from './observability/types.js'
+import { observationRequest } from './observability/wire.js'
 import { resolveDeployment } from './runtime/deployment.js'
 import { isMissingSandbox, timestamp, view, type SandboxView } from './runtime/metadata.js'
 import { SandboxSelections } from './runtime/selection-store.js'
@@ -38,6 +41,7 @@ export class SandboxRuntime extends Service {
   })
   private readonly networkPolicy = new SandboxNetworkPolicy((agent, signal) => this.selection(agent, signal))
   private disposed = false
+  private observationRevision = 0
 
   constructor(ctx: Context, private readonly config: () => ResolvedConfig) {
     super(ctx, 'e2bSandbox')
@@ -53,6 +57,7 @@ export class SandboxRuntime extends Service {
   }
 
   private async revalidate(): Promise<void> {
+    this.observationRevision++
     if (!this.selections.size) return
     const previous = this.selections.snapshot()
     let connection: string | undefined
@@ -238,6 +243,36 @@ export class SandboxRuntime extends Service {
       }
       throw redact(error)
     }
+  }
+
+  async observe(
+    sessionId: string, sandboxId: string, selectionId: string, request: ObservationRequest,
+    signal: AbortSignal, allowed: () => boolean, managementAllowed = false,
+  ) {
+    const revision = this.observationRevision
+    const selection = this.selections.get(sessionId)
+    const assertCurrent = () => {
+      this.assertActive(signal)
+      if (!allowed() || !selection || this.selections.get(sessionId) !== selection || revision !== this.observationRevision
+        || selection.info.sandboxId !== sandboxId || selection.info.selectionId !== selectionId) {
+        throw new Error('Observation access or selection changed')
+      }
+    }
+    assertCurrent()
+    const query = observationRequest(request)
+    const active = await this.deployment(signal)
+    if (!selection || active.connection !== selection.connection || (active.settings.provider ?? 'custom') !== selection.info.provider) {
+      throw new Error('Observation connection changed')
+    }
+    const result = await observeSandbox({
+      host: this.ctx, settings: active.settings, info: selection.info, sandbox: selection.sandbox,
+      officialLogs: input => active.querySandboxLogs(input.sandboxId, input.range, input.keyword, input.signal),
+      signal, assertCurrent, managementAllowed,
+    }, query)
+    const current = await this.deployment(signal)
+    assertCurrent()
+    if (current.connection !== selection.connection) throw new Error('Observation connection changed')
+    return result
   }
 
   pause(agent: Agent, signal: AbortSignal): Promise<boolean> {

@@ -8,8 +8,11 @@ import type { PanelSnapshot, PanelState } from './panel.js'
 import { panelDescriptors, panelService, type PanelAction, type PanelResult } from './panel-wire.js'
 import type { SandboxListFilter } from './runtime/provisioning.js'
 import type { SandboxView } from './runtime/metadata.js'
+import type { ObservationRequest } from './observability/types.js'
 import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
+
+type PanelRuntime = Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'> & Partial<Pick<SandboxRuntime, 'observe'>>
 
 /** Keep only the latest full snapshot when a slow subscriber falls behind. */
 export async function* panelStream(panel: PanelState, sessionId: string, signal: AbortSignal): AsyncGenerator<PanelSnapshot> {
@@ -40,7 +43,7 @@ export async function* panelStream(panel: PanelState, sessionId: string, signal:
 class PanelController extends TypertRemoteService {
   private readonly lifetime = new AbortController()
 
-  constructor(ctx: Context, private readonly runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>) {
+  constructor(ctx: Context, private readonly runtime: PanelRuntime) {
     super(ctx, panelService)
     ctx.effect(() => () => this.lifetime.abort(), 'E2B panel streams')
   }
@@ -53,6 +56,15 @@ class PanelController extends TypertRemoteService {
       if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return
       yield frame
     }
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async observe(sessionId: SessionId, sandboxId: string, selectionId: string, request: ObservationRequest, signal: AbortSignal) {
+    const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
+    if (!allowed() || !this.runtime.observe) throw new Error('Observation unavailable')
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(30_000)])
+    const owner = this.ctx.invocation?.principal.kind === 'owner'
+    return this.runtime.observe(sessionId, sandboxId, selectionId, request, lifetime, allowed, owner)
   }
 
   @Remote({ resources: { session: sessionId => sessionId } })
@@ -89,7 +101,7 @@ class PanelController extends TypertRemoteService {
 }
 
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */
-export function servePanel(ctx: Context, runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>): void {
+export function servePanel(ctx: Context, runtime: PanelRuntime): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PanelController(scope, runtime)
     scope.typert.register({

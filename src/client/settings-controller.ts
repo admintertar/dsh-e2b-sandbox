@@ -7,6 +7,7 @@ import { SettingsFormModel, settingsNumberField, settingsTextField } from '@deep
 import type { SettingsFieldSpec, SettingsFieldState, SettingsFormScope, SettingsFormShell } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { PLUGIN_ID } from '../plugin-id.js'
 import { credentialRefs, refFields, type CredentialSettings } from '../credential-refs.js'
+import { aliyunManagementRefs, isManagementRef } from '../observability/refs.js'
 
 const providers = ['aliyun', 'custom'] as const
 type Provider = typeof providers[number]
@@ -15,9 +16,15 @@ const fields = {
   custom: { apiUrl: 'customApiUrl', domain: 'customDomain', template: 'customTemplate', timeoutMs: 'customTimeoutMs', timeoutAction: 'customTimeoutAction', autoResume: 'customAutoResume', projectId: 'customProjectId', environment: 'customEnvironment', cpuCount: 'customCpuCount', memoryMB: 'customMemoryMB', allowInternetAccess: 'customAllowInternetAccess', allowOut: 'customAllowOut', denyOut: 'customDenyOut', apiKey: 'customApiKey' },
 } as const
 type ProfileField = Exclude<keyof typeof fields.aliyun, 'apiKey'>
+const managementFields = {
+  accessKeyId: 'aliyunManagementAccessKeyId', accessKeySecret: 'aliyunManagementAccessKeySecret',
+} as const
+type ManagementField = keyof typeof managementFields
+const observationFields = ['monitoringTeamId', 'slsProject', 'slsLogstore', 'slsSandboxIdField'] as const
+type ObservationField = typeof observationFields[number]
 
 /** The settings document only holds references to DSH credentials. */
-export interface E2bConfigView extends CredentialSettings {
+export interface E2bConfigView extends CredentialSettings, Partial<Record<ObservationField, string>> {
   provider?: Provider
   apiUrl?: string
   domain?: string
@@ -53,6 +60,13 @@ export interface E2bSettingsState extends SettingsFormShell, Record<ProfileField
   credentialConfigured: boolean
   credentialWritable: boolean
   canClear: boolean
+  observation: Record<ObservationField, SettingsFieldState>
+  managementAccessKeyId: string
+  managementAccessKeySecret: string
+  managementAccessKeyIdConfigured: boolean
+  managementAccessKeySecretConfigured: boolean
+  managementAccessKeyIdWritable: boolean
+  managementAccessKeySecretWritable: boolean
   invalidOther: boolean
   invalidLifecyclePolicy: boolean
 }
@@ -65,6 +79,9 @@ export interface E2bSettingsFace {
   save(): void
   discard(): void
   clearKey(): void
+  editObservation(field: ObservationField, text: string): void
+  editManagement(field: ManagementField, text: string): void
+  clearManagement(field: ManagementField): void
 }
 
 const validRef = (text: string) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(text)
@@ -118,7 +135,7 @@ export class E2bSettingsController {
   private readonly form: SettingsFormModel<E2bConfigView>
   private readonly store: SnapshotStore<E2bSettingsState>
   private readonly unsubscribe: () => void
-  private readonly secretRefs = new Map<Provider, string>()
+  private readonly secretRefs = new Map<string, string>()
   private pinRevision?: { before: number, after: number }
   private credentials: Record<string, CredentialInfo> = {}
   private generation = 0
@@ -137,8 +154,9 @@ export class E2bSettingsController {
         return scope.mutate(ops, pin && revision === pin.before ? pin.after : revision)
       },
     }
-    this.form = new SettingsFormModel(formScope, [settingsTextField('provider'), ...providers.flatMap(profileSpecs)],
-      providers.map(provider => ({
+    this.form = new SettingsFormModel(formScope, [settingsTextField('provider'), ...providers.flatMap(profileSpecs), ...observationFields.map(name => settingsTextField(name))],
+    [
+      ...providers.map(provider => ({
         field: fields[provider].apiKey,
         write: async (secret: string) => {
           // A concurrent settings refresh must never redirect a key to another reference.
@@ -148,7 +166,18 @@ export class E2bSettingsController {
           if (response.ok) await this.refresh()
           return response.ok
         },
-      })))
+      })),
+      ...(['accessKeyId', 'accessKeySecret'] as const).map(field => ({
+        field: managementFields[field],
+        write: async (secret: string) => {
+          const ref = aliyunManagementRefs[field]
+          if (this.secretRefs.get(managementFields[field]) !== ref || !this.credentials[ref]?.writable) return false
+          const response = await ctx.remote.credentials.set(ref, secret)
+          if (response.ok) await this.refresh()
+          return response.ok
+        },
+      })),
+    ])
     this.store = this.form.bind(() => this.project())
     this.unsubscribe = scope.subscribe(() => { void this.refresh() })
     ctx.effect(() => ctx.remote.$on('credentials/reference-updated', (ref: string) => {
@@ -191,6 +220,14 @@ export class E2bSettingsController {
         void this.refresh()
       },
       clearKey: () => { void this.clearKey() },
+      editObservation: (field, text) => actions.edit(field, text),
+      editManagement: (field, text) => {
+        const configField = managementFields[field]
+        this.failed = false
+        this.secretRefs.set(configField, aliyunManagementRefs[field])
+        actions.edit(configField, text)
+      },
+      clearManagement: field => { void this.clearManagement(field) },
     }
   }
 
@@ -204,7 +241,10 @@ export class E2bSettingsController {
 
   private candidates(): string[] {
     const settings = this.scope.getSnapshot().value ?? {}
-    return providers.flatMap(provider => Object.values(credentialRefs(provider, settings))).filter(validRef)
+    return [
+      ...providers.flatMap(provider => Object.values(credentialRefs(provider, settings))),
+      ...Object.values(aliyunManagementRefs),
+    ].filter(validRef)
   }
 
   private ref(provider: Provider): string {
@@ -219,7 +259,7 @@ export class E2bSettingsController {
    * reappear after clearing the new one, even after a Host restart. */
   private async pinReference(provider: Provider, ref: string): Promise<boolean> {
     const { value, writable, revision } = this.scope.getSnapshot()
-    if (!value || !writable || this.disposed || ref !== this.ref(provider)) return false
+    if (isManagementRef(ref) || !value || !writable || this.disposed || ref !== this.ref(provider)) return false
     if (ref === this.ref(provider === 'aliyun' ? 'custom' : 'aliyun')) return false
     const field = refFields[provider]
     if (value[field] !== undefined) return value[field] === ref
@@ -270,13 +310,34 @@ export class E2bSettingsController {
     }
   }
 
+  private async clearManagement(field: ManagementField): Promise<void> {
+    const ref = aliyunManagementRefs[field]
+    const info = this.credentials[ref]
+    if (this.provider() !== 'aliyun' || !this.form.shell().writable || this.form.shell().saving || !info?.configured || !info.writable || this.clearing) return
+    this.clearing = true
+    this.failed = false
+    this.store.set(this.project())
+    try {
+      const response = await this.ctx.remote.credentials.unset(ref)
+      if (!response.ok) { this.failed = true; return }
+      this.form.actions().edit(managementFields[field], '')
+      this.secretRefs.delete(managementFields[field])
+      await this.refresh()
+    } catch { this.failed = true } finally {
+      this.clearing = false
+      this.store.set(this.project())
+    }
+  }
+
   private project(): E2bSettingsState {
     const shell = this.form.shell()
     const provider = this.provider()
     const names = fields[provider]
     const ref = this.ref(provider)
     const credential = this.credentials[ref]
-    const duplicateRef = ref === this.ref(provider === 'custom' ? 'aliyun' : 'custom')
+    const managementId = this.credentials[aliyunManagementRefs.accessKeyId]
+    const managementSecret = this.credentials[aliyunManagementRefs.accessKeySecret]
+    const duplicateRef = isManagementRef(ref) || ref === this.ref(provider === 'custom' ? 'aliyun' : 'custom')
     const other = fields[provider === 'custom' ? 'aliyun' : 'custom']
     const aliyunDomain = this.form.field('domain').text.trim().toLowerCase()
     const aliyunUrl = this.form.field('apiUrl').text.trim().toLowerCase().replace(/\/$/u, '')
@@ -292,12 +353,18 @@ export class E2bSettingsController {
       const key = this.form.field(fields[profile].apiKey).text
       return key !== '' && (!key.trim() || this.secretRefs.get(profile) !== this.ref(profile) || !this.credentials[this.ref(profile)]?.writable)
     })
+    const invalidManagementSecret = (['accessKeyId', 'accessKeySecret'] as const).some(field => {
+      const formField = managementFields[field]
+      const ref = aliyunManagementRefs[field]
+      return this.form.field(formField).text !== ''
+        && (this.secretRefs.get(formField) !== ref || !this.credentials[ref]?.writable)
+    })
     const timeoutAction = this.form.field(names.timeoutAction)
     const autoResume = this.form.field(names.autoResume)
     const invalidLifecyclePolicy = (timeoutAction.text || 'kill') === 'kill' && autoResume.text === 'true'
     return {
       ...shell, provider, invalidOther, invalidLifecyclePolicy,
-      invalid: shell.invalid || duplicateRef || invalidSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy,
+      invalid: shell.invalid || duplicateRef || invalidSecret || invalidManagementSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy,
       failed: shell.failed || this.failed,
       saving: shell.saving || this.clearing,
       apiUrl: { ...apiUrl, invalid: apiUrl.invalid || (provider === 'aliyun' && mismatch) },
@@ -312,6 +379,16 @@ export class E2bSettingsController {
       credentialConfigured: credential?.configured ?? false,
       credentialWritable: !duplicateRef && (credential?.writable ?? false),
       canClear: shell.writable && !duplicateRef && !!credential?.writable && !!credential.configured,
+      observation: {
+        monitoringTeamId: this.form.field('monitoringTeamId'), slsProject: this.form.field('slsProject'),
+        slsLogstore: this.form.field('slsLogstore'), slsSandboxIdField: this.form.field('slsSandboxIdField'),
+      },
+      managementAccessKeyId: this.form.field(managementFields.accessKeyId).text,
+      managementAccessKeySecret: this.form.field(managementFields.accessKeySecret).text,
+      managementAccessKeyIdConfigured: managementId?.configured ?? false,
+      managementAccessKeySecretConfigured: managementSecret?.configured ?? false,
+      managementAccessKeyIdWritable: managementId?.writable ?? false,
+      managementAccessKeySecretWritable: managementSecret?.writable ?? false,
     }
   }
 }

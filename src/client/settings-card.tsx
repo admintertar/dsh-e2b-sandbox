@@ -17,6 +17,8 @@ export function E2bSettingsCard(props: Props) {
   const editTimeoutAction = useCallback((value: string) => { props.edit('timeoutAction', value) }, [props.edit])
   const editAutoResume = useCallback((value: string) => { props.edit('autoResume', value) }, [props.edit])
   const editKey = useCallback((value: string) => { props.edit('apiKey', value) }, [props.edit])
+  const editManagementAccessKeyId = useCallback((value: string) => { props.editManagement('accessKeyId', value) }, [props.editManagement])
+  const editManagementAccessKeySecret = useCallback((value: string) => { props.editManagement('accessKeySecret', value) }, [props.editManagement])
   const custom = state.provider === 'custom'
   const disabled = !state.writable || state.saving
   return (
@@ -73,6 +75,35 @@ export function E2bSettingsCard(props: Props) {
         {state.credentialConfigured
           ? <Button variant="outline" size="sm" disabled={disabled || !state.canClear} onClick={props.clearKey}>{props.t('clearKey')}</Button>
           : null}
+        {!custom && <fieldset style={{ display: 'grid', gap: 10, minWidth: 0 }}>
+          <legend>{props.t('managementCredentialTitle')}</legend>
+          {(['monitoringTeamId', 'slsProject', 'slsLogstore'] as const).map(field => <label key={field} style={{ display: 'grid', gap: 4 }}>
+            {props.t(field)}
+            <input value={state.observation[field].text} disabled={disabled} onChange={event => props.editObservation(field, event.currentTarget.value)} />
+          </label>)}
+          <label>{props.t('slsSandboxIdField')}
+            <select value={state.observation.slsSandboxIdField.text} disabled={disabled}
+              onChange={event => props.editObservation('slsSandboxIdField', event.currentTarget.value)}>
+              <option value="">{props.t('apiKeyUnset')}</option>
+              {['sandboxID', 'sandboxId', 'sandbox_id'].map(key => <option key={key}>{key}</option>)}
+            </select>
+          </label>
+          <small>{props.t('slsHint')}</small>
+          <SettingsSecretField id="e2b-management-access-key-id" label={props.t('managementAccessKeyId')} hint={props.t('managementCredentialHint')}
+            text={state.managementAccessKeyId} disabled={disabled || !state.managementAccessKeyIdWritable}
+            configured={state.managementAccessKeyIdConfigured}
+            stateLabel={props.t(state.managementAccessKeyIdConfigured ? 'apiKeySet' : 'apiKeyUnset')}
+            onEdit={editManagementAccessKeyId} />
+          {state.managementAccessKeyIdConfigured && <Button variant="outline" size="sm" disabled={disabled || !state.managementAccessKeyIdWritable}
+            onClick={() => props.clearManagement('accessKeyId')}>{props.t('clearManagementCredential')}</Button>}
+          <SettingsSecretField id="e2b-management-access-key-secret" label={props.t('managementAccessKeySecret')} hint={props.t('managementCredentialHint')}
+            text={state.managementAccessKeySecret} disabled={disabled || !state.managementAccessKeySecretWritable}
+            configured={state.managementAccessKeySecretConfigured}
+            stateLabel={props.t(state.managementAccessKeySecretConfigured ? 'apiKeySet' : 'apiKeyUnset')}
+            onEdit={editManagementAccessKeySecret} />
+          {state.managementAccessKeySecretConfigured && <Button variant="outline" size="sm" disabled={disabled || !state.managementAccessKeySecretWritable}
+            onClick={() => props.clearManagement('accessKeySecret')}>{props.t('clearManagementCredential')}</Button>}
+        </fieldset>}
       </div>
     </SettingsForm>
   )

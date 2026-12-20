@@ -3,10 +3,16 @@ import type { Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { credentialRefs } from './credential-refs.js'
+import { isManagementRef } from './observability/refs.js'
+import type { ObservationSettings } from './observability/observe.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 /** Persistent E2B settings resolved by DSH. */
 export interface Config {
+  monitoringTeamId?: Volatile<string>
+  slsProject?: Volatile<string>
+  slsLogstore?: Volatile<string>
+  slsSandboxIdField?: Volatile<string>
   /** Select one complete profile, including its credential reference. */
   provider: Volatile<string>
   customApiUrl: Volatile<string>
@@ -45,7 +51,7 @@ export interface Config {
 }
 
 /** Plain JSON input accepted by the Loader before volatile references are made. */
-interface ConfigInput {
+interface ConfigInput extends ObservationSettings {
   provider?: string
   customApiUrl?: string
   customDomain?: string
@@ -79,6 +85,10 @@ interface ConfigInput {
 
 /** DSH schema, with fields that can be edited in the settings page. */
 export const Config: z<ConfigInput, Config> = z.object({
+  monitoringTeamId: z.string().default('').volatile(),
+  slsProject: z.string().default('').volatile(),
+  slsLogstore: z.string().default('').volatile(),
+  slsSandboxIdField: z.string().default('').volatile(),
   provider: z.string().pattern(/^(aliyun|custom)$/).default('aliyun').volatile(),
   customApiUrl: z.string().default('https://api.e2b.app').volatile(),
   customDomain: z.string().default('e2b.app').volatile(),
@@ -111,7 +121,7 @@ export const Config: z<ConfigInput, Config> = z.object({
 })
 
 /** Fully resolved non-secret configuration used by Host operations. */
-export interface ResolvedConfig {
+export interface ResolvedConfig extends ObservationSettings {
   readonly provider?: 'aliyun' | 'custom'
   /** Selected API base URL. */
   readonly apiUrl: string
@@ -162,6 +172,8 @@ export function readConfig(config: Config): ResolvedConfig {
   }
   return {
     provider: 'aliyun', apiUrl, domain,
+    monitoringTeamId: config.monitoringTeamId?.get(), slsProject: config.slsProject?.get(),
+    slsLogstore: config.slsLogstore?.get(), slsSandboxIdField: config.slsSandboxIdField?.get(),
     template: config.template.get(),
     timeoutMs: config.timeoutMs.get(),
     timeoutAction: config.timeoutAction?.get() ?? 'kill', autoResume: config.autoResume?.get() ?? false,
@@ -207,6 +219,9 @@ export function validateConfig(config: ResolvedConfig): ResolvedConfig {
     }
   }
   if (config.projectId && config.projectId.length > 256) throw new Error(`${PLUGIN_ID}: projectId must be at most 256 characters`)
+  if (isManagementRef(config.apiKeyRef) || (config.legacyApiKeyRef && isManagementRef(config.legacyApiKeyRef))) {
+    throw new Error(PLUGIN_ID + ': management credential references are reserved')
+  }
   credentialRef(config.apiKeyRef)
   return { ...config, timeoutAction, autoResume, apiUrl: apiUrl.href.replace(/\/$/u, '') }
 }

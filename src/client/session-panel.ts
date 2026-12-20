@@ -25,10 +25,11 @@ export function registerPanel(
   const inject = (id: string): PanelFace => ({
     keyedHooks: { panel: key => sources.get(key) },
     panelSessionId: id,
-  manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
-  list: (...args) => ctx.remote.e2bSandboxPanel.list(...args),
-  connect: (...args) => ctx.remote.e2bSandboxPanel.connect(...args),
-  create: (...args) => ctx.remote.e2bSandboxPanel.create(...args),
+    manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+    list: (...args) => ctx.remote.e2bSandboxPanel.list(...args),
+    connect: (...args) => ctx.remote.e2bSandboxPanel.connect(...args),
+    create: (...args) => ctx.remote.e2bSandboxPanel.create(...args),
+    observe: (...args) => ctx.remote.e2bSandboxPanel.observe(...args),
   })
   ctx.slots.inject('conversation.session.panel.activity.item.status', () => ctx.slots.register({
     name: 'conversation.session.panel.activity.item.status', key: 'e2b-sandbox', inject,

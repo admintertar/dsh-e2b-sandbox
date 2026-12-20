@@ -1,5 +1,6 @@
 /** Resolve non-secret preset values and DSH credential references into Host-only envs. */
 import { credentialRef, type CredentialProvider } from '@deepseek-ai/dsh-credentials'
+import { isManagementRef } from '../observability/refs.js'
 import { PLUGIN_ID } from '../plugin-id.js'
 
 export async function resolvePresetEnvironment(
@@ -16,6 +17,7 @@ export async function resolvePresetEnvironment(
     }
     if (value.startsWith('@credential:')) {
       const reference = value.slice('@credential:'.length).trim()
+      if (isManagementRef(reference)) throw new Error(PLUGIN_ID + ': management credentials cannot be used as environment variables')
       const credential = await provider.resolve(credentialRef(reference))
       signal.throwIfAborted()
       if (!credential?.value) throw new Error(PLUGIN_ID + ': environment credential ' + reference + ' is not configured')
