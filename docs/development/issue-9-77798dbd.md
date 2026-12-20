@@ -6,7 +6,7 @@
 - 分支  `codex/issue-9-77798dbd`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-9-77798dbd`
 - 执行会话  `执行会话 #9 · 大文件上传 · 77798dbd`
-- 文档状态  本轮恢复原分支，dispatch 已恢复 running。PR #25 与最新 origin/main 的三方预演发现 panel-details.tsx、dist/client.js、dist/client.d.ts 冲突。上轮 Box 代码验证 SHA 为 05844f11932dbb2ebe7c913bda71783a3d1aa29d，e71147d 是后续文档记录提交。[首轮验收证据](https://github.com/admintertar/dsh-e2b-sandbox/issues/9#issuecomment-7879944589)
+- 文档状态  最新 origin/main e8778778026f90f10ec5cefbb2028f720ad9852a 已在原分支合入。panel-details.tsx 已保留上传摘要及 #12 selector/#5 TaskMenu，client dist 冲突暂用 #9 旧产物保留并等待 Box 生成。上传与面板专项 63 项、typecheck、diff check 本机通过，待推送候选并申请 Box。[首轮验收证据](https://github.com/admintertar/dsh-e2b-sandbox/issues/9#issuecomment-7879944589)
 
 ## 需求目标
 
@@ -21,7 +21,7 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 | 1 | 支持不同文件大小并逐字节一致 | `e2b_upload_workspace` 新文件上传 | 小文件、32 MiB-1 byte、32 MiB、40 MiB、64 MiB 到目标文件的 bytes 完全相同，每次发送不超过 8 MiB | 内容不一致、越过任一限制或单块触发请求体上限 | 深圳实测 37 B、32 MiB 减 1 B、32、40、64 MiB 逐字节一致，专项核对块大小 | 通过 |
 | 2 | 超出插件单文件限制时拒绝 | 工作区扫描入口 | 64 MiB + 1 byte 在任何远端文件写入前返回清晰错误 | 开始远端写入或替换目标 | 深圳实测扫描拒绝，专项验证零写入 | 通过 |
 | 3 | 新增和确认覆盖共用传输策略 | 初次上传与 `overwrite_scan_id` 确认入口 | 两种路径均调用同一暂存、分块、组装、哈希校验和替换流程 | 覆盖路径直接整块写或绕过检查 | 深圳实测 40 MiB 新增和确认覆盖，专项核对共用分块路径 | 通过 |
-| 4 | 中断、失败及取消不破坏原目标 | 每文件分块/组装/验证/替换生命周期 | 替换前失败保留原文件，临时对象清理，结果含确认字节和部分文件结果 | 临时文件残留未报告、原目标变更或已完成文件被误报 | 既有自动化覆盖块间 abort、第二块写失败、校验失败、清理及先完成文件；前轮真实 Stop 未命中。本轮准备真实 DSH 一次性暂存块校验失败用例 | 自动化通过，真实受控失败待验 |
+| 4 | 中断、失败及取消不破坏原目标 | 每文件分块/组装/验证/替换生命周期 | 替换前失败保留原文件，临时对象清理，结果含确认字节和部分文件结果 | 临时文件残留未报告、原目标变更或已完成文件被误报 | 自动化覆盖块间 abort、第二块写失败、校验失败、清理及先完成文件；新增同一确认中先完成首文件、后续 verify 失败的回归。真实 DSH 受控用例待验 | 自动化通过，真实受控失败待验 |
 | 5 | 重试重新校验冲突 | 新调用及覆盖确认入口 | 失败后旧确认不可重放；新扫描比较本地清单和远端目标指纹，目标变化时拒绝写入 | 使用旧确认覆盖变化的目标 | 深圳实测旧确认及重放被拒，重扫后仅替换指定文件 | 通过 |
 | 6 | 保留工作区限制与安全保护 | `collectFiles` 和现有确认流程 | 总量 256 MiB、10,000 文件、敏感名称过滤、链接/越界防护和显式覆盖确认仍有效 | 任何限制或确认可绕过 | 深圳实测 256 MiB 加 1 B 被拒、敏感文件过滤及覆盖保护，10,000 文件上限沿用扫描检查，未直接测文件数边界 | 通过 |
 | 7 | 说明双重容量限制 | 英文/中文 README 和需求文档 | 说明每次请求的安全分块大小与每文件 64 MiB、工作区 256 MiB 限制分别作用 | 把分块限制误表述为单文件上限，或遗漏既有上限 | 双语 README 和需求文档已核对 | 通过 |
@@ -220,7 +220,7 @@ Agent 工具：e2b_upload_workspace
 | Box 复验 | 包含 #4 合入主线后的专属分支头 | Box 从 GitHub 获取最新分支头，运行 `npm ci`、上传专项、全量测试和 build/typecheck，比较产物 | 上传专项 30 项、全量 96 项、typecheck/build 通过，跟踪产物不漂移 | main2 已在 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 通过；后续仅文档记录提交未重复验证 |
 | 返修专项 | 新增及覆盖应答、停止、清理失败、部分成功及迟到的取消 | 上传工具、PanelState 和客户端面板专项 | 确认字节随应答增长，清理完再显示取消，部分失败有准确状态，旧快照隔离 | 本机 60/60 通过；main3 对候选 `457a4b56c2a49a46cd056d650736b1dc5126ae10` 的 Box 专项 60/60 通过 |
 | 返修 Box | 最新专属分支 | npm ci、上传与面板专项、npm test、npm run build（含 typecheck）、dist 核对 | 取回并核对变更产物，推送后复验无漂移 | main3 最终 SHA `05844f11932dbb2ebe7c913bda71783a3d1aa29d` 的专项 60/60、全量 102/102、build/typecheck 通过；四个 dist 摘要与提交一致，工作树干净 |
-| 快速检查 | 精确故障点映射到结果阶段 | 既有上传专项 | 第二块 write 失败对应 chunks；块间 AbortSignal 对应 cancelled；assembled hash 不匹配对应 verify；清理故障单独报告 cleanup | 本机轻量测试 |
+| 快速检查 | 精确故障点映射到结果阶段 | 上传与面板专项 | 第二块 write 失败对应 chunks；块间 AbortSignal 对应 cancelled；assembled hash 不匹配对应 verify；清理故障单独报告 cleanup。一个确认请求中首文件完成、次文件 verify 失败并重扫成功 | 本机 4 个专项文件 63 项通过 |
 | 真实 DSH 受控故障 | 两个已有冲突按指定顺序确认，小文件先完成，大文件首块一次性完整性失败 | 真实 Agent 扫描、确认、上传；沙箱 watcher 只操作唯一测试目录和临时首块，面板详情事先展开 | 返回 partial、已完成路径、失败阶段和确认字节；旧 sentinel 不变、无本次临时项；重扫生成新 scan_id 并重新发现冲突。记录为受控校验失败，不称为 Stop 取消 | Desktop 获 FIFO 后执行 |
 | 真实面板 | 一次受控失败调用的进行中字段或终态摘要 | 会话面板 → E2B 沙箱 → 当前操作 | 确认字节/阶段可见，或终态准确显示失败阶段、已完成和失败计数；无需逐帧截图 | Desktop 获 FIFO 后随同一调用检查 |
 | Desktop 复验 | 已验证安装包、真实 Agent、面板与受控传输故障 | 调度给新验证码入 FIFO，只有收到调度明确唤醒后执行。受控范围限定唯一临时沙箱与一个目标首块 | 目标一沿用首轮边界字节证据。目标二区分真实 Stop 取消和受控 verify 失败，并核对旧文件、已完成路径、清理和重扫。目标三检查确认字节与阶段或准确失败终态 | Box 通过并由调度入 FIFO 后 |
@@ -279,8 +279,9 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | main3 返修候选 Box 检查 | 从 GitHub fetch 并 checkout 分支头 `457a4b56c2a49a46cd056d650736b1dc5126ae10` | `npm ci`、上传与面板专项 60/60、全量 102/102、`npm run build`（含 typecheck）通过；单独重跑 build 成功。四个 dist 产物已取回，SHA-256 与 Box 构建一致 | 提交 dist 与本轮验证记录，然后在 main3 fetch 最新 SHA 重跑全部检查并核对 dist 不漂移 |
 | 2026-12-20 | main3 最终 SHA 复验 | fetch 并精确 checkout `05844f11932dbb2ebe7c913bda71783a3d1aa29d`，tree `d7915afc3119d77a310d6224340f6af566b6cdbe` | `npm ci` 成功；上传与面板专项 60/60、`npm test` 8 个文件 102/102、`npm run build`（含 typecheck）通过；四个 dist SHA 与提交一致，工作树干净。main3 已 release 并回读空闲 | 同步 Issue 与 PR 进度，等待调度登记新的 Desktop FIFO 项 |
 | 2026-12-20 | Desktop 返修复验 | 原执行会话在 FIFO 项 `9fc465f6e959c204` / 验证码 `v77798dbdr2` 上使用已验证分支包，30 分钟预算到达后停止新增操作 | 目标一通过，沿用首轮 37 B、32 MiB−1 B、32 MiB、40 MiB、64 MiB 逐字节证据及 64 MiB+1 B 拒绝证据。目标二未验证，冲突重扫生成新 `scan_id`，64 MiB 覆盖确认三次完整返回 67,108,864 B 且无失败，三次停止窗口均未产生取消/部分结果；目标三未验证，本轮面板未显示确认字节和组装/校验进度。Agent 已完成，沙箱查询 not found，本机测试目录及 tarball 不存在 | 发布验收评论，以 `inconclusive --desktop-released` 释放 FIFO 并同步 #15 / dispatch；PR 继续保持 draft |
-| 2026-12-20 | 原分支恢复与上游审计 | dispatch 恢复 running；fetch 最新 main e8778778026f90f10ec5cefbb2028f720ad9852a，检查 Issue、#15、PR #25 和最新合入的 #32/#33 | 当前分支 6fd9fe968efe38e7c36d4452b81c20eacc35afe1，merge-base 23dd80db918f9462ee0f16ebf4dc624b558d9f76；PR #25 为 DIRTY。预演三个冲突为 panel-details.tsx 和两份 client dist。更正 Box 代码 SHA 05844f1，e71147d 是文档 | 推送开发计划后在原分支纳入最新主线并解决冲突 |
-| 2026-12-20 | 可重复故障准备 | 将一次真实 DSH 受控完整性失败与 Stop 取消分开记录，复用既有自动化 fault injection | watcher 单次改动唯一大文件首个暂存块，目标为 verify partial、旧 sentinel 保持、暂存清理、先前完成路径与新 scan ID。Box 复验最终主线同步 SHA，Desktop 等新 FIFO 验证码和明确唤醒 | 更新开发文档、同步 Issue 状态后合并 main |
+| 2026-12-20 | 原分支恢复与上游审计 | dispatch 恢复 running；fetch 最新 main e8778778026f90f10ec5cefbb2028f720ad9852a，检查 Issue、#15、PR #25 和最新合入的 #32/#33 | 当前分支 6fd9fe968efe38e7c36d4452b81c20eacc35afe1，merge-base 23dd80db918f9462ee0f16ebf4dc624b558d9f76；PR #25 为 DIRTY。预演三个冲突为 panel-details.tsx 和两份 client dist。更正 Box 代码 SHA 05844f1，e71147d 是文档 | 已更新计划并在原分支合并 main |
+| 2026-12-20 | 最新主线合入与局部检查 | 将 #12/#5 已合入主线提交 e8778778026f90f10ec5cefbb2028f720ad9852a 合入原分支 | merge commit 4a52c212b1d962c70810e289ebe3bf6237a05052；手工合并 panel-details.tsx，保留无选择沙箱、后台 TaskMenu 和上传运行/终态摘要。原始两份客户端 dist 保留为待 Box 重建基线。上传、PanelState、Panel Remote 和客户端面板 4 个专项 63 项通过，tsc --noEmit 与 git diff --check 通过。新上传专项验证先成功替换文件、后一文件 verify 失败、原目标不变、暂存清理、重扫后成功 | 推送主线同步候选并申请 Box 完整验证与产物重建 |
+| 2026-12-20 | 可重复故障准备 | 将真实 DSH 受控完整性失败与 Stop 取消分开记录，复用自动化精确故障点 | watcher 单次改动唯一大文件首块，目标为 verify partial、旧 sentinel 保持、暂存清理、先前完成路径与新 scan ID。Desktop 等调度给新 FIFO 验证码和明确唤醒 | 申请 Box 对合并及测试候选运行全量验证 |
 
 ## 交接结论
 
@@ -288,4 +289,4 @@ Agent 工具：e2b_upload_workspace
 - 首轮 Box main2 上传专项 30/30、全量 96/96、build/typecheck 通过，四份追踪产物无漂移，已释放。
 - 最终 SHA `05844f11932dbb2ebe7c913bda71783a3d1aa29d` 在 main3 通过上传与面板专项 60/60、全量 102/102、build/typecheck 和 dist 不漂移核对。main3 已释放。
 - Desktop 返修复验 `v77798dbdr2` 已按时限结案为 inconclusive，目标一通过，目标二和三未验证。Desktop 测试进程已结束，沙箱查询不存在，本轮临时安装目录与 tarball 已移除。
-- Issue #9 已恢复开发，PR #25 保持 OPEN/DRAFT。下一步推送本文档后纳入最新 main、解决客户端冲突、完成快速检查并申请 Box。Box 通过后通知调度入队，收到唤醒后再启动 Desktop。
+- Issue #9 已恢复开发，PR #25 保持 OPEN/DRAFT。最新主线合入及本机专项/类型检查通过，客户端 dist 仍待 Box build。下一步推送分支并申请 Box。Box 通过后通知调度入队，收到唤醒后再启动 Desktop。

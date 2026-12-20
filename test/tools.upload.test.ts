@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { FileType } from 'e2b'
 import { registerTools } from '../src/tools.js'
 
-function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<string, Uint8Array>, failWriteAt?: number, failCleanup?: boolean, failAssembly?: boolean, corruptAssembly?: boolean, afterWrite?: (controller: AbortController) => void, switchWorkspaceAfterTargetRead?: number, targetDirectoryBeforeReplace?: boolean } = {}) {
+function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<string, Uint8Array>, failWriteAt?: number, failCleanup?: boolean, failAssembly?: boolean, corruptAssembly?: boolean, corruptAssemblyAt?: number, afterWrite?: (controller: AbortController) => void, switchWorkspaceAfterTargetRead?: number, targetDirectoryBeforeReplace?: boolean } = {}) {
   const local = options.local ?? new Map([
     ['/workspace/same.txt', new TextEncoder().encode('local version')],
     ['/workspace/new.txt', new TextEncoder().encode('new file')],
@@ -14,6 +14,7 @@ function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<
   const toolDefinitions = new Map<string, { execute(args: Record<string, unknown>, exec: unknown): Promise<unknown> }>()
   const controller = new AbortController()
   let writeCount = 0
+  let assemblyCount = 0
   let targetReadCount = 0
   let currentWorkspace = '/workspace'
   const writeSizes: number[] = []
@@ -54,6 +55,7 @@ function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<
       async run(command: string) {
         const paths = [...command.matchAll(/'([^']+)'/gu)].map(match => match[1])
         if (command.startsWith('cat --')) {
+          assemblyCount += 1
           if (options.failAssembly) throw new Error('injected assembly failure')
           const destination = paths.at(-1) as string
           const contents = paths.slice(0, -1).map(path => remote.get(path) ?? new Uint8Array())
@@ -61,7 +63,7 @@ function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<
           const assembled = new Uint8Array(length)
           let offset = 0
           for (const content of contents) { assembled.set(content, offset); offset += content.byteLength }
-          if (options.corruptAssembly && assembled.byteLength) assembled[0] ^= 1
+          if ((options.corruptAssembly || options.corruptAssemblyAt === assemblyCount) && assembled.byteLength) assembled[0] ^= 1
           remote.set(destination, assembled)
           return { exitCode: 0 }
         }
@@ -386,6 +388,44 @@ describe('E2B workspace upload duplicate confirmation', () => {
     expect(result).toMatchObject({ status: 'partial', failed_files: [{ path: 'same.txt', stage: failure === 'assembly' ? 'assemble' : 'verify' }] })
     expect(harness.remote.get('/home/user/workspace/same.txt')).toEqual(original)
     expect([...harness.remote.keys()].filter(path => path.includes('.dsh-upload-'))).toEqual([])
+  })
+
+  it('reports an earlier replacement when a later file fails verification and requires a new scan to retry', async () => {
+    const completed = new TextEncoder().encode('new completed file')
+    const replacement = new Uint8Array(9 * 1024 * 1024)
+    const originalCompleted = new TextEncoder().encode('old completed file')
+    const originalTarget = new TextEncoder().encode('original target')
+    const harness = createHarness({
+      local: new Map([['/workspace/00-completed.txt', completed], ['/workspace/cancel-target.bin', replacement]]),
+      remote: new Map([
+        ['/home/user/workspace/00-completed.txt', originalCompleted],
+        ['/home/user/workspace/cancel-target.bin', originalTarget],
+      ]),
+      corruptAssemblyAt: 2,
+    })
+    const firstScan = await harness.upload({})
+
+    const failed = await harness.upload({
+      overwrite_scan_id: firstScan.scan_id,
+      overwrite_paths: ['00-completed.txt', 'cancel-target.bin'],
+    })
+
+    expect(failed).toMatchObject({
+      status: 'partial', uploaded_paths: ['00-completed.txt'], confirmed_bytes: completed.byteLength + replacement.byteLength,
+      failed_files: [{ path: 'cancel-target.bin', status: 'failed', stage: 'verify' }],
+    })
+    expect(harness.remote.get('/home/user/workspace/00-completed.txt')).toEqual(completed)
+    expect(harness.remote.get('/home/user/workspace/cancel-target.bin')).toEqual(originalTarget)
+    expect([...harness.remote.keys()].filter(path => path.includes('.dsh-upload-'))).toEqual([])
+
+    await expect(harness.upload({ overwrite_scan_id: firstScan.scan_id, overwrite_paths: ['cancel-target.bin'] })).rejects.toThrow(/invalid/)
+    const retryScan = await harness.upload({})
+    expect(retryScan.unchanged_paths).toEqual(['00-completed.txt'])
+    expect(retryScan.conflicts).toEqual(['cancel-target.bin'])
+    const retried = await harness.upload({ overwrite_scan_id: retryScan.scan_id, overwrite_paths: ['cancel-target.bin'] })
+
+    expect(retried).toMatchObject({ status: 'uploaded', uploaded_paths: ['cancel-target.bin'] })
+    expect(equalBytes(harness.remote.get('/home/user/workspace/cancel-target.bin'), replacement)).toBe(true)
   })
 
   it('rejects remote workspaces before collecting local files', async () => {
