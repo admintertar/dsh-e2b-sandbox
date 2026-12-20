@@ -283,6 +283,7 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | 最新主线合入与局部检查 | 将 #12/#5 已合入主线提交 e8778778026f90f10ec5cefbb2028f720ad9852a 合入原分支 | merge commit 4a52c212b1d962c70810e289ebe3bf6237a05052；手工合并 panel-details.tsx，保留无选择沙箱、后台 TaskMenu 和上传运行/终态摘要。原始两份客户端 dist 保留为待 Box 重建基线。上传、PanelState、Panel Remote 和客户端面板 4 个专项 63 项通过，tsc --noEmit 与 git diff --check 通过。新上传专项验证先成功替换文件、后一文件 verify 失败、原目标不变、暂存清理、重扫后成功 | 推送主线同步候选并申请 Box 完整验证与产物重建 |
 | 2026-12-20 | 可重复故障准备 | 将真实 DSH 受控完整性失败与 Stop 取消分开记录，复用自动化精确故障点 | watcher 单次改动唯一大文件首块，目标为 verify partial、旧 sentinel 保持、暂存清理、先前完成路径与新 scan ID。Desktop 等调度给新 FIFO 验证码和明确唤醒 | 申请 Box 对合并及测试候选运行全量验证 |
 | 2026-12-20 | main1 合并候选 Box 验证 | 从 GitHub fetch 并精确 checkout `71ebc419cf46c525cbc1ad3d41b5ab13fca26e93`，tree 为 `01312e3529b77339070ae8cc0e478c6bf739fd52` | `npm ci` 成功，专项 4 文件 63/63、全量 18 文件 188/188、`npm run build` 中 typecheck 和构建通过。构建只更新 `dist/client.js` 与 `dist/client.d.ts`。四个产物 SHA-256 为 client.d.ts `1376ad3917f6dfc96b9016c2b8d4451404c0b827100c17b9d096f5308f7a27c0`、client.js `e4f8f82ade7d38f009bd33a3ecef8eb8e2aa256b56bb541a666708a6ebaee123`、index.d.ts `c96fc1d9335c8b505f6a1a465a7dd4a9503034e58de11e8d543e24a66be68b2d`、index.js `2db1d47c417d3252125439a38664cb997ad8f50fead4899bdf406af453ee728f`。`npm ci` 报告 2 moderate 与 3 high 项，未修改锁文件 | 将两份客户端产物取回提交并推送，由 main1 对最终 SHA 重跑命令及四项 dist 核对 |
+| 2026-12-20 | main1 最终 SHA 复验 | 从 GitHub fetch 并精确 checkout `1ed23cbe8eef61c24f743bc08eb21ff2fda56352`，tree 为 `ad52d5d9c7dfa60a47d989121e1e3db162e8e01b` | `npm ci` 成功，上传与面板专项 4 文件 63/63、全量 18 文件 188/188、`npm run build` 中 typecheck 和构建通过。四个 tracked dist 与提交对象 SHA 一致，构建无漂移，工作树干净。main1 已 release 并回读空闲 | 等调度登记新的 Desktop FIFO 项并明确唤醒后，继续真实 DSH 复验 |
 
 ## 交接结论
 
@@ -290,5 +291,5 @@ Agent 工具：e2b_upload_workspace
 - 首轮 Box main2 上传专项 30/30、全量 96/96、build/typecheck 通过，四份追踪产物无漂移，已释放。
 - 最终 SHA `05844f11932dbb2ebe7c913bda71783a3d1aa29d` 在 main3 通过上传与面板专项 60/60、全量 102/102、build/typecheck 和 dist 不漂移核对。main3 已释放。
 - Desktop 返修复验 `v77798dbdr2` 已按时限结案为 inconclusive，目标一通过，目标二和三未验证。Desktop 测试进程已结束，沙箱查询不存在，本轮临时安装目录与 tarball 已移除。
-- 当前合并候选 `71ebc419cf46c525cbc1ad3d41b5ab13fca26e93` 在 main1 通过 `npm ci`、上传与面板专项 63/63、全量测试 188/188、typecheck 和 build。Box 构建生成的两份 client dist 已按 SHA-256 取回到临时文件，尚待纳入分支提交并对最终 SHA 复验。
-- Issue #9 已恢复开发，PR #25 保持 OPEN/DRAFT。最终 dist 提交经 main1 复验通过后，通知调度安排新 Desktop FIFO 项，收到明确唤醒后再启动 Desktop。
+- 最终代码 SHA `1ed23cbe8eef61c24f743bc08eb21ff2fda56352` 在 main1 通过 `npm ci`、上传与面板专项 63/63、全量测试 188/188、typecheck/build 和四个 tracked dist 无漂移核对。tree 为 `ad52d5d9c7dfa60a47d989121e1e3db162e8e01b`，工作树干净，main1 已释放。
+- Issue #9 保持验证中，PR #25 保持 OPEN/DRAFT。Desktop 复验等待调度登记新的 FIFO 项并明确唤醒。
