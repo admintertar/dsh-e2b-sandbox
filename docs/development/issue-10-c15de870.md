@@ -6,7 +6,7 @@
 - 分支  `codex/issue-10-c15de870`
 - Worktree  `/Users/ping/.codex/worktrees/9be9/e2b-issue-10-c15de870`
 - 执行会话  `执行会话 #10 · 快照与副本 · c15de870`
-- 文档状态  实现中
+- 文档状态  受阻。Box 复验通过，Desktop 第 2 轮已结案并释放，目标 1、3 待补验。首次验收资源已清理并回读。
 
 ## 需求目标
 
@@ -160,16 +160,29 @@
 | 2026-12-20 | 最新主线同步与冲突修复 | 在原分支合入 `e8778778026f90f10ec5cefbb2028f720ad9852a`，保留 #5 后台任务、沙箱选择器和 Runtime 变更；把快照 UI 接入现有“更多”菜单，并修复 RemoteResult 解包、按当前 session/sandbox/selection 精确删除和 SDK 默认别名匹配测试 | 快速测试 5 文件/37 测试通过；`npm run typecheck` 与 `git diff --check` 通过；生产文件 `src/runtime.ts` 398 行 | 提交并推送同步后的分支，申请 Box 复验 |
 | 2026-12-20 | main2 Box 最终代码复验 | main2/apple 从 GitHub fetch 最终代码提交 `1d5b4d9c6603c1af2c600841561aed2c72e231d1`。`npm ci`、快照专项和完整测试通过，`npm run build` 内含 typecheck；生成的 dist 已取回并提交为该代码版本的一部分，Box 对最终远端 SHA 重跑后无产物漂移。main2 已停止任务进程并释放，#15 回读为空闲 | 专项 5 文件/37 测试；完整 20 文件/170 测试；typecheck/build 通过；dist SHA-256 `index.js 898a8dc1…`、`index.d.ts e54d39be…`、`client.js 9ecc86a9…`、`client.d.ts 472216a6…` | 等调度确认 FIFO 队首后执行 Desktop 真实 Agent/UI 检查；Box 未配置真实 E2B 服务验证 |
 
+## Desktop 第 2 轮与资源清理
+
+2026-12-20，Mac 锁屏使第 2 轮在插件加载前耗尽 30 分钟预算。原 FIFO 周期 `vc15de870r2` 已按 inconclusive 结案并释放 Desktop。[第 2 轮验收记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/10#issuecomment-7888303884)
+
+按[首次真实会话记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/10#issuecomment-7881541126)和同次工具结果核对四个 ID。以下证据来自深圳云端接口，查询时间为 2026-12-20 UTC。
+
+| 对象 | 结果 | 查询与回读 |
+| --- | --- | --- |
+| 快照 `69ce9557-b93a-4ed7-ae00-cf58656d628a` | deleted | 源沙箱与名称 `issue10-c15de870-live` 联合查询命中唯一匹配 ID。按 ID 删除返回 HTTP 204。按名称、名称加源沙箱分别回读均为 HTTP 200 空列表。 |
+| 源沙箱 `sbx-c6b2546c-fdf2-489c-90a0-4e1fe768c8af` | not found | 精确 GET 两次均为 HTTP 404 |
+| 副本 A `sbx-e4248be3-1d80-4e55-85dc-1e445c654960` | not found | 精确 GET 两次均为 HTTP 404 |
+| 副本 B `sbx-a69b1687-130a-4fec-acf7-259d9a63d9b4` | not found | 精确 GET 两次均为 HTTP 404 |
+
+目标 3 有一处待核实的接口差异。删除前，深圳端点用 `name=<快照 ID>` 查询返回 HTTP 200 空列表，同一对象按名称可查。`src/runtime.ts` 的删除前置检查使用前一种过滤方式，可能将存在的快照判为缺失。此次直接调用云端接口清理，插件删除流程仍待实测。
+
 ## 交接结论
 
 - 本机轻量检查  专项 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过
 - Box 最终代码复验 SHA  `1d5b4d9c6603c1af2c600841561aed2c72e231d1`（快照专项 5 文件/37 测试，完整 20 文件/170 测试，build/typecheck 通过，dist 无漂移）
 - Box 最终产物 SHA-256  `index.js 898a8dc11298117713e804793769d892b73c49d003fdedaa81d670de9ccbe512`；`index.d.ts e54d39be712a99de07210372e1e07232a1dfdf5b98d9b6bed68eba70d20325b2`；`client.js 9ecc86a914294cb5c6db1c464abb0e776d339b069b61b1c8b4dfb5537e06abc6`；`client.d.ts 472216a69c0c866fe972640ad013572bbc48b951c032d0ac6b1094fc032dd503`
 - 真实云端快照 smoke  `已实测保存、同名冲突、两个副本、文件/进程恢复和隔离；其余服务边界未验证`
-- 最终提交 SHA  `待填写`
 - 远端分支  `codex/issue-10-c15de870`
-- Draft PR  `待填写`
-- Box 机器和验证 SHA  `待填写`
+- Draft PR  待真实验收通过后创建
 - 测试和构建结果  `main2 已 release 且 #15 回读空闲；Box 专项 37/37、完整 170/170、typecheck/build 通过，dist 无漂移`
 - 需求矩阵结论  `1 未验证；2 通过；3 未验证`
-- 未验证项和下一步  `Box 没有真实 E2B 服务端场景，目标 1 的过期、忙碌、300 秒超时后列表核实未验证。目标 3 的删除确认取消/确认顺序与真实流中断后的重连或重开提示仍待本机验收。目标 2 沿用此前真实 DSH Agent 证据。FIFO vc15de870r2 保留队首，等待调度明确唤醒后按 30 分钟计划验收；当前不创建 PR。`
+- 目标 1 待补真实过期、服务忙及 300 秒超时后的列表核实。目标 2 沿用首次真实 DSH Agent 证据。目标 3 待核对删除确认中的名称与 ID、先取消再确认的结果和真实断流后的重连或重开提示。等待本机解锁及调度安排新 FIFO 周期。
