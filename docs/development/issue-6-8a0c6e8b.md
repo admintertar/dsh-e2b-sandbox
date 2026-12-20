@@ -5,7 +5,7 @@
 - 分支  codex/issue-6-8a0c6e8b
 - Worktree  /Users/ping/.codex/worktrees/e4f6/e2b-sandbox
 - 执行会话  执行会话 #6 · 交互式 PTY 终端 · 8a0c6e8b
-- 文档状态  设计完成
+- 文档状态  实现中
 
 ## 需求目标
 
@@ -149,13 +149,14 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 | 时间 | 阶段 | 变化 | 证据 | 下一步 |
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | 需求梳理/审计 | 核对 Issue #6/#1/#2/#5/#15、AGENTS、origin/main caa13f1、源码/测试/dist；确认无 PTY 现状并识别 #2/#5 共享 selection/lifecycle 入口 | 只读审计、wc -l、GitHub issue JSON、E2B 2.51 类型与实现 | 推送文档并同步 Issue/看板，随后按本设计实现独立模块 |
+| 2026-12-20 | 实现中 | 新增 pty-core/provider/pool、独立 pty wire/remote、client source/terminal、locale 和生命周期接线；原始 Uint8Array base64 传输、sequence/heartbeat、连接身份核验、独占租约/接管、pause/resume/destroy/dispose 清理已实现 | 本机 `vitest run test/pty-core.test.ts test/pty-wire.test.ts test/pty-pool.test.ts` 10/10；`tsc --noEmit` 通过；生产文件均低于 400 行，测试文件低于 600 行 | 推送候选 SHA，申请 Box 完成全量测试、构建和 dist 核对 |
 
 ## 交接结论
 
-- 最终提交 SHA  待填写
+- 最终提交 SHA  `8b26d2866dec0ea97e6b59ef485060504458d853`（Box 待验证）
 - 远端分支  codex/issue-6-8a0c6e8b
 - Draft PR  待填写
 - Box 机器和验证 SHA  待填写
-- 测试和构建结果  待填写
+- 测试和构建结果  本机专项 10/10、typecheck 通过；Box 待执行
 - 需求矩阵结论  逐项填写通过 / 未通过 / 未验证
 - 未验证项和下一步  待填写
