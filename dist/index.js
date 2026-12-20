@@ -26926,6 +26926,18 @@ var CommandResultBuffer = class {
 			handle._stderr = stderr;
 			this.wasTruncated = true;
 		}
+		if (handle.result) {
+			const resultStderr = handle.result.stderr.slice(-stderrLimit);
+			const resultStdoutLimit = MAX_COMMAND_RESULT_CHARS - resultStderr.length;
+			if (handle.result.stdout.length > resultStdoutLimit) {
+				handle.result.stdout = handle.result.stdout.slice(0, resultStdoutLimit);
+				this.wasTruncated = true;
+			}
+			if (handle.result.stderr.length > stderrLimit) {
+				handle.result.stderr = resultStderr;
+				this.wasTruncated = true;
+			}
+		}
 	}
 	result(exitCode) {
 		return {
