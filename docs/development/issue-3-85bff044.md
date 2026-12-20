@@ -177,6 +177,14 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 - 本轮没有使用 CLI 连接实例或测试 Agent 文件往返。Box 环境未配置同 Team 的 CLI API Key，R5 保持未验证。
 - R1、R2、R6 通过；R3、R4、R5、R7 未验证。DSH Desktop 已退出并释放。Issue 保持待验收，PR #28 继续 draft。
 
+## 最新主线同步增量
+
+- 原 PR 分支 `feb7e8517bbde5f61f618e3389e68917a3f9fd2d` 干净，最新主线为 `e8778778026f90f10ec5cefbb2028f720ad9852a`。三方合并预览确认真实内容冲突位于 `src/client/panel-details.tsx`、`src/client/locales.ts`、`dist/client.js` 与 `dist/client.d.ts`。
+- 本轮纳入 #12 的服务感知 selector、双配置设置、端点/网络生命周期契约，以及 #5 的 TaskMenu、后台任务面板、命令输出和资源生命周期接线。保留各模块当前行为，仅恢复 CLI 详情组件和公开端点投影的最小交集。
+- 冲突策略 `panel-details.tsx` 保留主线生命周期/后台任务详情及其控件，并恢复 `SandboxCli` 在当前沙箱详情中的单处挂载。`locales.ts` 合并两类功能完整 locale key。跟踪的 `dist` 由最终 Box build 生成并核对，不手工拼接打包产物。
+- 本轮先执行与合并冲突相关的快速专项和静态检查，推送原分支；随后按调度分配请求 Box 重跑 Issue #3 专项、`npm ci`、`npm test`、typecheck、build 和 dist 无漂移。Desktop 验收仍由后续 FIFO 事件分配。
+- 约束保持生产单文件 ≤400 行、测试单文件 ≤600 行，保留完整 Issue #3 shell quoting、复制回退及状态门控契约。
+
 ## 交接结论
 
 - Box 最终分支头 4ca5bbaf4c169bbe9dcb38cf8e8e46cac4ede6c6 已完成专项、完整套件、typecheck、build 和 dist 无漂移复验
