@@ -171,6 +171,7 @@
 | 2026-12-20 | Box 构建 | main2 对 10df9f8 的 npm ci、专项 5/5、全量 86/86、typecheck/build 通过。产物检查发现 SDK 动态导入生成未跟踪的分块，四入口直接交付会缺文件。Host 构建关闭 codeSplitting，维持既有 Git 安装入口完整性 | dist/index.js 静态依赖 dist-DxZ__R5k.js，动态依赖 dist-Do7DcUZT.js，二者被现有 .gitignore 排除 | 在 main2 从远端拉取修复，重建后取回四入口并复验最终 SHA |
 | 2026-12-20 | 交接复核 | main2 对 edf40f5 执行 npm ci、代码解释器专项 10/10、全量 91/91、typecheck/build 和 Host 入口 import；最终四个产物哈希与本地回传逐项一致，无未跟踪 bundle chunk | dist/client.d.ts `5b18d74b2a296d47eca067d69788df5dfc5a3f01f5df1f1fe825c1ac31e352b8`；dist/client.js `cdb15dcfca4f426e5374c8a9e08ea0c181cd40b15e2574afe6138ae146a0e06c`；dist/index.d.ts `d2bea19120c34c84a561b79b260b706cc6bfff2c70c6beca651fa06e67107c64`；dist/index.js `c25ea224cee07a3c6a3d3884103da5e8a7435c1206519a8d3b323be9ec8b5ff9` | 提交 dist，Box 从最终远端 SHA 重新完整验证并确认无漂移 |
 | 2026-12-20 | 最终 Box 复验 | main2 从 origin 拉取并 checkout 最终提交 5ddde71d6fa6334a9d5fc79acde8e9ac91a60240；npm ci、代码解释器专项 10/10、npm test 91/91、npm run build（含 typecheck）、Host 入口 import 和 dist 比对全部通过；dist 零漂移，无遗留构建进程，Box 已释放且 #15 回读空闲 | 四个入口 SHA 同上一行，Box 本地 git diff 对 dist 返回 0；验证日志保存在 Box `/workspace/e2b/11-ea648be5-evidence/` | 等调度明确唤醒，在本机独占 DSH Desktop 做真实 Agent 与 UI 验收 |
+| 2026-12-20 | FIFO 周期 vea648be5 | 调度已在 #15 登记 Issue #11 的 Desktop FIFO 周期，状态同步 ready。当前队首之前依次还有 #2、#12、#5、#10、#6。收到调度明确唤醒且本项到队首前不启动 Desktop | 执行分支与已验证代码头不变，main2 已释放；图表预览/下载仍标记未验证并依赖 #8 接线，本轮不扩大范围 | 保持 Box 与分支现场，轮到本项并收到唤醒后逐项完成原三目标验收 |
 
 ## 交接结论
 
