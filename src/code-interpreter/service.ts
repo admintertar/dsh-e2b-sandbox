@@ -3,7 +3,7 @@ import { CodeState, MAX_EXECUTIONS, type CodeScope } from './state.js'
 import { codeIssue, CodeFault, fault } from './errors.js'
 import { artifactPaths } from './artifacts.js'
 import { executeCode } from './execution.js'
-import { CODE_LANGUAGES, CODE_WORKSPACE, type CodeAccess, type CodeExecution, type CodeRequest, type CodeResolver, type CodeTarget, type OwnedContext } from './types.js'
+import { CODE_LANGUAGES, CODE_WORKSPACE, codeSessionWorkspace, type CodeAccess, type CodeExecution, type CodeRequest, type CodeResolver, type CodeTarget, type OwnedContext } from './types.js'
 
 export class CodeInterpreterService {
   readonly state = new CodeState()
@@ -57,14 +57,17 @@ export class CodeInterpreterService {
         scope.creating = true
         try {
           await assert()
-          if (!await access.sandbox.files.exists(CODE_WORKSPACE, { signal })) {
-            await access.sandbox.files.makeDir(CODE_WORKSPACE, { signal })
+          const cwd = codeSessionWorkspace(sessionId)
+          for (const path of [CODE_WORKSPACE, CODE_WORKSPACE + '/.dsh-code', cwd]) {
+            if (!await access.sandbox.files.exists(path, { signal })) {
+              await access.sandbox.files.makeDir(path, { signal })
+            }
           }
           await assert()
-          const sdk = await client.createCodeContext({ language, cwd: CODE_WORKSPACE, requestTimeoutMs: 25_000 })
+          const sdk = await client.createCodeContext({ language, cwd, requestTimeoutMs: 25_000 })
           try { await assert() }
           catch (error) { await client.removeCodeContext(sdk).catch(() => undefined); throw error }
-          if (!sdk.id || sdk.language !== language || sdk.cwd !== CODE_WORKSPACE) {
+          if (!sdk.id || sdk.language !== language || sdk.cwd !== cwd) {
             await client.removeCodeContext(sdk).catch(() => undefined)
             fault('invalid', 'Interpreter returned an unexpected context.', 'Refresh the sandbox and verify its interpreter template.')
           }
@@ -78,9 +81,16 @@ export class CodeInterpreterService {
       } else if (request.action === 'refresh') {
         const contexts = await client.listCodeContexts()
         await assert()
-        const ids = new Set(contexts.map(item => item.id))
+        const owned = contexts.filter(item => item.cwd === codeSessionWorkspace(sessionId))
+        const ids = new Set(owned.map(item => item.id))
         for (const owned of scope.contexts.values()) {
           if (owned.view.status === 'ready' || owned.view.status === 'missing') owned.view.status = ids.has(owned.sdk.id) ? 'ready' : 'missing'
+        }
+        for (const sdk of owned) {
+          if ([...scope.contexts.values()].some(item => item.sdk.id === sdk.id)) continue
+          const id = randomUUID()
+          scope.contexts.set(id, { sdk, view: { id, name: 'context-' + sdk.id.slice(0, 8), language: sdk.language, cwd: sdk.cwd, status: 'ready' } })
+          scope.languages.set(sdk.language, 'verified')
         }
       } else {
         const owned = this.owned(scope, request.contextId)

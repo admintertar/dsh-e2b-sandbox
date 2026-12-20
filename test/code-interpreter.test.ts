@@ -84,6 +84,23 @@ describe('code interpreter context ownership and execution', () => {
     service.dispose()
   })
 
+  it('rebuilds the current session context list from SDK contexts after Host state is cleared', async () => {
+    const { service, contexts } = harness()
+    const target = { sandboxId: 'sandbox-a', selectionId: 'session-a:sandbox-a' }
+    const created = await service.manage('session-a', { ...target, action: 'create', name: 'analysis', language: 'python' }, new AbortController().signal)
+    const prior = created.contexts[0].id
+    const other = { sandboxId: 'sandbox-a', selectionId: 'session-b:sandbox-a' }
+    await service.manage('session-b', { ...other, action: 'create', name: 'private', language: 'javascript' }, new AbortController().signal)
+    service.forget('session-a')
+    const refreshed = await service.manage('session-a', { ...target, action: 'refresh' }, new AbortController().signal)
+    expect(refreshed.contexts).toHaveLength(1)
+    expect(refreshed.contexts[0].language).toBe('python')
+    expect(refreshed.contexts[0].id).not.toBe(prior)
+    expect(contexts.size).toBe(2)
+    expect(service.state.snapshot('session-b', { ...other, templateId: 'code-interpreter-v1' }, service.state.scope('session-b', 'endpoint', 'sandbox-a')).contexts[0].name).toBe('private')
+    service.dispose()
+  })
+
   it('validates artifacts and provides actionable language hints', () => {
     expect(artifactPaths(['/home/user/workspace/chart.png'])).toEqual(['/home/user/workspace/chart.png'])
     expect(() => artifactPaths(['/home/user/workspace/../chart.png'])).toThrow()

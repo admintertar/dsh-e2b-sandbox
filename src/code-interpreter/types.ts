@@ -1,7 +1,12 @@
+import { createHash } from 'node:crypto'
 import type { Sandbox, Context } from '@e2b/code-interpreter'
 import type { Sandbox as BaseSandbox } from 'e2b'
 
 export const CODE_WORKSPACE = '/home/user/workspace'
+export function codeSessionWorkspace(sessionId: string): string {
+  const owner = createHash('sha256').update(sessionId).digest('hex').slice(0, 24)
+  return CODE_WORKSPACE + '/.dsh-code/' + owner
+}
 export const CODE_LANGUAGES = ['python', 'javascript', 'typescript'] as const
 export type CodeLanguage = typeof CODE_LANGUAGES[number]
 export type CodeAction = 'create' | 'restart' | 'release' | 'refresh'
