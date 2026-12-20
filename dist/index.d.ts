@@ -403,6 +403,16 @@ declare class BackgroundTaskManager {
   private assertCurrent;
   private lookup;
   private view;
+  /** Host-only port query with process identity and authorization checks under the task lock. */
+  ports(sessionId: string, taskRef: string, selectionId: string, signal: AbortSignal, allowed?: Guard): Promise<{
+    status: TaskStatus;
+    ports: never[];
+    portsVerified: boolean;
+  } | {
+    status: "running" | "stopping" | "completed" | "failed" | "timed_out" | "stopped";
+    ports: TaskPort[];
+    portsVerified: boolean;
+  }>;
   private control;
   private refresh;
   private lost;
