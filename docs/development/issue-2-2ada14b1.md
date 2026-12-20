@@ -216,3 +216,5 @@ E2B 沙箱                                                    ①
 main1 从 GitHub fetch 并检出 SHA `6ed69963766ce0c8d007bb64e37162d29348e53a`，tree `de0f40b0159c42968702d3f82471db2e75742372`。`npm ci`、Issue #2 七个专项文件 81/81、全量 `npm test` 11 个文件 107/107、`npm run typecheck` 与 `npm run build` 均通过。构建更新了四个受跟踪 dist 文件。Box SHA-256 为 `dist/index.js` `929cf8b82f57cc94119e2a75f8ecea348447ea252edc47f91825c25c22968121`，`dist/client.js` `dd5fc776f572b2bce05705bc8a086ba38cfe58f49264cd7b519ba2a9e8feeb1a`，`dist/index.d.ts` `b0e1465de8f4852c859934e5818baf12b2e1ed50d497519edbaa937a2765b0ef`，`dist/client.d.ts` `cd4d5a47d2e2f80adfb3a5a88d1e976482b061569ae4f1f8e2687cbd6f51be87`。这些产物已取回，本地 SHA 与 Box 一致，bundle 语法检查通过。
 
 在 `6ed6996` 之后，Stop 的并发调用现在等待正在运行的同一个 Stop attempt，再对第二个调用复核授权和选择代际。`test/runtime-commands.test.ts` 新增延迟 kill 断言。该源码和测试变化后的 Box 全量验证、build、dist 复验尚待执行。通过后停止所有 Box 进程，释放 main1 并回读 #15，再更新 Issue 和开发文档进入 Desktop FIFO。
+
+授权边界按两个调用者区分。Agent 命令执行保留既有前台结果契约，面板 Remote 授权被撤销时只关闭该授权的输出订阅和停止路由，不取消 Agent 命令。新获授权的订阅可以读取有界最近输出。旧订阅收到撤权后结束，已发出的在途快照无法撤回。新增 Remote 集成断言覆盖撤权后底层命令流又产生快照时，旧订阅不会收到该快照。该断言和并发 Stop 修复一并等待最终 Box 复验。

@@ -34,9 +34,13 @@ describe('session-authorized E2B panel stream', () => {
       startedAt: Date.now(), firstSequence: 0, nextSequence: 1,
       chunks: [{ sequence: 0, lastSequence: 0, stream: 'stdout' as const, text: 'live output' }], historyTruncated: false,
     }
+    const appendCommandOutput = Promise.withResolvers<void>()
     const watchCommand = vi.fn(async function* (_target, signal, allowed) {
       if (!signal.aborted && allowed()) {
         yield commandFrame
+        await appendCommandOutput.promise
+        if (!signal.aborted) yield { ...commandFrame, firstSequence: 1, nextSequence: 2,
+          chunks: [{ sequence: 1, lastSequence: 1, stream: 'stdout' as const, text: 'output after revoke' }] }
         await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }))
       }
     })
@@ -104,6 +108,7 @@ describe('session-authorized E2B panel stream', () => {
     const accessSpy = vi.spyOn(ctx.remoteAccess, 'allows')
     const revokedFrame = commandFrames.next()
     accessSpy.mockReturnValue(false)
+    appendCommandOutput.resolve()
     await expect(revokedFrame).resolves.toMatchObject({ done: true })
     accessSpy.mockRestore()
     const stream = client.remote.e2bSandboxPanel.watch('one', signal)
