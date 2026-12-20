@@ -5,7 +5,7 @@
 - 分支  `codex/issue-5-565f7b8d`
 - Worktree  `e2b-issue-5-565f7b8d`
 - 执行会话  执行会话 #5 · 后台任务与进程管理 · 565f7b8d
-- 文档状态  Box 对同步 main 后最终分支头复验通过；Desktop FIFO cycle 3 已到队首，真实会话与 UI 验收待启动
+- 文档状态  Box 对同步 main 后最终分支头复验通过；Desktop FIFO cycle 3 已登记，等待确认替换当前已安装插件后继续验收
 
 ## 需求目标与授权
 
@@ -219,6 +219,7 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | 同步 PR #32 合并后的主线 | 合入 `origin/main` 的 `ab75885bfdbb2bbe507702c9485921a2a4cafd75`，在 #5 原分支解决面板/Remote/runtime 七处源码与 dist 文本冲突，推送候选合并提交 `0e8cca65d01a47dbf40a671b290d19775bf0668a` | 保留 #12 sandbox selector、列表/连接/创建与 #5 task menu；Panel Controller 同时注册两组接口，runtime 同时保留 provisioning/network policy 与 BackgroundTaskManager | 主线含运行时代码和面板源码变化，申请 Box 对合并后分支做完整复验并刷新 dist；FIFO cycle 3 保持原码和队列位置 |
 | 2026-12-20 | main1 同步主线后 Box 复验 | main1 对源码合并头 `98cd60d0e46a1f38fd7573c16b2eec7e2238f1ce` 和含 Box 产物的最终头 `601e6cd3870bdb7ff3266057a9775dbf9cc1fa2d` 分别重跑检查 | 两次均专项 8 文件 69 项、全量 18 文件 166 项、typecheck/build 通过；最终 dist 无漂移、clean，main1 已按 #15 释放 | 更新 Box 证据和 FIFO 测试提交，保留 cycle 3 验收码和队列位置 |
 | 2026-12-20 | main1 释放及 Desktop FIFO 队首复核 | 回读 #15 和 verification.py，沿用 cycle 3 `v9f367ffa` | 三台 Box 按 #15 回填空闲；Desktop active 为空，#5 已为 FIFO 队首，后续为 #10、#6、#11、#2 | 推送本文档后以原验证码刷新同一队列项，再次核对队首并由本执行会话启动验收 |
+| 2026-12-20 | Desktop 插件替换待确认 | 按 FIFO 启动 cycle 3 并打开现有 DSH Desktop 插件管理器；发现 E2B Sandbox v0.2.0 已启用，添加分支目录提示需先卸载旧版 | Desktop 内现有插件来源为先前本地 tarball；未卸载、禁用或改动配置，未创建验收沙箱。Computer Use 确认规则要求在本机删除操作前取得用户确认 | 保留 cycle 3 Desktop 占用并等待用户决定是否卸载旧插件；获准后在同一记录安装本分支、执行真实会话与 UI 验收 |
 
 ## Box 验证结果（端口清理返修）
 
@@ -235,7 +236,7 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - 合并树有七处内容冲突，涉及 `src/client/panel-details.tsx`、`src/client/session-panel.ts`、`src/panel-remote.ts`、`src/runtime.ts` 及三份冲突 dist 文件。已合并 PanelFace 和面板注入的两组 Remote 属性；Panel Controller 保留 #12 入口并可选注册 #5 task controller；runtime 同时保留 provisioning/network-policy/authorization 校验与 BackgroundTaskManager、selection 释放和任务授权清理。生成文件先保留 #5 侧以避免手工拼接，Box build 将从合并源码重新生成全部 dist。
 - 三方合并没有触及 `src/commands/output-store.ts` 或 `src/commands/types.ts`，这些 #5 分支文件在 main 中不存在，当前没有观察到 #2 输出模块公共接口冲突。
 - 候选合并提交 `0e8cca65d01a47dbf40a671b290d19775bf0668a` 经 main1 自测后，Box 产物已在本地提交为 `601e6cd3870bdb7ff3266057a9775dbf9cc1fa2d`；main1 对最终头再次复验通过并释放。
-- Desktop FIFO cycle 3 保留验证码 `v9f367ffa` 和原位置。Box 已通过，台账当前显示 active 为空且 #5 为队首；推送本文档后会以原 code 刷新同一队列项并重读台账，再由原执行线程启动验收。
+- Desktop FIFO cycle 3 使用验证码 `v9f367ffa` 和原位置。台账已进入 `preparing`，#15 行同步为 `preparing · 验收中`。插件管理器显示 E2B Sandbox v0.2.0 已启用，并要求先卸载再安装本分支。
 - main1 第一次在 `98cd60d0e46a1f38fd7573c16b2eec7e2238f1ce` 上执行 `npm ci`、Issue #5 专项 8 文件 69/69、完整测试 18 文件 166/166、typecheck/build 均通过。build 后更新 `dist/index.js`、`dist/client.js`、`dist/client.d.ts`。四个 Box dist SHA-256 为 `index.js 0f349834d3ce1c6ad43df9e598660b68655e228a44d106469af2e039a52b543b`、`index.d.ts 55b61b558c97c549b2889bb8424fa1c4f317747d53e576cfde08fdcb05b7c681`、`client.js ba68ee2c31fd71a9b020159aff1a292a220aa454bda18df8eab25b44301e12ea`、`client.d.ts 2dd1dc1e7556ad904d97bd03bd40f50757e1f8af4c17e3a1dc260d16a57f95ab`；回传本地后逐个 hash 一致。
 - Box 对最终头 `601e6cd3870bdb7ff3266057a9775dbf9cc1fa2d` 重跑 Issue #5 专项 69/69、全量 166/166、typecheck/build，`git diff --exit-code -- dist`、`git diff --check`、clean worktree 检查均通过。收尾未发现测试或 runner 进程，`/tmp/dsh-e2b-tasks` 为空。
 - `npm ci` 输出 npm audit 提示 5 项依赖漏洞，其中 2 项 moderate、3 项 high。Box CLI 只列出 main3，更新产物通过 Primary 连接的 main1 shell 分块回传，并逐个 SHA-256 校验。
@@ -254,4 +255,4 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - 同步 main 后的最终分支头 `601e6cd3870bdb7ff3266057a9775dbf9cc1fa2d` 已由 main1 复验通过，专项 69/69、全量 166/166、typecheck/build 和 dist 无漂移均通过，main1 已释放。
 - 目标一、二、三通过。目标四在 runner 修复后通过 Linux 专项与 Box 全量测试，但真实 HTTP 服务停止后的端口反馈仍未在 Desktop 复验。
 - PR #32 合入后 main 完整复验通过，原分支已同步 main；源码合并的最终提交 `601e6cd3870bdb7ff3266057a9775dbf9cc1fa2d` 已在 Box 对专项、完整测试、typecheck/build 和 dist 无漂移复验通过。
-- Desktop FIFO cycle 3 保留验证码 `v9f367ffa` 和原队列位置。最新回读中 active 为空且 #5 已到队首；本文档推送后以原 code 刷新同一队列项，重新确认队首后由本人在原线程执行四项目标验收。目标四真实 HTTP 服务停止路径仍未验收，未创建 draft PR。
+- Desktop FIFO cycle 3 保留验证码 `v9f367ffa` 和原位置，当前等待确认替换 DSH Desktop 已安装的 E2B Sandbox v0.2.0。DSH Desktop 已启动，未卸载或禁用插件、未更改配置、未创建沙箱；本轮四项目标未新增验收结论。确认后在同一验收记录继续执行。目标四真实 HTTP 服务停止路径仍未验收，未创建 draft PR。
