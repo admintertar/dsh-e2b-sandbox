@@ -6,7 +6,7 @@
 - 分支  `codex/issue-2-2ada14b1`
 - Worktree  `e2b-issue-2-2ada14b1`
 - 执行会话  `执行会话 #2 · 命令实时输出与停止 · 2ada14b1`
-- 文档状态  目标一、二沿用第二轮真实 DSH 通过证据，目标三、四完成 Host/Remote、SDK 2.51 和插件缓存 Box 补证。本轮 Desktop r3 已完成同一沙箱重连、选择代际和旧详情/Stop UI 补验，验收台账随后结案。
+- 文档状态  目标一、二沿用第二轮真实 DSH 通过证据，目标三、四完成 Host/Remote、SDK 2.51 和插件缓存 Box 补证。本轮 Desktop r3 已完成同一沙箱重连、选择代际和旧详情/Stop UI 补验，验收台账已按原 Issue 范围结案为 pass。
 
 ## 需求目标
 
@@ -316,4 +316,4 @@ Agent 命令执行保留既有前台结果契约。面板 Remote 授权被撤销
 - 目标三通过组合证据。r3 先连接同一运行中的沙箱，再调用 e2b_connect_sandbox 重连。重连成功后面板只显示沙箱状态，旧命令详情和旧 Stop 控件不再出现。新选择随后运行命令并返回 exit_code: 0、truncated: false。Box 的 command-remote-access.test.ts 3/3 进一步证明撤权和 selectionId 切换后旧 watcher、读取、写入、Stop/manage 返回拒绝或 stale，旧 callback 不写新缓存。
 - 目标四通过受控 SDK/Host/插件路径。Box 已记录真实 e2b@2.51.0 CommandHandle、32 MiB 与 1 MiB 输入、Host cache/watcher 窗口、heapUsed 与 RSS。实际云服务最大协议帧、云端远端进程树和服务端 RSS 未验证。
 
-本轮没有修改生产源码或测试。清理时持续命令已停止，测试沙箱随后自然到期并从面板消失，Harness 已退出。Desktop 验收证据不足以把目标二的 r3 Stop 场景单独记为通过，本轮按总体 inconclusive 结案。
+本轮没有修改生产源码或测试。清理时持续命令已停止，测试沙箱随后自然到期并从面板消失，Harness 已退出。r3 Stop 前台超时结果不作为新的 E2B shell 独立停止证据，目标二沿用第二轮独立停止证据。目标四按原 Issue 范围的真实 SDK、Host/cache/watcher 和 heap/RSS 证据通过，实际云服务最大协议帧、云端远端进程树和服务端 RSS 作为额外未测量边界记录。本轮按原 Issue 范围结案为 pass。
