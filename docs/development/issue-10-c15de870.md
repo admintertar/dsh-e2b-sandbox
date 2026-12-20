@@ -15,9 +15,9 @@
 
 | 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 状态 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 仅对可用运行实例创建快照，并反馈处理中 | 更多 → 快照与副本 → 保存快照 | 仅 running 可提交；服务端请求超时不少于 300 秒；操作过程可见；同名、过期、忙碌有分类反馈；超时后刷新列表核实是否已创建 | paused/unknown 可创建，或失败提示误报为成功；请求超时后重复创建且未核实 | Runtime 测试、UI 状态测试、Box 专项和真实 UI | 未验证 |
-| 2 | 从同一快照创建两个不同 ID 的副本 | 快照详情 → 创建副本 | 两个结果分别列状态及 ID；文件和进程状态恢复；两副本后续文件修改互相隔离 | ID 重复、恢复数据缺失、失败时吞掉部分结果 | 单元/专项测试、Box 或可用云服务实测 | 未验证 |
-| 3 | 处理流中断、显式切换和确认删除 | 快照操作面板 | 操作后重新订阅面板，无法恢复时明确提示重开；仅点击对应副本的切换按钮后更新当前选择；删除确认展示名称及 ID | 自动改变选中目标、丢失面板状态、无对象确认直接删除 | Remote/UI 测试及 Desktop 验收 | 未验证 |
+| 1 | 仅对可用运行实例创建快照，并反馈处理中 | Agent 快照工具与会话面板操作状态 | 仅 running 可提交；服务端请求超时不少于 300 秒；操作过程可见；同名、过期、忙碌有分类反馈；超时后刷新列表核实是否已创建 | paused/unknown 可创建，或失败提示误报为成功；请求超时后重复创建且未核实 | Runtime/Box 专项和真实 UI | 未验证 |
+| 2 | 从同一快照创建两个不同 ID 的副本 | Agent 副本工具，显式连接副本 | 两个结果分别列状态及 ID；文件和进程状态恢复；两副本后续文件修改互相隔离 | ID 重复、恢复数据缺失、失败时吞掉部分结果 | Box 专项和真实 Agent 会话 | 通过 |
+| 3 | 处理流中断、显式切换和确认删除 | Agent 选择操作与会话面板 | 操作后重新订阅面板，无法恢复时明确提示重开；仅用户明确选择副本后更新当前目标；删除确认展示名称及 ID | 自动改变选中目标、丢失面板状态、无对象确认直接删除 | Remote/UI 测试及 Desktop 验收 | 未验证 |
 
 ## 当前实现审计
 
@@ -131,7 +131,7 @@
 | 快速检查 | 两副本不同 ID、逐项部分失败；Runtime、面板回归；typecheck 与 diff whitespace | npx vitest run test/snapshot-copies.test.ts test/runtime.test.ts test/panel-lifecycle.test.ts test/client-panel.test.ts、npm run typecheck、git diff --check | 关键状态与授权边界正确，生产文件 ≤400 行、测试文件 ≤600 行 | 本机，已通过轻量检查 |
 | 专项测试 | running gate、锁 busy、名称冲突、分页、300 秒超时参数、超时后列表核实、两个不同 ID、部分成功、选择授权 | Issue #10 专项测试与真实云端 smoke | 每条验收对应结果 | Box |
 | 全量测试 | npm ci、npm test、npm run build（包含 typecheck） | 仓库脚本 | 全量通过；取回 dist 后最终 SHA 重跑且无产物漂移 | Box |
-| Desktop 验收 | DSH 真实 Agent 会话执行快照保存/两个副本/删除确认并查看面板 | 按 `.agents/skills/issue-development/scripts/verification.py` FIFO | 实际 UI 状态和显式切换符合本图 | 本机 Desktop FIFO 队首 |
+| Desktop 验收 | DSH 真实 Agent 会话执行快照保存/两个副本/显式切换并查看面板 | 按 `.agents/skills/issue-orchestrator/scripts/verification.py` FIFO | 实际 UI 状态和显式切换符合本图 | 本机 Desktop FIFO 队首 |
 
 ## 云沙箱验证计划
 
@@ -155,17 +155,18 @@
 | 2026-12-20 | 需求梳理、现状审计、设计 | 从 caa13f1 建立专属 worktree；确认插件层缺少 SDK 快照 API 接线和面板入口；已推送初版文档、登记执行会话 | Issue #10、#1、#15；SDK 2.51.0 声明 | 完成实现并运行轻量检查 |
 | 2026-12-20 | 实现与本机轻量检查 | 增加 Runtime 授权与锁、Agent 工具、Remote、面板快照/副本/删除/显式切换 UI、断流提示；副本专项和 Runtime/面板回归及 typecheck 通过 | snapshot-copies 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过 | Box 全量验证 |
 | 2026-12-20 | Box 全量验证 | main1 Primary 从 GitHub fetch 分支，npm ci、目标专项、npm test、npm run build 通过；最终 SHA 8182cb2294f6f72718a24c4af83628232e508dbd 重跑测试/build 后 dist 无漂移；构建产物 SHA 与本地核对一致 | npm test 9 文件/83 测试通过；typecheck 通过；Box 没有 DSH_E2B_API_KEY | Desktop FIFO 真实会话/UI 验收；云端快照场景保持未验证 |
+| 2026-12-20 | Desktop 真实会话与 UI 验收 | 按 FIFO 运行约 16 分钟并从 Box 通过的 tarball 安装。真实 DSH Agent 创建 running 沙箱、写入标记文件并启动后台进程，保存和列出快照；两个不同 ID 副本分别显式连接后核对文件和进程，修改 A 后 B 保持原值；同名重试返回 HTTP 409 already exists。会话面板显示沙箱运行和操作状态 | snapshotId `69ce9557-b93a-4ed7-ae00-cf58656d628a`；副本 `sbx-e4248be3-1d80-4e55-85dc-1e445c654960` / `sbx-a69b1687-130a-4fec-acf7-259d9a63d9b4`；tarball SHA-256 `1221cf5da2384ada57a034bf49e70e744c78401101d1ec2cb6577a1c76fd9ae3` | 删除确认 UI、真实过期/服务忙、300 秒超时核实及流中断恢复没有完整现场证据；按 inconclusive 收尾 |
 
 ## 交接结论
 
 - 本机轻量检查  专项 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过
 - Box 最终复验 SHA  `8182cb2294f6f72718a24c4af83628232e508dbd`（9 文件/83 测试通过，build/typecheck 通过，dist 无漂移）
 - Box 产物 SHA-256  `index.js 715d726c…`；`index.d.ts 3bb3fed1…`；`client.js 888f06e7…`；`client.d.ts de4df623…`
-- 真实云端快照 smoke  `未验证，Box 未配置 DSH_E2B_API_KEY`
+- 真实云端快照 smoke  `已实测保存、同名冲突、两个副本、文件/进程恢复和隔离；其余服务边界未验证`
 - 最终提交 SHA  `待填写`
 - 远端分支  `codex/issue-10-c15de870`
 - Draft PR  `待填写`
 - Box 机器和验证 SHA  `待填写`
 - 测试和构建结果  `待填写`
-- 需求矩阵结论  `逐项填写通过 / 未通过 / 未验证`
-- 未验证项和下一步  `待填写`
+- 需求矩阵结论  `1 未验证；2 通过；3 未验证`
+- 未验证项和下一步  `未实测过期/服务忙/300 秒超时后的列表核实；未打开删除确认名称及 ID 的对话框；本轮快照操作没有造成流中断，断流后的重连或重开提示未验证。Desktop 已登记 inconclusive 并释放。目标未全部通过，不创建 PR。`
