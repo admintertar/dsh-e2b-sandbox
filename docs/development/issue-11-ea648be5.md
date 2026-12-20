@@ -169,6 +169,7 @@
 | 2026-12-20 | 实现中 | 锁定 SDK，添加隔离上下文服务、执行/图表记录、Agent 工具、Host Remote、上下文面板和工具卡接线 | 本机相关 Vitest 5/5，通过 TS 语法和 git diff --check；实际类型检查、dist 和真实后端待 Box | 推送候选 SHA，申请 Box 做全量验证 |
 | 2026-12-20 | Box 修复 | main2 首轮全量测试发现 client-panel 注入缺少新增 useCode 钩子，修复后全量测试 86/86 通过。随后 typecheck 揭示 keyedHooks 接线、Remote descriptor 模式及工具输出对象缺少 JsonValue 索引签名。修复后使用 JSON round-trip 产生纯 JsonValue，待复验 | main2 输入 SHA 01ec4e99702261f6dc8666ae6b0dcc6495ecd41d，专项 5/5 与全量 86/86 通过 | 推送 JSON 类型修复并在 main2 从新 SHA 重跑 |
 | 2026-12-20 | Box 构建 | main2 对 10df9f8 的 npm ci、专项 5/5、全量 86/86、typecheck/build 通过。产物检查发现 SDK 动态导入生成未跟踪的分块，四入口直接交付会缺文件。Host 构建关闭 codeSplitting，维持既有 Git 安装入口完整性 | dist/index.js 静态依赖 dist-DxZ__R5k.js，动态依赖 dist-Do7DcUZT.js，二者被现有 .gitignore 排除 | 在 main2 从远端拉取修复，重建后取回四入口并复验最终 SHA |
+| 2026-12-20 | 交接复核 | main2 对 181d302 typecheck/build 和 Host 入口 import 通过，回传四入口逐文件 SHA256 一致。补充客户端相同版本切换选择、断线重连、撤权清空，以及上下文释放和会话/沙箱/连接 ID 隔离回归。CodeFault 文本携带操作建议 | 本机缓存 Vitest 5.1.2 临时无依赖配置，两个专项 10/10 通过；仓库锁定版本将在 main2 复验 | 从远端更新源码并重建最终产物 |
 
 ## 交接结论
 

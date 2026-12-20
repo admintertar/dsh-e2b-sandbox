@@ -1,7 +1,7 @@
 import type { CodeIssue } from './types.js'
 
 export class CodeFault extends Error {
-  constructor(readonly issue: CodeIssue) { super(issue.message) }
+  constructor(readonly issue: CodeIssue) { super(issue.message + ' ' + issue.hint) }
 }
 
 export function codeIssue(error: unknown): CodeIssue {

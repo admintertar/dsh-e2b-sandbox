@@ -9,6 +9,7 @@ function harness() {
   const contexts = new Map<string, { id: string; language: string; cwd: string; variables: Set<string> }>()
   const files = new Map<string, Uint8Array>()
   let sandboxId = 'sandbox-a'
+  let connection = 'endpoint'
   const fake = { files: {
     async makeDir() {},
     async exists() { return true },
@@ -24,7 +25,7 @@ function harness() {
     const selectionId = sessionId + ':' + sandboxId
     if (target && (target.sandboxId !== sandboxId || target.selectionId !== selectionId)) throw new Error('Sandbox selection changed.')
     return {
-      sessionId, sandboxId, selectionId, templateId: 'code-interpreter-v1', connection: 'endpoint', sandbox: fake,
+      sessionId, sandboxId, selectionId, templateId: 'code-interpreter-v1', connection, sandbox: fake,
       async assert() {}, redact: error => error instanceof Error ? error : new Error(String(error)),
       async connect() {
         const client = {
@@ -51,7 +52,7 @@ function harness() {
       },
     }
   }
-  return { service: new CodeInterpreterService(resolver), contexts, files, setSandbox(id: string) { sandboxId = id } }
+  return { service: new CodeInterpreterService(resolver), contexts, files, setSandbox(id: string) { sandboxId = id }, setConnection(id: string) { connection = id } }
 }
 
 describe('code interpreter context ownership and execution', () => {
@@ -98,6 +99,38 @@ describe('code interpreter context ownership and execution', () => {
     expect(refreshed.contexts[0].id).not.toBe(prior)
     expect(contexts.size).toBe(2)
     expect(service.state.snapshot('session-b', { ...other, templateId: 'code-interpreter-v1' }, service.state.scope('session-b', 'endpoint', 'sandbox-a')).contexts[0].name).toBe('private')
+    service.dispose()
+  })
+
+  it('rejects foreign context IDs across sessions, sandboxes and connections', async () => {
+    const { service, setSandbox, setConnection } = harness()
+    const target = { sandboxId: 'sandbox-a', selectionId: 'session-a:sandbox-a' }
+    const created = await service.manage('session-a', { ...target, action: 'create', name: 'private', language: 'python' }, new AbortController().signal)
+    const id = created.contexts[0].id
+    const run = (session: string, current = target) => service.run(session, current, id, 'read', 'foreign', [], new AbortController().signal)
+    await expect(run('session-b', { sandboxId: 'sandbox-a', selectionId: 'session-b:sandbox-a' })).rejects.toThrow('does not belong')
+    setSandbox('sandbox-b')
+    await expect(run('session-a', { sandboxId: 'sandbox-b', selectionId: 'session-a:sandbox-b' })).rejects.toThrow('does not belong')
+    setSandbox('sandbox-a')
+    setConnection('other-endpoint')
+    await expect(run('session-a')).rejects.toThrow('does not belong')
+    setConnection('endpoint')
+    expect((await run('session-a')).contextId).toBe(id)
+    service.dispose()
+  })
+
+  it('releases only the selected context and rejects reuse of its ID', async () => {
+    const { service, contexts } = harness()
+    const target = { sandboxId: 'sandbox-a', selectionId: 'session-a:sandbox-a' }
+    const signal = new AbortController().signal
+    const first = await service.manage('session-a', { ...target, action: 'create', name: 'first', language: 'python' }, signal)
+    const second = await service.manage('session-a', { ...target, action: 'create', name: 'second', language: 'typescript' }, signal)
+    const id = first.contexts[0].id
+    const remaining = await service.manage('session-a', { ...target, action: 'release', contextId: id }, signal)
+    expect(remaining.contexts.map(item => item.name)).toEqual(['second'])
+    expect(contexts.size).toBe(1)
+    await expect(service.run('session-a', target, id, 'read', 'released', [], signal)).rejects.toThrow('does not belong')
+    expect((await service.run('session-a', target, second.contexts[1].id, 'assign', 'kept', [], signal)).status).toBe('done')
     service.dispose()
   })
 

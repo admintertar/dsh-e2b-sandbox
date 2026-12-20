@@ -10,18 +10,24 @@ export function codeSource(remote: Pick<CodeRemote, 'watch'>, sessionId: string)
   let retry: ReturnType<typeof setTimeout> | undefined
   let delay = 500
   const notify = () => { for (const listener of listeners) listener() }
+  const clear = () => { latest = undefined; notify() }
   async function connect(signal: AbortSignal): Promise<void> {
     try {
       for await (const frame of remote.watch(sessionId, signal)) {
-        if (signal.aborted || frame.sessionId !== sessionId || frame.version <= (latest?.version ?? -1)) continue
+        if (signal.aborted) return
+        if (frame.sessionId !== sessionId || frame.version < (latest?.version ?? -1)) continue
+        if (frame.version === latest?.version && frame.target?.selectionId === latest.target?.selectionId) continue
         delay = 500
         latest = frame
         notify()
       }
     } catch (error) {
-      if (signal.aborted || (error as { code?: string })?.code === 'remote-access/denied') return
+      if (signal.aborted) return
+      if ((error as { code?: string })?.code === 'remote-access/denied') { clear(); return }
     }
-    if (!signal.aborted) retry = setTimeout(() => { void connect(signal) }, delay)
+    if (signal.aborted) return
+    clear()
+    retry = setTimeout(() => { void connect(signal) }, delay)
     delay = Math.min(15_000, delay * 2)
   }
   return {

@@ -20,7 +20,7 @@ class CodeController extends TypertRemoteService {
   async *watch(sessionId: SessionId, signal: AbortSignal) {
     const lifetime = AbortSignal.any([signal, this.lifetime.signal])
     const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
-    const push = () => this.service.snapshot(String(sessionId), lifetime).catch(() => undefined)
+    const push = () => this.service.snapshot(String(sessionId), lifetime).catch(() => this.service.state.snapshot(String(sessionId), null))
     let changed = true
     let wake: (() => void) | undefined
     const notify = () => { changed = true; wake?.() }
