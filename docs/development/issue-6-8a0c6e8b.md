@@ -1,0 +1,161 @@
+# Issue #6 开发文档
+
+- 任务码  8a0c6e8b
+- 基线  origin/main caa13f180b611edabe942f82ad5ccf3a069a018b
+- 分支  codex/issue-6-8a0c6e8b
+- Worktree  /Users/ping/.codex/worktrees/e4f6/e2b-sandbox
+- 执行会话  执行会话 #6 · 交互式 PTY 终端 · 8a0c6e8b
+- 文档状态  设计完成
+
+## 需求目标
+
+在现有沙箱详情中增加多个独立 PTY 终端。每个 PTY 绑定清晰的 sandbox、Host session、远端 PID、PTY 身份、cwd 和状态，使用 E2B SDK 2.51 的 pty.create/connect/sendInput/resize/kill 传输原始字节。终端可以持续超过 SDK 默认 60 秒连接时限，断开后重连同一存活 PTY，输入由独占租约保护，关闭观察不会杀死远端进程。暂停、恢复、销毁、凭据撤销、选择切换和 runtime dispose 必须断开或清理本地流与租约，并拒绝旧输入。普通命令和后台任务的现有契约保持不变。
+
+## 需求矩阵
+
+| 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 多 PTY、独立 shell、中文/粘贴/ANSI/Ctrl+C/resize、持续超过 60 秒 | 沙箱详情“打开终端”、PTY Remote、E2B sandbox.pty | 同一 sandbox 可打开多个 tab，每 tab 有独立 PID/cwd/状态，输入字节和 resize 到达对应 PTY，显式长时 timeout 保证持续输出 | tab 共享 PID、输入串台、半行或非 ASCII 字节损坏、60 秒后断流 | PTY core/provider 专项、wire 字节顺序、Box build、Desktop 真实会话 | 未验证 |
+| 2 | 断线重连并保留程序状态，无法确认身份或沙箱状态时拒绝旧输入 | PTY connect(pid)、selection/凭据/生命周期核验 | 断开观察后可重连同一 sandbox/session/PID，cwd 和程序状态继续，身份或状态无法核验时返回失效原因 | 重连到其他选择，旧输入写入新 PTY，过期/暂停/凭据撤销仍可写 | reconnect/identity、selection fencing、Desktop 网络断开/暂停/过期 | 未验证 |
+| 3 | 独占输入租约、交还/接管、拒绝第二输入者及迟到输入，只读订阅可单独取消 | PTY pool lease RPC、终端 UI 控件 | 第二输入者得到 lease-held，租约代际变化后迟到输入被拒绝，交还和接管可观察，取消 output subscription 不杀 PTY | 第二写入者能发送，旧 token 继续写，关闭 tab 杀远端进程 | core lease、remote access、Desktop takeover/readonly | 未验证 |
+| 4 | 生命周期和 runtime dispose 清理流/租约，旧连接不能写入新选择 | SandboxLifecycle、SandboxSelections、SandboxRuntime.dispose | pause/resume/destroy/dispose 关闭本地流并清租约，resume 后重新 connect 或显示失效，selection/connection 代际检查阻止旧句柄 | PTY 泄漏、租约残留、destroy 后写成功、旧 sandbox 流影响新选择 | lifecycle/pty-pool、runtime dispose、Box 回归 | 未验证 |
+| 5 | Host/Client Remote 有序字节、心跳、流关闭、重连和状态反馈，UI 覆盖全部状态 | 独立 PTY wire/remote/source/terminal | output frame 保持 sequence 和 Uint8Array 字节顺序，心跳不误当输出，取消/关闭收敛，客户端重连并显示状态 | 快照通道丢字节或去重错误，长流被 30 秒 manage 超时截断，断开无反馈 | wire/remote/client tests、Desktop UI | 未验证 |
+| 6 | 生产源码单文件不超过 400 行，测试文件不超过 600 行，保留现有 API | 新增独立模块，最小修改 runtime/index/client | 行数、typecheck、既有 #2/#5 命令和生命周期测试均通过 | PTY 字节塞入 PanelSnapshot，修改普通命令契约或超大文件 | wc -l、npm test、npm run build、dist 检查 | 未验证 |
+
+## 当前实现审计
+
+### 已实现
+
+- src/runtime.ts 已提供按 DSH Session 的 sandbox selection、活动 credential connection 核验和 withSelected 入口。
+- src/runtime/selection-store.ts 已有 selectionId、connection、生命周期 fencing、过期刷新和 replaceHandles，可作为 PTY 身份与旧连接拒绝的基础。
+- src/runtime/lifecycle.ts 已集中处理 pause/resume/renew/destroy 的锁和状态恢复。
+- src/panel.ts、src/panel-remote.ts、src/client/panel-source.ts 已提供低频 PanelSnapshot、session access gate 和断线重试。
+- 既有 panel wire、session-panel、panel-details 及测试覆盖生命周期详情和 remote session 权限。
+- package.json 固定 E2B 2.51.0。SDK PTY API 已核对为 sandbox.pty.create/connect/sendInput/resize/kill，onData 接收原始 Uint8Array，连接默认 60 秒并使用 keepalive。
+
+### 部分实现
+
+- Panel 只保存 sandbox metadata 与短期 activity，不能承载高频 PTY 字节。
+- Remote 只有 watch 与 30 秒生命周期 manage，没有 PTY byte stream、heartbeat、lease 或长连接超时。
+- selection/lifecycle 只管理 Sandbox handle，没有每 sandbox 的 PTY pool、PID/PTY 身份、cwd 或输入租约。
+- Client 详情可展示 running/paused/unknown，但没有终端 tabs、输入、resize、重连、接管、过期和租约状态。
+
+### 缺失
+
+- 独立 provider adapter 和 PTY pool，封装 SDK bytes、PID connect、序列化输入、resize、kill、disconnect。
+- session/selection/connection 绑定的 lease 代际与只读 output subscription。
+- 独立 wire/remote/client source，含 sequence、heartbeat、close、reconnect 和可观察错误原因。
+- 详情 UI 和英文/中文 locale。
+- PTY 专项、生命周期和 UI harness 测试。
+
+### 未验证
+
+- 当前 main 没有任何 PTY 代码或真实 E2B PTY 会话。
+- 本机没有安装依赖，Box 尚未执行 npm ci、专项、全量测试、typecheck/build。
+- Desktop 真实 DSH Agent 消息、网络断线、暂停/恢复/到期及多 tab 行为均未验证。
+
+## 修改范围
+
+### 纳入本任务
+
+- 新增 src/runtime/pty-core.ts，维护 PTY 公开状态、序列、输入租约和状态转换，不依赖 E2B 或 React。
+- 新增 src/runtime/pty-provider.ts，将 E2B 2.51 Sandbox.pty API 适配为长连接字节事件，并显式传 timeoutMs: 0、requestTimeoutMs/signal。
+- 新增 src/runtime/pty-pool.ts，按 connection + sandbox + selection 管理多个 PTY，负责 create/connect、订阅、lease、send/resize/kill/disconnect 和清理。
+- 新增 src/pty-wire.ts 与 src/pty-remote.ts，定义严格的 PTY descriptor、output frame、heartbeat、lease/result 和流生命周期。
+- 新增 src/client/pty-source.ts、src/client/pty-terminal.tsx，独立于 PanelSnapshot 订阅字节、合并连接状态并渲染 tabs/input/resize/重连/接管/失效。
+- 最小修改 src/runtime.ts、src/runtime/lifecycle.ts、src/index.ts、src/client/session-panel.ts、src/client/panel-details.tsx、src/client/locales.ts 进行接线。
+- 新增不超过 600 行的 PTY core/provider/remote/client 测试文件。
+
+### 共享入口接线
+
+- SandboxRuntime 继续使用现有 selection/resolveSelection 的 connection、credential、session fencing，将 PTY 操作委托给 pool。
+- SandboxLifecycle acquire、pause/resume/destroy 和 SandboxSelections forget/replaceHandles 在 PTY pool 上调用 disconnect/reconnect/clearLeases，不改变既有命令结果。
+- servePanel 保留既有 panel descriptors 和 30 秒 manage 行为，另注册 PTY descriptors，PTY stream 使用自己的 lifetime 和显式长连接超时。
+- registerPanel 继续使用现有活动 item，终端只在详情区域懒加载，避免把每个输出字节放进 PanelSnapshot。
+
+### 明确排除
+
+- 不实现 #2 的普通命令实时输出、#5 的后台任务 manager 或 #7 的 Web 预览。
+- 不修改 e2b_run_command 结果契约、普通命令超时、现有生命周期按钮协议或文件工具。
+- 不引入终端第三方渲染器或新的依赖，先用原生文本/textarea 和现有 UI primitives。
+- 不在本轮增加未被 Issue 要求的多服务商性能基准、持久化 PTY 历史或远端日志存储。
+
+## 模块和接口设计
+
+pty-core 定义不可变 PtyIdentity（sessionId、connection、sandboxId、selectionId、pid、cwd）、PtyState（connecting/connected/disconnected/exited/paused/expired/invalid）、递增 sequence 的 PtyFrame 和 InputLease。它只接受经身份与 lease 代际检查的操作，并返回 stale、lease-held、invalid-selection、sandbox-paused、sandbox-expired、credential-revoked 等原因。
+
+pty-provider 对每个 SDK handle 注册 onData(Uint8Array)，按收到顺序把 bytes 交给 core。create 使用独立 shell、cwd、cols/rows 和显式长连接 timeout。connect(pid) 只在 pool 保存的 PID 和 selection identity 通过核验后调用。sendInput、resize、kill 串行化，disconnect 只关闭观察，不调用 kill。
+
+pty-pool 以 connection/sandbox/selection 为资源边界，tab 是独立 PID。output subscription 是只读、可独立取消。input lease 包含随机 token、owner（agent/user）、generation 和 expiry，交还/接管递增 generation，旧 token 在 provider 调用前拒绝。selection 变化、凭据变化、生命周期写入和 runtime dispose 均使对应 pool generation 失效。
+
+pty-wire 通过 JSON-safe metadata 传输身份和状态，通过 byte codec 传输 output/input bytes，并携带 sequence、kind=data|heartbeat|closed|status 和 reason。pty-remote 对每个 session 检查 remote access，长流仅受调用 signal 和 runtime lifetime 控制，心跳帧保持连接，关闭时完成 generator。
+
+pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence 和状态，忽略 foreign/stale frames，断线指数重连同一 identity。pty-terminal.tsx 用原生 textarea 接收中文、粘贴和 Ctrl+C 字节，用 ResizeObserver 发送 cols/rows，pre 显示按序输出，并对 lease/paused/expired/invalid 状态禁用输入。
+
+## 保留行为
+
+- 既有 PanelSnapshot、PanelRemote.watch/manage、工具结果和生命周期 API 保持兼容。
+- 既有 session selection、credential connection、selectionId 和 lifecycle lock 继续作为授权边界。
+- 关闭 panel/tab 只取消 output subscription 或本地 provider observation，不隐式 kill 远端 PTY。
+- 普通命令与 PTY 使用不同入口，#2/#5 的实现和未合入分支不复制进本分支。
+
+## UI 示意图
+
+    沙箱 sbx-a8f32b · cn-shenzhen · 剩余 26分48秒
+    交互式终端  [PTY 1] [PTY 2] [+ 新终端]
+    PTY 1 · PID 132 · ~/workspace · ● 已连接
+    ┌──────────────────────────────────────────────────────────────┐
+    │ $ python3                                                   │
+    │ >>> print("你好")                                           │
+    │ 你好                                                        │
+    │ >>> ▌                                                       │
+    └──────────────────────────────────────────────────────────────┘
+    只读观察 · Agent 控制输入                 [申请接管] [关闭观察]
+    已接管 · 你控制输入 · 可输入 / 粘贴 / Ctrl+C   [交还 Agent] [断开观察]
+    网络断开 · 正在重连…                         [重新连接]
+    PTY 已重连 · cwd ~/workspace · 程序仍在运行
+    沙箱已暂停 · 输入暂不可用                    [恢复沙箱]
+    PTY 已失效 · 无法确认 PID/凭据/选择           [重新打开]
+    PTY 已退出 · 退出码 0                        [关闭此终端]
+
+## 测试计划
+
+| 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
+| --- | --- | --- | --- | --- |
+| 快速检查 | core 状态机、lease 代际、UTF-8/ANSI bytes、sequence 和 resize | npx vitest run test/pty-core.test.ts、git diff --check、行数检查 | 纯逻辑专项通过且文件行数符合限制 | 本机 |
+| 专项测试 | provider create/connect/send/resize/kill、disconnect 不杀进程、长 timeout、remote heartbeat/close/reconnect、selection/lifecycle fencing | npx vitest run test/pty-provider.test.ts test/pty-remote.test.ts test/pty-lifecycle.test.ts | 伪 SDK 字节顺序、权限、租约和清理场景全通过 | Box |
+| Client 测试 | tabs、输入/粘贴/Ctrl+C、resize、重连、接管、paused/expired/invalid 状态 | npx vitest run test/pty-terminal.test.tsx | UI harness 能观察完整状态和按钮行为 | Box |
+| 全量测试 | 既有 #2/#5/lifecycle/panel 回归 | npm ci && npm test | 全量通过 | Box |
+| 类型与构建 | 类型、bundle、dist | npm run build（含 typecheck）与 git diff --exit-code HEAD -- dist | 通过且跟踪 dist 无漂移 | Box |
+| Desktop 验收 | 真实 DSH Agent 消息打开多个 PTY，中文/ANSI/Ctrl+C/resize，断线重连，readonly/接管/交还，暂停/恢复/过期 | 按 FIFO 取得 Desktop 后启动 DSH 0.3.0-rc.4 | 逐项记录通过/未通过/未验证并释放 Desktop | 本机验收会话 |
+
+## 云沙箱验证计划
+
+- 申请用途为 Issue #6 专项、npm ci、全量 npm test、npm run build 和 dist 无漂移，预计 10–15 分钟，使用调度分配的空闲 Box。
+- 远端分支为 codex/issue-6-8a0c6e8b，冻结为推送后回读的完整 SHA。Box 只从 GitHub fetch/checkout 该 SHA。
+- 在 /workspace/e2b/6-8a0c6e8b 使用独立 DSH_HOME 和端口，先 git status/分支核对，再执行专项、npm ci、全量测试、typecheck/build。
+- 核对 dist/index.js、dist/index.d.ts、dist/client.js、dist/client.d.ts 与 SHA 及源码一致。若构建产生受跟踪 dist 变化，取回到本 worktree 后提交，再让 Box 对最终 SHA 重跑。
+- 所有进程结束、日志和产物核对完成后 release Box，并回读 #15 空闲状态。
+
+## 风险和未验证项
+
+- E2B PTY timeoutMs 默认 60 秒，必须显式设置长时值并保留 onData 的原始 Uint8Array，不能把流转成普通字符串后再拼接。
+- SDK connect(pid) 只能证明服务端 PID 可连接，插件仍需用 selection/connection/sandbox identity 和公开状态核验避免 PID 重用。Commands.list 可提供 pid、cmd、args、envs、cwd，但没有显式 PTY 标记。
+- 真实 E2B 凭据、服务商暂停能力和 Desktop 网络中断条件可能不可用。缺少条件时只记录未验证，不把 mock 结论写成真实通过。
+- UI 使用原生 textarea/pre，未引入 xterm 等额外依赖，ANSI 控制序列以字节保留并由浏览器文本区显示，真实渲染差异留给 Desktop 验收。
+
+## 开发记录
+
+| 时间 | 阶段 | 变化 | 证据 | 下一步 |
+| --- | --- | --- | --- | --- |
+| 2026-12-20 | 需求梳理/审计 | 核对 Issue #6/#1/#2/#5/#15、AGENTS、origin/main caa13f1、源码/测试/dist；确认无 PTY 现状并识别 #2/#5 共享 selection/lifecycle 入口 | 只读审计、wc -l、GitHub issue JSON、E2B 2.51 类型与实现 | 推送文档并同步 Issue/看板，随后按本设计实现独立模块 |
+
+## 交接结论
+
+- 最终提交 SHA  待填写
+- 远端分支  codex/issue-6-8a0c6e8b
+- Draft PR  待填写
+- Box 机器和验证 SHA  待填写
+- 测试和构建结果  待填写
+- 需求矩阵结论  逐项填写通过 / 未通过 / 未验证
+- 未验证项和下一步  待填写
