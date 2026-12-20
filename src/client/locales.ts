@@ -15,10 +15,12 @@ export type E2bSettingsKey =
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.renew' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
-  | 'pty.title' | 'pty.tab' | 'pty.new' | 'pty.empty' | 'pty.output' | 'pty.input' | 'pty.inputPlaceholder'
-  | 'pty.takeover' | 'pty.return' | 'pty.close' | 'pty.connecting' | 'pty.connected' | 'pty.disconnected'
+  | 'pty.title' | 'pty.tab' | 'pty.new' | 'pty.empty' | 'pty.output' | 'pty.input' | 'pty.inputPlaceholder' | 'pty.agentInput' | 'pty.otherInput'
+  | 'pty.takeover' | 'pty.return' | 'pty.close' | 'pty.detach' | 'pty.detached' | 'pty.kill' | 'pty.terminated' | 'pty.terminateFailed' | 'pty.listFailed' | 'pty.exitCode'
+  | 'pty.connecting' | 'pty.connected' | 'pty.disconnected'
   | 'pty.reconnecting' | 'pty.reconnect' | 'pty.userInput' | 'pty.readOnly' | 'pty.paused' | 'pty.expired' | 'pty.invalid' | 'pty.exited'
-  | 'pty.createFailed' | 'pty.takenOver' | 'pty.leaseHeld' | 'pty.returned' | 'pty.inputRejected' | 'pty.closed'
+  | 'pty.createFailed' | 'pty.takenOver' | 'pty.leaseHeld' | 'pty.returned' | 'pty.inputRejected' | 'pty.closed' | 'pty.outputGap'
+  | 'pty.credentialRevoked' | 'pty.identityUnverified' | 'pty.connectionLost'
 
 export const en: Record<E2bSettingsKey, string> = {
   invalidRegion: 'Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.',
@@ -65,12 +67,20 @@ export const en: Record<E2bSettingsKey, string> = {
   unavailable: 'The Host plugin is not loaded.', invalidEndpoint: 'Enter an HTTP(S) API URL and a hostname-only sandbox domain.', invalidTimeout: 'Enter a positive integer of at least 1000.',
   'pty.title': 'Interactive terminals', 'pty.tab': 'PTY', 'pty.new': 'New terminal', 'pty.empty': 'No terminal is open.',
   'pty.output': 'Terminal output', 'pty.input': 'Terminal input', 'pty.inputPlaceholder': 'Acquire input control to type',
-  'pty.takeover': 'Take over input', 'pty.return': 'Return to Agent', 'pty.close': 'Close terminal',
+  'pty.takeover': 'Take over input', 'pty.return': 'Release input lease', 'pty.close': 'Close tab',
+  'pty.detach': 'Disconnect observation', 'pty.detached': 'Observation disconnected. The PTY remains available.',
+  'pty.kill': 'Terminate PTY', 'pty.terminated': 'PTY termination requested.', 'pty.terminateFailed': 'Unable to terminate this PTY.',
+  'pty.listFailed': 'Unable to list PTYs.', 'pty.exitCode': 'Exit code',
   'pty.connecting': 'Connecting…', 'pty.connected': 'Connected', 'pty.disconnected': 'Disconnected', 'pty.reconnecting': 'Reconnecting…', 'pty.reconnect': 'Reconnect',
   'pty.userInput': 'You control input', 'pty.readOnly': 'Read-only observation', 'pty.paused': 'Sandbox paused', 'pty.expired': 'Terminal expired',
   'pty.invalid': 'Terminal identity could not be verified', 'pty.exited': 'Terminal exited', 'pty.createFailed': 'Unable to create terminal.',
-  'pty.takenOver': 'Input control acquired.', 'pty.leaseHeld': 'Another input holder is active.', 'pty.returned': 'Input returned to Agent.',
-  'pty.inputRejected': 'Input was rejected because the terminal state changed.', 'pty.closed': 'Terminal closed.',
+  'pty.takenOver': 'Input control acquired.', 'pty.leaseHeld': 'Another input holder is active.', 'pty.returned': 'Input lease released. The Agent can acquire it again.',
+  'pty.inputRejected': 'Input was rejected because the terminal state changed.', 'pty.closed': 'Observation closed.',
+  'pty.agentInput': 'Agent controls input', 'pty.otherInput': 'Another viewer controls input',
+  'pty.outputGap': 'Earlier terminal output was trimmed.',
+  'pty.credentialRevoked': 'Credentials were revoked. Reconnect to a verified sandbox.',
+  'pty.identityUnverified': 'The PTY PID or working directory could not be verified.',
+  'pty.connectionLost': 'Connection lost. Reconnecting to the same PTY…',
 }
 
 export const zh: Record<E2bSettingsKey, string> = {
@@ -118,10 +128,18 @@ export const zh: Record<E2bSettingsKey, string> = {
   unavailable: 'Host 插件尚未加载。', invalidEndpoint: '请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。', invalidTimeout: '请输入不小于 1000 的正整数。',
   'pty.title': '交互式终端', 'pty.tab': 'PTY', 'pty.new': '新建终端', 'pty.empty': '尚未打开终端。',
   'pty.output': '终端输出', 'pty.input': '终端输入', 'pty.inputPlaceholder': '申请接管后输入',
-  'pty.takeover': '申请接管', 'pty.return': '交还 Agent', 'pty.close': '关闭终端',
+  'pty.takeover': '申请接管', 'pty.return': '交还输入租约', 'pty.close': '关闭标签',
+  'pty.detach': '断开观察', 'pty.detached': '观察已断开，PTY 仍可继续使用。',
+  'pty.kill': '结束 PTY', 'pty.terminated': '已发送 PTY 结束请求。', 'pty.terminateFailed': '无法结束此 PTY。',
+  'pty.listFailed': '无法列出 PTY。', 'pty.exitCode': '退出码',
   'pty.connecting': '连接中…', 'pty.connected': '已连接', 'pty.disconnected': '已断开', 'pty.reconnecting': '正在重连…', 'pty.reconnect': '重新连接',
   'pty.userInput': '你控制输入', 'pty.readOnly': '只读观察', 'pty.paused': '沙箱已暂停', 'pty.expired': '终端已过期',
   'pty.invalid': '无法确认终端身份', 'pty.exited': '终端已退出', 'pty.createFailed': '无法创建终端。',
-  'pty.takenOver': '已接管输入。', 'pty.leaseHeld': '已有其他输入者。', 'pty.returned': '已将输入交还 Agent。',
-  'pty.inputRejected': '终端状态已变化，输入被拒绝。', 'pty.closed': '终端已关闭。',
+  'pty.takenOver': '已接管输入。', 'pty.leaseHeld': '已有其他输入者。', 'pty.returned': '输入租约已释放，Agent 可以重新申请接管。',
+  'pty.inputRejected': '终端状态已变化，输入被拒绝。', 'pty.closed': '已关闭此观察。',
+  'pty.agentInput': 'Agent 控制输入', 'pty.otherInput': '另一位观察者控制输入',
+  'pty.outputGap': '较早的终端输出已裁剪。',
+  'pty.credentialRevoked': '凭据已撤销。请重新连接到已验证的沙箱。',
+  'pty.identityUnverified': '无法核验 PTY PID 或工作目录。',
+  'pty.connectionLost': '连接已中断，正在重连到同一 PTY…',
 }

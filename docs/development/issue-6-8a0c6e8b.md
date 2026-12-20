@@ -5,7 +5,7 @@
 - 分支  codex/issue-6-8a0c6e8b
 - Worktree  /Users/ping/.codex/worktrees/e4f6/e2b-sandbox
 - 执行会话  执行会话 #6 · 交互式 PTY 终端 · 8a0c6e8b
-- 文档状态  实现中
+- 文档状态  验证中
 
 ## 需求目标
 
@@ -60,17 +60,17 @@
 
 - 新增 src/runtime/pty-core.ts，维护 PTY 公开状态、序列、输入租约和状态转换，不依赖 E2B 或 React。
 - 新增 src/runtime/pty-provider.ts，将 E2B 2.51 Sandbox.pty API 适配为长连接字节事件，并显式传 timeoutMs: 0、requestTimeoutMs/signal。
-- 新增 src/runtime/pty-pool.ts，按 connection + sandbox + selection 管理多个 PTY，负责 create/connect、订阅、lease、send/resize/kill/disconnect 和清理。
+- 新增 src/runtime/pty-pool.ts 与 src/runtime/pty-pool-watch.ts，按 connection + sandbox + selection 管理多个 PTY，负责 create/connect、订阅、lease、send/resize/kill/disconnect 和清理。
 - 新增 src/pty-wire.ts 与 src/pty-remote.ts，定义严格的 PTY descriptor、output frame、heartbeat、lease/result 和流生命周期。
-- 新增 src/client/pty-source.ts、src/client/pty-terminal.tsx 与 xterm 视图模块，独立于 PanelSnapshot 订阅字节、合并连接状态并渲染 tabs/input/resize/重连/接管/失效。
-- 最小修改 src/runtime.ts、src/runtime/lifecycle.ts、src/index.ts、src/client/session-panel.ts、src/client/panel-details.tsx、src/client/locales.ts 进行接线。
+- 新增 src/client/pty-source.ts、src/client/pty-terminal.tsx、src/client/pty-terminal-surface.tsx 与 xterm 视图模块，独立于 PanelSnapshot 订阅字节、合并连接状态并渲染 tabs/input/resize/重连/接管/失效。
+- 最小修改 src/runtime.ts、src/index.ts、src/panel-remote.ts、src/pty-remote.ts、src/pty-wire.ts、decorators.ts、src/client/panel-details.tsx 和 src/client/locales.ts 进行接线；复用现有 src/runtime/lifecycle.ts 与 src/runtime/selection-store.ts API。
 - 新增不超过 600 行的 PTY core/provider/remote/client 测试文件。
 
 ### 共享入口接线
 
-- SandboxRuntime 继续使用现有 selection/resolveSelection 的 connection、credential、session fencing，将 PTY 操作委托给 pool。
-- SandboxLifecycle acquire、pause/resume/destroy 和 SandboxSelections forget/replaceHandles 在 PTY pool 上调用 disconnect/reconnect/clearLeases，不改变既有命令结果。
-- servePanel 保留既有 panel descriptors 和 30 秒 manage 行为，另注册 PTY descriptors，PTY stream 使用自己的 lifetime 和显式长连接超时。
+- SandboxRuntime 继续使用现有 selection/resolveSelection 的 connection、credential、session fencing，将 PTY 操作委托给 pool；普通命令仍沿原来的 selection / afterRequest 入口执行。
+- SandboxLifecycle acquire、pause/resume/destroy 和 SandboxSelections forget/replaceHandles 使用既有 lifecycle hooks 清理 PTY stream/lease 或重连，不改变既有命令结果。
+- servePanel 保留既有 panel descriptors 和 30 秒 manage 行为，并把 PTY descriptors 合并到同一 Host package-face 注册；servePty 只接入 PTY controller，避免重复注册。PTY stream 使用自己的 lifetime 和显式长连接超时。
 - registerPanel 继续使用现有活动 item，终端只在详情区域懒加载，避免把每个输出字节放进 PanelSnapshot。
 
 ### 明确排除
@@ -84,11 +84,11 @@
 
 pty-core 定义不可变 PtyIdentity（sessionId、connection、sandboxId、selectionId、pid、cwd）、PtyState（connecting/connected/disconnected/exited/paused/expired/invalid）、递增 sequence 的 PtyFrame 和 InputLease。它只接受经身份与 lease 代际检查的操作，并返回 stale、lease-held、invalid-selection、sandbox-paused、sandbox-expired、credential-revoked 等原因。
 
-pty-provider 对每个 SDK handle 注册 onData(Uint8Array)，按收到顺序把 bytes 交给 core。create 使用独立 shell、cwd、cols/rows 和显式长连接 timeout。connect(pid) 只在 pool 保存的 PID 和 selection identity 通过核验后调用。sendInput、resize、kill 串行化，disconnect 只关闭观察，不调用 kill。
+pty-provider 对每个 SDK handle 注册 onData(Uint8Array)，按收到顺序把 bytes 交给 core。create 使用独立登录交互 shell、cwd、cols/rows、带 PTY UUID 的环境标记和 timeoutMs: 0。connect(pid) 只在 pool 保存的 PID、cwd、命令行、环境标记和 selection identity 通过核验后调用。sendInput、resize、kill 串行化，disconnect 只关闭观察，不调用 kill。
 
-pty-pool 以 connection/sandbox/selection 为资源边界，tab 是独立 PID。output subscription 是只读、可独立取消。input lease 包含随机 token、owner（agent/user）、generation 和 expiry，交还/接管递增 generation，旧 token 在 provider 调用前拒绝。selection 变化、凭据变化、生命周期写入和 runtime dispose 均使对应 pool generation 失效。
+pty-pool 以 connection/sandbox/selection 为资源边界，tab 是独立 PID。output subscription 是只读、可独立取消；最后一个客户端 observer 清理时尽力释放本地 input lease。input lease 包含随机 token、owner（agent/user）和 generation，交还/接管递增 generation，旧 token 在 provider 调用前拒绝。selection 变化、凭据变化、生命周期写入和 runtime dispose 均使对应 pool generation 失效。
 
-pty-wire 通过 JSON-safe metadata 传输身份和状态，通过 byte codec 传输 output/input bytes，并携带 sequence、kind=data|heartbeat|closed|status 和 reason。pty-remote 对每个 session 检查 remote access，长流仅受调用 signal 和 runtime lifetime 控制，心跳帧保持连接，关闭时完成 generator。
+pty-wire 通过 JSON-safe metadata 传输身份和状态，通过 byte codec 传输 output/input bytes，并携带 sequence、kind=data|heartbeat|closed|status、lease generation 和退出码。pty-remote 对每个 session 检查 remote access，长流仅受调用 signal 和 runtime lifetime 控制，心跳帧保持连接，关闭时完成 generator。
 
 pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence 和状态，忽略 foreign/stale frames，断线指数重连同一 identity，手动重连会替换旧观察者，服务端拒绝旧 lease 后回到只读。pty-terminal.tsx 通过 xterm.js 处理 ANSI/VT、中文 IME、粘贴和 Ctrl+C，fit addon 根据真实 cell 尺寸发送 cols/rows，并对 lease/paused/expired/invalid 状态禁用输入。sandbox/selection 改变时重建视图，避免旧 PTY 首帧残留。
 
@@ -110,21 +110,21 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
     │ 你好                                                        │
     │ >>> ▌                                                       │
     └──────────────────────────────────────────────────────────────┘
-    只读观察 · Agent 控制输入                 [申请接管] [关闭观察]
+    只读观察 · Agent 控制输入                 [接管输入] [关闭标签]
     已接管 · 你控制输入 · 可输入 / 粘贴 / Ctrl+C   [交还 Agent] [断开观察]
     网络断开 · 正在重连…                         [重新连接]
     PTY 已重连 · cwd ~/workspace · 程序仍在运行
     沙箱已暂停 · 输入暂不可用                    [恢复沙箱]
     PTY 已失效 · 无法确认 PID/凭据/选择           [重新打开]
-    PTY 已退出 · 退出码 0                        [关闭此终端]
+    PTY 已退出 · 退出码 0                        [关闭标签]
 
 ## 测试计划
 
 | 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
 | --- | --- | --- | --- | --- |
-| 快速检查 | core 状态机、lease 代际、UTF-8/ANSI bytes、sequence 和 resize | npx vitest run test/pty-core.test.ts、git diff --check、行数检查 | 纯逻辑专项通过且文件行数符合限制 | 本机 |
-| 专项测试 | provider create/connect/send/resize/kill、disconnect 不杀进程、长 timeout、remote heartbeat/close/reconnect、selection/lifecycle fencing | npx vitest run test/pty-provider.test.ts test/pty-remote.test.ts test/pty-lifecycle.test.ts | 伪 SDK 字节顺序、权限、租约和清理场景全通过 | Box |
-| Client 测试 | tabs、xterm ANSI/IME/粘贴/Ctrl+C、fit resize、重连、接管、租约过期、paused/expired/invalid 状态 | npx vitest run test/pty-source.test.ts test/pty-terminal.test.tsx | source 与 UI harness 能观察完整状态和按钮行为 | Box |
+| 快速检查 | core 状态机、lease 代际、UTF-8/ANSI bytes、sequence、resize、watch backpressure 和授权缓存 | npm exec vitest run test/pty-core.test.ts test/pty-pool.test.ts test/pty-watch.test.ts、npm run typecheck、git diff --check、行数检查 | 纯逻辑专项通过且文件行数符合限制 | 本机 |
+| PTY/Remote 专项 | provider create/connect/send/resize/kill、disconnect 不杀进程、显式长 timeout、remote heartbeat/close/reconnect、selection/lifecycle fencing 和退出码 | npm exec vitest run test/pty-core.test.ts test/pty-pool.test.ts test/pty-watch.test.ts test/pty-provider.test.ts test/pty-wire.test.ts test/pty-remote.test.ts | 伪 SDK 字节顺序、权限、租约和清理场景全通过 | 本机/Box |
+| Client 测试 | tabs、xterm ANSI/IME/粘贴/Ctrl+C、fit resize、重连、接管/交还、observer 取消、退出、paused/expired/invalid 状态 | npm exec vitest run test/pty-source.test.ts test/pty-terminal.test.ts test/pty-surface.test.ts | source 与 UI harness 能观察完整状态和按钮行为 | 本机/Box |
 | 全量测试 | 既有 #2/#5/lifecycle/panel 回归 | npm ci && npm test | 全量通过 | Box |
 | 类型与构建 | 类型、bundle、dist | npm run build（含 typecheck）与 git diff --exit-code HEAD -- dist | 通过且跟踪 dist 无漂移 | Box |
 | Desktop 验收 | 真实 DSH Agent 消息打开多个 PTY，中文/ANSI/Ctrl+C/resize，断线重连，readonly/接管/交还，暂停/恢复/过期 | 按 FIFO 取得 Desktop 后启动 DSH 0.3.0-rc.4 | 逐项记录通过/未通过/未验证并释放 Desktop | 本机验收会话 |
@@ -133,7 +133,7 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 
 - 申请用途为 Issue #6 专项、npm ci、全量 npm test、npm run build 和 dist 无漂移，预计 10–15 分钟，使用调度分配的空闲 Box。
 - 远端分支为 codex/issue-6-8a0c6e8b，冻结为推送后回读的完整 SHA。Box 只从 GitHub fetch/checkout 该 SHA。
-- 在 /workspace/e2b/6-8a0c6e8b 使用独立 DSH_HOME 和端口，先 git status/分支核对，再执行专项、npm ci、全量测试、typecheck/build。
+- 在 /workspace/e2b/6-8a0c6e8b 使用独立 DSH_HOME 和端口，从 GitHub fetch 专属分支最新头，先 git status/分支核对，再执行 npm ci、PTY/Remote/UI 专项、全量测试、typecheck/build。
 - 核对 dist/index.js、dist/index.d.ts、dist/client.js、dist/client.d.ts 与 SHA 及源码一致。若构建产生受跟踪 dist 变化，取回到本 worktree 后提交，再让 Box 对最终 SHA 重跑。
 - 所有进程结束、日志和产物核对完成后 release Box，并回读 #15 空闲状态。
 
@@ -152,12 +152,18 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 | 2026-12-20 | 实现中 | 新增 pty-core/provider/pool、独立 pty wire/remote、client source/terminal、locale 和生命周期接线；原始 Uint8Array base64 传输、sequence/heartbeat、连接身份核验、独占租约/接管、pause/resume/destroy/dispose 清理已实现 | 本机 `vitest run test/pty-core.test.ts test/pty-wire.test.ts test/pty-pool.test.ts` 10/10；`tsc --noEmit` 通过；生产文件均低于 400 行，测试文件低于 600 行 | 推送候选 SHA，申请 Box 完成全量测试、构建和 dist 核对 |
 | 2026-12-20 | 修复/客户端验收补齐 | 本机独立安装依赖后复现 PTY pool 首次观察无状态帧导致测试超时，补当前 snapshot 状态回放；`pty-remote.ts` 改为显式应用 Remote 元数据，排除 Vitest 装饰器语法解析失败。UI 只读审查发现 pre 无 ANSI/VT 解释、IME 中间事件、外层 resize 和重连/租约过期状态缺口，调整为 xterm.js 与 fit addon 并补 source/UI 测试计划 | `npm test -- test/pty-core.test.ts test/pty-pool.test.ts test/pty-remote.test.ts test/pty-wire.test.ts test/runtime.test.ts test/panel-lifecycle.test.ts test/credential-refs.test.ts` 7 个文件、48 项通过；`npm run typecheck` 通过。旧的失败完整错误记录为 `test/pty-pool.test.ts:43` 超时 | 完成 xterm/source 修复和专项测试，再推送最新分支头让 main2 重跑全量验证 |
 
+## 最新验证记录
+
+- 2026-12-20：拆分 watch 与 xterm surface，补 source disconnect、最后 observer 清理 lease、终端退出码传递和高频输出授权缓存；修复 reconnect lifecycle 时序用例。
+- 本机 PTY/Remote/lifecycle 专项 12 个文件、85 项通过；npm run typecheck、git diff --check 通过。
+- 生产源码最大 370 行，测试文件最大 496 行。Box 与 Desktop 验收仍待完成。
+
 ## 交接结论
 
-- 最终提交 SHA  `8b26d2866dec0ea97e6b59ef485060504458d853`（Box 待验证）
+- 最终提交 SHA  待代码推送
 - 远端分支  codex/issue-6-8a0c6e8b
 - Draft PR  待填写
 - Box 机器和验证 SHA  待填写
-- 测试和构建结果  本机专项 10/10、typecheck 通过；Box 待执行
+- 测试和构建结果  本机 PTY/Remote/lifecycle 专项 12 个文件、85 项通过；typecheck 通过；Box 待执行
 - 需求矩阵结论  逐项填写通过 / 未通过 / 未验证
 - 未验证项和下一步  待填写

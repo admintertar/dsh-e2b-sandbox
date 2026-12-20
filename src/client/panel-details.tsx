@@ -88,8 +88,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, pty, t }: Con
         <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
           run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
       )}
-      {selectionId && pty && <PtyTerminal sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId}
-        sandboxState={sandbox.state} remote={pty} t={t} />}
+      {pty && <PtyTerminal key={frame.sessionId + ':' + sandbox.sandboxId + ':' + (selectionId ?? '')} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
+        selectionId={selectionId ?? ''} sandboxState={sandbox.state} remote={pty} t={t} />}
     </div>
   )
 }

@@ -6,6 +6,13 @@ export type PtyLeaseOwner = 'agent' | 'user' | string
 export type PtyFailureCode =
   | 'lease-held' | 'lease-invalid' | 'invalid-selection' | 'invalid-state'
   | 'sandbox-paused' | 'sandbox-expired' | 'credential-revoked' | 'pty-exited'
+export type PtyUnavailableCode = 'sandbox-paused' | 'sandbox-expired' | 'invalid-selection'
+
+export function sandboxPtyFailure(state: string): PtyUnavailableCode | undefined {
+  if (state === 'paused') return 'sandbox-paused'
+  if (state === 'expired' || state === 'deleted') return 'sandbox-expired'
+  if (state !== 'running') return 'invalid-selection'
+}
 
 export interface PtyIdentity {
   readonly sessionId: string
@@ -40,12 +47,15 @@ export interface PtyFrame {
   readonly data?: Uint8Array
   readonly state?: PtyState
   readonly reason?: string
+  readonly lease?: LeaseView
+  readonly leaseGeneration: number
 }
 
 export interface PtySnapshot {
   readonly identity: PtyIdentity
   readonly state: PtyState
   readonly sequence: number
+  readonly leaseGeneration: number
   readonly reason?: string
   readonly lease?: LeaseView
 }
@@ -96,6 +106,7 @@ export class PtyCore {
   private currentSequence = 0
   private leaseValue: PtyLease | undefined
   private generation = 0
+  private finalFrame: PtyFrame | undefined
   private readonly listeners = new Set<PtyFrameListener>()
 
   constructor(identity: PtyIdentity) {
@@ -109,6 +120,8 @@ export class PtyCore {
   get identity(): PtyIdentity { return copyIdentity(this.identityValue) }
   get state(): PtyState { return this.currentState }
   get sequence(): number { return this.currentSequence }
+  get isTerminal(): boolean { return this.currentState === 'exited' || this.currentState === 'expired' || this.currentState === 'invalid' }
+  get closedFrame(): PtyFrame | undefined { return this.finalFrame }
 
   snapshot(now = Date.now()): PtySnapshot {
     this.expireLease(now)
@@ -117,6 +130,7 @@ export class PtyCore {
       identity: this.identity,
       state: this.currentState,
       sequence: this.currentSequence,
+      leaseGeneration: this.generation,
       ...(this.currentReason ? { reason: this.currentReason } : {}),
       ...(lease ? {
         lease: {
@@ -138,6 +152,7 @@ export class PtyCore {
     }
     this.currentState = next
     this.currentReason = reason
+    if (next !== 'exited' && next !== 'expired' && next !== 'invalid') this.finalFrame = undefined
     if (next !== 'connected') this.revokeLease()
     return { ok: true, value: this.publish('status', undefined, next, reason) }
   }
@@ -149,13 +164,17 @@ export class PtyCore {
   markInvalid(reason = 'PTY identity is no longer valid'): PtyResult<PtyFrame> { return this.transition('invalid', reason) }
   markExited(reason = 'PTY exited'): PtyResult<PtyFrame> { return this.transition('exited', reason) }
   close(reason = 'output stream closed'): PtyFrame {
-    if (this.currentState !== 'paused' && this.currentState !== 'exited' && this.currentState !== 'expired' && this.currentState !== 'invalid') {
+    if (this.finalFrame) return this.finalFrame
+    if (!this.isTerminal && this.currentState !== 'paused') {
       this.currentState = 'disconnected'
       this.currentReason = reason
     }
     this.revokeLease()
-    return this.publish('closed', undefined, this.currentState, reason)
+    this.finalFrame = this.publish('closed', undefined, this.currentState, reason)
+    return this.finalFrame
   }
+
+  emitSnapshot(): PtyFrame { return this.publish('status', undefined, this.currentState, this.currentReason) }
 
   appendData(data: Uint8Array): PtyResult<PtyFrame> { return this.emitData(data) }
 
@@ -183,6 +202,7 @@ export class PtyCore {
       ...(ttlMs > 0 ? { expiresAt: now + ttlMs } : {}),
     }
     this.leaseValue = lease
+    this.publish('status', undefined, this.currentState)
     return { ok: true, value: lease }
   }
 
@@ -195,10 +215,15 @@ export class PtyCore {
       return { ok: false, code: 'lease-invalid', reason: 'Input lease is no longer current' }
     }
     this.revokeLease()
+    this.publish('status', undefined, this.currentState)
     return { ok: true, value: undefined }
   }
 
-  revokeInput(): void { this.revokeLease() }
+  revokeInput(): void {
+    if (!this.leaseValue) return
+    this.revokeLease()
+    this.publish('status', undefined, this.currentState)
+  }
 
   validateInput(token: string, identity = this.identityValue, now = Date.now()): PtyResult<PtyLease> {
     const identityResult = this.validateIdentity(identity)
@@ -224,7 +249,10 @@ export class PtyCore {
   }
 
   private expireLease(now: number): void {
-    if (this.leaseValue?.expiresAt !== undefined && this.leaseValue.expiresAt <= now) this.revokeLease()
+    if (this.leaseValue?.expiresAt !== undefined && this.leaseValue.expiresAt <= now) {
+      this.revokeLease()
+      this.publish('status', undefined, this.currentState)
+    }
   }
 
   private revokeLease(): void {
@@ -234,6 +262,7 @@ export class PtyCore {
   }
 
   private publish(kind: PtyFrameKind, data?: Uint8Array, state?: PtyState, reason?: string): PtyFrame {
+    const lease = this.leaseValue
     const frame: PtyFrame = {
       identity: this.identity,
       sequence: ++this.currentSequence,
@@ -241,6 +270,8 @@ export class PtyCore {
       ...(data === undefined ? {} : { data: copyBytes(data) }),
       ...(state === undefined ? {} : { state }),
       ...(reason === undefined ? {} : { reason }),
+      leaseGeneration: this.generation,
+      ...(lease ? { lease: { owner: lease.owner, generation: lease.generation, issuedAt: lease.issuedAt, ...(lease.expiresAt === undefined ? {} : { expiresAt: lease.expiresAt }) } } : {}),
     }
     for (const listener of [...this.listeners]) {
       try { listener(frame) } catch { /* A disconnected output subscriber cannot break the PTY. */ }

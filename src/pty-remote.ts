@@ -11,7 +11,7 @@ export interface PtyRuntimeRemote {
   list(sessionId: string, signal: AbortSignal): Promise<readonly PtyDescriptor[]>
   create(sessionId: string, sandboxId: string, selectionId: string, cwd: string | undefined, cols: number, rows: number, signal: AbortSignal): Promise<PtyDescriptor>
   connect(sessionId: string, ptyId: string, signal: AbortSignal): Promise<PtyDescriptor>
-  watch(sessionId: string, ptyId: string, signal: AbortSignal): AsyncIterable<PtyFrame>
+  watch(sessionId: string, ptyId: string, afterSequence: number, signal: AbortSignal): AsyncIterable<PtyFrame>
   acquireInput(sessionId: string, ptyId: string, owner: PtyLeaseOwner, takeover: boolean, signal: AbortSignal): Promise<PtyLease>
   releaseInput(sessionId: string, ptyId: string, token: string, signal: AbortSignal): Promise<PtyResult>
   sendInput(sessionId: string, ptyId: string, token: string, data: string, signal: AbortSignal): Promise<PtyResult>
@@ -44,9 +44,9 @@ class PtyController extends TypertRemoteService {
     return this.runtime.connect(sessionId, ptyId, this.scope(sessionId, signal))
   }
   @Remote({ mode: 'stream', resources: { session: sessionId => sessionId } })
-  async *watch(sessionId: SessionId, ptyId: string, signal: AbortSignal): AsyncIterable<PtyFrame> {
+  async *watch(sessionId: SessionId, ptyId: string, afterSequence: number, signal: AbortSignal): AsyncIterable<PtyFrame> {
     const lifetime = this.scope(sessionId, signal)
-    for await (const frame of this.runtime.watch(sessionId, ptyId, lifetime)) {
+    for await (const frame of this.runtime.watch(sessionId, ptyId, afterSequence, lifetime)) {
       if (lifetime.aborted || !this.allowed(sessionId)) return
       yield frame
     }
@@ -73,9 +73,12 @@ class PtyController extends TypertRemoteService {
   }
 }
 
-export function servePty(ctx: Context, runtime: PtyRuntimeRemote): void {
+export function servePty(
+  ctx: Context, runtime: PtyRuntimeRemote, options: { readonly registerInvocations?: boolean } = {},
+): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PtyController(scope, runtime)
+    if (options.registerInvocations === false) return
     scope.typert.register({
       package: PLUGIN_ID, face: 'host', schemas: [], invocations: ptyDescriptors,
       model: { services: [], events: [], objects: [] },

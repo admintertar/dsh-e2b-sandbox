@@ -3,6 +3,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-api-remote-access'
 import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import type { InvocationDescriptor } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import type { PanelSnapshot, PanelState } from './panel.js'
 import { panelDescriptors, panelService, type PanelAction, type PanelResult } from './panel-wire.js'
@@ -62,11 +63,13 @@ class PanelController extends TypertRemoteService {
 }
 
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */
-export function servePanel(ctx: Context, runtime: Pick<SandboxRuntime, 'panel' | 'manage'>): void {
+export function servePanel(
+  ctx: Context, runtime: Pick<SandboxRuntime, 'panel' | 'manage'>, additionalInvocations: readonly InvocationDescriptor[] = [],
+): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PanelController(scope, runtime)
     scope.typert.register({
-      package: PLUGIN_ID, face: 'host', schemas: [], invocations: panelDescriptors,
+      package: PLUGIN_ID, face: 'host', schemas: [], invocations: [...panelDescriptors, ...additionalInvocations],
       model: { services: [], events: [], objects: [] },
     })
   })
