@@ -11,8 +11,8 @@ import { credentialRefs, refFields, type CredentialSettings } from '../credentia
 const providers = ['aliyun', 'custom'] as const
 type Provider = typeof providers[number]
 const fields = {
-  aliyun: { apiUrl: 'apiUrl', domain: 'domain', template: 'template', timeoutMs: 'timeoutMs', timeoutAction: 'timeoutAction', autoResume: 'autoResume', apiKey: 'apiKey' },
-  custom: { apiUrl: 'customApiUrl', domain: 'customDomain', template: 'customTemplate', timeoutMs: 'customTimeoutMs', timeoutAction: 'customTimeoutAction', autoResume: 'customAutoResume', apiKey: 'customApiKey' },
+  aliyun: { apiUrl: 'apiUrl', domain: 'domain', template: 'template', timeoutMs: 'timeoutMs', timeoutAction: 'timeoutAction', autoResume: 'autoResume', projectId: 'projectId', environment: 'environment', cpuCount: 'cpuCount', memoryMB: 'memoryMB', allowInternetAccess: 'allowInternetAccess', allowOut: 'allowOut', denyOut: 'denyOut', apiKey: 'apiKey' },
+  custom: { apiUrl: 'customApiUrl', domain: 'customDomain', template: 'customTemplate', timeoutMs: 'customTimeoutMs', timeoutAction: 'customTimeoutAction', autoResume: 'customAutoResume', projectId: 'customProjectId', environment: 'customEnvironment', cpuCount: 'customCpuCount', memoryMB: 'customMemoryMB', allowInternetAccess: 'customAllowInternetAccess', allowOut: 'customAllowOut', denyOut: 'customDenyOut', apiKey: 'customApiKey' },
 } as const
 type ProfileField = Exclude<keyof typeof fields.aliyun, 'apiKey'>
 
@@ -25,12 +25,26 @@ export interface E2bConfigView extends CredentialSettings {
   timeoutMs?: number
   timeoutAction?: 'kill' | 'pause'
   autoResume?: boolean
+  projectId?: string
+  cpuCount?: number
+  memoryMB?: number
+  allowInternetAccess?: boolean
+  allowOut?: string
+  denyOut?: string
+  environment?: string
   customApiUrl?: string
   customDomain?: string
   customTemplate?: string
   customTimeoutMs?: number
   customTimeoutAction?: 'kill' | 'pause'
   customAutoResume?: boolean
+  customProjectId?: string
+  customCpuCount?: number
+  customMemoryMB?: number
+  customAllowInternetAccess?: boolean
+  customAllowOut?: string
+  customDenyOut?: string
+  customEnvironment?: string
 }
 
 export interface E2bSettingsState extends SettingsFormShell, Record<ProfileField, SettingsFieldState> {
@@ -75,6 +89,8 @@ function profileSpecs(provider: Provider): SettingsFieldSpec[] {
     textField(names.apiUrl, validUrl),
     textField(names.domain, domain => domain.length <= 253 && domain.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label))),
     textField(names.template, () => true),
+    textField(names.projectId, value => value.length <= 256),
+    settingsTextField(names.environment),
     { ...settingsNumberField(names.timeoutMs), parse: text => {
       const value = Number(text)
       return Number.isSafeInteger(value) && value >= 1000 ? { kind: 'set', value } : undefined
@@ -83,6 +99,17 @@ function profileSpecs(provider: Provider): SettingsFieldSpec[] {
       text === 'kill' || text === 'pause' ? { kind: 'set', value: text } : undefined },
     { field: names.autoResume, format: value => typeof value === 'boolean' ? String(value) : '', parse: text =>
       text === 'true' || text === 'false' ? { kind: 'set', value: text === 'true' } : undefined },
+    { ...settingsNumberField(names.cpuCount), parse: text => {
+      const value = Number(text)
+      return Number.isSafeInteger(value) && value >= 1 ? { kind: 'set', value } : undefined
+    } },
+    { ...settingsNumberField(names.memoryMB), parse: text => {
+      const value = Number(text)
+      return Number.isSafeInteger(value) && value >= 1 ? { kind: 'set', value } : undefined
+    } },
+    { field: names.allowInternetAccess, format: value => typeof value === 'boolean' ? String(value) : '', parse: text =>
+      text === 'true' || text === 'false' ? { kind: 'set', value: text === 'true' } : undefined },
+    settingsTextField(names.allowOut), settingsTextField(names.denyOut),
   ]
 }
 
@@ -276,6 +303,10 @@ export class E2bSettingsController {
       apiUrl: { ...apiUrl, invalid: apiUrl.invalid || (provider === 'aliyun' && mismatch) },
       domain: { ...domain, invalid: domain.invalid || (provider === 'aliyun' && mismatch) },
       template: this.form.field(names.template), timeoutMs: this.form.field(names.timeoutMs),
+      projectId: this.form.field(names.projectId), cpuCount: this.form.field(names.cpuCount),
+      memoryMB: this.form.field(names.memoryMB), allowInternetAccess: this.form.field(names.allowInternetAccess),
+      allowOut: this.form.field(names.allowOut), denyOut: this.form.field(names.denyOut),
+      environment: this.form.field(names.environment),
       timeoutAction, autoResume,
       apiKey: this.form.field(names.apiKey).text,
       credentialConfigured: credential?.configured ?? false,

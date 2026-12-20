@@ -5,7 +5,7 @@ import { RemoteResult } from "@deepseek-ai/dsh-typert-protocol";
 import { FileSystem } from "@deepseek-ai/dsh-fs";
 import { WorkingDirectoryService } from "@deepseek-ai/dsh-working-directory";
 import { Agent } from "@deepseek-ai/dsh-agent";
-import { CommandExitError, Sandbox } from "e2b";
+import { CommandExitError, Sandbox, SandboxNetworkInfo, SandboxState } from "e2b";
 import z from "@deepseek-ai/schemastery";
 /** Persistent E2B settings resolved by DSH. */
 interface Config {
@@ -17,6 +17,13 @@ interface Config {
   customTimeoutMs: Volatile<number>;
   customTimeoutAction: Volatile<'kill' | 'pause'>;
   customAutoResume: Volatile<boolean>;
+  customProjectId: Volatile<string>;
+  customCpuCount: Volatile<number | undefined>;
+  customMemoryMB: Volatile<number | undefined>;
+  customAllowInternetAccess: Volatile<boolean | undefined>;
+  customAllowOut: Volatile<string>;
+  customDenyOut: Volatile<string>;
+  customEnvironment: Volatile<string>;
   customApiKeyRef: Volatile<string | undefined>;
   /** Selected API base URL. */
   apiUrl: Volatile<string>;
@@ -28,6 +35,13 @@ interface Config {
   timeoutMs: Volatile<number>;
   timeoutAction: Volatile<'kill' | 'pause'>;
   autoResume: Volatile<boolean>;
+  projectId: Volatile<string>;
+  cpuCount: Volatile<number | undefined>;
+  memoryMB: Volatile<number | undefined>;
+  allowInternetAccess: Volatile<boolean | undefined>;
+  allowOut: Volatile<string>;
+  denyOut: Volatile<string>;
+  environment: Volatile<string>;
   /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
   apiKeyRef: Volatile<string | undefined>;
 }
@@ -40,6 +54,13 @@ interface ConfigInput {
   customTimeoutMs?: number;
   customTimeoutAction?: 'kill' | 'pause';
   customAutoResume?: boolean;
+  customProjectId?: string;
+  customCpuCount?: number;
+  customMemoryMB?: number;
+  customAllowInternetAccess?: boolean;
+  customAllowOut?: string;
+  customDenyOut?: string;
+  customEnvironment?: string;
   customApiKeyRef?: string;
   apiUrl?: string;
   domain?: string;
@@ -47,6 +68,13 @@ interface ConfigInput {
   timeoutMs?: number;
   timeoutAction?: 'kill' | 'pause';
   autoResume?: boolean;
+  projectId?: string;
+  cpuCount?: number;
+  memoryMB?: number;
+  allowInternetAccess?: boolean;
+  allowOut?: string;
+  denyOut?: string;
+  environment?: string;
   apiKeyRef?: string;
 }
 /** DSH schema, with fields that can be edited in the settings page. */
@@ -66,6 +94,13 @@ interface ResolvedConfig {
   readonly timeoutAction?: 'kill' | 'pause';
   /** Resume a paused sandbox on incoming requests when supported by the service. */
   readonly autoResume?: boolean;
+  readonly projectId?: string;
+  readonly cpuCount?: number;
+  readonly memoryMB?: number;
+  readonly allowInternetAccess?: boolean;
+  readonly allowOut?: string;
+  readonly denyOut?: string;
+  readonly environment?: string;
   /** Credential reference containing the API key. */
   readonly apiKeyRef: string;
   /** Omitted when this profile already has a saved reference. */
@@ -75,6 +110,34 @@ interface ResolvedConfig {
 declare function readConfig(config: Config): ResolvedConfig;
 /** Validate a current runtime config and normalize the API URL. */
 declare function validateConfig(config: ResolvedConfig): ResolvedConfig;
+declare function networkSummary(network: SandboxNetworkInfo | undefined, allowInternetAccess?: boolean): {
+  allowOut: string[];
+  denyOut: string[];
+  allowInternetAccess: boolean | null;
+  credentialRuleCount: number;
+  credentialRuleHosts: string[];
+  proxy: string | null;
+};
+/** The only sandbox metadata projected into Agent results. */
+interface SandboxView {
+  sandboxId: string;
+  templateId: string;
+  state: string;
+  endAt: string;
+  cpuCount?: number;
+  memoryMB?: number;
+  network?: ReturnType<typeof networkSummary>;
+}
+interface SandboxListFilter {
+  readonly nextToken?: string;
+  readonly state?: SandboxState;
+  readonly template?: string;
+  readonly projectId?: string;
+}
+interface SandboxListPage {
+  readonly items: SandboxView[];
+  readonly nextToken?: string;
+}
 /** The complete wire shape for one authorized session. */
 interface PanelSandbox {
   readonly sandboxId: string;
@@ -126,18 +189,20 @@ type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 
 interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
+  list(sessionId: string, filter: SandboxListFilter, signal: AbortSignal): Promise<RemoteResult<SandboxListPage>>;
+  connect(sessionId: string, sandboxId: string, signal: AbortSignal): Promise<RemoteResult<SandboxView>>;
+  create(sessionId: string, signal: AbortSignal): Promise<RemoteResult<SandboxView>>;
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceMap {
     e2bSandboxPanel: PanelRemote;
   }
 }
-/** The only sandbox metadata projected into Agent results. */
-interface SandboxView {
-  sandboxId: string;
-  templateId: string;
-  state: string;
-  endAt: string;
+interface NetworkPolicyDiff {
+  readonly confirmationId: string;
+  readonly sandboxId: string;
+  readonly current: ReturnType<typeof networkSummary>;
+  readonly updated: ReturnType<typeof networkSummary>;
 }
 /** Host-only task bindings are kept apart from the authorized public projection. */
 type TaskStatus = 'starting' | 'running' | 'stopping' | 'completed' | 'failed' | 'timed_out' | 'stopped' | 'disconnected' | 'invalid' | 'expired';
@@ -354,6 +419,8 @@ declare class SandboxRuntime extends Service {
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
   private readonly lifecycle;
+  private readonly provisioning;
+  private readonly networkPolicy;
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private revalidate;
@@ -361,11 +428,15 @@ declare class SandboxRuntime extends Service {
   private deployment;
   /** Commit the new selection only after the service confirms its public metadata. */
   private select;
-  /** Clean up a partially initialized sandbox using an independent timeout after cancellation. */
   create(agent: Agent, template: string | undefined, signal: AbortSignal): Promise<SandboxView>;
+  createForSession(sessionId: string, signal: AbortSignal, allowed?: () => boolean): Promise<SandboxView>;
   /** Return one bounded page of running and paused sandboxes. */
   list(signal: AbortSignal): Promise<SandboxView[]>;
+  listPage(signal: AbortSignal, filter: SandboxListFilter): Promise<SandboxListPage>;
+  prepareNetworkUpdate(agent: Agent, allowOut: string, denyOut: string, signal: AbortSignal): Promise<NetworkPolicyDiff>;
+  applyNetworkUpdate(agent: Agent, confirmationId: string, confirmed: boolean, signal: AbortSignal): Promise<boolean>;
   connect(agent: Agent, sandboxId: string, signal: AbortSignal): Promise<SandboxView>;
+  connectForSession(sessionId: string, sandboxId: string, signal: AbortSignal, agent?: Agent, allowed?: () => boolean): Promise<SandboxView>;
   /** A selection cannot migrate between endpoints, even if both services use the same sandbox ID. */
   private selection;
   private resolveSelection;
