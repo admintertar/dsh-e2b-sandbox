@@ -25,7 +25,7 @@
 | B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | 未验证。Host 输出及缺口专项通过，Linux 远端双流上限与 Desktop 待复验 |
 | B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | 未验证。manager/Remote 清理专项通过，真实端口及其它任务状态待复验 |
 | B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 未验证。组件和会话面板专项通过，真实 Desktop 任务详情待复验 |
-| B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | 部分通过。本轮 typecheck、diff-check 和行数通过，返修后的 Box 全量/build/dist 待执行 |
+| B9 | 契约和模块边界 | 原前台工具与 #2 输出模块 | 前台结果保留，生产文件 ≤400 行，测试文件 ≤600 行 | 改变默认前台行为或越过 #2 责任边界 | 既有回归、行数检查、接口审查 | Box 全量测试、typecheck、build 和 dist 无漂移通过；Desktop 分支验收待进行 |
 
 ## 当前实现审计
 
@@ -136,7 +136,7 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - 保存命令结果、精确验证代码版本和产物摘要。Box 产生四个 dist 文件后取回本地任务 worktree，提交推送，再从远端拉取最终代码执行复验并检查 dist 漂移。
 - 结束时核对进程、端口、日志证据与临时凭据清理，通过 #15 释放并回读。
 
-## Box 验证结果
+## Box 验证结果（首轮实现）
 
 - 机器 `main3`，工作目录 `/workspace/e2b/5-565f7b8d`，分支头 `05b4cb897350e771e1dc13c3e92729ac21e56515`。验证完成后已按 #15 释放。
 - `npm ci` 退出 0。Issue #5 专项为 7 个文件、57 项通过，完整 `npm test` 为 15 个文件、138 项通过。
@@ -169,13 +169,21 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - 修改限于 src/tasks 的启动、身份和清单交接，以及对应 background 专项。前台命令、#2 分支、#2 核心及 UI 接口沿用既有边界。
 - 新增 background-handshake.test.ts 使用真实 bash、Python runner/probe、registry、manager 和输出适配，模拟 SDK 传输层。Linux /proc 场景覆盖 sleep 125 提前返回、wait=0、stdin 关闭拒绝、两任务精确停止、Host 重建、同 PID 不同 startTicks 拒绝、中文输入、exitCode=7、远端和 Host 双流限量及历史缺口。该项在本机 macOS 跳过，待 Box 执行。
 - 本机命令为 node node_modules/vitest/vitest.mjs run test/background-handshake.test.ts test/background-manager.test.ts test/background-output.test.ts test/background-process.test.ts test/background-registry.test.ts test/background-remote.test.ts test/background-tools.test.ts test/client-background-tasks.test.ts test/client-panel.test.ts --maxWorkers=1 --no-cache，结果 82 项通过、2 项 Linux 专项跳过，耗时 4.35 秒。npm run typecheck 和 git diff --check 退出 0。生产文件最多 360 行，测试文件最多 334 行，均满足本轮模块行数上限。
-- 以上为本机轻量证据。返修的 Linux /proc 握手、完整 npm test、build、dist 同步及真实 Desktop 尚待本轮 Box 和 FIFO 验收。首轮失败记录保留供对照。
+- 以上为本机轻量证据，现已由下方 main2 最终头复验补足 Linux /proc 证据。真实 Desktop 仍待 FIFO 验收。首轮失败记录保留供对照。
+
+## Box 验证结果（启动交接返修）
+
+- 机器 `main2`，连接 apple，工作目录 `/workspace/e2b/5-565f7b8d`，分支 `codex/issue-5-565f7b8d`。最终代码和 dist 提交 `bc62156bb4f116dd9d48631480e4a865fe6e4b3e`。验证完成后已释放并回读 main2 空闲。
+- 最终头 `npm ci` 退出 0。Issue #5 后台任务和会话面板专项 9 个文件、84 项通过，包含 Linux `/proc` 真实 runner、后台启动、Host 重建、stdin、停止及输出上限。完整 `npm test` 为 16 个文件、149 项通过。
+- `npm run typecheck` 与 `npm run build` 均退出 0。最后从远端再次 fetch 并核对 HEAD 与 `origin/codex/issue-5-565f7b8d` 一致。build 后 `git diff --check`、`git diff --exit-code` 和工作树为空检查均通过。
+- 最终四个 dist SHA-256 为 `index.js 9f2f85aff1ec02e4a0885f8980c113daf2eed319c1507b7550ea53a9539749e7`、`index.d.ts 509fe396ad4112f1b274519ccd8bcbc67c91567164e9b3d0e21524e87bf8d585`、`client.js 235b9c1df617d766884aadc924e2c3344e43538d6b3fab3d9fbf530533fff2d2`、`client.d.ts 4cf09dba552be48d7505bc307400344904e997c1d2f111dadb203ad993dc3d0b`。前两项从 main2 取回并提交，最终头 build 后四项均无漂移。
+- 收尾检查未发现本轮 `sleep 125`/Vitest 进程或 `/tmp/dsh-e2b-tasks` 条目；本轮 `/tmp/issue5-dist-82b2381.tar.gz` 临时导出归档已移除。`sandbox.py release main2` 后 `sandbox.py status` 显示 main1、main2、main3 均空闲。
 
 ## 风险和未验证项
 
 - #2 公共输出接口已由调度会话确认并在本分支以独立实例接线，未修改 #2 分支。
-- Desktop 真实长命令启动在身份核验阶段返回 identity_unconfirmed，任务输出和退出结果不可用。需在原分支诊断 runner 与 Host 的启动身份握手。Linux procfs、Python 和 Unix socket 仍需目标模板支持。
-- B1 Desktop 真实场景未通过。Host 重启、共享沙箱、PID 重用、stdin、持续输出、端口与完整 UI 尚未取得证据。
+- 第一轮 Desktop 真实长命令启动在身份核验阶段返回 identity_unconfirmed。返修后本机轻量和 main2 Linux runner/Host Box 自测通过，真实 E2B 和 UI 仍须按 FIFO 检查。
+- Box 已验证延迟启动恢复、Host 重启、启动 PID/身份不符拒绝、stdin、终态和有界日志。真实 Desktop 上超过 120 秒后 Agent 可继续工作的表现、共享沙箱任务互不影响、真实服务端口回读及任务面板交互仍未验证。
 
 ## 开发记录
 
@@ -189,12 +197,13 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | Desktop FIFO 第 1 轮 | DSH Desktop 加载 Box 产物后，真实 Agent 的 background=true 长命令未返回 taskRef，list/connect 得到 identity_unconfirmed 失效记录；测试沙箱已销毁 | Agent 工具结果、taskRef 11d4971a-e77f-471c-b708-bac594cb73b5、Sandbox not found、Desktop 进程退出 | 等待调度安排返修名额；本轮不改源码、不申请 Box |
 | 2026-12-20 | 返修恢复 | 按调度恢复同一任务码和分支，开始诊断 TaskProcess.start 的 runner/SDK 身份握手与 taskRef 交接；计划新增集成专项覆盖状态清单/SDK 可见性顺序 | 首轮真实 Agent 错误 task result is unavailable；manager 测试此前 mock 掉 process adapter | 完成最小实现和专项，本机轻量验证后推送 |
 | 2026-12-20 | 启动交接返修 | 初始原子快照与 SDK 回执、持久启动绑定、双延迟恢复、自然退出只读恢复完成；未核实控制继续拒绝，新增真实 runner 集成专项 | 本机 82 项通过、2 项 Linux 专项跳过，typecheck/diff-check 通过 | 推送本分支，申请约 20 分钟 Box 执行 Linux 专项、全量、build 和 dist 核对 |
+| 2026-12-20 | Box 返修自测 | main2 对最终代码与 dist 头复跑 npm ci、Linux 专项、全量测试、typecheck/build 和产物核对，随后检查临时文件/runner 并释放 | 84/84 专项、149/149 全量、typecheck/build/dist 无漂移通过，main2 已空闲 | 按当前 FIFO 自行入队，若非队首则等待调度唤醒 |
 
 ## 交接结论
 
-- 最终远端分支  codex/issue-5-565f7b8d，Desktop 第 1 轮未通过，原分支返修中
+- 最终远端分支  codex/issue-5-565f7b8d，返修后 Box 自测通过，等待 Desktop FIFO 本轮验收
 - Draft PR  本轮验收未通过，修复并重新验收前不创建
-- Box  main3 已自测并释放，最终 SHA `05b4cb897350e771e1dc13c3e92729ac21e56515`
+- Box  main2 自测通过并释放，最终代码/dist SHA `bc62156bb4f116dd9d48631480e4a865fe6e4b3e`
 - Desktop  测试沙箱已销毁并核实为 not found，DSH Desktop 主进程和 Host 子进程均已退出；已在 04:41 UTC 按 repair_required 结案并释放名额
-- 需求矩阵结论  B1 Desktop 未通过，B2–B8 未验证，B9 Box typecheck/build/dist 通过
-- 下一步  返修轻量检查通过后推送原分支并申请 Box，Linux 专项及完整测试/构建通过后进入本人的 FIFO Desktop 复验
+- 需求矩阵结论  B1 首轮 Desktop 未通过，返修 Box Linux 专项通过；B2–B8 Desktop 未验证；B9 Box typecheck/build/dist 通过
+- 下一步  本人按 FIFO 入队。前有排队时保持已验收分支和文档待命，取得队首后再启动 Desktop，逐项目标记录结论和证据
