@@ -61,7 +61,7 @@
 - `CommandResultBuffer` 保留既有四字段工具 JSON，stdout 单独输出最多 100,000 字符；混合输出时为 stderr 尾部保留最多 25,000 字符。输出回调期间同步修剪固定依赖 E2B SDK 2.51 的 `_stdout` 和 `_stderr` 私有字符串。
 - UI 在当前命令行提供完整输出详情和单命令停止，详情显示 stdout/stderr、完成状态、退出码、历史截断和缺失片段提示。旧 Host 快照缺少 `commands` 时兼容为空列表。
 - 新增输出缓冲、运行时并行/停止、准备与撤权竞争、Remote 授权和旧快照覆盖。`test/command-remote-access.test.ts` 以受控命令句柄验证真实 Gateway/policy/Runtime；`test/commands-sdk.test.ts` 通过真实 e2b 2.51.0 `Commands.start()` 实例化 `CommandHandle`，覆盖分字节 UTF-8、半行和 end decoder flush。
-- main2 在最终提交 `c525c93da0c789e53f6f4864d8c8649edefb8419` 通过新增撤权专项 3/3、真实 SDK/高输出专项 3/3、完整 `npm test` 13 个文件 114/114、typecheck、build 和 `git diff --exit-code HEAD -- dist`。最终四个跟踪产物摘要已与本地核对一致。
+- 此前 main2 在 `c525c93da0c789e53f6f4864d8c8649edefb8419` 通过撤权专项 3/3、真实 SDK/高输出专项 3/3、完整测试 114/114、typecheck、build 和 dist 无漂移。最新主线同步后的验证另记于文末。
 - main1 缺少 E2B 服务配置。第二轮使用已配置的 DSH Desktop 在阿里云深圳服务完成命令输出、并行与单独停止检查。[验收记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7880932553)
 
 ## 修改范围
@@ -293,7 +293,7 @@ Agent 命令执行保留既有前台结果契约。面板 Remote 授权被撤销
 
 `test/commands-sdk.test.ts` 对锁定 `e2b@2.51.0` 的真实 `Commands.start()` 和 `CommandHandle` 使用受控 Connect protocol transport。SDK 自己执行字节解码、stdout/stderr 累积、回调和 wait。它验证拆分中文字节、运行中半行、结束 decoder flush、退出码、错误尾部和真实 SDK/private plugin 缓冲。SDK 结果字段在 end event 先复制后 flush。两个 UTF-8 replacement char 因而短暂保留超过 100,000 字符，上限修复在 `src/commands/result-buffer.ts` 与已跟踪构建产物 `dist/index.js`。前台 JSON 仍返回原有四字段。
 
-32 MiB 输入共 2,049 个输出 callback，最大输入帧 16,384 bytes，最大回调 5,468 字符。SDK 的 callback 前峰值为 105,468 字符，callback 后 `_stdout`/`_stderr`、真实 SDK `result` 与前台 result 均不超过 100,000，stderr 错误尾部正确。Host 每项不超过 24,000 字符，最多 6 个 chunks；四个延迟 watcher 各持一个快照，共 96,000 字符，第五个 watcher 被拒绝。128 项缓存饱和时总计 3,072,000 字符，每项 24,000 字符及 2 个流 chunk。
+32 MiB bulk payload 之后另附一条 stderr 错误尾部，共 2,049 个输出 callback，最大输入帧 16,384 bytes，最大回调 5,468 字符。SDK 的 callback 前峰值为 105,468 字符，callback 后 `_stdout`/`_stderr`、真实 SDK `result` 与前台 result 均不超过 100,000，stderr 错误尾部正确。Host 每项不超过 24,000 字符，最多 6 个 chunks；四个延迟 watcher 各持一个快照，共 96,000 字符，第五个 watcher 被拒绝。128 项缓存饱和时总计 3,072,000 字符，每项 24,000 字符及 2 个流 chunk。
 
 文档中的逻辑文本窗口按每项 SDK 100,000 + 工具结果 100,000 + Host 24,000 + 四个 watcher 快照 96,000 计算，每项 320,000 UTF-16 单元；128 项上界为 40,960,000 UTF-16 单元，约 78.1 MiB。这一逻辑值说明已计数的常驻文本窗口，不等于 V8 字符串物理容量或 RSS 上限。
 
@@ -337,3 +337,18 @@ E2B 沙箱  [当前选择 sbx-a ▼]
 ```
 
 沿用第二轮真实 DSH 的目标一、二证据、r3 的重连与新选择现场证据，以及 Box 上真实 Remote policy/Gateway 和 E2B 2.51 CommandHandle 的授权、缓存和内存证据。本次补充 #12 Panel Remote connect 的授权拒绝与重连后旧命令失效回归，以及详情在命令结束、收起和重新展开时的输出与退出码检查。候选 merge commit 为 `bd863da67d401cadd04a97b18b8564941c69d0da`。本机相关专项 10 个文件 98/98 通过，真实 SDK 分片 UTF-8 专项 1/1 通过，`git diff --check` 通过。Box 需从 GitHub 拉取原分支最新头，执行 `npm ci`、Issue #2 专项、全量测试、typecheck、build 和 dist 无漂移核对。若构建改动 dist，由 Box 生成并取回，之后再对分支最新头复验。r3 inconclusive 历史与 r4 `v2ada14b1r4` FIFO 排位保持不变，本轮未启动 Desktop。
+
+## main2 主线同步候选自测与产物取回（2026-12-20）
+
+main2 从 GitHub 检出 `809f2d87dc92385c300684d9d7dddfcceee718cc`，tree 为 `e61a033b63b30f9d82fb55c7c4fcc885e6bf2015`。锁文件依赖安装 `npm ci` 成功。Issue #2 相关专项 11 个文件 103/103 通过，完整 `npm test` 23 个文件 202/202 通过，`npm run typecheck`、`npm run build` 和 `git diff --check` 通过。此次构建更新四个受跟踪产物，初次 dist 无漂移门槛尚未达到。
+
+四个生成文件经 main2 工具连接取回原任务 worktree。压缩产物补丁两端 SHA-256 同为 `f1f591788a181b267dff1fbce09ef227f83fac982af73472abc508b45e7f0b8e`，应用前 `git apply --check` 通过，应用后各文件摘要与 main2 一致。静态复核确认产物同时保留前台输出/Stop、后台 task Remote 和 #12 selection 接口。
+
+| 跟踪产物 | SHA-256 |
+| --- | --- |
+| `dist/index.js` | `0a1db0cd7683bb7e48527ea61afd1034353cfd47f6e0634a76c91e35a520f8f6` |
+| `dist/client.js` | `981c30ff1fb3ee062cf6a8c4e04381f4caaf3f2ff746e79e9dd54e6d8972accb` |
+| `dist/index.d.ts` | `7997c78e661510735f65c4e85045cf30a39b30fceef141180df68184517acc5e` |
+| `dist/client.d.ts` | `4c5fef52f0a9aa478321b0f1c0ef1d54ee2595b11fc9d43134b17c44a2165862` |
+
+提交并推送取回的产物后，main2 将重新 fetch 原分支最新远端头，复跑精确专项、全量测试、typecheck、build 和 dist 无漂移核对。最终结果在下一节记录。
