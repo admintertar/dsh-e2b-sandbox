@@ -20,6 +20,13 @@
 | 3 | 服务校验允许/拒绝网络清单；策略更新展示完整 diff，保留凭证规则；原规则未知时禁止清空 | 设置中的网络策略编辑和确认操作 | 按服务能力验证格式；确认前显示旧值、新值及凭证规则；旧规则读取失败时保存禁用；Host 的服务适配层提交完整策略 | 清空策略或丢弃凭证规则、无权限和后端不支持被伪装为成功 | 策略单元测试、HTTP/OpenAPI mock、Desktop diff 确认画面、Box 服务验证 | 未验证 |
 | 4 | 区分未开通、缺少授权、后端不支持、临时失败；metadata 只检索；凭据只在 Host | 端点和 capability 状态、列表/创建操作及错误提示 | 每种状态使用独立错误码/文案和重试条件；metadata 是非敏感业务标签，SDK/API key 在 Host 解析，不进入客户端投影或业务 metadata | 错误合并成通用成功/空值、密钥到客户端或 metadata、临时错误触发不可逆变更 | 分类器测试、远端请求断言、dist 投影检查、Desktop 错误状态 | 未验证 |
 
+## SDK 与服务契约补充核查
+
+- `e2b@2.51.0` 的 Sandbox.list 接受 `query.metadata`、`query.state`、`query.template`、`limit` 和 `nextToken`，适合将游标和业务筛选直接交给服务。Sandbox.create 支持 metadata、timeout、cpuCount/memoryMB、allowInternetAccess 和 network 选项。
+- 阿里云极速版文档确认 `allowInternetAccess`、`allowOut`、`denyOut` 与 `rules`。运行时 `updateNetwork` 是整体替换，省略字段会清空，尤其 `rules`。`allowPublicTraffic` 和 `maskRequestHost` 仅创建时可设。查询操作不返回凭证注入配置，原始凭据策略不能靠 E2B getInfo 恢复。
+- 因而策略编辑器仅允许更新在本 Host 创建且完整策略仍保存在 Host 中的实例；其他实例或 Host 重启后规则未知时，阻止更新，要求用户重新创建并应用完整预设。完整 diff 在确认前展示，`rules` 只显示条数和目标主机，不把凭证注入内容交给客户端。
+- 来源：[阿里出网控制](https://help.aliyun.com/zh/agent-sandbox/network-access-control)、[阿里 E2B 兼容说明](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)、[E2B SDK Sandbox API](https://github.com/e2b-dev/E2B/blob/main/packages/js-sdk/src/sandbox/index.ts)。在线文档还需由 Box 对锁定的 `2.51.0` 类型和目标后端复验。
+
 ## 当前实现审计
 
 ### 已实现
@@ -75,7 +82,7 @@
 - Host capability adapter 按 provider、API URL/domain、凭据引用与 SDK/运行时版本生成 capability snapshot。成功响应只启用有实际读写接口的能力。401/403 表示授权不足，明确服务侧 feature-disabled 响应表示未开通，接口缺失/不支持响应表示后端不支持，网络/5xx/限流等短暂故障保留重试状态。
 - List 接口接收 cursor、状态和 metadata key/value，迭代 SDK paginator；不支持的字段返回显式状态。选择操作等 `getInfo` 成功后提交新选择，所有连接失败路径保留旧选择。
 - Create 先生成 Host-only operation ID，作为服务可查询的业务标记；请求超时后先按该标记查找，结果唯一时复用，多条或查询不可用时返回“结果待核实”并阻止自动重试。
-- 网络策略编辑器在保存前读取完整当前策略，构造确认 diff；保存时提交完整新策略并包含原凭证规则。无法读取完整当前策略时不调用写接口。服务端错误不改变本地已选目标。
+- 网络策略编辑器只在完整策略仍由 Host 持有时构造 diff 并提交整体替换。对外部创建或进程重启后规则未知的实例，不伪造“当前值”，阻止更新，并提示以预设重建。凭证规则从不传给 Web 客户端。服务端错误不改变本地已选目标。
 - 新生产模块按单文件 400 行上限拆分，测试文件保持 600 行以内。
 
 ## 保留行为
@@ -96,8 +103,8 @@
 │ 预设名 [project-development                  ]                      │
 │ 模板   [code-interpreter-v1 ▼] 规格 [服务未提供可用规格]             │
 │ 生命周期 [300000 ms]  [暂停 ▼]  环境变量 [新增] 业务标记 [编辑]      │
-│ 网络范围 允许 [api.example.com]  拒绝 [0.0.0.0/0]  状态 [未验证]      │
-│ 服务能力  模板✓  metadata✓  规格?  网络策略?                        │
+│ 网络范围 允许 [api.example.com]  拒绝 [0.0.0.0/0]  规则 [2 条 Host 内]      │
+│ 服务能力  模板✓  metadata✓ 规格✓  网络策略✓                        │
 │                                                                      │
 │ 策略变更确认                                                         │
 │                  当前                           保存后               │
@@ -153,7 +160,7 @@
 
 | 时间 | 阶段 | 变化 | 证据 | 下一步 |
 | --- | --- | --- | --- | --- |
-| 2026-12-20 | 需求梳理、审计、设计 | 从最新 main 建立分支和 worktree；对照 #12、#1、#15、源码、测试和 dist 完成首版矩阵 | 基线 `caa13f180b611edabe942f82ad5ccf3a069a018b`；审计记录如上 | 先推送此文档并同步 Issue，再实现 |
+| 2026-12-20 | 需求梳理、审计、设计 | 从最新 main 建立分支和 worktree；对照 #12、#1、#15、源码、测试、dist 及锁定 SDK/阿里云接口补充服务契约。明确策略整体替换和凭证规则不可读取边界 | `e2b@2.51.0` list/create/updateNetwork 接口文档；阿里出网控制和兼容说明；基线 `caa13f180b611edabe942f82ad5ccf3a069a018b` | 推送契约补充后实现 |
 
 ## 交接结论
 
