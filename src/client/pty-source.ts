@@ -31,81 +31,117 @@ export function ptySource(remote: PtyRemote, sessionId: string, initial: PtyDesc
   const outputListeners = new Set<(bytes: Uint8Array) => void>()
   const outputHistory: Uint8Array[] = []
   let outputHistoryBytes = 0
-  let latest: PtyTerminalSnapshot | undefined = { descriptor: initial, state: initial.state, connection: 'disconnected',
-    ...(initial.leaseOwner ? { leaseOwner: initial.leaseOwner } : {}), leaseGeneration: initial.leaseGeneration }
   let owner: AbortController | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let delay = 500
   let descriptor = initial
   let lease: PtyLease | undefined
+  let input = new AbortController()
+  let inputRevision = 0
+  let writes = Promise.resolve()
   let sequence = 0
+  let latest: PtyTerminalSnapshot | undefined = snapshot('disconnected')
 
-  function publish(value: PtyTerminalSnapshot | undefined) {
-    latest = value
+  function snapshot(connection: PtyTerminalSnapshot['connection']): PtyTerminalSnapshot {
+    const { state, reason, leaseOwner, leaseGeneration } = descriptor
+    return { descriptor, state, reason, leaseOwner, leaseGeneration, connection, lease }
+  }
+  function update(patch: Partial<PtyDescriptor>, connection = latest?.connection ?? 'disconnected') {
+    descriptor = { ...descriptor, ...patch }
+    latest = snapshot(connection)
     for (const notify of listeners) notify()
   }
-  function update(patch: Partial<PtyTerminalSnapshot>) {
-    if (!latest) return
-    publish({ ...latest, ...patch, descriptor: { ...latest.descriptor, ...patch.descriptor } })
+  function cancelInput() {
+    inputRevision += 1
+    input.abort()
+    input = new AbortController()
+    writes = Promise.resolve()
+    lease = undefined
+  }
+  function returnLease(token: string) {
+    void remote.releaseInput(sessionId, descriptor.ptyId, token, AbortSignal.timeout(5_000)).catch(() => {})
+  }
+  function stopObservation() {
+    clearTimeout(retry)
+    retry = undefined
+    owner?.abort()
+    owner = undefined
+    if (lease) {
+      returnLease(lease.token)
+      descriptor = { ...descriptor, leaseOwner: undefined }
+    }
+    cancelInput()
+  }
+  function applyStatus(frame: PtyFrame, state: PtyDescriptor['state']) {
+    if (state !== 'connected') cancelInput()
+    update({ state, reason: frame.reason, sequence: frame.sequence,
+      exitCode: frame.exitCode ?? descriptor.exitCode,
+      leaseOwner: state === 'connected' ? descriptor.leaseOwner : undefined,
+    }, state === 'connected' ? 'connected' : 'disconnected')
   }
   function reconnectLater(signal: AbortSignal) {
-    if (signal.aborted || retry) return
-    update({ connection: 'disconnected', state: 'disconnected', reason: 'connection-lost' })
-    retry = setTimeout(() => { retry = undefined; void connect(signal) }, delay)
+    if (signal.aborted || retry || !canConnect(descriptor.state)) return
+    if (lease) returnLease(lease.token)
+    cancelInput()
+    retry = setTimeout(() => source.reconnect(), delay)
     delay = Math.min(15_000, delay * 2)
+    update({ state: 'disconnected', reason: 'connection-lost', leaseOwner: undefined }, 'disconnected')
   }
   async function connect(signal: AbortSignal) {
     if (signal.aborted) return
-    update({ connection: 'connecting' })
+    update({ state: 'connecting', reason: undefined }, 'connecting')
     try {
       const attached = await remote.connect(sessionId, descriptor.ptyId, signal)
       if (signal.aborted) return
       if (!isValue(attached)) {
         const code = (attached as { error?: { code?: string } }).error?.code
         const reason = code === 'remote-access/denied' ? 'credential-revoked' : 'identity-unverified'
-        update({ connection: 'disconnected', state: 'invalid', reason, lease: undefined, leaseOwner: undefined })
+        update({ state: 'invalid', reason, leaseOwner: undefined }, 'disconnected')
         return
       }
       if (!sameIdentity(descriptor, attached.value)) {
-        update({ connection: 'disconnected', state: 'invalid', reason: 'identity-unverified', lease: undefined, leaseOwner: undefined })
+        update({ state: 'invalid', reason: 'identity-unverified', leaseOwner: undefined }, 'disconnected')
         return
       }
-      descriptor = attached.value
-      update({ descriptor, state: descriptor.state, connection: 'connected', reason: undefined })
+      const current = attached.value
+      const olderLease = current.leaseGeneration < descriptor.leaseGeneration
+      update({ ...current, reason: current.reason,
+        leaseOwner: olderLease ? descriptor.leaseOwner : current.leaseOwner,
+        leaseGeneration: Math.max(current.leaseGeneration, descriptor.leaseGeneration),
+      }, current.state === 'connected' ? 'connected' : 'disconnected')
+      if (!canConnect(current.state)) return
       delay = 500
       for await (const frame of remote.watch(sessionId, descriptor.ptyId, sequence, signal)) {
-        if (signal.aborted || frame.sessionId !== sessionId || frame.ptyId !== descriptor.ptyId || frame.sequence <= sequence) continue
+        if (signal.aborted) return
+        if (frame.sessionId !== sessionId || frame.ptyId !== descriptor.ptyId || frame.sequence <= sequence) continue
         sequence = frame.sequence
-        if (frame.leaseGeneration !== undefined) {
-          if (lease && (frame.leaseGeneration !== lease.generation || frame.leaseOwner !== lease.owner)) lease = undefined
-          update({ leaseOwner: frame.leaseOwner, leaseGeneration: frame.leaseGeneration,
-            lease, descriptor: { ...descriptor, leaseOwner: frame.leaseOwner, leaseGeneration: frame.leaseGeneration } })
+        // History replays output from before attach. Only a newer generation can change the writer.
+        if (frame.leaseGeneration !== undefined && frame.leaseGeneration > descriptor.leaseGeneration) {
+          cancelInput()
+          update({ leaseOwner: frame.leaseOwner, leaseGeneration: frame.leaseGeneration })
         }
         if (frame.kind === 'data' && frame.data !== undefined) {
           const bytes = decodePtyBytes(frame.data)
           if (bytes.byteLength) publishOutput(bytes)
         } else if (frame.kind === 'status' && frame.state) {
-          update({ state: frame.state, reason: frame.reason,
-            ...(frame.exitCode === undefined ? {} : { descriptor: { ...descriptor, exitCode: frame.exitCode } }),
-            ...(frame.state === 'disconnected' ? { connection: 'disconnected' as const } : {}) })
+          applyStatus(frame, frame.state)
           if (frame.state === 'disconnected') {
             reconnectLater(signal)
             return
           }
-          if (frame.state === 'expired' || frame.state === 'invalid' || frame.state === 'exited') return
         } else if (frame.kind === 'closed') {
-          const state = frame.state ?? 'exited'
-          update({ state, connection: 'disconnected', reason: frame.reason,
-            ...(frame.exitCode === undefined ? {} : { descriptor: { ...descriptor, exitCode: frame.exitCode } }) })
-          if (state === 'paused' || state === 'disconnected') reconnectLater(signal)
+          const state = canConnect(descriptor.state) ? frame.state ?? 'exited' : descriptor.state
+          applyStatus(frame, state)
+          if (state === 'disconnected') reconnectLater(signal)
           return
         }
       }
       if (!signal.aborted) reconnectLater(signal)
     } catch (error) {
-      if (!signal.aborted) {
+      if (!signal.aborted && canConnect(descriptor.state)) {
         if ((error as { code?: string })?.code === 'remote-access/denied') {
-          update({ connection: 'disconnected', state: 'invalid', reason: 'credential-revoked', lease: undefined, leaseOwner: undefined })
+          cancelInput()
+          update({ state: 'invalid', reason: 'credential-revoked', leaseOwner: undefined }, 'disconnected')
         } else reconnectLater(signal)
       }
     }
@@ -134,9 +170,8 @@ export function ptySource(remote: PtyRemote, sessionId: string, initial: PtyDesc
     subscribe(listener) {
       const notify = () => listener()
       listeners.add(notify)
-      if (!latest) latest = { descriptor, state: descriptor.state, connection: 'disconnected',
-        ...(descriptor.leaseOwner ? { leaseOwner: descriptor.leaseOwner } : {}), leaseGeneration: descriptor.leaseGeneration }
-      if (!owner && canConnect(descriptor.state)) {
+      if (!latest) latest = snapshot('disconnected')
+      if (!owner && canConnect(descriptor.state) && descriptor.reason !== 'detached') {
         owner = new AbortController()
         void connect(owner.signal)
       }
@@ -146,45 +181,53 @@ export function ptySource(remote: PtyRemote, sessionId: string, initial: PtyDesc
         active = false
         listeners.delete(notify)
         if (listeners.size) return
-        if (lease) {
-          const token = lease.token
-          lease = undefined
-          void remote.releaseInput(sessionId, descriptor.ptyId, token, AbortSignal.timeout(5_000)).catch(() => {})
-        }
-        clearTimeout(retry)
-        owner?.abort()
-        owner = undefined
+        stopObservation()
         latest = undefined
       }
     },
     async acquire(nextOwner, signal, takeover = false) {
+      const observation = owner
+      const revision = inputRevision
+      const generation = descriptor.leaseGeneration
+      if (!observation || latest?.connection !== 'connected' || signal.aborted) return
       const acquired = await call(() => remote.acquireInput(sessionId, descriptor.ptyId, nextOwner, takeover, signal))
       if (!acquired) return
-      if (listeners.size === 0) {
-        void remote.releaseInput(sessionId, descriptor.ptyId, acquired.token, AbortSignal.timeout(5_000)).catch(() => {})
+      if (observation !== owner || signal.aborted || latest?.connection !== 'connected'
+        || (revision !== inputRevision && generation === descriptor.leaseGeneration)
+        || acquired.generation < descriptor.leaseGeneration
+        || (acquired.generation === descriptor.leaseGeneration && acquired.owner !== descriptor.leaseOwner)) {
+        returnLease(acquired.token)
         return
       }
+      cancelInput()
       lease = acquired
-      update({ lease, leaseOwner: acquired.owner, leaseGeneration: acquired.generation })
+      update({ leaseOwner: acquired.owner, leaseGeneration: acquired.generation })
       return acquired
     },
     async release(signal) {
       if (!lease) return
       const token = lease.token
-      lease = undefined
-      const result = await call(() => remote.releaseInput(sessionId, descriptor.ptyId, token, signal))
-      update({ lease: undefined, leaseOwner: undefined })
-      return result
+      cancelInput()
+      update({ leaseOwner: undefined })
+      return call(() => remote.releaseInput(sessionId, descriptor.ptyId, token, signal))
     },
     async send(bytes, signal) {
-      if (!lease) return 'lease-missing'
+      if (!lease || latest?.connection !== 'connected') return 'lease-missing'
       const token = lease.token
-      const result = await call(() => remote.sendInput(sessionId, descriptor.ptyId, token, encodePtyBytes(bytes), signal))
-      if (result === 'lease-missing' || result === 'stale' || result === 'credential-revoked' || result === 'invalid-selection') {
-        lease = undefined
-        update({ lease: undefined, leaseOwner: undefined })
-      }
-      return result
+      const data = encodePtyBytes(bytes)
+      const lifetime = AbortSignal.any([signal, input.signal])
+      const write = writes.then(async (): Promise<PtyResult | undefined> => {
+        if (lifetime.aborted || lease?.token !== token) return 'stale'
+        const result = await call(() => remote.sendInput(sessionId, descriptor.ptyId, token, data, lifetime))
+        if (lease?.token !== token) return 'stale'
+        if (result === 'lease-missing' || result === 'stale' || result === 'credential-revoked' || result === 'invalid-selection') {
+          cancelInput()
+          update({ leaseOwner: undefined })
+        }
+        return result
+      })
+      writes = write.then(() => {}, () => {})
+      return write
     },
     async resize(cols, rows, signal) {
       return call(() => remote.resize(sessionId, descriptor.ptyId, cols, rows, signal))
@@ -195,22 +238,13 @@ export function ptySource(remote: PtyRemote, sessionId: string, initial: PtyDesc
       return () => outputListeners.delete(listener)
     },
     disconnect() {
-      clearTimeout(retry)
-      retry = undefined
-      const previous = owner
-      owner = undefined
-      previous?.abort()
-      if (!latest) return
-      descriptor = { ...descriptor, state: 'disconnected' }
-      update({ descriptor, state: 'disconnected', connection: 'disconnected', reason: 'detached' })
+      stopObservation()
+      if (latest && canConnect(descriptor.state)) update({ state: 'disconnected', reason: 'detached' }, 'disconnected')
     },
     reconnect() {
       if (!latest || (latest.state !== 'disconnected' && latest.state !== 'paused')) return
-      clearTimeout(retry)
-      retry = undefined
-      const previous = owner
+      stopObservation()
       owner = new AbortController()
-      previous?.abort()
       void connect(owner.signal)
     },
   }

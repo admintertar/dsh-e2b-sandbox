@@ -28,6 +28,7 @@ export default defineConfig([
   {
     ...shared,
     entry: { client: 'src/client/index.ts' },
+    deps: { ...shared.deps, alwaysBundle: [/^@xterm[/]/] },
     platform: 'browser',
     format: 'cjs',
     // DSH evaluates a classic script and supplies React and its UI components via require.

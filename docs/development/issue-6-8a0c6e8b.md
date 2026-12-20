@@ -22,7 +22,7 @@
 | 5 | Host/Client Remote 有序字节、心跳、流关闭、重连和状态反馈，UI 覆盖全部状态 | 独立 PTY wire/remote/source/terminal | output frame 保持 sequence 和 Uint8Array 字节顺序，心跳不误当输出，取消/关闭收敛，客户端重连并显示状态 | 快照通道丢字节或去重错误，长流被 30 秒 manage 超时截断，断开无反馈 | wire/remote/client tests、Desktop UI | 未验证 |
 | 6 | 生产源码单文件不超过 400 行，测试文件不超过 600 行，保留现有 API | 新增独立模块，最小修改 runtime/index/client | 行数、typecheck、既有 #2/#5 命令和生命周期测试均通过 | PTY 字节塞入 PanelSnapshot，修改普通命令契约或超大文件 | wc -l、npm test、npm run build、dist 检查 | 未验证 |
 
-## 当前实现审计
+## 开发前基线审计
 
 ### 已实现
 
@@ -155,8 +155,11 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 ## 最新验证记录
 
 - 2026-12-20：拆分 watch 与 xterm surface，补 source disconnect、最后 observer 清理 lease、终端退出码传递和高频输出授权缓存；修复 reconnect lifecycle 时序用例。
-- 本机 PTY/Remote/lifecycle 专项 12 个文件、85 项通过；npm run typecheck、git diff --check 通过。
-- 生产源码最大 370 行，测试文件最大 496 行。Box 与 Desktop 验收仍待完成。
+- main2 对远端头 0ef08e7 完成 npm ci、PTY 专项 12 个文件 85 项、全量测试 17 个文件 129 项、typecheck 与 build，全部退出 0。构建更新四个受跟踪 dist 文件，尚需取回并对最终分支头复验。
+- 首轮产物审查发现客户端仍引用外部 xterm 包。客户端打包增加覆盖 @xterm 包及 CSS 子路径的 alwaysBundle 规则，最终 Box 构建将检查 JS/CSS 已内联。
+- 客户端补齐暂停后的显式重连、终态和退出码保留、旧 lease generation 回放拒绝、迟到 acquire/release 回复保护，以及输入 RPC 串行发送与失效队列取消。PTY source 专项 18 项通过。
+- 本机重新运行 PTY/Remote/lifecycle 专项 12 个文件、97 项通过，npm run typecheck 与 git diff --check 通过。
+- 生产源码最大 370 行，测试文件最大 496 行。最终 Box 复验、dist 无漂移与 Desktop 真实验收仍待完成。
 
 ## 交接结论
 
