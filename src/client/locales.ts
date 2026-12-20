@@ -13,6 +13,9 @@ export type E2bSettingsKey =
   | 'panel.manageFailed' | 'panel.manageDenied' | 'panel.manageRejected' | 'panel.manageOffline' | 'panel.busy' | 'panel.stale' | 'panel.pausing' | 'panel.destroying'
   | 'panel.pausedStorage' | 'panel.autoResumeHint' | 'panel.resumed'
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
+  | 'panel.files' | 'panel.fileBack' | 'panel.fileRefresh' | 'panel.fileDownload' | 'panel.fileDownloading' | 'panel.fileEmpty'
+  | 'panel.fileTarget' | 'panel.fileConflict' | 'panel.fileDownloaded' | 'panel.fileCancelled' | 'panel.fileUnavailable' | 'panel.fileSymlink'
+  | 'panel.noSelectedSandbox'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.renew' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
 
@@ -52,6 +55,12 @@ export const en: Record<E2bSettingsKey, string> = {
   'panel.stale': 'Sandbox selection has changed.', 'panel.pausing': 'Pausing…', 'panel.destroying': 'Destroying…',
   'panel.target': 'Target', 'panel.region': 'Region', 'panel.endAt': 'Expires',
   'panel.running': 'Running', 'panel.done': 'Completed', 'panel.failed': 'Failed', 'panel.canceled': 'Canceled',
+  'panel.files': 'Files', 'panel.fileBack': 'Up one directory', 'panel.fileRefresh': 'Refresh files',
+  'panel.fileDownload': 'Download to workspace', 'panel.fileDownloading': 'Downloading…', 'panel.fileEmpty': 'This directory is empty.',
+  'panel.fileTarget': 'Workspace target', 'panel.fileConflict': 'Target exists. Confirm replacing this exact version.',
+  'panel.fileDownloaded': 'Saved to the current workspace', 'panel.fileCancelled': 'Download canceled.',
+  'panel.fileUnavailable': 'Files are unavailable while the sandbox is paused or expired.', 'panel.fileSymlink': 'Symbolic link',
+  'panel.noSelectedSandbox': 'No sandbox is selected in this session.',
   'panel.duplicates': 'Duplicate files found', 'panel.create': 'Create sandbox',
   'panel.connect': 'Connect sandbox', 'panel.list': 'List sandboxes', 'panel.info': 'Check sandbox',
   'panel.pause': 'Pause sandbox', 'panel.resume': 'Resume sandbox', 'panel.renew': 'Renew sandbox', 'panel.destroy': 'Destroy sandbox',
@@ -97,6 +106,12 @@ export const zh: Record<E2bSettingsKey, string> = {
   'panel.stale': '当前沙箱已变更。', 'panel.pausing': '正在暂停…', 'panel.destroying': '正在销毁…',
   'panel.target': '操作目标', 'panel.region': '地域', 'panel.endAt': '到期时间',
   'panel.running': '运行中', 'panel.done': '已完成', 'panel.failed': '失败', 'panel.canceled': '已取消',
+  'panel.files': '文件', 'panel.fileBack': '上级目录', 'panel.fileRefresh': '刷新文件',
+  'panel.fileDownload': '下载到工作区', 'panel.fileDownloading': '正在下载…', 'panel.fileEmpty': '此目录为空。',
+  'panel.fileTarget': '工作区目标路径', 'panel.fileConflict': '目标已存在。确认覆盖当前版本。',
+  'panel.fileDownloaded': '已保存到当前工作区', 'panel.fileCancelled': '下载已取消。',
+  'panel.fileUnavailable': '沙箱暂停或过期时无法读取文件。', 'panel.fileSymlink': '符号链接',
+  'panel.noSelectedSandbox': '当前会话未选择沙箱。',
   'panel.duplicates': '发现重复文件', 'panel.create': '创建沙箱',
   'panel.connect': '连接沙箱', 'panel.list': '列出沙箱', 'panel.info': '查询沙箱',
   'panel.pause': '暂停沙箱', 'panel.resume': '恢复沙箱', 'panel.renew': '续期沙箱', 'panel.destroy': '销毁沙箱',

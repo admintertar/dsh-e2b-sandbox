@@ -6,6 +6,7 @@ import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
 import type { E2bSettingsKey } from './locales.ts'
 import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
+import { FilesPanel } from './files-panel.js'
 
 export { duration } from './panel-projection.js'
 
@@ -13,6 +14,8 @@ export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
+  browseFiles: PanelRemote['browseFiles']
+  downloadFile: PanelRemote['downloadFile']
 }
 
 type StatusProps = PropsRuntime<'conversation.session.panel.activity.item.status'> & InjectFace<PanelFace>
@@ -25,7 +28,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, browseFiles, downloadFile, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -36,7 +39,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
     const timer = setInterval(() => tick(value => value + 1), 1000)
     return () => clearInterval(timer)
   }, [ticking])
-  if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null
+  if (!frame || frame.sessionId !== panelSessionId) return null
+  if (!sandbox) return <div role="status" style={{ padding: '4px 6px 8px 30px' }}>{t('panel.noSelectedSandbox')}</div>
   const now = Date.now()
   const selectionId = sandbox.selectionId
   const current = frame.activities.filter(item => item.status === 'running' && item.sandboxId === sandbox.sandboxId)
@@ -85,6 +89,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, t }: ContentP
         <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
           run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
       )}
+      {selectionId && <FilesPanel key={selectionId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
+        selectionId={selectionId} state={sandbox.state} t={t} browse={browseFiles} download={downloadFile} />}
     </div>
   )
 }

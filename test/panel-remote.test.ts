@@ -13,6 +13,7 @@ import { panelDescriptor, panelDescriptors, type PanelRemote } from '../src/pane
 describe('session-authorized E2B panel stream', () => {
   it('registers a stream with a session reader and disposes it with the service', async () => {
     const ctx = new Context()
+    ctx.provide('agents', { get: () => undefined } as never)
     const panel = new PanelState()
     const registry = ctx.plugin(TypertRegistry)
     await registry

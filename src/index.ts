@@ -5,6 +5,7 @@ import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import type { ToolsService } from '@deepseek-ai/dsh-tools'
 import type { FileSystem } from '@deepseek-ai/dsh-fs'
 import type { WorkingDirectoryService } from '@deepseek-ai/dsh-working-directory'
+import type { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-settings'
 import { SandboxRuntime } from './runtime.js'
 import { registerTools } from './tools.js'
@@ -18,7 +19,7 @@ export { Config, readConfig, validateConfig, type ResolvedConfig } from './confi
 export const name = PLUGIN_ID
 
 /** Host services used for settings, tools, credentials, and workspace access. */
-export const inject = ['tools', 'settings', 'credentials', 'workingDirectory', 'fs']
+export const inject = ['tools', 'settings', 'credentials', 'workingDirectory', 'fs', 'agents']
 
 /**
  * Install the Host runtime and Agent tools.
@@ -43,6 +44,7 @@ declare module '@deepseek-ai/cordis' {
     credentials: CredentialProvider
     fs: FileSystem
     workingDirectory: WorkingDirectoryService
+    agents: AgentRegistry
   }
 }
 

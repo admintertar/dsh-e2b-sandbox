@@ -1,6 +1,7 @@
 /** Shared Remote descriptor. Both bundles use the same endpoint and cancellation contract. */
 import type { InvocationDescriptor, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { PanelSnapshot } from './panel.js'
+import type { FileBrowseResult, FileDownloadResult } from './files/types.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 export const panelService = 'e2bSandboxPanel'
@@ -9,6 +10,8 @@ export type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejec
 export interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
+  browseFiles(sessionId: string, sandboxId: string, selectionId: string, path: string, signal: AbortSignal): Promise<RemoteResult<FileBrowseResult>>
+  downloadFile(sessionId: string, sandboxId: string, selectionId: string, path: string, destinationPath: string, overwriteVersion: string | undefined, signal: AbortSignal): Promise<RemoteResult<FileDownloadResult>>
 }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
@@ -31,6 +34,51 @@ function timeout(value: unknown): number {
   if (value === undefined) return 0
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new TypeError('Invalid E2B lifecycle timeout')
   return value
+}
+
+function relativePath(value: unknown): string {
+  if (typeof value !== 'string' || value.includes('\0') || value.includes('\\') || value.startsWith('/')) {
+    throw new TypeError('Invalid E2B workspace-relative path')
+  }
+  return value
+}
+
+function optionalVersion(value: unknown): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || !value) throw new TypeError('Invalid local workspace version')
+  return value
+}
+
+function fileBrowseResult(value: unknown): FileBrowseResult {
+  const result = value as FileBrowseResult
+  if (!result || !['ok', 'error', 'stale'].includes(result.status) || typeof result.path !== 'string' || !Array.isArray(result.entries)) {
+    throw new TypeError('Invalid E2B file browse result')
+  }
+  for (const item of result.entries) {
+    if (!item || typeof item.name !== 'string' || typeof item.path !== 'string'
+      || !['file', 'directory', 'symlink', 'other'].includes(item.kind)
+      || !Number.isSafeInteger(item.size) || item.size < 0 || !Number.isSafeInteger(item.mode)
+      || typeof item.permissions !== 'string' || item.modifiedAt !== undefined && typeof item.modifiedAt !== 'string') {
+      throw new TypeError('Invalid E2B file entry')
+    }
+  }
+  if (result.error !== undefined && typeof result.error !== 'string') throw new TypeError('Invalid E2B file error')
+  return result
+}
+
+function fileDownloadResult(value: unknown): FileDownloadResult {
+  const result = value as FileDownloadResult
+  if (!result || !['downloaded', 'conflict', 'failed', 'cancelled', 'stale'].includes(result.status) || typeof result.sourcePath !== 'string') {
+    throw new TypeError('Invalid E2B file download result')
+  }
+  if (result.targetPath !== undefined && typeof result.targetPath !== 'string'
+    || result.bytes !== undefined && (!Number.isSafeInteger(result.bytes) || result.bytes < 0)
+    || result.files !== undefined && (!Number.isSafeInteger(result.files) || result.files < 0)
+    || result.overwriteVersion !== undefined && typeof result.overwriteVersion !== 'string'
+    || result.message !== undefined && typeof result.message !== 'string') {
+    throw new TypeError('Invalid E2B file download result fields')
+  }
+  return result
 }
 
 function panelResult(value: unknown): PanelResult {
@@ -78,4 +126,27 @@ export const manageDescriptor: InvocationDescriptor = {
   result: { mode: 'strict', typeSymbol: 'PanelResult', create: () => ({ parse: panelResult }), decode: panelResult },
 }
 
-export const panelDescriptors = [panelDescriptor, manageDescriptor]
+export const browseFilesDescriptor: InvocationDescriptor = {
+  id: PLUGIN_ID + '#e2bSandboxPanel/browseFiles', service: panelService, namespace: panelService,
+  method: 'browseFiles', invocation: { kind: 'direct' },
+  parameters: [
+    parameter('sessionId', 'SessionId'), parameter('sandboxId', 'string'), parameter('selectionId', 'string'),
+    parameter('path', 'string', relativePath),
+  ],
+  cancellation: { parameter: 'signal' },
+  result: { mode: 'strict', typeSymbol: 'FileBrowseResult', create: () => ({ parse: fileBrowseResult }), decode: fileBrowseResult },
+}
+
+export const downloadFileDescriptor: InvocationDescriptor = {
+  id: PLUGIN_ID + '#e2bSandboxPanel/downloadFile', service: panelService, namespace: panelService,
+  method: 'downloadFile', invocation: { kind: 'direct' },
+  parameters: [
+    parameter('sessionId', 'SessionId'), parameter('sandboxId', 'string'), parameter('selectionId', 'string'),
+    parameter('path', 'string', relativePath), parameter('destinationPath', 'string', relativePath),
+    parameter('overwriteVersion', 'string', optionalVersion, true),
+  ],
+  cancellation: { parameter: 'signal' },
+  result: { mode: 'strict', typeSymbol: 'FileDownloadResult', create: () => ({ parse: fileDownloadResult }), decode: fileDownloadResult },
+}
+
+export const panelDescriptors = [panelDescriptor, manageDescriptor, browseFilesDescriptor, downloadFileDescriptor]
