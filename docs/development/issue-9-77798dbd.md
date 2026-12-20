@@ -2,11 +2,11 @@
 
 - 任务码  `77798dbd`
 - 基线  `origin/main` `81b4d5662a254758494ddf4658f8e91de4ebccd5`
-- 最新主线同步  `origin/main` `23dd80db918f9462ee0f16ebf4dc624b558d9f76`，PR #31 仅调整 issue-development、issue-orchestrator 和 issue-watchdog 流程技能
+- 最新主线同步审计  `origin/main` `e8778778026f90f10ec5cefbb2028f720ad9852a`，已包含 PR #32（#12）和 PR #33（#5）
 - 分支  `codex/issue-9-77798dbd`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-9-77798dbd`
 - 执行会话  `执行会话 #9 · 大文件上传 · 77798dbd`
-- 文档状态  返修代码本机局部测试通过，当前按调度恢复 running。已同步 origin/main 23dd80d 的流程技能变更且无应用源码重叠，准备由 Box 对远端分支完整复验，再沿原 FIFO 补测取消和真实 UI。[首轮验收证据](https://github.com/admintertar/dsh-e2b-sandbox/issues/9#issuecomment-7879944589)
+- 文档状态  本轮恢复原分支，dispatch 已恢复 running。PR #25 与最新 origin/main 的三方预演发现 panel-details.tsx、dist/client.js、dist/client.d.ts 冲突。上轮 Box 代码验证 SHA 为 05844f11932dbb2ebe7c913bda71783a3d1aa29d，e71147d 是后续文档记录提交。[首轮验收证据](https://github.com/admintertar/dsh-e2b-sandbox/issues/9#issuecomment-7879944589)
 
 ## 需求目标
 
@@ -21,11 +21,11 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 | 1 | 支持不同文件大小并逐字节一致 | `e2b_upload_workspace` 新文件上传 | 小文件、32 MiB-1 byte、32 MiB、40 MiB、64 MiB 到目标文件的 bytes 完全相同，每次发送不超过 8 MiB | 内容不一致、越过任一限制或单块触发请求体上限 | 深圳实测 37 B、32 MiB 减 1 B、32、40、64 MiB 逐字节一致，专项核对块大小 | 通过 |
 | 2 | 超出插件单文件限制时拒绝 | 工作区扫描入口 | 64 MiB + 1 byte 在任何远端文件写入前返回清晰错误 | 开始远端写入或替换目标 | 深圳实测扫描拒绝，专项验证零写入 | 通过 |
 | 3 | 新增和确认覆盖共用传输策略 | 初次上传与 `overwrite_scan_id` 确认入口 | 两种路径均调用同一暂存、分块、组装、哈希校验和替换流程 | 覆盖路径直接整块写或绕过检查 | 深圳实测 40 MiB 新增和确认覆盖，专项核对共用分块路径 | 通过 |
-| 4 | 中断、失败及取消不破坏原目标 | 每文件分块/组装/验证/替换生命周期 | 替换前失败保留原文件，临时对象清理，结果含确认字节和部分文件结果 | 临时文件残留未报告、原目标变更或已完成文件被误报 | 自动化验证失败及取消清理。两次真实停止晚于覆盖结束 | 未验证 |
+| 4 | 中断、失败及取消不破坏原目标 | 每文件分块/组装/验证/替换生命周期 | 替换前失败保留原文件，临时对象清理，结果含确认字节和部分文件结果 | 临时文件残留未报告、原目标变更或已完成文件被误报 | 既有自动化覆盖块间 abort、第二块写失败、校验失败、清理及先完成文件；前轮真实 Stop 未命中。本轮准备真实 DSH 一次性暂存块校验失败用例 | 自动化通过，真实受控失败待验 |
 | 5 | 重试重新校验冲突 | 新调用及覆盖确认入口 | 失败后旧确认不可重放；新扫描比较本地清单和远端目标指纹，目标变化时拒绝写入 | 使用旧确认覆盖变化的目标 | 深圳实测旧确认及重放被拒，重扫后仅替换指定文件 | 通过 |
 | 6 | 保留工作区限制与安全保护 | `collectFiles` 和现有确认流程 | 总量 256 MiB、10,000 文件、敏感名称过滤、链接/越界防护和显式覆盖确认仍有效 | 任何限制或确认可绕过 | 深圳实测 256 MiB 加 1 B 被拒、敏感文件过滤及覆盖保护，10,000 文件上限沿用扫描检查，未直接测文件数边界 | 通过 |
 | 7 | 说明双重容量限制 | 英文/中文 README 和需求文档 | 说明每次请求的安全分块大小与每文件 64 MiB、工作区 256 MiB 限制分别作用 | 把分块限制误表述为单文件上限，或遗漏既有上限 | 双语 README 和需求文档已核对 | 通过 |
-| 8 | 运行中进度和失败展示 | 会话面板 → E2B 沙箱 → 当前操作 | 分块确认后推进字节，组装、校验、部分失败和取消各有反馈 | 只显示耗时或把部分失败显示为成功 | 首轮 UI 只显示操作和耗时；返修候选已通过客户端面板专项，Desktop 尚未复验 | 未验证 |
+| 8 | 运行中进度和失败展示 | 会话面板 → E2B 沙箱 → 当前操作 | 展示确认字节与阶段，或准确的失败终态和已完成项 | 只显示耗时或把部分失败显示为成功 | 客户端专项覆盖运行进度和失败终态；前轮 Desktop 未捕获字段。本轮在真实 DSH 失败调用期间展开详情并检查最终摘要 | 自动化通过，真实面板待验 |
 
 ## 基线实现审计
 
@@ -117,10 +117,14 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 - 面板双语详情显示当前阶段、文件和累计确认字节、完成数，以及失败、取消和清理失败的终态计数。迟到的停止请求保留实际完成状态。失败和取消摘要保留 30 秒，selection generation 切换仍沿用面板删除旧活动的既有行为。
 - 本地上传、PanelState、Panel Remote 和客户端面板专项共 4 个测试文件、60 项通过。tsc --noEmit -p tsconfig.json 与 git diff --check 通过。未运行全量测试或构建。
 - 原候选在本地上传、PanelState、Panel Remote、客户端面板 4 个专项文件 60/60 通过，typecheck 和 diff check 通过。合入 origin/main 23dd80d 的 PR #31 仅改 3 个 issue-* skill 文件，没有触及应用代码、测试和 dist。
+- 既有故障注入已能复现第二块写入失败、首块成功后的 AbortSignal、先完成文件再取消、verify 阶段 assembled hash 不匹配、清理失败及重新扫描后重试，位置见 test/tools.upload.test.ts 第 207–390 行。
+- DSH 实机前轮三次点击 Stop 时工具仍完整返回成功，不能据此认定取消已送达。依赖锁中的 DSH tool dispatcher 在工具 Promise 完成后再检查 abort signal，进度 Remote 使用最新快照，短暂阶段可能被下一帧合并。
 
 ## 修改范围
 
 ### 纳入本任务
+
+- 同步最新主线时保留 #12 的无沙箱选择器及 #5 的后台任务入口和 Remote 注入，不让上传详情合并覆盖这两项功能。
 
 - 返修覆盖 src/tools/tracking.ts、src/panel.ts、src/panel-types.ts、src/client/ 中的面板投影、详情和中英文文案，以及上传与面板专项测试。沿用现有上传工具、DSH 停止入口和会话授权。
 
@@ -134,12 +138,16 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 
 ### 共享入口接线
 
+- 合并主线后人工解决 src/client/panel-details.tsx 冲突，保留上传运行/终态摘要、无沙箱选择器、TaskMenu 及其注入。dist/client.js 和 dist/client.d.ts 由 Box 构建生成，不人工拼接。
+
 - 复用 `uploadWorkspace` 当前的 sandbox 写锁和 `collectFiles` 扫描清单。新增和确认覆盖的文件只传入同一单文件上传函数，避免两套分块与恢复策略。
 - 每个文件写入随机、不可碰撞的远端暂存块。每次 SDK 写请求最多 8 MiB 文件数据，为 32 MiB 请求体封装留余量。沙箱内使用带安全引用的 `cat` 在目标目录生成同目录临时文件，Host 流式回读验证文件长度和 SHA-256，再用同目录 `mv -f` 原子替换正式路径。替换前重新检查源工作区状态和远端目标指纹。
 - 对每文件记录临时空间、成功确认的分块字节、最终是否替换、错误阶段和清理结果。已替换文件保留为成功，失败文件与后续部分结果用现有工具结果结构返回；取消时先尝试不受已取消 signal 约束的短时清理，再返回已完成与部分字节状态。
 - 避免在日志、工具输出和文件名之外暴露会话路径、凭据或临时 token。临时名使用随机标识，不从用户文件名拼接 shell 命令。
 
 ### 明确排除
+
+- 不添加生产环境故障开关。真实 DSH 受控故障仅运行一次沙箱端 watcher，限定唯一目标目录的第一个 8 MiB 上传临时块，写完后改动首字节并退出，使既有完整性校验在 verify 阶段失败。watcher 有短超时、单次触发，标记位于工作区之外。
 
 - 修改其他供应商策略、总量和文件数限制、凭据、全局文件工具权限或其他 Issue 的模块。
 - 扩展到压力测试、额外操作系统/服务商矩阵或对 Aliyun API 之外的网络上传方案。
@@ -212,9 +220,16 @@ Agent 工具：e2b_upload_workspace
 | Box 复验 | 包含 #4 合入主线后的专属分支头 | Box 从 GitHub 获取最新分支头，运行 `npm ci`、上传专项、全量测试和 build/typecheck，比较产物 | 上传专项 30 项、全量 96 项、typecheck/build 通过，跟踪产物不漂移 | main2 已在 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 通过；后续仅文档记录提交未重复验证 |
 | 返修专项 | 新增及覆盖应答、停止、清理失败、部分成功及迟到的取消 | 上传工具、PanelState 和客户端面板专项 | 确认字节随应答增长，清理完再显示取消，部分失败有准确状态，旧快照隔离 | 本机 60/60 通过；main3 对候选 `457a4b56c2a49a46cd056d650736b1dc5126ae10` 的 Box 专项 60/60 通过 |
 | 返修 Box | 最新专属分支 | npm ci、上传与面板专项、npm test、npm run build（含 typecheck）、dist 核对 | 取回并核对变更产物，推送后复验无漂移 | main3 最终 SHA `05844f11932dbb2ebe7c913bda71783a3d1aa29d` 的专项 60/60、全量 102/102、build/typecheck 通过；四个 dist 摘要与提交一致，工作树干净 |
-| Desktop 复验 | 已验证安装包、真实 Agent、会话面板和 DSH 停止 | 原执行会话重新排 FIFO，限时 30 分钟，传输中停止一次，检查远端原文件、临时清单及面板 | 复用首轮有效证据，按三项目标记录结论并释放。停止未命中则记未验证 | Box 通过后申请 |
+| 快速检查 | 精确故障点映射到结果阶段 | 既有上传专项 | 第二块 write 失败对应 chunks；块间 AbortSignal 对应 cancelled；assembled hash 不匹配对应 verify；清理故障单独报告 cleanup | 本机轻量测试 |
+| 真实 DSH 受控故障 | 两个已有冲突按指定顺序确认，小文件先完成，大文件首块一次性完整性失败 | 真实 Agent 扫描、确认、上传；沙箱 watcher 只操作唯一测试目录和临时首块，面板详情事先展开 | 返回 partial、已完成路径、失败阶段和确认字节；旧 sentinel 不变、无本次临时项；重扫生成新 scan_id 并重新发现冲突。记录为受控校验失败，不称为 Stop 取消 | Desktop 获 FIFO 后执行 |
+| 真实面板 | 一次受控失败调用的进行中字段或终态摘要 | 会话面板 → E2B 沙箱 → 当前操作 | 确认字节/阶段可见，或终态准确显示失败阶段、已完成和失败计数；无需逐帧截图 | Desktop 获 FIFO 后随同一调用检查 |
+| Desktop 复验 | 已验证安装包、真实 Agent、面板与受控传输故障 | 调度给新验证码入 FIFO，只有收到调度明确唤醒后执行。受控范围限定唯一临时沙箱与一个目标首块 | 目标一沿用首轮边界字节证据。目标二区分真实 Stop 取消和受控 verify 失败，并核对旧文件、已完成路径、清理和重扫。目标三检查确认字节与阶段或准确失败终态 | Box 通过并由调度入 FIFO 后 |
 
 ## 云沙箱验证计划
+
+- 最新复验基线为 origin/main e8778778026f90f10ec5cefbb2028f720ad9852a，已含 PR #32/#12 与 PR #33/#5。PR #25 现需把该提交纳入专属分支。
+- merge-tree 预演定位三个冲突：src/client/panel-details.tsx、dist/client.js、dist/client.d.ts。面板详情保留 #12 selector、#5 TaskMenu 和 #9 上传摘要。dist 客户端文件由 Box build 重生成。
+- 纳入最新主线后，Box 从 GitHub fetch 专属分支最新头，在 /workspace/e2b/9-77798dbd 运行 npm ci、上传/PanelState/Panel Remote/客户端专项、npm test、npm run build（含 typecheck），核对 tracked dist。若取回产物并提交，再让 Box 对最终 SHA 重跑全部命令及 dist 核对。只有最终 SHA 通过后才通知调度安排新的 Desktop FIFO 项。
 
 - 用途为依赖安装、专项及全量测试、类型检查、build 和追踪产物核对，目标约 10–20 分钟。最新返修轮由调度将 main3 分配到 #15，并通过 `sandbox.py start/check` 回读。
 - 任务目录 `/workspace/e2b/9-77798dbd`。Box 从 GitHub fetch `codex/issue-9-77798dbd` 并先后 checkout 候选 `b57a345a99d1187edd446bb46187ef0075ac2f65` 和修订候选 `dc996a8b22a2c2610dd251f661a56fd4608111c3`。
@@ -227,6 +242,11 @@ Agent 工具：e2b_upload_workspace
 - 验证结束后停止进程、清理本轮临时传输文件、按 #15 release 并回读空闲。draft PR 前记录 Box 别名、最终验证 SHA、命令结果和产物核对结论。
 
 ## 风险和未验证项
+
+- 更正前轮 Box 记录：代码通过 SHA 为 05844f11932dbb2ebe7c913bda71783a3d1aa29d；e71147d6ac62c2640da9b2ca4ae02c0d17ea6e69 是后续纯文档提交，没有源码、测试或 dist 变化。本轮主线合并会改变源码及客户端 dist，需要重新 Box 验证。
+- FIFO 项 9fc465f6e959c204 / v77798dbdr2 已 inconclusive 释放。三次真实 64 MiB 覆盖成功，停止信号何时到达未知，不能判定为取消通过或失败。返修后需要新 cycle 和新验证码，执行会话等待调度唤醒。
+- 受控 watcher 只证明真实上传过程中的暂存块校验失败、原子目标保护、部分结果、确认字节、临时清理和重扫。它不证明 DSH Stop AbortSignal 已到达。既有自动化精确覆盖 test/tools.upload.test.ts 中 afterWrite abort、第二块 write 失败、前一文件成功后下一文件取消、清理失败及 verify 失败。
+- 本次三方预演只发现 src/client/panel-details.tsx、dist/client.js 和 dist/client.d.ts 三个冲突。客户端源文件须保留 #12/#5 新功能及 #9 上传进度/终态，两份 dist 等 Box 构建生成。
 
 - main3 上返修最终 SHA `05844f11932dbb2ebe7c913bda71783a3d1aa29d` 的专项、全量测试、build/typecheck 和 dist 不漂移核对已通过。本轮 Desktop FIFO 项 `9fc465f6e959c204`（`v77798dbdr2`）在 30 分钟预算到达后以 inconclusive 结案。目标一沿用首轮边界字节证据并通过。目标二未验证真实取消、旧目标保留、临时清理和部分结果，本轮三次 64 MiB 覆盖调用均完整成功返回 `confirmed_bytes=67108864`、`failed_files=[]`，停止点击未命中请求窗口。冲突重扫每次产生新 `scan_id` 并再次发现冲突。目标三沿用首轮总量、敏感文件和双限制文档证据，但本轮 DSH 面板未捕获实时确认字节、组装或校验阶段反馈，故 UI 目标未验证。Agent 轮次已完成且输入区空闲。销毁调用返回 `no sandbox is selected`，随后同一沙箱查询返回 `not found`，当前无可见沙箱实例；本地验收目录及 tarball 已移除。
 - sandbox selection generation 切换仍按现有 PanelState 规则删除旧沙箱活动。停止或进度更新后若同时切换选择，面板不保留旧沙箱摘要。该行为不纳入本轮返修。
@@ -259,6 +279,8 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | main3 返修候选 Box 检查 | 从 GitHub fetch 并 checkout 分支头 `457a4b56c2a49a46cd056d650736b1dc5126ae10` | `npm ci`、上传与面板专项 60/60、全量 102/102、`npm run build`（含 typecheck）通过；单独重跑 build 成功。四个 dist 产物已取回，SHA-256 与 Box 构建一致 | 提交 dist 与本轮验证记录，然后在 main3 fetch 最新 SHA 重跑全部检查并核对 dist 不漂移 |
 | 2026-12-20 | main3 最终 SHA 复验 | fetch 并精确 checkout `05844f11932dbb2ebe7c913bda71783a3d1aa29d`，tree `d7915afc3119d77a310d6224340f6af566b6cdbe` | `npm ci` 成功；上传与面板专项 60/60、`npm test` 8 个文件 102/102、`npm run build`（含 typecheck）通过；四个 dist SHA 与提交一致，工作树干净。main3 已 release 并回读空闲 | 同步 Issue 与 PR 进度，等待调度登记新的 Desktop FIFO 项 |
 | 2026-12-20 | Desktop 返修复验 | 原执行会话在 FIFO 项 `9fc465f6e959c204` / 验证码 `v77798dbdr2` 上使用已验证分支包，30 分钟预算到达后停止新增操作 | 目标一通过，沿用首轮 37 B、32 MiB−1 B、32 MiB、40 MiB、64 MiB 逐字节证据及 64 MiB+1 B 拒绝证据。目标二未验证，冲突重扫生成新 `scan_id`，64 MiB 覆盖确认三次完整返回 67,108,864 B 且无失败，三次停止窗口均未产生取消/部分结果；目标三未验证，本轮面板未显示确认字节和组装/校验进度。Agent 已完成，沙箱查询 not found，本机测试目录及 tarball 不存在 | 发布验收评论，以 `inconclusive --desktop-released` 释放 FIFO 并同步 #15 / dispatch；PR 继续保持 draft |
+| 2026-12-20 | 原分支恢复与上游审计 | dispatch 恢复 running；fetch 最新 main e8778778026f90f10ec5cefbb2028f720ad9852a，检查 Issue、#15、PR #25 和最新合入的 #32/#33 | 当前分支 6fd9fe968efe38e7c36d4452b81c20eacc35afe1，merge-base 23dd80db918f9462ee0f16ebf4dc624b558d9f76；PR #25 为 DIRTY。预演三个冲突为 panel-details.tsx 和两份 client dist。更正 Box 代码 SHA 05844f1，e71147d 是文档 | 推送开发计划后在原分支纳入最新主线并解决冲突 |
+| 2026-12-20 | 可重复故障准备 | 将一次真实 DSH 受控完整性失败与 Stop 取消分开记录，复用既有自动化 fault injection | watcher 单次改动唯一大文件首个暂存块，目标为 verify partial、旧 sentinel 保持、暂存清理、先前完成路径与新 scan ID。Box 复验最终主线同步 SHA，Desktop 等新 FIFO 验证码和明确唤醒 | 更新开发文档、同步 Issue 状态后合并 main |
 
 ## 交接结论
 
@@ -266,4 +288,4 @@ Agent 工具：e2b_upload_workspace
 - 首轮 Box main2 上传专项 30/30、全量 96/96、build/typecheck 通过，四份追踪产物无漂移，已释放。
 - 最终 SHA `05844f11932dbb2ebe7c913bda71783a3d1aa29d` 在 main3 通过上传与面板专项 60/60、全量 102/102、build/typecheck 和 dist 不漂移核对。main3 已释放。
 - Desktop 返修复验 `v77798dbdr2` 已按时限结案为 inconclusive，目标一通过，目标二和三未验证。Desktop 测试进程已结束，沙箱查询不存在，本轮临时安装目录与 tarball 已移除。
-- Issue #9 保持待验收，PR #25 保持 OPEN/DRAFT。本轮没有代码、测试或 dist 变化，调度需据真实取消与面板阶段证据缺口决定后续是否安排新的最小验收。
+- Issue #9 已恢复开发，PR #25 保持 OPEN/DRAFT。下一步推送本文档后纳入最新 main、解决客户端冲突、完成快速检查并申请 Box。Box 通过后通知调度入队，收到唤醒后再启动 Desktop。
