@@ -18,8 +18,8 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function parseLogs(body: unknown, collection: SlsCollection, credentials: ManagementCredentials, query: LogsQuery): SandboxLog[] {
-  if (!record(body) || !Array.isArray(body.data) || body.data.length > limit) throw new Error('Invalid SLS response')
-  return body.data.flatMap((entry: unknown) => {
+  if (!Array.isArray(body) || body.length > limit) throw new Error('Invalid SLS response')
+  return body.flatMap((entry: unknown) => {
     if (!record(entry) || entry[collection.sandboxIdField] !== query.sandboxId
       || identityFields.some(field => entry[field] !== undefined && entry[field] !== query.sandboxId)
       || typeof entry.message !== 'string'
@@ -75,7 +75,7 @@ export async function queryAliyunLogs(
       throw new Error('SLS request failed')
     }
     const logs = parseLogs(body, collection, credentials, query)
-    const truncated = (body as { data: unknown[] }).data.length >= limit || response.headers.get('x-log-progress') !== 'Complete'
+    const truncated = (body as unknown[]).length >= limit || response.headers.get('x-log-progress') !== 'Complete'
     return {
       ...base, status: logs.length ? 'ready' : 'empty', logs, truncated,
       ...(!logs.length ? { message: truncated ? '已返回部分中没有匹配日志，查询结果尚不完整。' : '此区间和关键词没有匹配的沙箱日志。' } : {}),

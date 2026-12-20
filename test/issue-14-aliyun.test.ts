@@ -100,10 +100,10 @@ it('separates usage permission denial from a valid empty Team response', async (
 })
 
 it('SLS uses an indexed sandbox filter, clips exact time, filters keywords and redacts credentials', async () => {
-  const request = respond({ data: [
+  const request = respond([
     log({ message: 'build ' + credentials.accessKeySecret }),
     log({ message: 'unrelated' }), log({ __time__: range.end / 1000, message: 'build outside' }),
-  ] }, 200, { 'x-log-progress': 'Complete' })
+  ], 200, { 'x-log-progress': 'Complete' })
   const result = await queryAliyunLogs(collection, credentials, { ...logQuery(), keyword: 'build' })
   expect(result).toMatchObject({ status: 'ready', truncated: false, logs: [{ message: 'build [REDACTED]' }] })
   const [input, init] = request.mock.calls[0]
@@ -122,7 +122,7 @@ it.each([
   { __time__: range.start / 1000, instanceID: 'sb-current', message: 'untrusted' },
   log({ __time__: 'invalid' }),
 ])('rejects the entire SLS response when association or timestamp is invalid', async entry => {
-  respond({ data: [log(), entry] }, 200, { 'x-log-progress': 'Complete' })
+  respond([log(), entry], 200, { 'x-log-progress': 'Complete' })
   await expect(queryAliyunLogs(collection, credentials, logQuery())).resolves.toMatchObject({ status: 'failed', logs: [] })
 })
 
@@ -130,14 +130,14 @@ it.each([
   ['missing project', 404, { errorCode: 'ProjectNotExist' }, 'not-configured'],
   ['missing logstore', 404, { errorCode: 'LogStoreNotExist' }, 'not-configured'],
   ['no index', 400, { errorCode: 'IndexConfigNotExist' }, 'not-configured'],
-  ['denied', 403, {}, 'permission-denied'], ['no records', 200, { data: [] }, 'empty'],
+  ['denied', 403, {}, 'permission-denied'], ['no records', 200, [], 'empty'],
 ] as const)('reports SLS %s distinctly', async (_name, status, body, expected) => {
   respond(body, status, { 'x-log-progress': 'Complete' })
   await expect(queryAliyunLogs(collection, credentials, logQuery())).resolves.toMatchObject({ status: expected, logs: [] })
 })
 
 it('marks incomplete SLS searches explicitly even when no returned log matches', async () => {
-  respond({ data: [] }, 200, { 'x-log-progress': 'Incomplete' })
+  respond([], 200, { 'x-log-progress': 'Incomplete' })
   await expect(queryAliyunLogs(collection, credentials, logQuery()))
     .resolves.toMatchObject({ status: 'empty', truncated: true, message: expect.stringContaining('不完整') })
 })
