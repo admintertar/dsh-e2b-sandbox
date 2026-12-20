@@ -220,6 +220,7 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | main1 同步主线后 Box 复验 | main1 对源码合并头 `98cd60d0e46a1f38fd7573c16b2eec7e2238f1ce` 和含 Box 产物的最终头 `601e6cd3870bdb7ff3266057a9775dbf9cc1fa2d` 分别重跑检查 | 两次均专项 8 文件 69 项、全量 18 文件 166 项、typecheck/build 通过；最终 dist 无漂移、clean，main1 已按 #15 释放 | 更新 Box 证据和 FIFO 测试提交，保留 cycle 3 验收码和队列位置 |
 | 2026-12-20 | main1 释放及 Desktop FIFO 队首复核 | 回读 #15 和 verification.py，沿用 cycle 3 `v9f367ffa` | 三台 Box 按 #15 回填空闲；Desktop active 为空，#5 已为 FIFO 队首，后续为 #10、#6、#11、#2 | 推送本文档后以原验证码刷新同一队列项，再次核对队首并由本执行会话启动验收 |
 | 2026-12-20 | Desktop FIFO cycle 3 通过 | 沿用 cycle 2 的前三项真实 Agent 证据，补验 HTTP 服务端口停止、其它任务状态和任务面板 UI；确认销毁临时沙箱 | [cycle 3 验收评论](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886666690)，verification.py pass 逐项目标记录通过。功能检查与沙箱清理在 12:25:27 UTC 前完成，状态回填于 12:26:46 UTC | 更新文档、推送并创建 draft PR |
+| 2026-12-20 | draft PR 交接 | 推送验收矩阵和 cycle 3 证据文档，创建面向 main 的 draft PR #33 | [PR #33](https://github.com/admintertar/dsh-e2b-sandbox/pull/33)；本提交仅修改开发文档，不改变 Box 验证代码与 dist | 等待合并会话接手审查与集成 |
 
 ## Box 验证结果（端口清理返修）
 
@@ -263,4 +264,4 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 
 - Issue #5 四项目标均通过，逐项证据见上表、[cycle 2 真实会话结果](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7883409340)、[最终 Box 与产物回读](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886541940) 和 [cycle 3 Desktop 验收](https://github.com/admintertar/dsh-e2b-sandbox/issues/5#issuecomment-7886666690)。
 - main1 对同步 PR #32 后的最终代码/dist 分支头完成 Issue #5 专项 69/69、完整测试 166/166、typecheck/build、dist 无漂移复验。cycle 3 安装包与 Box 核对一致，验收结束后 Desktop FIFO 名额已释放。
-- 本轮仅在验收结束后更新本开发文档。下一步推送该文档并创建面向 main 的 draft PR，交合并会话处理集成。
+- 验收后仅更新本开发文档并推送，已创建面向 main 的 [draft PR #33](https://github.com/admintertar/dsh-e2b-sandbox/pull/33)，等待合并会话审查和集成。文档更新没有改变已通过 Box 验证的源码、测试或 dist。
