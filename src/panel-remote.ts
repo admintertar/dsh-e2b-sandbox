@@ -11,6 +11,7 @@ import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
 import { listSandboxDirectory } from './files/browse.js'
 import { downloadSandboxEntry } from './files/download.js'
+import { fileError } from './files/errors.js'
 import type { FileBrowseResult, FileDownloadResult } from './files/types.js'
 
 type PanelRuntime = Pick<SandboxRuntime, 'panel' | 'manage'>
@@ -112,7 +113,7 @@ class PanelController extends TypertRemoteService {
     }
     if (!this.runtime.withSelected) return { error: 'sandbox file service is unavailable' } as const
     try {
-      const sandbox = await this.runtime.withSelected(agent, signal, selected => selected)
+      const sandbox = await this.runtime.withSelected(agent, signal, async selected => selected)
       if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
         || this.runtime.panel.snapshot(sessionKey).sandbox?.selectionId !== selectionId) {
         return { error: 'sandbox selection changed; refresh the file panel' } as const
@@ -134,18 +135,6 @@ class PanelController extends TypertRemoteService {
     try { return await this.runtime.selected(agent, signal) === sandbox }
     catch { return false }
   }
-}
-
-function fileError(error: unknown): string {
-  const value = error as { code?: unknown; name?: unknown } | null
-  const code = String(value?.code ?? '').toLowerCase()
-  const name = String(value?.name ?? '').toLowerCase()
-  if (/enoent|not_found|notfound/u.test(code + name)) return 'path does not exist in the sandbox'
-  if (/eacces|eperm|permission|access_denied/u.test(code + name)) return 'permission denied while reading the sandbox path'
-  if (/timeout|expired|sandbox.?not.?found/u.test(code + name)) return 'sandbox is paused, expired, or unavailable'
-  if (error instanceof Error && /symbolic|symlink|unsafe|traversal|escape/u.test(error.message)) return error.message
-  if (error instanceof Error && /workspace|destination/u.test(error.message)) return error.message
-  return 'file operation failed; retry after checking the sandbox and workspace'
 }
 
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */

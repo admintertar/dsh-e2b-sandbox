@@ -40,6 +40,9 @@ function relativePath(value: unknown): string {
   if (typeof value !== 'string' || value.includes('\0') || value.includes('\\') || value.startsWith('/')) {
     throw new TypeError('Invalid E2B workspace-relative path')
   }
+  if (value !== '' && value.split('/').some(part => !part || part === '.' || part === '..')) {
+    throw new TypeError('Invalid E2B workspace-relative path segments')
+  }
   return value
 }
 

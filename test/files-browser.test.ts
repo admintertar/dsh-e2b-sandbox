@@ -55,4 +55,30 @@ describe('sandbox file browsing', () => {
     await expect(listSandboxDirectory(sandbox, 'missing', new AbortController().signal)).rejects.toThrow('ENOENT')
     expect(files.list).not.toHaveBeenCalled()
   })
+
+  it('rejects a regular directory below a symlink ancestor', async () => {
+    const { sandbox, files } = mockSandbox()
+    const inspect = files.getInfo.getMockImplementation()!
+    files.getInfo.mockImplementation(async path => path === '/home/user/workspace/link'
+      ? { ...await inspect(path), type: FileType.SYMLINK, symlinkTarget: '/etc' }
+      : inspect(path))
+
+    await expect(listSandboxDirectory(sandbox, 'link/subdir', new AbortController().signal)).rejects.toThrow(/symbolic/u)
+    expect(files.getInfo).not.toHaveBeenCalledWith('/home/user/workspace/link/subdir', expect.anything())
+    expect(files.list).not.toHaveBeenCalled()
+  })
+
+  it('rejects malformed entries returned by the sandbox', async () => {
+    const { sandbox } = mockSandbox([{ name: '../secret', type: FileType.FILE }])
+    await expect(listSandboxDirectory(sandbox, '', new AbortController().signal)).rejects.toThrow(/unsafe/u)
+  })
+
+  it('stops an aborted listing before touching the sandbox', async () => {
+    const { sandbox, files } = mockSandbox()
+    const controller = new AbortController()
+    controller.abort()
+    await expect(listSandboxDirectory(sandbox, '', controller.signal)).rejects.toThrow()
+    expect(files.getInfo).not.toHaveBeenCalled()
+    expect(files.list).not.toHaveBeenCalled()
+  })
 })

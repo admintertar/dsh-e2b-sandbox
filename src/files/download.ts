@@ -3,8 +3,8 @@ import { FileType, type EntryInfo, type Sandbox } from 'e2b'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createArchive } from './archive.js'
-import { getSandboxEntry } from './browse.js'
-import { sandboxWorkspacePath, workspaceDestination } from './paths.js'
+import { getSandboxEntry, inspectSandboxPath } from './browse.js'
+import { sandboxChildPath, sandboxWorkspacePath, workspaceDestination } from './paths.js'
 import type { ArchiveEntry, FileDownloadResult } from './types.js'
 
 const MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
@@ -48,16 +48,16 @@ async function collectDirectory(
 ): Promise<void> {
   signal.throwIfAborted()
   const sourcePath = sandboxWorkspacePath(relativePath)
-  const directory = await sandbox.files.getInfo(sourcePath, { signal })
+  const directory = await inspectSandboxPath(sandbox, relativePath, signal)
   if (directory.type !== FileType.DIR || directory.symlinkTarget !== undefined) throw new Error(`unsafe directory entry: ${relativePath}`)
   const archivePath = prefix ? `${prefix}/${directory.name}` : directory.name
   entries.push(makeArchiveEntry(archivePath, directory))
   const children = await sandbox.files.list(sourcePath, { signal })
   for (const child of children) {
     signal.throwIfAborted()
-    const childRelative = relativePath ? relativePath + '/' + child.name : child.name
+    const childRelative = sandboxChildPath(relativePath, child.name)
     const childPath = sandboxWorkspacePath(childRelative)
-    const info = await sandbox.files.getInfo(childPath, { signal })
+    const info = await getSandboxEntry(sandbox, childRelative, signal)
     if (info.symlinkTarget !== undefined || info.type === FileType.SYMLINK) throw new Error(`symbolic link blocked: ${childRelative}`)
     if (info.type === FileType.DIR) {
       await collectDirectory(sandbox, childRelative, archivePath, signal, remaining, entries)
@@ -66,14 +66,14 @@ async function collectDirectory(
     if (info.type !== FileType.FILE) throw new Error(`special file blocked: ${childRelative}`)
     if (info.size > remaining.bytes) throw new Error(`download exceeds the ${MAX_DOWNLOAD_BYTES} byte safety limit`)
     const bytes = await readFile(sandbox, childPath, signal, remaining.bytes)
-    const after = await sandbox.files.getInfo(childPath, { signal })
+    const after = await getSandboxEntry(sandbox, childRelative, signal)
     if (after.type !== FileType.FILE || after.size !== bytes.byteLength || after.modifiedTime?.getTime() !== info.modifiedTime?.getTime()) {
       throw new Error(`sandbox file changed during download: ${childRelative}`)
     }
     remaining.bytes -= bytes.byteLength
     entries.push(makeArchiveEntry(`${archivePath}/${child.name}`, info, bytes))
   }
-  const afterDirectory = await sandbox.files.getInfo(sourcePath, { signal })
+  const afterDirectory = await inspectSandboxPath(sandbox, relativePath, signal)
   if (afterDirectory.type !== FileType.DIR || afterDirectory.modifiedTime?.getTime() !== directory.modifiedTime?.getTime()) {
     throw new Error(`sandbox directory changed during download: ${relativePath}`)
   }
@@ -89,13 +89,14 @@ async function localDestination(ctx: Context, agent: Agent, relativePath: string
   if (rootInfo?.type !== 'directory') throw new Error('the current session workspace is unavailable')
 
   const targetName = workspaceDestination(relativePath)
-  const targetPath = resolve(root.displayPath, targetName)
-  const relativeTarget = relative(root.displayPath, targetPath)
+  const rootPath = ctx.fs.processPath(root)
+  const targetPath = resolve(rootPath, targetName)
+  const relativeTarget = relative(rootPath, targetPath)
   if (!relativeTarget || relativeTarget === '..' || relativeTarget.startsWith(`..${sep}`) || isAbsolute(relativeTarget)) {
     throw new Error('download target escapes the current DSH workspace')
   }
 
-  let parentPath = root.displayPath
+  let parentPath = rootPath
   for (const part of relativeTarget.split(sep).slice(0, -1)) {
     parentPath = resolve(parentPath, part)
     const link = await ctx.fs.lstat(parentPath, undefined, signal)
@@ -108,7 +109,7 @@ async function localDestination(ctx: Context, agent: Agent, relativePath: string
   if (link?.type === 'symlink' || link?.type === 'other') throw new Error('download target is not a regular file')
   const info = await ctx.fs.stat(target, signal)
   if (info && info.type !== 'file') throw new Error('download target is not a regular file')
-  return { target, targetPath: targetName, info }
+  return { target, targetPath: targetName, info, cwd, rootKey: root.targetKey }
 }
 
 export async function downloadSandboxEntry(
@@ -141,7 +142,7 @@ export async function downloadSandboxEntry(
   if (source.type === FileType.FILE) {
     if (source.size > MAX_DOWNLOAD_BYTES) throw new Error(`file exceeds the ${MAX_DOWNLOAD_BYTES} byte download safety limit`)
     bytes = await readFile(sandbox, sandboxWorkspacePath(sourcePath), signal, MAX_DOWNLOAD_BYTES)
-    const after = await sandbox.files.getInfo(sandboxWorkspacePath(sourcePath), { signal })
+    const after = await getSandboxEntry(sandbox, sourcePath, signal)
     if (after.type !== FileType.FILE || after.size !== bytes.byteLength || after.modifiedTime?.getTime() !== source.modifiedTime?.getTime()) {
       throw new Error(`sandbox file changed during download: ${sourcePath}`)
     }
@@ -155,7 +156,8 @@ export async function downloadSandboxEntry(
   signal.throwIfAborted()
   if (!await isCurrent()) return { status: 'stale', sourcePath, message: 'sandbox selection changed; compare and retry' }
   const freshDestination = await localDestination(ctx, agent, destinationPath, signal)
-  if (freshDestination.target.targetKey !== destination.target.targetKey) throw new Error('download destination changed; compare again')
+  if (freshDestination.cwd !== destination.cwd || freshDestination.rootKey !== destination.rootKey
+    || freshDestination.target.targetKey !== destination.target.targetKey) throw new Error('download destination changed; compare again')
   if (freshDestination.info?.type === 'file' && overwriteVersion === undefined) {
     return { status: 'conflict', sourcePath, targetPath: freshDestination.targetPath, overwriteVersion: String(freshDestination.info.version), message: 'destination exists; confirm replacing this exact version' }
   }

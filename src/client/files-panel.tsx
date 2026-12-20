@@ -22,12 +22,14 @@ export function FilesPanel({ sessionId, sandboxId, selectionId, state, t, browse
   const [selected, setSelected] = useState<SandboxFileEntry>()
   const [target, setTarget] = useState('')
   const [busy, setBusy] = useState(false)
+  const [downloading, setDownloading] = useState(false)
   const [message, setMessage] = useState('')
   const [overwriteVersion, setOverwriteVersion] = useState<string>()
   const controller = useRef<AbortController | undefined>(undefined)
 
   useEffect(() => {
     controller.current?.abort()
+    controller.current = undefined
     setPath('')
     setOpen(false)
     setListing(undefined)
@@ -36,14 +38,28 @@ export function FilesPanel({ sessionId, sandboxId, selectionId, state, t, browse
     setMessage('')
     setOverwriteVersion(undefined)
     setBusy(false)
-  }, [selectionId])
+    setDownloading(false)
+    return () => { controller.current?.abort() }
+  }, [sessionId, sandboxId, selectionId])
+
+  useEffect(() => {
+    if (state !== 'running') {
+      controller.current?.abort()
+      controller.current = undefined
+      setBusy(false)
+      setOverwriteVersion(undefined)
+    }
+  }, [state])
 
   async function refresh(nextPath = path) {
     controller.current?.abort()
     const request = new AbortController()
     controller.current = request
     setBusy(true)
+    setDownloading(false)
     setMessage('')
+    setListing(undefined)
+    setSelected(undefined)
     try {
       const response = await browse(sessionId, sandboxId, selectionId, nextPath, request.signal)
       if (request.signal.aborted) return
@@ -74,10 +90,11 @@ export function FilesPanel({ sessionId, sandboxId, selectionId, state, t, browse
     const request = new AbortController()
     controller.current = request
     setBusy(true)
+    setDownloading(true)
     setMessage(t('panel.fileDownloading'))
     try {
       const result = await download(sessionId, sandboxId, selectionId, selected.path, target, overwriteVersion, request.signal)
-      if (request.signal.aborted) { setMessage(t('panel.fileCancelled')); return }
+      if (controller.current !== request || request.signal.aborted) return
       if (!result.ok) throw new Error('File download is offline or no longer authorized.')
       const value = result.value
       if (value.status === 'conflict') {
@@ -103,6 +120,7 @@ export function FilesPanel({ sessionId, sandboxId, selectionId, state, t, browse
       <Button variant="outline" size="sm" disabled={state !== 'running'} onClick={() => {
         if (open) {
           controller.current?.abort()
+          controller.current = undefined
           setBusy(false)
           setMessage(t('panel.fileCancelled'))
         }
@@ -111,37 +129,38 @@ export function FilesPanel({ sessionId, sandboxId, selectionId, state, t, browse
       }}>{t('panel.files')}</Button>
       {open && <>
         <code>/{path}</code>
-        {path && <Button variant="outline" size="sm" disabled={busy} onClick={() => void refresh(parent)}>{t('panel.fileBack')}</Button>}
-        <Button variant="outline" size="sm" disabled={busy} onClick={() => void refresh()}>{t('panel.fileRefresh')}</Button>
+        {path && <Button variant="outline" size="sm" disabled={busy || state !== 'running'} onClick={() => void refresh(parent)}>{t('panel.fileBack')}</Button>}
+        <Button variant="outline" size="sm" disabled={busy || state !== 'running'} onClick={() => void refresh()}>{t('panel.fileRefresh')}</Button>
       </>}
     </div>
     {state !== 'running' && <div role="status">{t('panel.fileUnavailable')}</div>}
     {open && <>
-      {busy && <div role="status"><progress aria-label={t('panel.fileDownloading')} /> {t('panel.fileDownloading')}</div>}
+      {busy && <div role="status"><progress aria-label={t(downloading ? 'panel.fileDownloading' : 'panel.fileLoading')} /> {t(downloading ? 'panel.fileDownloading' : 'panel.fileLoading')}</div>}
       {listing?.status === 'ok' && listing.entries.length === 0 && <div>{t('panel.fileEmpty')}</div>}
       {listing?.status === 'ok' && listing.entries.map(entry => <div key={entry.path} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', alignItems: 'center', gap: 8 }}>
-        <button type="button" onClick={() => entry.kind === 'directory' ? void refresh(entry.path) : choose(entry)}
+        <button type="button" disabled={busy || state !== 'running'} onClick={() => entry.kind === 'directory' ? void refresh(entry.path) : choose(entry)}
           style={{ textAlign: 'left', border: 0, background: 'transparent', color: 'inherit', padding: '3px 0', cursor: 'pointer' }}>
           {entry.kind === 'directory' ? '▸ ' : entry.kind === 'symlink' ? '↪ ' : '  '}{entry.name}
         </button>
         <span>{entry.kind === 'file' ? entry.size + ' B' : entry.kind === 'symlink' ? t('panel.fileSymlink') : '—'}</span>
         <span>{entry.modifiedAt ? new Date(entry.modifiedAt).toLocaleString() : ''}</span>
-        {entry.kind === 'directory' && <Button variant="outline" size="sm" onClick={() => choose(entry)}>{t('panel.fileDownload')}</Button>}
+        {entry.kind === 'directory' && <Button variant="outline" size="sm" disabled={busy || state !== 'running'} onClick={() => choose(entry)}>{t('panel.fileDownload')}</Button>}
       </div>)}
       {selected && <div style={{ display: 'grid', gap: 5, borderTop: '1px solid var(--dsw-alias-line-secondary)', paddingTop: 6 }}>
         <strong>{selected.path}</strong>
         <span>{selected.permissions} · {selected.size} B · {selected.modifiedAt ?? '—'}</span>
         <label style={{ display: 'grid', gap: 3 }}>
           {t('panel.fileTarget')}
-          <input value={target} disabled={busy} onChange={event => { setTarget(event.target.value); setOverwriteVersion(undefined) }} />
+          <input value={target} disabled={busy || state !== 'running'} onChange={event => { setTarget(event.target.value); setOverwriteVersion(undefined) }} />
         </label>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <Button size="sm" disabled={busy || selected.kind === 'symlink' || selected.kind === 'other' || !target}
+          <Button size="sm" disabled={busy || state !== 'running' || selected.kind === 'symlink' || selected.kind === 'other' || !target}
             onClick={() => void downloadSelected()}>
             {overwriteVersion ? t('panel.fileConflict') : t('panel.fileDownload')}
           </Button>
           {busy && <Button variant="outline" size="sm" onClick={() => {
             controller.current?.abort()
+            controller.current = undefined
             setBusy(false)
             setMessage(t('panel.fileCancelled'))
           }}>{t('panel.cancel')}</Button>}

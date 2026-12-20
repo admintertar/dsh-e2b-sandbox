@@ -17,7 +17,7 @@ function putPath(header: Buffer, path: string): void {
     writeText(header, 0, 100, path)
     return
   }
-  const separator = path.lastIndexOf('/')
+  const separator = path.lastIndexOf('/', path.endsWith('/') ? path.length - 2 : path.length - 1)
   const prefix = separator < 0 ? '' : path.slice(0, separator)
   const name = separator < 0 ? path : path.slice(separator + 1)
   if (Buffer.byteLength(prefix, 'utf8') > 155 || Buffer.byteLength(name, 'utf8') > 100) {
@@ -53,7 +53,7 @@ function makeHeader(entry: ArchiveEntry): Buffer {
 export function createArchive(entries: readonly ArchiveEntry[]): Uint8Array {
   const chunks: Buffer[] = []
   for (const entry of entries) {
-    if (!entry.path || entry.path.startsWith('/') || entry.path.split('/').some(part => !part || part === '.' || part === '..')) {
+    if (!entry.path || /[\x00\\]/u.test(entry.path) || /^[a-z]:/iu.test(entry.path) || entry.path.startsWith('/') || entry.path.split('/').some(part => !part || part === '.' || part === '..')) {
       throw new Error('archive contains an unsafe relative path')
     }
     const header = makeHeader(entry)
