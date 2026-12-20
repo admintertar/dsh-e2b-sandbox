@@ -161,12 +161,37 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 - 本机重新运行 PTY/Remote/lifecycle 专项 12 个文件、97 项通过，npm run typecheck 与 git diff --check 通过。
 - 生产源码最大 370 行，测试文件最大 496 行。最终 Box 复验、dist 无漂移与 Desktop 真实验收仍待完成。
 
+### main2 产物验证
+
+- 源码输入为远端分支 2b59a1d8ab01a1de5e7e4ad14ecaa7d08f93d86c。npm ci、PTY 专项 12 个文件 97 项、全量 npm test 17 个文件 141 项、npm run typecheck 和 npm run build 均退出 0。
+- dist/client.js 为 729328 字节，包含 xterm JS 与 CSS，外部 xterm require 检查通过。
+- 四个受跟踪 dist 文件通过 Box read_file 分片取回。压缩归档及各文件 SHA-256 均已在本机核对，git diff --check 通过。
+- 最终远端分支头将在提交产物后由 main2 重跑同一套命令，并执行 git diff --exit-code -- dist。复验结果记录在 Issue #6 的 Box 完成评论。
+
+| 产物 | SHA-256 |
+| --- | --- |
+| dist/index.js | 4e96b7f0a906297bb428b6764fb3af50b90efb61ba322e002b983cbe0213e1a0 |
+| dist/index.d.ts | 095b64d47f204c84278a93809099324b7d191acf7277149bdce42023c9e9af55 |
+| dist/client.js | ab5a616923dae0e2e5b89f028c41dd1160b787eab7ecf82e3b55cda8347e4e29 |
+| dist/client.d.ts | c91e90486e0cb34d27fb7c5e3d53dc6744e5fe7161fff6361209f9e2a380b47e |
+
+### 逐项目标当前结论
+
+| 目标 | 结论 | 已有证据 | 待验收内容 |
+| --- | --- | --- | --- |
+| 1 多 PTY 与终端交互 | 未验证 | provider/core/wire/surface 专项通过，xterm 已内联 | Desktop 多标签、中文/粘贴/ANSI/Ctrl+C/resize、超过 60 秒真实交互 |
+| 2 断线与身份恢复 | 未验证 | 同 PID 连接、身份拒绝、paused/expired/invalid 与客户端重连专项通过 | 真实断线后目录和交互程序状态、凭据撤销与过期反馈 |
+| 3 独占输入租约 | 未验证 | 第二写入者拒绝、代际、迟到 acquire/release/send、串行字节与只读取消专项通过 | Desktop 接管/交还、只读观察、关闭页面保留 PTY |
+| 4 生命周期清理 | 未验证 | pause/resume/destroy/dispose、selection/credential fencing 与既有命令回归通过 | 真实暂停/恢复及切换后旧连接失效 |
+| 5 Remote 与 UI | 未验证 | 字节序、heartbeat、close、重连、全部 UI 状态 harness 通过 | Desktop 状态可见性与真实 Remote 传输 |
+| 6 模块边界与兼容 | 通过 | 生产最大 370 行、测试最大 496 行，typecheck/build、141 项回归通过 | 最终产物无漂移复验 |
+
 ## 交接结论
 
-- 最终提交 SHA  待代码推送
+- 实现验证输入  2b59a1d8ab01a1de5e7e4ad14ecaa7d08f93d86c
 - 远端分支  codex/issue-6-8a0c6e8b
-- Draft PR  待填写
-- Box 机器和验证 SHA  待填写
-- 测试和构建结果  本机 PTY/Remote/lifecycle 专项 12 个文件、85 项通过；typecheck 通过；Box 待执行
-- 需求矩阵结论  逐项填写通过 / 未通过 / 未验证
-- 未验证项和下一步  待填写
+- Draft PR  Desktop 真实验收完成后交接
+- Box 机器和验证输入  main2，远端分支 2b59a1d8ab01a1de5e7e4ad14ecaa7d08f93d86c
+- 测试和构建结果  本机专项 97 项与 typecheck 通过，main2 npm ci、专项 97 项、全量 141 项、typecheck/build 和 xterm bundle 检查通过
+- 需求矩阵结论  目标 1–5 的真实 Desktop 场景未验证，目标 6 通过；各项自动化证据见上表
+- 未验证项和下一步  提交 dist 后在 main2 复验最终远端头、确认 dist 无漂移、保存证据并释放，随后由本执行会话进入 Desktop FIFO
