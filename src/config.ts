@@ -15,6 +15,13 @@ export interface Config {
   customTimeoutMs: Volatile<number>
   customTimeoutAction: Volatile<'kill' | 'pause'>
   customAutoResume: Volatile<boolean>
+  customProjectId: Volatile<string>
+  customCpuCount: Volatile<number | undefined>
+  customMemoryMB: Volatile<number | undefined>
+  customAllowInternetAccess: Volatile<boolean | undefined>
+  customAllowOut: Volatile<string>
+  customDenyOut: Volatile<string>
+  customEnvironment: Volatile<string>
   customApiKeyRef: Volatile<string | undefined>
   /** Selected API base URL. */
   apiUrl: Volatile<string>
@@ -26,6 +33,13 @@ export interface Config {
   timeoutMs: Volatile<number>
   timeoutAction: Volatile<'kill' | 'pause'>
   autoResume: Volatile<boolean>
+  projectId: Volatile<string>
+  cpuCount: Volatile<number | undefined>
+  memoryMB: Volatile<number | undefined>
+  allowInternetAccess: Volatile<boolean | undefined>
+  allowOut: Volatile<string>
+  denyOut: Volatile<string>
+  environment: Volatile<string>
   /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
   apiKeyRef: Volatile<string | undefined>
 }
@@ -39,6 +53,13 @@ interface ConfigInput {
   customTimeoutMs?: number
   customTimeoutAction?: 'kill' | 'pause'
   customAutoResume?: boolean
+  customProjectId?: string
+  customCpuCount?: number
+  customMemoryMB?: number
+  customAllowInternetAccess?: boolean
+  customAllowOut?: string
+  customDenyOut?: string
+  customEnvironment?: string
   customApiKeyRef?: string
   apiUrl?: string
   domain?: string
@@ -46,6 +67,13 @@ interface ConfigInput {
   timeoutMs?: number
   timeoutAction?: 'kill' | 'pause'
   autoResume?: boolean
+  projectId?: string
+  cpuCount?: number
+  memoryMB?: number
+  allowInternetAccess?: boolean
+  allowOut?: string
+  denyOut?: string
+  environment?: string
   apiKeyRef?: string
 }
 
@@ -58,6 +86,13 @@ export const Config: z<ConfigInput, Config> = z.object({
   customTimeoutMs: z.number().step(1).min(1000).default(300_000).volatile(),
   customTimeoutAction: z.union(['kill', 'pause']).default('kill').volatile(),
   customAutoResume: z.boolean().default(false).volatile(),
+  customProjectId: z.string().default('').volatile(),
+  customCpuCount: z.number().step(1).min(1).volatile(),
+  customMemoryMB: z.number().step(1).min(1).volatile(),
+  customAllowInternetAccess: z.boolean().volatile(),
+  customAllowOut: z.string().default('').volatile(),
+  customDenyOut: z.string().default('').volatile(),
+  customEnvironment: z.string().default('').volatile(),
   customApiKeyRef: z.string().role('credential-ref').volatile(),
   apiUrl: z.string().default('https://api.cn-hangzhou.sandbox.aliyuncs.com').volatile(),
   domain: z.string().default('cn-hangzhou.sandbox.aliyuncs.com').volatile(),
@@ -65,6 +100,13 @@ export const Config: z<ConfigInput, Config> = z.object({
   timeoutMs: z.number().step(1).min(1000).default(300_000).volatile(),
   timeoutAction: z.union(['kill', 'pause']).default('kill').volatile(),
   autoResume: z.boolean().default(false).volatile(),
+  projectId: z.string().default('').volatile(),
+  cpuCount: z.number().step(1).min(1).volatile(),
+  memoryMB: z.number().step(1).min(1).volatile(),
+  allowInternetAccess: z.boolean().volatile(),
+  allowOut: z.string().default('').volatile(),
+  denyOut: z.string().default('').volatile(),
+  environment: z.string().default('').volatile(),
   apiKeyRef: z.string().role('credential-ref').volatile(),
 })
 
@@ -83,6 +125,13 @@ export interface ResolvedConfig {
   readonly timeoutAction?: 'kill' | 'pause'
   /** Resume a paused sandbox on incoming requests when supported by the service. */
   readonly autoResume?: boolean
+  readonly projectId?: string
+  readonly cpuCount?: number
+  readonly memoryMB?: number
+  readonly allowInternetAccess?: boolean
+  readonly allowOut?: string
+  readonly denyOut?: string
+  readonly environment?: string
   /** Credential reference containing the API key. */
   readonly apiKeyRef: string
   /** Omitted when this profile already has a saved reference. */
@@ -100,6 +149,9 @@ export function readConfig(config: Config): ResolvedConfig {
       provider: 'custom', apiUrl: config.customApiUrl.get(), domain: config.customDomain.get(),
       template: config.customTemplate.get(), timeoutMs: config.customTimeoutMs.get(),
       timeoutAction: config.customTimeoutAction?.get() ?? 'kill', autoResume: config.customAutoResume?.get() ?? false,
+      projectId: config.customProjectId?.get(), cpuCount: config.customCpuCount?.get(), memoryMB: config.customMemoryMB?.get(),
+      allowInternetAccess: config.customAllowInternetAccess?.get(), allowOut: config.customAllowOut?.get(), denyOut: config.customDenyOut?.get(),
+      environment: config.customEnvironment?.get(),
       ...credentialRefs('custom', refs),
     }
   }
@@ -113,6 +165,9 @@ export function readConfig(config: Config): ResolvedConfig {
     template: config.template.get(),
     timeoutMs: config.timeoutMs.get(),
     timeoutAction: config.timeoutAction?.get() ?? 'kill', autoResume: config.autoResume?.get() ?? false,
+    projectId: config.projectId?.get(), cpuCount: config.cpuCount?.get(), memoryMB: config.memoryMB?.get(),
+    allowInternetAccess: config.allowInternetAccess?.get(), allowOut: config.allowOut?.get(), denyOut: config.denyOut?.get(),
+    environment: config.environment?.get(),
     ...credentialRefs('aliyun', refs),
   }
 }
@@ -146,6 +201,12 @@ export function validateConfig(config: ResolvedConfig): ResolvedConfig {
   if (timeoutAction === 'kill' && autoResume) {
     throw new Error(`${PLUGIN_ID}: autoResume requires timeoutAction pause`)
   }
+  for (const [name, value] of [['cpuCount', config.cpuCount], ['memoryMB', config.memoryMB]] as const) {
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < 1)) {
+      throw new Error(`${PLUGIN_ID}: ${name} must be a positive integer`)
+    }
+  }
+  if (config.projectId && config.projectId.length > 256) throw new Error(`${PLUGIN_ID}: projectId must be at most 256 characters`)
   credentialRef(config.apiKeyRef)
   return { ...config, timeoutAction, autoResume, apiUrl: apiUrl.href.replace(/\/$/u, '') }
 }

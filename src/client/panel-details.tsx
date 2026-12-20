@@ -4,9 +4,12 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { Button, StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
+import type { TaskRemote } from '../tasks/wire.js'
+import { TaskMenu } from './task-menu.tsx'
 import type { E2bSettingsKey } from './locales.ts'
 import { SnapshotControls } from './snapshot-controls.tsx'
 import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
+import { SandboxSelector } from './sandbox-selector.js'
 
 export { duration } from './panel-projection.js'
 
@@ -14,6 +17,11 @@ export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
+  list: PanelRemote['list']
+  connect: PanelRemote['connect']
+  create: PanelRemote['create']
+  taskRemote: TaskRemote
+  taskLocale: () => 'zh' | 'en'
   snapshots: Pick<PanelRemote, 'snapshots' | 'createSnapshot' | 'createSnapshotCopies' | 'deleteSnapshot' | 'selectSnapshotCopy'>
 }
 
@@ -27,7 +35,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, snapshots, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, snapshots, list, connect, create, taskRemote, taskLocale, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -38,7 +46,10 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, snapshots, t 
     const timer = setInterval(() => tick(value => value + 1), 1000)
     return () => clearInterval(timer)
   }, [ticking])
-  if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null
+  if (!frame || frame.sessionId !== panelSessionId) return null
+  if (!sandbox) return <div style={{ padding: '4px 6px 8px 30px' }}>
+    <SandboxSelector sessionId={frame.sessionId} list={list} connect={connect} create={create} t={t} />
+  </div>
   const now = Date.now()
   const selectionId = sandbox.selectionId
   const current = frame.activities.filter(item => item.status === 'running' && item.sandboxId === sandbox.sandboxId)
@@ -83,15 +94,18 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, snapshots, t 
           ))}
         </div>
       )}
+      <SandboxSelector sessionId={frame.sessionId} list={list} connect={connect} create={create} t={t} />
       {selectionId && (
         <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
           run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
       )}
-      {selectionId && <details>
-        <summary>{t('panel.snapshotsTitle')}</summary>
-        <SnapshotControls remote={snapshots} sessionId={panelSessionId} sandboxId={sandbox.sandboxId}
-          selectionId={selectionId} running={sandbox.state === 'running'} t={t} />
-      </details>}
+      {selectionId && taskRemote && (sandbox.state === 'running' || sandbox.state === 'paused') && (
+        <TaskMenu key={selectionId + '-' + sandbox.state} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
+          selectionId={selectionId} endAt={sandbox.endAt} remote={taskRemote} locale={taskLocale()} running={sandbox.state === 'running'}>
+          <SnapshotControls remote={snapshots} sessionId={panelSessionId} sandboxId={sandbox.sandboxId}
+            selectionId={selectionId} running={sandbox.state === 'running'} t={t} />
+        </TaskMenu>
+      )}
     </div>
   )
 }

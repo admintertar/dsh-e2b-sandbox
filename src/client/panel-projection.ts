@@ -42,6 +42,7 @@ const TOOL_LABELS: Record<string, E2bSettingsKey> = {
   e2b_renew_sandbox: 'panel.renew',
   e2b_destroy_sandbox: 'panel.destroy',
   e2b_run_command: 'panel.run',
+  e2b_background_task: 'panel.background',
   e2b_read_file: 'panel.read',
   e2b_write_file: 'panel.write',
   e2b_upload_workspace: 'panel.upload',

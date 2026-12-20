@@ -1,7 +1,8 @@
 # Issue #10 开发文档
 
 - 任务码  `c15de870`
-- 基线  `origin/main` `caa13f180b611edabe942f82ad5ccf3a069a018b`
+- 初始基线  `origin/main` `caa13f180b611edabe942f82ad5ccf3a069a018b`
+- 已同步主线  `origin/main` `e8778778026f90f10ec5cefbb2028f720ad9852a`
 - 分支  `codex/issue-10-c15de870`
 - Worktree  `/Users/ping/.codex/worktrees/9be9/e2b-issue-10-c15de870`
 - 执行会话  `执行会话 #10 · 快照与副本 · c15de870`
@@ -156,6 +157,7 @@
 | 2026-12-20 | 实现与本机轻量检查 | 增加 Runtime 授权与锁、Agent 工具、Remote、面板快照/副本/删除/显式切换 UI、断流提示；副本专项和 Runtime/面板回归及 typecheck 通过 | snapshot-copies 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过 | Box 全量验证 |
 | 2026-12-20 | Box 全量验证 | main1 Primary 从 GitHub fetch 分支，npm ci、目标专项、npm test、npm run build 通过；最终 SHA 8182cb2294f6f72718a24c4af83628232e508dbd 重跑测试/build 后 dist 无漂移；构建产物 SHA 与本地核对一致 | npm test 9 文件/83 测试通过；typecheck 通过；Box 没有 DSH_E2B_API_KEY | Desktop FIFO 真实会话/UI 验收；云端快照场景保持未验证 |
 | 2026-12-20 | Desktop 真实会话与 UI 验收 | 按 FIFO 运行约 16 分钟并从 Box 通过的 tarball 安装。真实 DSH Agent 创建 running 沙箱、写入标记文件并启动后台进程，保存和列出快照；两个不同 ID 副本分别显式连接后核对文件和进程，修改 A 后 B 保持原值；同名重试返回 HTTP 409 already exists。会话面板显示沙箱运行和操作状态 | snapshotId `69ce9557-b93a-4ed7-ae00-cf58656d628a`；副本 `sbx-e4248be3-1d80-4e55-85dc-1e445c654960` / `sbx-a69b1687-130a-4fec-acf7-259d9a63d9b4`；tarball SHA-256 `1221cf5da2384ada57a034bf49e70e744c78401101d1ec2cb6577a1c76fd9ae3` | 删除确认 UI、真实过期/服务忙、300 秒超时核实及流中断恢复没有完整现场证据；按 inconclusive 收尾 |
+| 2026-12-20 | 最新主线同步与冲突修复 | 在原分支合入 `e8778778026f90f10ec5cefbb2028f720ad9852a`，保留 #5 后台任务、沙箱选择器和 Runtime 变更；把快照 UI 接入现有“更多”菜单，并修复 RemoteResult 解包、按当前 session/sandbox/selection 精确删除和 SDK 默认别名匹配测试 | 快速测试 5 文件/37 测试通过；`npm run typecheck` 与 `git diff --check` 通过；生产文件 `src/runtime.ts` 398 行 | 提交并推送同步后的分支，申请 Box 复验 |
 
 ## 交接结论
 

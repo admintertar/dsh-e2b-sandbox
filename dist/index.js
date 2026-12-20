@@ -1,11 +1,15 @@
 import { createRequire } from "node:module";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Service } from "@deepseek-ai/cordis";
+import { constants } from "node:fs";
 import process$1 from "node:process";
-import os from "node:os";
+import os, { homedir } from "node:os";
 import tty from "node:tty";
-import { isAbsolute, posix, relative, resolve, sep } from "node:path";
+import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
+import { isIP } from "node:net";
+import { setTimeout as setTimeout$1 } from "node:timers/promises";
+import { chmod, link, lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { ToolArgsError, ToolContextUnavailableError, defineTool } from "@deepseek-ai/dsh-tools";
 import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 // \0rolldown/runtime.js
@@ -27526,6 +27530,13 @@ const Config = Schema.object({
 	customTimeoutMs: Schema.number().step(1).min(1e3).default(3e5).volatile(),
 	customTimeoutAction: Schema.union(["kill", "pause"]).default("kill").volatile(),
 	customAutoResume: Schema.boolean().default(false).volatile(),
+	customProjectId: Schema.string().default("").volatile(),
+	customCpuCount: Schema.number().step(1).min(1).volatile(),
+	customMemoryMB: Schema.number().step(1).min(1).volatile(),
+	customAllowInternetAccess: Schema.boolean().volatile(),
+	customAllowOut: Schema.string().default("").volatile(),
+	customDenyOut: Schema.string().default("").volatile(),
+	customEnvironment: Schema.string().default("").volatile(),
 	customApiKeyRef: Schema.string().role("credential-ref").volatile(),
 	apiUrl: Schema.string().default("https://api.cn-hangzhou.sandbox.aliyuncs.com").volatile(),
 	domain: Schema.string().default("cn-hangzhou.sandbox.aliyuncs.com").volatile(),
@@ -27533,6 +27544,13 @@ const Config = Schema.object({
 	timeoutMs: Schema.number().step(1).min(1e3).default(3e5).volatile(),
 	timeoutAction: Schema.union(["kill", "pause"]).default("kill").volatile(),
 	autoResume: Schema.boolean().default(false).volatile(),
+	projectId: Schema.string().default("").volatile(),
+	cpuCount: Schema.number().step(1).min(1).volatile(),
+	memoryMB: Schema.number().step(1).min(1).volatile(),
+	allowInternetAccess: Schema.boolean().volatile(),
+	allowOut: Schema.string().default("").volatile(),
+	denyOut: Schema.string().default("").volatile(),
+	environment: Schema.string().default("").volatile(),
 	apiKeyRef: Schema.string().role("credential-ref").volatile()
 });
 function readConfig(config) {
@@ -27549,6 +27567,13 @@ function readConfig(config) {
 		timeoutMs: config.customTimeoutMs.get(),
 		timeoutAction: config.customTimeoutAction?.get() ?? "kill",
 		autoResume: config.customAutoResume?.get() ?? false,
+		projectId: config.customProjectId?.get(),
+		cpuCount: config.customCpuCount?.get(),
+		memoryMB: config.customMemoryMB?.get(),
+		allowInternetAccess: config.customAllowInternetAccess?.get(),
+		allowOut: config.customAllowOut?.get(),
+		denyOut: config.customDenyOut?.get(),
+		environment: config.customEnvironment?.get(),
 		...credentialRefs("custom", refs)
 	};
 	const domain = config.domain.get().toLowerCase();
@@ -27562,6 +27587,13 @@ function readConfig(config) {
 		timeoutMs: config.timeoutMs.get(),
 		timeoutAction: config.timeoutAction?.get() ?? "kill",
 		autoResume: config.autoResume?.get() ?? false,
+		projectId: config.projectId?.get(),
+		cpuCount: config.cpuCount?.get(),
+		memoryMB: config.memoryMB?.get(),
+		allowInternetAccess: config.allowInternetAccess?.get(),
+		allowOut: config.allowOut?.get(),
+		denyOut: config.denyOut?.get(),
+		environment: config.environment?.get(),
 		...credentialRefs("aliyun", refs)
 	};
 }
@@ -27581,6 +27613,8 @@ function validateConfig(config) {
 	if (timeoutAction !== "kill" && timeoutAction !== "pause") throw new Error(`${PLUGIN_ID}: timeoutAction must be kill or pause`);
 	if (typeof autoResume !== "boolean") throw new Error(`${PLUGIN_ID}: autoResume must be a boolean`);
 	if (timeoutAction === "kill" && autoResume) throw new Error(`${PLUGIN_ID}: autoResume requires timeoutAction pause`);
+	for (const [name, value] of [["cpuCount", config.cpuCount], ["memoryMB", config.memoryMB]]) if (value !== void 0 && (!Number.isSafeInteger(value) || value < 1)) throw new Error(`${PLUGIN_ID}: ${name} must be a positive integer`);
+	if (config.projectId && config.projectId.length > 256) throw new Error(`${PLUGIN_ID}: projectId must be at most 256 characters`);
 	credentialRef(config.apiKeyRef);
 	return {
 		...config,
@@ -27632,16 +27666,73 @@ async function resolveDeployment(ctx, config, signal, assertActive) {
 		}
 	};
 }
+// src/runtime/configuration.ts
+function parseTargets(value, field) {
+	const entries = (value ?? "").split(/[\s,]+/u).filter(Boolean);
+	for (const entry of entries) {
+		const [address, prefix, ...rest] = entry.split("/");
+		const version = isIP(address);
+		const validPrefix = prefix === void 0 || (version === 4 ? /^\d{1,2}$/u.test(prefix) && Number(prefix) <= 32 : version === 6 && /^\d{1,3}$/u.test(prefix) && Number(prefix) <= 128);
+		const hostname = !/^\d+\.\d+\.\d+\.\d+$/u.test(address) && address.length <= 253 && address.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label));
+		if (rest.length || !validPrefix || version === 0 && !hostname) throw new Error(`${PLUGIN_ID}: ${field} contains an invalid hostname, IP address or CIDR: ${entry}`);
+	}
+	return entries;
+}
+function createConfiguration(settings) {
+	const allowOut = parseTargets(settings.allowOut, "allowOut");
+	const denyOut = parseTargets(settings.denyOut, "denyOut");
+	if (settings.allowInternetAccess === false && allowOut.length) throw new Error(PLUGIN_ID + ": allowInternetAccess=false conflicts with a non-empty allowOut list");
+	if (settings.provider === "custom" && (settings.projectId?.trim() || settings.environment?.trim() || allowOut.length || denyOut.length || settings.allowInternetAccess !== void 0 || settings.cpuCount !== void 0 || settings.memoryMB !== void 0)) throw new Error(`${PLUGIN_ID}: network and instance-size presets are unavailable for unverified custom services`);
+	return {
+		...settings.projectId?.trim() ? { projectId: settings.projectId.trim() } : {},
+		...settings.cpuCount === void 0 ? {} : { cpuCount: settings.cpuCount },
+		...settings.memoryMB === void 0 ? {} : { memoryMB: settings.memoryMB },
+		...settings.allowInternetAccess === void 0 ? {} : { allowInternetAccess: settings.allowInternetAccess },
+		...allowOut.length ? { allowOut } : {},
+		...denyOut.length ? { denyOut } : {}
+	};
+}
+function createNetwork(config) {
+	if (!config.allowOut?.length && !config.denyOut?.length) return void 0;
+	return {
+		...config.allowOut?.length ? { allowOut: [...config.allowOut] } : {},
+		...config.denyOut?.length ? { denyOut: [...config.denyOut] } : {}
+	};
+}
+function completeNetworkUpdate(current, update, allowInternetAccess) {
+	if (!current || !Array.isArray(current.allowOut) || !Array.isArray(current.denyOut) || current.rules === void 0) throw new Error(`${PLUGIN_ID}: the complete current egress policy is unavailable; policy update was blocked`);
+	if (current.egressProxy?.username) throw new Error(`${PLUGIN_ID}: the egress proxy password cannot be restored; policy update was blocked`);
+	return {
+		allowOut: [...update.allowOut],
+		denyOut: [...update.denyOut],
+		rules: current.rules,
+		...current.egressProxy ? { egressProxy: { address: current.egressProxy.address } } : {},
+		...allowInternetAccess === void 0 ? {} : { allowInternetAccess }
+	};
+}
+function networkSummary(network, allowInternetAccess) {
+	return {
+		allowOut: network?.allowOut ?? [],
+		denyOut: network?.denyOut ?? [],
+		allowInternetAccess: allowInternetAccess ?? null,
+		credentialRuleCount: Object.values(network?.rules ?? {}).reduce((count, rules) => count + rules.length, 0),
+		credentialRuleHosts: Object.keys(network?.rules ?? {}).sort(),
+		proxy: network?.egressProxy?.address ?? null
+	};
+}
 // src/runtime/metadata.ts
 function view(info) {
 	return {
 		sandboxId: info.sandboxId,
 		templateId: info.templateId,
 		state: info.state,
-		endAt: timestamp(info.endAt) ?? ""
+		endAt: timestamp$1(info.endAt) ?? "",
+		...Number.isSafeInteger(info.cpuCount) ? { cpuCount: info.cpuCount } : {},
+		...Number.isSafeInteger(info.memoryMB) ? { memoryMB: info.memoryMB } : {},
+		...info.network || info.allowInternetAccess !== void 0 ? { network: networkSummary(info.network, info.allowInternetAccess) } : {}
 	};
 }
-function timestamp(date) {
+function timestamp$1(date) {
 	return date instanceof Date && Number.isFinite(date.getTime()) ? date.toISOString() : void 0;
 }
 function isMissingSandbox(error) {
@@ -27651,11 +27742,13 @@ function isMissingSandbox(error) {
 var SandboxSelections = class {
 	panel;
 	check;
+	releaseSession;
 	sessions = /* @__PURE__ */ new Map();
 	lifecycle = /* @__PURE__ */ new Set();
-	constructor(panel, check) {
+	constructor(panel, check, releaseSession) {
 		this.panel = panel;
 		this.check = check;
+		this.releaseSession = releaseSession;
 	}
 	get size() {
 		return this.sessions.size;
@@ -27687,6 +27780,7 @@ var SandboxSelections = class {
 	}
 	select(id, selected) {
 		clearTimeout(this.sessions.get(id)?.timer);
+		if (this.sessions.has(id)) this.releaseSession?.(id);
 		this.sessions.set(id, selected);
 	}
 	replaceHandles(connection, sandboxId, previous, sandbox) {
@@ -27698,6 +27792,7 @@ var SandboxSelections = class {
 	}
 	forget(id) {
 		clearTimeout(this.sessions.get(id)?.timer);
+		this.releaseSession?.(id);
 		this.sessions.delete(id);
 		this.panel.clear(id);
 	}
@@ -27914,28 +28009,2226 @@ var SandboxLifecycle = class {
 		this.locks.clear();
 	}
 };
-// src/runtime/snapshot-copies.ts
-async function createSnapshotCopies(create, redact) {
-	return Promise.all([0, 1].map(async () => {
-		try {
-			return { sandboxId: (await create()).sandboxId };
-		} catch (error) {
-			return { error: redact(error).message };
-		}
-	}));
+// src/runtime/service-errors.ts
+function serviceFailure(error, redact, operation) {
+	const safe = redact(error);
+	if (isMissingSandbox(error)) return safe;
+	const status = error?.statusCode ?? error?.status;
+	const message = safe.message;
+	let kind;
+	if (/not enabled|not opened|not activated|未开通|未启用|未激活/iu.test(message)) kind = "not-enabled";
+	else if (status === 401 || status === 403) kind = "unauthorized";
+	else if (status === 405 || status === 501 || status === 400 && /not supported|unsupported|not implemented/iu.test(message)) kind = "unsupported";
+	else if (status === 429 || status === 408 || status !== void 0 && status >= 500 || status === void 0) kind = "temporary";
+	else return safe;
+	const label = {
+		"not-enabled": "service feature is not enabled",
+		unauthorized: "service authorization is missing or insufficient",
+		unsupported: "service backend does not support this operation",
+		temporary: "service operation failed temporarily"
+	}[kind];
+	const result = /* @__PURE__ */ new Error(PLUGIN_ID + ": " + label + " while " + operation + ": " + message);
+	result.name = kind;
+	return result;
 }
+// src/runtime/provisioning.ts
+var SandboxProvisioning = class {
+	hooks;
+	uncertainCreates = /* @__PURE__ */ new Map();
+	creating = /* @__PURE__ */ new Set();
+	constructor(hooks) {
+		this.hooks = hooks;
+	}
+	async create(agent, template, signal, sessionId, allowed = () => true) {
+		const { client, settings, connection, redact } = await this.hooks.deployment(signal);
+		const configuration = createConfiguration(settings);
+		const envs = await this.hooks.resolveEnvironment(settings, signal);
+		const owner = sessionId ?? (agent ? String(agent.session.id) : "unknown-session");
+		const fence = settings.apiUrl + "|" + settings.domain + "|" + owner;
+		const supportsMetadataLookup = settings.provider !== "custom";
+		if (this.uncertainCreates.has(fence)) {
+			const operationId = this.uncertainCreates.get(fence);
+			if (operationId && supportsMetadataLookup) {
+				const recovered = await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed).catch(() => void 0);
+				if (recovered) {
+					this.uncertainCreates.delete(fence);
+					return recovered;
+				}
+			}
+			throw new Error(PLUGIN_ID + ": a previous creation result is still unconfirmed. Check the service and sandbox list before creating again.");
+		}
+		if (this.creating.has(fence)) throw new Error(PLUGIN_ID + ": a sandbox creation is already in progress for this session");
+		this.creating.add(fence);
+		const operationId = randomUUID();
+		const lifecycle = settings.timeoutAction === "pause" ? {
+			onTimeout: {
+				action: "pause",
+				keepMemory: true
+			},
+			autoResume: settings.autoResume ?? false
+		} : void 0;
+		const network = createNetwork(configuration);
+		try {
+			let sandbox;
+			try {
+				sandbox = await client.Sandbox.create(template ?? settings.template, {
+					timeoutMs: settings.timeoutMs,
+					...supportsMetadataLookup ? { metadata: {
+						dsh_operation_id: operationId,
+						...configuration.projectId ? { project_id: configuration.projectId } : {}
+					} } : {},
+					...configuration.cpuCount === void 0 ? {} : { cpuCount: configuration.cpuCount },
+					...configuration.memoryMB === void 0 ? {} : { memoryMB: configuration.memoryMB },
+					...Object.keys(envs).length ? { envs } : {},
+					...configuration.allowInternetAccess === void 0 ? {} : { allowInternetAccess: configuration.allowInternetAccess },
+					...network ? { network } : {},
+					...lifecycle ? { lifecycle } : {},
+					signal
+				});
+			} catch (error) {
+				if (!this.uncertain(error)) throw serviceFailure(error, redact, "creating a sandbox");
+				this.uncertainCreates.set(fence, supportsMetadataLookup ? operationId : void 0);
+				const recovered = supportsMetadataLookup ? await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed).catch(() => void 0) : void 0;
+				if (recovered) {
+					this.uncertainCreates.delete(fence);
+					return recovered;
+				}
+				const guidance = supportsMetadataLookup ? "Check operation " + operationId + " before retrying." : "Verify the result with the service before retrying.";
+				throw new Error(PLUGIN_ID + ": creation result is not confirmed. " + guidance + " " + redact(error).message);
+			}
+			try {
+				return await this.hooks.select(agent, sandbox, connection, signal, void 0, sessionId, allowed);
+			} catch (error) {
+				try {
+					await sandbox.kill({ requestTimeoutMs: 1e4 });
+				} catch {
+					this.hooks.warnCleanup(sandbox.sandboxId);
+				}
+				throw serviceFailure(error, redact, "selecting a created sandbox");
+			}
+		} finally {
+			this.creating.delete(fence);
+		}
+	}
+	async list(signal, filter = {}) {
+		const { client, redact } = await this.hooks.deployment(signal);
+		try {
+			const query = {
+				...filter.state ? { state: [filter.state] } : {},
+				...filter.template ? { template: filter.template } : {},
+				...filter.projectId ? { metadata: { project_id: filter.projectId } } : {}
+			};
+			const paginator = client.Sandbox.list({
+				limit: 50,
+				...filter.nextToken ? { nextToken: filter.nextToken } : {},
+				...Object.keys(query).length ? { query } : {},
+				requestTimeoutMs: 25e3
+			});
+			const items = paginator.hasNext ? await paginator.nextItems({ signal }) : [];
+			this.hooks.assertActive(signal);
+			return {
+				items: items.map(view),
+				...paginator.nextToken ? { nextToken: paginator.nextToken } : {}
+			};
+		} catch (error) {
+			throw serviceFailure(error, redact, "listing sandboxes");
+		}
+	}
+	async findCreated(client, agent, connection, operationId, signal, sessionId, allowed) {
+		const checkSignal = AbortSignal.timeout(1e4);
+		const paginator = client.Sandbox.list({
+			limit: 2,
+			query: { metadata: { dsh_operation_id: operationId } }
+		});
+		const matches = paginator.hasNext ? await paginator.nextItems({ signal: checkSignal }) : [];
+		if (matches.length !== 1 || signal.aborted) return void 0;
+		const sandbox = await client.Sandbox.connect(matches[0].sandboxId, { signal: checkSignal });
+		return this.hooks.select(agent, sandbox, connection, checkSignal, void 0, sessionId, allowed);
+	}
+	uncertain(error) {
+		if (!(error instanceof Error)) return false;
+		const status = error.statusCode;
+		return error.name === "AbortError" || error.name === "TimeoutError" || status === void 0 || status === 408 || status === 429 || status >= 500;
+	}
+};
+// src/runtime/network-policy.ts
+var SandboxNetworkPolicy = class {
+	selected;
+	pending = /* @__PURE__ */ new Map();
+	constructor(selected) {
+		this.selected = selected;
+	}
+	async prepare(agent, requested, signal) {
+		const selected = await this.selected(agent, signal);
+		const { sandbox } = selected;
+		let info;
+		try {
+			info = await sandbox.getInfo({ signal });
+		} catch (error) {
+			throw serviceFailure(error, selected.redact, "reading the current network policy");
+		}
+		const update = {
+			allowOut: parseTargets(requested.allowOut, "allowOut"),
+			denyOut: parseTargets(requested.denyOut, "denyOut")
+		};
+		const complete = completeNetworkUpdate(info.network, update, info.allowInternetAccess);
+		const confirmationId = randomUUID();
+		const current = networkSummary(info.network, info.allowInternetAccess);
+		const updated = {
+			...current,
+			allowOut: [...update.allowOut],
+			denyOut: [...update.denyOut]
+		};
+		this.pending.set(confirmationId, {
+			sandbox,
+			update: complete,
+			expiresAt: Date.now() + 12e4
+		});
+		return {
+			confirmationId,
+			sandboxId: sandbox.sandboxId,
+			current,
+			updated
+		};
+	}
+	async apply(agent, confirmationId, confirmed, signal) {
+		if (!confirmed) throw new Error(`${PLUGIN_ID}: network update requires explicit confirmation`);
+		const pending = this.pending.get(confirmationId);
+		if (!pending || pending.expiresAt <= Date.now()) {
+			this.pending.delete(confirmationId);
+			throw new Error(`${PLUGIN_ID}: network confirmation expired; read the current policy again`);
+		}
+		const active = await this.selected(agent, signal);
+		if (active.sandbox !== pending.sandbox) {
+			this.pending.delete(confirmationId);
+			throw new Error(`${PLUGIN_ID}: selected sandbox changed; read the current policy again`);
+		}
+		try {
+			await pending.sandbox.updateNetwork(pending.update, { signal });
+		} catch (error) {
+			throw serviceFailure(error, active.redact, "updating the network policy");
+		}
+		this.pending.delete(confirmationId);
+		return true;
+	}
+	clear() {
+		this.pending.clear();
+	}
+};
+// src/runtime/environment.ts
+async function resolvePresetEnvironment(provider, specification, signal) {
+	const entries = (specification ?? "").split(String.fromCharCode(10)).map((line) => line.trim()).filter(Boolean);
+	const environment = {};
+	for (const entry of entries) {
+		const separator = entry.indexOf("=");
+		const name = separator > 0 ? entry.slice(0, separator).trim() : "";
+		const value = separator > 0 ? entry.slice(separator + 1) : "";
+		if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name) || Object.hasOwn(environment, name)) throw new Error(PLUGIN_ID + ": environment preset has an invalid or duplicate variable name");
+		if (value.startsWith("@credential:")) {
+			const reference = value.slice(12).trim();
+			const credential = await provider.resolve(credentialRef(reference));
+			signal.throwIfAborted();
+			if (!credential?.value) throw new Error(PLUGIN_ID + ": environment credential " + reference + " is not configured");
+			environment[name] = credential.value;
+		} else {
+			if (value.includes(String.fromCharCode(0))) throw new Error(PLUGIN_ID + ": environment values cannot contain NUL characters");
+			environment[name] = value;
+		}
+	}
+	return environment;
+}
+// src/tasks/identity.ts
+const UUID$1 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const DIGEST = /^[0-9a-f]{64}$/u;
+const NONCE = /^[A-Za-z0-9_-]{43}$/u;
+const RECORD_FIELDS = /* @__PURE__ */ new Set([
+	"version",
+	"owner",
+	"sessionId",
+	"taskId",
+	"nonce",
+	"connection",
+	"sandboxId",
+	"command",
+	"commandDigest",
+	"requestedCwd",
+	"stdinEnabled",
+	"taskTimeoutMs",
+	"kind",
+	"cwd",
+	"identity",
+	"launchPid",
+	"sdkCommandDigest",
+	"startedAt",
+	"endedAt",
+	"status",
+	"exitCode",
+	"historyGap"
+]);
+const TASK_STATES = /* @__PURE__ */ new Set([
+	"starting",
+	"running",
+	"stopping",
+	"completed",
+	"failed",
+	"timed_out",
+	"stopped",
+	"disconnected",
+	"invalid",
+	"expired"
+]);
+const RUNNER_STATES = /* @__PURE__ */ new Set([
+	"running",
+	"stopping",
+	"completed",
+	"failed",
+	"timed_out",
+	"stopped"
+]);
+const IDENTITY_FIELDS = /* @__PURE__ */ new Set([
+	"pid",
+	"bootId",
+	"startTicks",
+	"uid",
+	"executable",
+	"cmdlineDigest"
+]);
+const RUNNER_FIELDS = /* @__PURE__ */ new Set([
+	"sdkCommandDigest",
+	"owner",
+	"sessionId",
+	"taskId",
+	"nonce",
+	"connection",
+	"sandboxId",
+	"commandDigest",
+	"cwd",
+	"kind",
+	"stdinEnabled",
+	"taskTimeoutMs",
+	"identity",
+	"startedAt",
+	"endedAt",
+	"status",
+	"exitCode",
+	"stdout",
+	"stderr",
+	"ports",
+	"portsVerified"
+]);
+const LOG_FIELDS = /* @__PURE__ */ new Set([
+	"offset",
+	"total",
+	"text"
+]);
+const PORT_FIELDS = /* @__PURE__ */ new Set(["port", "state"]);
+var TaskIdentityError = class extends Error {
+	constructor(message) {
+		super(message);
+		this.name = "TaskIdentityError";
+	}
+};
+function object$1(value) {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function onlyFields(value, allowed) {
+	return Object.keys(value).every((key) => allowed.has(key));
+}
+function boundedText(value, label, max) {
+	if (typeof value !== "string" || value.length === 0 || value.length > max || /[\u0000-\u001f\u007f]/u.test(value)) throw new TaskIdentityError(`Invalid task ${label}`);
+}
+function commandText(value) {
+	if (typeof value !== "string" || !value.trim() || value.length > 8192 || value.includes("\0")) throw new TaskIdentityError("Invalid task command");
+}
+function absoluteCwd(value, label) {
+	boundedText(value, label, 4096);
+	if (!posix.isAbsolute(value) || posix.normalize(value) !== value) throw new TaskIdentityError(`Invalid task ${label}`);
+}
+function uuid(value, label) {
+	if (typeof value !== "string" || !UUID$1.test(value)) throw new TaskIdentityError(`Invalid task ${label}`);
+}
+function digest(value, label) {
+	if (typeof value !== "string" || !DIGEST.test(value)) throw new TaskIdentityError(`Invalid task ${label}`);
+}
+function nonce(value) {
+	if (typeof value !== "string" || !NONCE.test(value) || Buffer.from(value, "base64url").toString("base64url") !== value) throw new TaskIdentityError("Invalid task nonce");
+}
+function timestamp(value, label) {
+	if (!Number.isSafeInteger(value) || value < 0) throw new TaskIdentityError(`Invalid task ${label}`);
+}
+function validatePid(pid) {
+	if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0 || pid > 2147483647) throw new TaskIdentityError("Invalid process identity");
+}
+function processIdentity(value) {
+	if (!object$1(value) || !onlyFields(value, IDENTITY_FIELDS)) throw new TaskIdentityError("Invalid process identity");
+	validatePid(value.pid);
+	uuid(value.bootId, "boot identifier");
+	if (typeof value.startTicks !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value.startTicks)) throw new TaskIdentityError("Invalid process start time");
+	if (!Number.isSafeInteger(value.uid) || value.uid < 0 || value.uid > 4294967295) throw new TaskIdentityError("Invalid process identity");
+	absoluteCwd(value.executable, "executable");
+	digest(value.cmdlineDigest, "process command digest");
+}
+function validateRecord(value) {
+	if (!object$1(value) || !onlyFields(value, RECORD_FIELDS)) throw new TaskIdentityError("Invalid task record fields");
+	if (value.version !== 1 || value.kind !== "command") throw new TaskIdentityError("Unsupported task record version or kind");
+	uuid(value.owner, "owner");
+	boundedText(value.sessionId, "session ID", 256);
+	uuid(value.taskId, "task ID");
+	nonce(value.nonce);
+	digest(value.connection, "connection digest");
+	boundedText(value.sandboxId, "sandbox ID", 256);
+	commandText(value.command);
+	digest(value.commandDigest, "command digest");
+	if (createHash("sha256").update(value.command).digest("hex") !== value.commandDigest) throw new TaskIdentityError("Task command digest does not match its command");
+	if (value.requestedCwd !== void 0) absoluteCwd(value.requestedCwd, "requested cwd");
+	if (typeof value.stdinEnabled !== "boolean") throw new TaskIdentityError("Invalid stdin setting");
+	timestamp(value.taskTimeoutMs, "timeout");
+	if (value.cwd !== void 0) absoluteCwd(value.cwd, "cwd");
+	if (value.identity !== void 0) processIdentity(value.identity);
+	if (value.sdkCommandDigest !== void 0) digest(value.sdkCommandDigest, "SDK command digest");
+	if (value.launchPid !== void 0) {
+		validatePid(value.launchPid);
+		if (!value.sdkCommandDigest || value.identity && value.identity.pid !== value.launchPid) throw new TaskIdentityError("Inconsistent SDK launch identity");
+	}
+	timestamp(value.startedAt, "start time");
+	if (value.endedAt !== void 0) {
+		timestamp(value.endedAt, "end time");
+		if (value.endedAt < value.startedAt) throw new TaskIdentityError("Task end precedes task start");
+	}
+	if (typeof value.status !== "string" || !TASK_STATES.has(value.status)) throw new TaskIdentityError("Invalid task status");
+	if (value.exitCode !== void 0 && !Number.isSafeInteger(value.exitCode)) throw new TaskIdentityError("Invalid task exit code");
+	if (typeof value.historyGap !== "boolean") throw new TaskIdentityError("Invalid task history marker");
+	if (value.identity === void 0 && value.cwd !== void 0) throw new TaskIdentityError("Incomplete registered process identity");
+	if (value.identity !== void 0 && value.cwd === void 0) throw new TaskIdentityError("Incomplete registered process identity");
+	if ([
+		"completed",
+		"failed",
+		"timed_out",
+		"stopped"
+	].includes(value.status) && value.endedAt === void 0) throw new TaskIdentityError("Terminal task has no end time");
+	return {
+		version: 1,
+		owner: value.owner,
+		sessionId: value.sessionId,
+		taskId: value.taskId,
+		nonce: value.nonce,
+		connection: value.connection,
+		sandboxId: value.sandboxId,
+		command: value.command,
+		commandDigest: value.commandDigest,
+		...value.requestedCwd === void 0 ? {} : { requestedCwd: value.requestedCwd },
+		stdinEnabled: value.stdinEnabled,
+		taskTimeoutMs: value.taskTimeoutMs,
+		kind: "command",
+		...value.cwd === void 0 ? {} : { cwd: value.cwd },
+		...value.launchPid === void 0 ? {} : { launchPid: value.launchPid },
+		...value.identity === void 0 ? {} : { identity: { ...value.identity } },
+		...value.sdkCommandDigest === void 0 ? {} : { sdkCommandDigest: value.sdkCommandDigest },
+		startedAt: value.startedAt,
+		...value.endedAt === void 0 ? {} : { endedAt: value.endedAt },
+		status: value.status,
+		...value.exitCode === void 0 ? {} : { exitCode: value.exitCode },
+		historyGap: value.historyGap
+	};
+}
+function validateRunner(value) {
+	if (!object$1(value)) throw new TaskIdentityError("Invalid runner snapshot");
+	if (!onlyFields(value, RUNNER_FIELDS)) throw new TaskIdentityError("Invalid runner snapshot fields");
+	uuid(value.owner, "runner owner");
+	boundedText(value.sessionId, "runner session ID", 256);
+	uuid(value.taskId, "runner task ID");
+	nonce(value.nonce);
+	digest(value.connection, "runner connection digest");
+	boundedText(value.sandboxId, "runner sandbox ID", 256);
+	digest(value.commandDigest, "runner command digest");
+	absoluteCwd(value.cwd, "runner cwd");
+	if (value.kind !== "command" || typeof value.stdinEnabled !== "boolean") throw new TaskIdentityError("Invalid runner task kind or stdin setting");
+	if (!Number.isSafeInteger(value.taskTimeoutMs) || value.taskTimeoutMs < 0) throw new TaskIdentityError("Invalid runner task timeout");
+	processIdentity(value.identity);
+	timestamp(value.startedAt, "runner start time");
+	if (value.endedAt !== void 0) {
+		timestamp(value.endedAt, "runner end time");
+		if (value.endedAt < value.startedAt) throw new TaskIdentityError("Runner end precedes runner start");
+	}
+	if (typeof value.status !== "string" || !RUNNER_STATES.has(value.status)) throw new TaskIdentityError("Invalid runner status");
+	if (value.status !== "running" && value.status !== "stopping" && (value.endedAt === void 0 || value.exitCode === void 0)) throw new TaskIdentityError("Runner terminal result is incomplete");
+	if (value.exitCode !== void 0 && !Number.isSafeInteger(value.exitCode)) throw new TaskIdentityError("Invalid runner exit code");
+	if (value.sdkCommandDigest !== void 0) digest(value.sdkCommandDigest, "SDK command digest");
+	if (value.ports !== void 0 && (!Array.isArray(value.ports) || value.ports.length > 256 || value.ports.some((port) => !object$1(port) || !onlyFields(port, PORT_FIELDS) || !Number.isSafeInteger(port.port) || port.port < 1 || port.port > 65535 || ![
+		"closed",
+		"listening",
+		"unverified"
+	].includes(port.state)))) throw new TaskIdentityError("Invalid runner ports");
+	if (value.portsVerified !== void 0 && typeof value.portsVerified !== "boolean") throw new TaskIdentityError("Invalid port verification state");
+	if (value.portsVerified === true && value.ports === void 0) throw new TaskIdentityError("Verified ports are missing");
+	const log = (candidate, limit) => {
+		if (!object$1(candidate) || !onlyFields(candidate, LOG_FIELDS) || !Number.isSafeInteger(candidate.offset) || candidate.offset < 0 || !Number.isSafeInteger(candidate.total) || candidate.total < candidate.offset || typeof candidate.text !== "string" || Buffer.byteLength(candidate.text, "utf8") > limit || candidate.offset + Buffer.byteLength(candidate.text, "utf8") !== candidate.total) throw new TaskIdentityError("Invalid runner output window");
+	};
+	log(value.stdout, 16384);
+	log(value.stderr, 8192);
+}
+function verifySnapshot(recordValue, snapshotValue) {
+	const record = validateRecord(recordValue);
+	validateRunner(snapshotValue);
+	const snapshot = snapshotValue;
+	if (record.owner !== snapshot.owner || record.sessionId !== snapshot.sessionId || record.taskId !== snapshot.taskId || record.nonce !== snapshot.nonce || record.connection !== snapshot.connection || record.sandboxId !== snapshot.sandboxId || record.commandDigest !== snapshot.commandDigest || record.kind !== snapshot.kind || record.stdinEnabled !== snapshot.stdinEnabled || record.taskTimeoutMs !== snapshot.taskTimeoutMs) throw new TaskIdentityError("Runner task binding does not match the host record");
+	if (record.requestedCwd !== void 0 && posix.resolve(record.requestedCwd) !== posix.resolve(snapshot.cwd)) throw new TaskIdentityError("Runner cwd does not match the requested cwd");
+	if (record.launchPid !== void 0 && record.launchPid !== snapshot.identity.pid) throw new TaskIdentityError("Runner PID does not match its SDK launch");
+	if (record.sdkCommandDigest !== void 0 && record.sdkCommandDigest !== snapshot.sdkCommandDigest && (snapshot.sdkCommandDigest !== void 0 || snapshot.status === "running" || snapshot.status === "stopping")) throw new TaskIdentityError("Runner SDK command identity does not match the host record");
+	if (record.identity === void 0) return;
+	if (record.cwd !== snapshot.cwd || record.startedAt !== snapshot.startedAt || record.identity.pid !== snapshot.identity.pid || record.identity.bootId !== snapshot.identity.bootId || record.identity.startTicks !== snapshot.identity.startTicks || record.identity.uid !== snapshot.identity.uid || record.identity.executable !== snapshot.identity.executable || record.identity.cmdlineDigest !== snapshot.identity.cmdlineDigest) throw new TaskIdentityError("Runner process identity does not match the host record");
+}
+function projectTask(recordValue, sandboxEndAt, message) {
+	const record = validateRecord(recordValue);
+	const end = record.endedAt ?? Date.now();
+	return {
+		taskRef: record.taskId,
+		sandboxId: record.sandboxId,
+		...record.identity ? { pid: record.identity.pid } : {},
+		kind: record.kind,
+		command: record.command,
+		...record.cwd ? { cwd: record.cwd } : {},
+		status: record.status,
+		startedAt: record.startedAt,
+		...record.endedAt === void 0 ? {} : { endedAt: record.endedAt },
+		elapsedMs: Math.max(0, end - record.startedAt),
+		...record.exitCode === void 0 ? {} : { exitCode: record.exitCode },
+		stdinEnabled: record.stdinEnabled,
+		taskTimeoutMs: record.taskTimeoutMs,
+		sandboxEndAt,
+		historyGap: record.historyGap,
+		...message ? { message } : {}
+	};
+}
+// src/tasks/registry.ts
+const OWNER_FILE = "owner.json";
+const TASK_FILE = /^task-([0-9a-f-]+)\.json$/u;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const MAX_TASKS = 128;
+const MAX_SESSION_TASKS = 16;
+const MAX_RECORD_BYTES = 131072;
+const MAX_OWNER_BYTES = 1024;
+const DIRECTORY_WRITES = /* @__PURE__ */ new Map();
+const RECLAIMABLE_STATES = /* @__PURE__ */ new Set([
+	"completed",
+	"failed",
+	"stopped",
+	"timed_out"
+]);
+function expanded(path) {
+	if (path === "~") return homedir();
+	return path.startsWith("~/") ? join(homedir(), path.slice(2)) : path;
+}
+function defaultDirectory() {
+	const configured = process.env.DSH_HOME;
+	const base = configured?.trim() ? expanded(configured) : join(homedir(), ".dsh");
+	return resolve(base, "state", "dsh-e2b-sandbox", "tasks");
+}
+function isMissing(error) {
+	return error?.code === "ENOENT";
+}
+function safeOwner(value) {
+	if (!value || typeof value !== "object" || Array.isArray(value)) throw new TaskIdentityError("Corrupt task registry owner");
+	const data = value;
+	if (Object.keys(data).length !== 2 || data.version !== 1 || typeof data.owner !== "string" || !UUID.test(data.owner)) throw new TaskIdentityError("Corrupt task registry owner");
+	return data.owner;
+}
+var TaskRegistry = class {
+	directory;
+	ownerPromise;
+	knownOwner;
+	constructor(directory) {
+		this.directory = resolve(expanded(directory ?? defaultDirectory()));
+	}
+	owner() {
+		if (this.ownerPromise) return this.ownerPromise;
+		this.ownerPromise = this.initializeOwner().finally(() => {
+			this.ownerPromise = void 0;
+		});
+		return this.ownerPromise;
+	}
+	async list(sessionId) {
+		return (await this.scan(sessionId)).records;
+	}
+	async scan(sessionId) {
+		let owner;
+		try {
+			owner = await this.owner();
+		} catch (error) {
+			if (!(error instanceof TaskIdentityError)) throw error;
+			const reason = error.message.includes("owner is missing") ? "missing" : "corrupt";
+			const directory = await lstat(this.directory).catch((readError) => isMissing(readError) ? void 0 : Promise.reject(readError));
+			if (!directory?.isDirectory() || directory.isSymbolicLink()) return {
+				records: [],
+				issues: [{ reason: "corrupt" }]
+			};
+			const names = (await readdir(this.directory)).filter((name) => name.startsWith("task-") && name.endsWith(".json"));
+			const issues = names.slice(0, MAX_TASKS).map((name) => {
+				const match = TASK_FILE.exec(name);
+				return match && UUID.test(match[1]) ? {
+					reason,
+					taskId: match[1]
+				} : { reason: "corrupt" };
+			});
+			if (names.length > MAX_TASKS) issues.push({ reason: "limit_exceeded" });
+			return {
+				records: [],
+				issues: issues.length ? issues : [{ reason }]
+			};
+		}
+		const candidates = (await readdir(this.directory)).filter((name) => name !== OWNER_FILE && name.startsWith("task-") && name.endsWith(".json"));
+		const issues = [];
+		const records = [];
+		if (candidates.length > MAX_TASKS) issues.push({ reason: "limit_exceeded" });
+		for (const name of candidates.slice(0, MAX_TASKS)) {
+			const taskId = TASK_FILE.exec(name)?.[1];
+			if (!taskId || !UUID.test(taskId)) {
+				issues.push({ reason: "corrupt" });
+				continue;
+			}
+			try {
+				const record = await this.readRecord(join(this.directory, name));
+				if (!record) {
+					issues.push({
+						reason: "missing",
+						taskId
+					});
+					continue;
+				}
+				if (record.taskId !== taskId) {
+					issues.push({
+						reason: "corrupt",
+						taskId
+					});
+					continue;
+				}
+				if (record.owner !== owner) {
+					issues.push({
+						reason: "foreign_owner",
+						taskId
+					});
+					continue;
+				}
+				if (record.sessionId === sessionId) records.push(record);
+			} catch {
+				issues.push({
+					reason: "corrupt",
+					taskId
+				});
+			}
+		}
+		records.sort((left, right) => right.startedAt - left.startedAt || left.taskId.localeCompare(right.taskId));
+		if (records.length > MAX_SESSION_TASKS) {
+			issues.push({ reason: "limit_exceeded" });
+			records.length = MAX_SESSION_TASKS;
+		}
+		return {
+			records,
+			issues
+		};
+	}
+	async read(taskId, sessionId) {
+		if (!UUID.test(taskId)) throw new TaskIdentityError("Invalid task ID");
+		const owner = await this.owner();
+		const record = await this.readRecord(join(this.directory, "task-" + taskId + ".json"));
+		if (!record) return void 0;
+		if (record.taskId !== taskId || record.owner !== owner) throw new TaskIdentityError("Task registry record cannot be verified");
+		return record.sessionId === sessionId ? record : void 0;
+	}
+	async save(value) {
+		const record = validateRecord(value);
+		return this.serialize(async () => {
+			const owner = await this.owner();
+			if (record.owner !== owner) throw new TaskIdentityError("Task record belongs to another Host");
+			const target = join(this.directory, "task-" + record.taskId + ".json");
+			const existing = await this.readRecord(target);
+			if (existing && (existing.owner !== owner || existing.sessionId !== record.sessionId)) throw new TaskIdentityError("Task ID is already bound to another session");
+			if (existing) {
+				if ([
+					"owner",
+					"sessionId",
+					"taskId",
+					"nonce",
+					"connection",
+					"sandboxId",
+					"command",
+					"commandDigest",
+					"requestedCwd",
+					"stdinEnabled",
+					"taskTimeoutMs",
+					"kind"
+				].some((key) => existing[key] !== record[key])) throw new TaskIdentityError("Task binding cannot be replaced");
+				if (existing.launchPid !== void 0 && (existing.launchPid !== record.launchPid || existing.sdkCommandDigest !== record.sdkCommandDigest)) throw new TaskIdentityError("SDK launch identity cannot be replaced");
+				if (existing.identity && (existing.cwd !== record.cwd || existing.startedAt !== record.startedAt || Object.entries(existing.identity).some(([field, value]) => record.identity?.[field] !== value) || existing.sdkCommandDigest !== record.sdkCommandDigest)) throw new TaskIdentityError("Registered process identity cannot be replaced");
+			} else await this.makeRoom(record);
+			await this.writeAtomic(target, JSON.stringify(record));
+		});
+	}
+	remove(taskId) {
+		return this.serialize(async () => {
+			if (!UUID.test(taskId)) throw new TaskIdentityError("Invalid task ID");
+			const owner = await this.owner();
+			const target = join(this.directory, "task-" + taskId + ".json");
+			const record = await this.readRecord(target);
+			if (!record) return;
+			if (record.taskId !== taskId || record.owner !== owner) throw new TaskIdentityError("Task registry record cannot be verified");
+			await this.assertRegularFile(target, MAX_RECORD_BYTES);
+			await unlink(target);
+			await this.syncDirectory();
+		});
+	}
+	async initializeOwner() {
+		await mkdir(this.directory, {
+			recursive: true,
+			mode: 448
+		});
+		const info = await lstat(this.directory);
+		if (info.isSymbolicLink() || !info.isDirectory()) throw new TaskIdentityError("Unsafe task registry directory");
+		await chmod(this.directory, 448);
+		const existing = await this.readOwner();
+		if (existing) {
+			if (this.knownOwner && existing !== this.knownOwner) throw new TaskIdentityError("Task registry owner changed");
+			this.knownOwner = existing;
+			return existing;
+		}
+		const names = await readdir(this.directory);
+		if (this.knownOwner || names.some((name) => name.startsWith("task-") && name.endsWith(".json"))) throw new TaskIdentityError("Task history exists but its Host owner is missing");
+		const owner = randomUUID();
+		const temporary = join(this.directory, ".owner-" + randomUUID() + ".tmp");
+		await this.createSecureFile(temporary, JSON.stringify({
+			version: 1,
+			owner
+		}));
+		try {
+			try {
+				await link(temporary, join(this.directory, OWNER_FILE));
+				await this.syncDirectory();
+				this.knownOwner = owner;
+				return owner;
+			} catch (error) {
+				if (error?.code !== "EEXIST") throw error;
+				const winner = await this.readOwner();
+				if (!winner) throw new TaskIdentityError("Task registry owner initialization raced");
+				this.knownOwner = winner;
+				return winner;
+			}
+		} finally {
+			await unlink(temporary).catch(() => void 0);
+		}
+	}
+	async readOwner() {
+		const value = await this.readJson(join(this.directory, OWNER_FILE), MAX_OWNER_BYTES);
+		return value === void 0 ? void 0 : safeOwner(value);
+	}
+	async readRecord(path) {
+		const value = await this.readJson(path, MAX_RECORD_BYTES);
+		return value === void 0 ? void 0 : validateRecord(value);
+	}
+	async readJson(path, maximum) {
+		const info = await lstat(path).catch((error) => isMissing(error) ? void 0 : Promise.reject(error));
+		if (!info) return void 0;
+		if (info.isSymbolicLink() || !info.isFile() || info.size > maximum) throw new TaskIdentityError("Unsafe or oversized task registry file");
+		const noFollow = constants.O_NOFOLLOW ?? 0;
+		const handle = await open(path, constants.O_RDONLY | noFollow);
+		try {
+			const current = await handle.stat();
+			const user = process.getuid?.();
+			if (!current.isFile() || current.size > maximum || user !== void 0 && current.uid !== user) throw new TaskIdentityError("Unsafe or oversized task registry file");
+			await handle.chmod(384);
+			const text = await handle.readFile({ encoding: "utf8" });
+			try {
+				return JSON.parse(text);
+			} catch {
+				throw new TaskIdentityError("Corrupt task registry JSON");
+			}
+		} finally {
+			await handle.close();
+		}
+	}
+	async assertRegularFile(path, maximum) {
+		const info = await lstat(path);
+		if (info.isSymbolicLink() || !info.isFile() || info.size > maximum) throw new TaskIdentityError("Unsafe task registry file");
+	}
+	async createSecureFile(path, text) {
+		const handle = await open(path, "wx", 384);
+		try {
+			await handle.chmod(384);
+			await handle.writeFile(text, "utf8");
+			await handle.sync();
+		} catch (error) {
+			await unlink(path).catch(() => void 0);
+			throw error;
+		} finally {
+			await handle.close();
+		}
+	}
+	async makeRoom(record) {
+		const names = (await readdir(this.directory)).filter((name) => name.startsWith("task-") && name.endsWith(".json"));
+		const records = [];
+		for (const name of names.slice(0, MAX_TASKS)) {
+			const current = await this.readRecord(join(this.directory, name)).catch(() => void 0);
+			if (current?.owner === record.owner && name === "task-" + current.taskId + ".json") records.push(current);
+		}
+		const completed = records.filter((candidate) => RECLAIMABLE_STATES.has(candidate.status)).sort((left, right) => (left.endedAt ?? left.startedAt) - (right.endedAt ?? right.startedAt));
+		const inSession = records.filter((candidate) => candidate.sessionId === record.sessionId);
+		let remaining = names.length;
+		let sessionCount = inSession.length;
+		for (const candidate of completed) {
+			const sameSession = candidate.sessionId === record.sessionId;
+			if (remaining < MAX_TASKS && (sessionCount < MAX_SESSION_TASKS || !sameSession)) continue;
+			await unlink(join(this.directory, "task-" + candidate.taskId + ".json"));
+			remaining--;
+			if (sameSession) sessionCount--;
+		}
+		if (remaining >= MAX_TASKS) throw new TaskIdentityError("Task registry has reached its active task limit");
+		if (sessionCount >= MAX_SESSION_TASKS) throw new TaskIdentityError("Session task registry has reached its active task limit");
+	}
+	async writeAtomic(target, text) {
+		if (Buffer.byteLength(text, "utf8") > MAX_RECORD_BYTES) throw new TaskIdentityError("Task record is too large");
+		const temporary = join(this.directory, ".task-" + randomUUID() + ".tmp");
+		await this.createSecureFile(temporary, text);
+		try {
+			await this.assertRegularFileOrMissing(target);
+			await rename(temporary, target);
+			await this.syncDirectory();
+		} finally {
+			await unlink(temporary).catch(() => void 0);
+		}
+	}
+	async assertRegularFileOrMissing(path) {
+		const info = await lstat(path).catch((error) => isMissing(error) ? void 0 : Promise.reject(error));
+		if (info && (info.isSymbolicLink() || !info.isFile())) throw new TaskIdentityError("Unsafe task registry file");
+	}
+	async syncDirectory() {
+		if (process.platform === "win32") return;
+		const handle = await open(this.directory, constants.O_RDONLY);
+		try {
+			await handle.sync();
+		} finally {
+			await handle.close();
+		}
+	}
+	serialize(operation) {
+		const current = (DIRECTORY_WRITES.get(this.directory) ?? Promise.resolve()).then(operation, operation);
+		const settled = current.then(() => void 0, () => void 0);
+		DIRECTORY_WRITES.set(this.directory, settled);
+		settled.then(() => {
+			if (DIRECTORY_WRITES.get(this.directory) === settled) DIRECTORY_WRITES.delete(this.directory);
+		});
+		return current;
+	}
+};
+// src/tasks/probe-script.ts
+const probeScript = String.raw`
+import base64, hashlib, json, os, socket, stat, struct, sys, time, uuid
+
+ROOT, MAX_FRAME = '/tmp/dsh-e2b-tasks', 196608
+MARKERS = {'owner': 'DSH_E2B_TASK_OWNER', 'sessionId': 'DSH_E2B_TASK_SESSION', 'taskId': 'DSH_E2B_TASK_ID',
+           'nonce': 'DSH_E2B_TASK_NONCE', 'connection': 'DSH_E2B_TASK_CONNECTION',
+           'sandboxId': 'DSH_E2B_TASK_SANDBOX', 'commandDigest': 'DSH_E2B_TASK_COMMAND'}
+
+def identity(pid):
+    root = '/proc/' + str(pid)
+    with open('/proc/sys/kernel/random/boot_id', encoding='ascii') as source:
+        boot = source.read().strip()
+    with open(root + '/stat', encoding='utf-8') as source:
+        row = source.read()
+    with open(root + '/status', encoding='ascii') as source:
+        uid = int(next(line for line in source if line.startswith('Uid:')).split()[1])
+    with open(root + '/cmdline', 'rb') as source:
+        digest = hashlib.sha256(source.read()).hexdigest()
+    return {'pid': pid, 'bootId': boot, 'startTicks': row[row.rfind(')') + 2:].split()[19],
+            'uid': uid, 'executable': os.path.realpath(root + '/exe'), 'cmdlineDigest': digest}
+
+def read_state(task_id):
+    root_fd = os.open(ROOT, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    task_fd = None
+    try:
+        root_info = os.fstat(root_fd)
+        if root_info.st_uid != os.geteuid() or root_info.st_mode & 0o077:
+            raise RuntimeError('identity: task storage owner or permissions changed')
+        task_fd = os.open(task_id, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root_fd)
+        info = os.fstat(task_fd)
+        if info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise RuntimeError('identity: task directory owner or permissions changed')
+        fd = os.open('state.json', os.O_RDONLY | os.O_NOFOLLOW, dir_fd=task_fd)
+        with os.fdopen(fd, 'r', encoding='utf-8') as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_size > MAX_FRAME:
+                raise RuntimeError('identity: invalid or oversized task result file')
+            value = json.load(source)
+        return task_fd, value
+    except Exception:
+        if task_fd is not None:
+            os.close(task_fd)
+        raise
+    finally:
+        os.close(root_fd)
+
+def check_binding(state, request):
+    spec = request['spec']
+    if not isinstance(state, dict):
+        raise RuntimeError('identity: task result has no confirmed identity')
+    for key in ('owner', 'sessionId', 'taskId', 'nonce', 'connection', 'sandboxId', 'commandDigest',
+                'kind', 'stdinEnabled', 'taskTimeoutMs'):
+        if state.get(key) != spec.get(key):
+            raise RuntimeError('identity: runner task binding mismatch for ' + key)
+    if state.get('kind') != 'command' or not isinstance(state.get('identity'), dict):
+        raise RuntimeError('identity: runner is not a registered ordinary command')
+    if request.get('identity') is not None and state['identity'] != request['identity']:
+        raise RuntimeError('identity: runner process identity changed')
+    if request.get('pid') is not None and state['identity'].get('pid') != request['pid']:
+        raise RuntimeError('identity: runner PID differs from its SDK binding')
+    if request.get('cwd') is not None and state.get('cwd') != request['cwd']:
+        raise RuntimeError('identity: runner working directory binding changed')
+    if spec.get('requestedCwd') is not None and state.get('cwd') != spec['requestedCwd']:
+        raise RuntimeError('identity: runner working directory differs from the request')
+    if request.get('startedAt') is not None and state.get('startedAt') != request['startedAt']:
+        raise RuntimeError('identity: runner start timestamp changed')
+    if state.get('status') not in ('running', 'stopping', 'completed', 'failed', 'timed_out', 'stopped'):
+        raise RuntimeError('identity: runner state is invalid')
+    if state['status'] not in ('running', 'stopping'):
+        if type(state.get('endedAt')) is not int or type(state.get('exitCode')) is not int:
+            raise RuntimeError('identity: runner terminal result is unavailable')
+        return True
+    return False
+
+def main():
+    request = json.loads(base64.urlsafe_b64decode(sys.argv[1] + '=' * (-len(sys.argv[1]) % 4)))
+    spec, action = request['spec'], request['action']
+    if action not in ('snapshot', 'stdin', 'kill') or str(uuid.UUID(spec['taskId'])) != spec['taskId']:
+        raise RuntimeError('identity: invalid task control operation or UUID')
+    task_fd, state = None, None
+    limit = time.monotonic() + 0.3
+    while True:
+        try:
+            task_fd, state = read_state(spec['taskId'])
+            break
+        except FileNotFoundError:
+            if time.monotonic() >= limit:
+                if request.get('starting'):
+                    raise RuntimeError('Runner has not published its first snapshot yet')
+                raise RuntimeError('identity: task result is unavailable')
+            time.sleep(0.03)
+    try:
+        if check_binding(state, request):
+            print(json.dumps(state, separators=(',', ':'), ensure_ascii=False), flush=True)
+            return
+        if not request.get('allowLive'):
+            # A delayed SDK listing grants no access. A later read can retry the binding.
+            raise RuntimeError('Live task has no matching SDK process yet')
+        if identity(state['identity']['pid']) != state['identity']:
+            raise RuntimeError('identity: runner PID was reused or process identity changed')
+        if state['identity']['uid'] != os.geteuid() or state['identity']['executable'] != os.path.realpath(sys.executable):
+            raise RuntimeError('identity: runner UID or executable changed')
+        cwd = os.readlink('/proc/' + str(state['identity']['pid']) + '/cwd')
+        if cwd != state['cwd']:
+            raise RuntimeError('identity: live runner cwd changed')
+        with open('/proc/' + str(state['identity']['pid']) + '/environ', 'rb') as source:
+            envs = dict(entry.split(b'=', 1) for entry in source.read().split(b'\0') if b'=' in entry)
+        for field, marker in MARKERS.items():
+            if envs.get(marker.encode()) != spec[field].encode():
+                raise RuntimeError('identity: live process environment binding mismatch')
+        if action == 'stdin' and (not state['stdinEnabled'] or not isinstance(request.get('data'), str)
+                                  or len(request['data'].encode('utf-8')) > 16384):
+            raise RuntimeError('identity: task stdin is disabled or input exceeds 16 KiB')
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        client.settimeout(3)
+        try:
+            client.connect('/proc/self/fd/' + str(task_fd) + '/control.sock')
+            pid, uid, _ = struct.unpack('3i', client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+            if pid != state['identity']['pid'] or uid != state['identity']['uid'] or identity(pid) != state['identity']:
+                raise RuntimeError('identity: task control socket peer identity changed')
+            message = {'action': action, 'taskId': spec['taskId'], 'nonce': spec['nonce']}
+            if action == 'stdin':
+                message['data'] = request['data']
+            client.sendall(json.dumps(message, separators=(',', ':'), ensure_ascii=False).encode() + b'\n')
+            response = bytearray()
+            while len(response) <= MAX_FRAME:
+                block = client.recv(min(8192, MAX_FRAME + 1 - len(response)))
+                if not block:
+                    break
+                response.extend(block)
+                if response.endswith(b'\n'):
+                    break
+            if len(response) > MAX_FRAME or not response.endswith(b'\n'):
+                raise RuntimeError('identity: runner response exceeds its bounded frame or is incomplete')
+            value = json.loads(response)
+            if isinstance(value, dict) and 'error' in value:
+                raise RuntimeError(value['error'])
+            check_binding(value, request)
+            if action == 'kill' and value.get('status') in ('running', 'stopping'):
+                until = time.monotonic() + 2
+                while time.monotonic() < until:
+                    newer_fd, newer = read_state(spec['taskId'])
+                    os.close(newer_fd)
+                    if check_binding(newer, request):
+                        value = newer
+                        break
+                    time.sleep(0.03)
+            print(json.dumps(value, separators=(',', ':'), ensure_ascii=False), flush=True)
+        finally:
+            client.close()
+    except (FileNotFoundError, ProcessLookupError, ConnectionRefusedError, ConnectionResetError, BrokenPipeError):
+        # An exit may replace the live snapshot and remove the socket between
+        # read_state and connect. Re-read the result once, never replay input.
+        newer_fd, newer = read_state(spec['taskId'])
+        os.close(newer_fd)
+        if not check_binding(newer, request) or newer['identity'] != state['identity']:
+            raise
+        print(json.dumps(newer, separators=(',', ':'), ensure_ascii=False), flush=True)
+    finally:
+        os.close(task_fd)
+
+try:
+    main()
+except Exception as error:
+    text = str(error)
+    if isinstance(error, (FileNotFoundError, ProcessLookupError, AttributeError)):
+        text = 'identity: task identity or required Linux capability is unavailable: ' + text
+    print(json.dumps({'error': text}, ensure_ascii=False), flush=True)
+    raise SystemExit(2)
+`;
+// src/tasks/runner-script.ts
+const runnerScript = String.raw`
+import base64, codecs, hashlib, json, os, selectors, signal, socket, stat, struct, subprocess, sys, time, uuid
+
+MAX_OUT, MAX_ERR, MAX_INPUT, MAX_FRAME = 16384, 8192, 16384, 196608
+ROOT = '/tmp/dsh-e2b-tasks'
+
+def identity(pid):
+    root = '/proc/' + str(pid)
+    with open('/proc/sys/kernel/random/boot_id', encoding='ascii') as source:
+        boot = source.read().strip()
+    with open(root + '/stat', encoding='utf-8') as source:
+        row = source.read()
+    with open(root + '/status', encoding='ascii') as source:
+        uid = int(next(line for line in source if line.startswith('Uid:')).split()[1])
+    with open(root + '/cmdline', 'rb') as source:
+        digest = hashlib.sha256(source.read()).hexdigest()
+    return {'pid': pid, 'bootId': boot, 'startTicks': row[row.rfind(')') + 2:].split()[19],
+            'uid': uid, 'executable': os.path.realpath(root + '/exe'), 'cmdlineDigest': digest}
+
+def directory(path):
+    value = os.lstat(path)
+    if not stat.S_ISDIR(value.st_mode) or os.path.realpath(path) != path:
+        raise RuntimeError('identity: task storage path is not a real directory')
+    if path != '/tmp' and (value.st_uid != os.geteuid() or value.st_mode & 0o077):
+        raise RuntimeError('identity: task directory owner or permissions changed')
+
+def save(folder, value):
+    directory(ROOT)
+    directory(folder)
+    temporary = folder + '/state.tmp'
+    fd = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as target:
+            json.dump(value, target, separators=(',', ':'), ensure_ascii=False)
+        os.replace(temporary, folder + '/state.json')
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+
+def tcp_listeners():
+    sockets = {}
+    for name in ('tcp', 'tcp6'):
+        try:
+            source = open('/proc/net/' + name, encoding='ascii')
+        except FileNotFoundError:
+            if name == 'tcp6':
+                continue
+            raise
+        with source:
+            for row in list(source)[1:]:
+                fields = row.split()
+                if len(fields) > 9 and fields[3] == '0A':
+                    sockets[fields[9]] = int(fields[1].rsplit(':', 1)[1], 16)
+    return sockets
+
+def task_ports(group):
+    sockets, ports = tcp_listeners(), set()
+    for name in os.listdir('/proc'):
+        if not name.isdigit():
+            continue
+        process_path = '/proc/' + name
+        try:
+            if os.getpgid(int(name)) != group:
+                continue
+            with open(process_path + '/stat', encoding='utf-8') as source:
+                row = source.read()
+            if int(row[row.rfind(')') + 2:].split()[2]) != group:
+                continue
+            for fd in os.listdir(process_path + '/fd'):
+                link = os.readlink(process_path + '/fd/' + fd)
+                if link.startswith('socket:[') and link[8:-1] in sockets:
+                    ports.add(sockets[link[8:-1]])
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+    return ports
+
+def main():
+    spec = json.loads(base64.urlsafe_b64decode(sys.argv[1] + '=' * (-len(sys.argv[1]) % 4)))
+    if spec['version'] != 1 or spec['kind'] != 'command' or str(uuid.UUID(spec['taskId'])) != spec['taskId']:
+        raise RuntimeError('identity: invalid task specification')
+    if not 0 < len(spec['command']) <= 8192 or hashlib.sha256(spec['command'].encode()).hexdigest() != spec['commandDigest']:
+        raise RuntimeError('identity: invalid task command digest')
+    if type(spec['stdinEnabled']) is not bool or type(spec['taskTimeoutMs']) is not int or not 0 <= spec['taskTimeoutMs'] <= 2147483647:
+        raise RuntimeError('identity: invalid task control settings')
+    own_identity = identity(os.getpid())
+    if not hasattr(socket, 'SO_PEERCRED'):
+        raise RuntimeError('identity: sandbox lacks Linux socket peer credentials')
+    directory('/tmp')
+    try:
+        os.mkdir(ROOT, 0o700)
+    except FileExistsError:
+        pass
+    directory(ROOT)
+    folder = ROOT + '/' + spec['taskId']
+    os.mkdir(folder, 0o700)
+    directory(folder)
+    socket_path = folder + '/control.sock'
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    child, selector = None, selectors.DefaultSelector()
+    try:
+        server.bind(socket_path)
+        os.chmod(socket_path, 0o600)
+        server.listen(8)
+        server.setblocking(False)
+        selector.register(server, selectors.EVENT_READ, 'server')
+        cwd = os.path.realpath(spec.get('requestedCwd') or os.getcwd())
+        os.chdir(cwd)
+        child_env = {key: value for key, value in os.environ.items() if not key.startswith('DSH_E2B_TASK_')}
+        child = subprocess.Popen(['/bin/bash', '-c', spec['command']], cwd=cwd, env=child_env,
+                                 stdin=subprocess.PIPE if spec['stdinEnabled'] else subprocess.DEVNULL,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        state = {key: spec[key] for key in ('owner', 'sessionId', 'taskId', 'nonce', 'connection', 'sandboxId',
+                                           'commandDigest', 'kind', 'stdinEnabled', 'taskTimeoutMs')}
+        state.update({'cwd': cwd, 'identity': own_identity, 'startedAt': int(time.time() * 1000), 'status': 'running'})
+        buffers, totals, decoders, peers, pending_input = {}, {}, {}, {}, bytearray()
+        for name, stream in (('stdout', child.stdout), ('stderr', child.stderr)):
+            os.set_blocking(stream.fileno(), False)
+            selector.register(stream, selectors.EVENT_READ, name)
+            buffers[name], totals[name] = bytearray(), 0
+            decoders[name] = codecs.getincrementaldecoder('utf-8')('replace')
+        if child.stdin is not None:
+            os.set_blocking(child.stdin.fileno(), False)
+        deadline = time.monotonic() + spec['taskTimeoutMs'] / 1000 if spec['taskTimeoutMs'] else None
+        stop_reason, known_ports, ports_ok = None, set(), True
+        ended, last_save = None, 0
+
+        def publish():
+            for name in ('stdout', 'stderr'):
+                raw, total = bytes(buffers[name]), totals[name]
+                state[name] = {'offset': total - len(raw), 'total': total, 'text': raw.decode('utf-8')}
+            save(folder, state)
+
+        def append_output(name, block, final=False):
+            data = decoders[name].decode(block, final=final).encode('utf-8')
+            totals[name] += len(data)
+            buffers[name].extend(data)
+            cap = MAX_OUT if name == 'stdout' else MAX_ERR
+            del buffers[name][:-cap]
+            while buffers[name] and buffers[name][0] & 0xc0 == 0x80:
+                del buffers[name][0]
+
+        def stop(reason):
+            nonlocal stop_reason, ports_ok
+            if stop_reason:
+                return
+            stop_reason, state['status'] = reason, 'stopping'
+            try:
+                known_ports.update(task_ports(child.pid))
+            except OSError:
+                ports_ok = False
+            publish()
+            # Until waitpid reaps this child its PID cannot identify a reused process group.
+            if child.poll() is None:
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+
+        def finish(status, code):
+            nonlocal ports_ok
+            state.update({'status': status, 'exitCode': code, 'endedAt': int(time.time() * 1000)})
+            try:
+                listening = set(tcp_listeners().values())
+            except OSError:
+                ports_ok, listening = False, set()
+            state['ports'] = [{'port': port, 'state': ('listening' if port in listening else 'closed') if ports_ok else 'unverified'}
+                              for port in sorted(known_ports)]
+            state['portsVerified'] = ports_ok
+            publish()
+
+        publish()
+        # The SDK stream carries just this receipt. A slow start may outlive
+        # the subscriber, in which case the durable file is still authoritative.
+        try:
+            os.write(1, json.dumps(state, separators=(',', ':')).encode() + b'\n')
+        except BrokenPipeError:
+            pass
+        while True:
+            now = time.monotonic()
+            if deadline is not None and now >= deadline and child.poll() is None:
+                stop('timed_out')
+            if pending_input and child.stdin is not None:
+                try:
+                    written = os.write(child.stdin.fileno(), pending_input)
+                    del pending_input[:written]
+                except BlockingIOError:
+                    pass
+                except BrokenPipeError:
+                    pending_input.clear()
+                    child.stdin.close()
+                    child.stdin = None
+            for key, _ in selector.select(0.05):
+                name, stream = key.data, key.fileobj
+                if name in ('stdout', 'stderr'):
+                    block = os.read(stream.fileno(), 4096)
+                    append_output(name, block, final=not block)
+                    if not block:
+                        selector.unregister(stream)
+                        stream.close()
+                elif name == 'server':
+                    try:
+                        peer, _ = server.accept()
+                    except BlockingIOError:
+                        continue
+                    if len(peers) >= 8:
+                        peer.close()
+                        continue
+                    peer.setblocking(False)
+                    peers[peer] = [bytearray(), now + 2]
+                    selector.register(peer, selectors.EVENT_READ, 'peer')
+                else:
+                    peer = stream
+                    raw = b''
+                    try:
+                        block = peer.recv(4096)
+                        peers[peer][0].extend(block)
+                        raw = peers[peer][0]
+                        if not block or len(raw) > MAX_FRAME:
+                            raise RuntimeError('identity: invalid task control frame')
+                        if not raw.endswith(b'\n'):
+                            continue
+                        request = json.loads(raw)
+                        _, peer_uid, _ = struct.unpack('3i', peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+                        if peer_uid != os.geteuid() or request.get('nonce') != spec['nonce'] or request.get('taskId') != spec['taskId']:
+                            raise RuntimeError('identity: task control binding mismatch')
+                        action = request.get('action')
+                        if action == 'stdin':
+                            data = request.get('data')
+                            if not spec['stdinEnabled'] or child.stdin is None or not isinstance(data, str):
+                                raise RuntimeError('identity: task stdin was not explicitly enabled or is closed')
+                            data = data.encode('utf-8')
+                            if len(data) > MAX_INPUT or len(pending_input) + len(data) > 4 * MAX_INPUT:
+                                raise RuntimeError('task stdin input queue is full')
+                            pending_input.extend(data)
+                        elif action == 'kill':
+                            if child.poll() is None:
+                                stop('stopped')
+                            else:
+                                code = child.returncode
+                                finish(stop_reason or ('completed' if code == 0 else 'failed'), code)
+                        elif action != 'snapshot':
+                            raise RuntimeError('identity: unsupported task control action')
+                        publish()
+                        peer.settimeout(0.5)
+                        peer.sendall(json.dumps(state, separators=(',', ':'), ensure_ascii=False).encode() + b'\n')
+                    except Exception as error:
+                        try:
+                            peer.settimeout(0.1)
+                            peer.sendall(json.dumps({'error': str(error)}, ensure_ascii=False).encode() + b'\n')
+                        except OSError:
+                            pass
+                    finally:
+                        if peer in peers and (not block or raw.endswith(b'\n') or len(raw) > MAX_FRAME):
+                            selector.unregister(peer)
+                            peers.pop(peer)
+                            peer.close()
+            for peer, (_, limit) in list(peers.items()):
+                if now >= limit:
+                    selector.unregister(peer)
+                    peers.pop(peer)
+                    peer.close()
+            code = child.poll()
+            if code is not None:
+                ended = ended or time.monotonic()
+                # Drain pipes briefly even if a detached descendant keeps its inherited fd open.
+                active = any(key.data in ('stdout', 'stderr') for key in selector.get_map().values())
+                if not active or time.monotonic() - ended > 0.5:
+                    finish(stop_reason or ('completed' if code == 0 else 'failed'), code)
+                    break
+            if now - last_save >= 0.1:
+                try:
+                    known_ports.update(task_ports(child.pid))
+                except OSError:
+                    ports_ok = False
+                publish()
+                last_save = now
+    finally:
+        if child is not None and child.poll() is None:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        for key in list(selector.get_map().values()):
+            key.fileobj.close()
+        selector.close()
+        try:
+            os.unlink(socket_path)
+        except FileNotFoundError:
+            pass
+
+try:
+    main()
+except Exception as error:
+    print(json.dumps({'error': 'identity: runner failed: ' + str(error)}, ensure_ascii=False), flush=True)
+    raise SystemExit(2)
+`;
+// src/tasks/process.ts
+const MARKERS = {
+	owner: "DSH_E2B_TASK_OWNER",
+	sessionId: "DSH_E2B_TASK_SESSION",
+	taskId: "DSH_E2B_TASK_ID",
+	nonce: "DSH_E2B_TASK_NONCE",
+	connection: "DSH_E2B_TASK_CONNECTION",
+	sandboxId: "DSH_E2B_TASK_SANDBOX",
+	commandDigest: "DSH_E2B_TASK_COMMAND"
+};
+const MAX_FRAME = 196608;
+const START_RECEIPT_MS = 1e3;
+function sha256(value) {
+	return createHash("sha256").update(value).digest("hex");
+}
+function taskSpec(value) {
+	return {
+		version: value.version,
+		owner: value.owner,
+		sessionId: value.sessionId,
+		taskId: value.taskId,
+		nonce: value.nonce,
+		connection: value.connection,
+		sandboxId: value.sandboxId,
+		command: value.command,
+		commandDigest: value.commandDigest,
+		...value.requestedCwd === void 0 ? {} : { requestedCwd: value.requestedCwd },
+		stdinEnabled: value.stdinEnabled,
+		taskTimeoutMs: value.taskTimeoutMs,
+		kind: value.kind
+	};
+}
+function markers(spec) {
+	return Object.fromEntries(Object.entries(MARKERS).map(([field, marker]) => [marker, String(spec[field])]));
+}
+function pythonCommand(script, value) {
+	const encoded = Buffer.from(JSON.stringify(value)).toString("base64url");
+	return "exec python3 -c \"import base64;exec(base64.b64decode('" + Buffer.from(script).toString("base64") + "'))\" '" + encoded + "'";
+}
+function sdkDigest(command) {
+	return sha256(JSON.stringify(["/bin/bash", [
+		"-l",
+		"-c",
+		command
+	]]));
+}
+function processSdkDigest(process) {
+	if (typeof process.cmd !== "string" || !Array.isArray(process.args) || process.args.some((arg) => typeof arg !== "string")) throw new TaskIdentityError("SDK returned an invalid process command identity");
+	return sha256(JSON.stringify([process.cmd, process.args]));
+}
+function verifySdkProcess(process, spec, digest) {
+	for (const [field, marker] of Object.entries(MARKERS)) if (process.envs?.[marker] !== spec[field]) throw new TaskIdentityError("SDK task environment identity mismatch");
+	if (!Number.isSafeInteger(process.pid) || process.pid <= 0 || processSdkDigest(process) !== digest) throw new TaskIdentityError("SDK command or PID identity mismatch");
+	if (spec.requestedCwd !== void 0 && process.cwd !== spec.requestedCwd) throw new TaskIdentityError("SDK process cwd does not match the task request");
+}
+function object(value) {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+function fields(value, required, optional = []) {
+	return required.every((key) => Object.hasOwn(value, key)) && Object.keys(value).every((key) => required.includes(key) || optional.includes(key));
+}
+function boundedLog(value, cap) {
+	if (!object(value) || !fields(value, [
+		"offset",
+		"total",
+		"text"
+	]) || typeof value.text !== "string") return false;
+	const bytes = Buffer.byteLength(value.text);
+	return Number.isSafeInteger(value.offset) && Number.isSafeInteger(value.total) && value.offset >= 0 && value.total >= value.offset && bytes <= cap && bytes === value.total - value.offset;
+}
+function parseSnapshot$1(value) {
+	if (!object(value) || !fields(value, [
+		"owner",
+		"sessionId",
+		"taskId",
+		"nonce",
+		"connection",
+		"sandboxId",
+		"commandDigest",
+		"cwd",
+		"kind",
+		"stdinEnabled",
+		"taskTimeoutMs",
+		"identity",
+		"startedAt",
+		"status",
+		"stdout",
+		"stderr"
+	], [
+		"endedAt",
+		"exitCode",
+		"ports",
+		"portsVerified"
+	])) throw new TaskIdentityError("Runner snapshot has an invalid schema");
+	if (!boundedLog(value.stdout, 16384) || !boundedLog(value.stderr, 8192)) throw new TaskIdentityError("Runner output window exceeds its retention limit or has invalid offsets");
+	if ([
+		"completed",
+		"failed",
+		"timed_out",
+		"stopped"
+	].includes(String(value.status)) && (value.endedAt === void 0 || value.exitCode === void 0)) throw new TaskIdentityError("Terminal runner snapshot has no confirmed exit result");
+	if (value.ports !== void 0 && (!Array.isArray(value.ports) || value.ports.length > 65535 || value.ports.some((port) => !object(port) || !fields(port, ["port", "state"]) || !Number.isSafeInteger(port.port) || port.port < 1 || port.port > 65535 || ![
+		"closed",
+		"listening",
+		"unverified"
+	].includes(String(port.state))))) throw new TaskIdentityError("Runner port verification result is invalid");
+	if (value.portsVerified !== void 0 && typeof value.portsVerified !== "boolean") throw new TaskIdentityError("Runner port verification flag is invalid");
+	return value;
+}
+function parseResponse(text) {
+	if (Buffer.byteLength(text) > MAX_FRAME) throw new TaskIdentityError("Remote task response exceeds its bounded frame");
+	let value;
+	try {
+		value = JSON.parse(text);
+	} catch {
+		throw new TaskIdentityError("Remote task runner returned invalid JSON");
+	}
+	if (object(value) && typeof value.error === "string") {
+		if (value.error.startsWith("identity:")) throw new TaskIdentityError(value.error.slice(9).trim());
+		throw new Error(value.error);
+	}
+	return value;
+}
+var TaskProcess = class {
+	sandbox;
+	constructor(sandbox) {
+		this.sandbox = sandbox;
+	}
+	async start(specValue, signal, guard = () => true) {
+		const spec = taskSpec(specValue);
+		const record = validateRecord({
+			...spec,
+			startedAt: Date.now(),
+			status: "starting",
+			historyGap: true
+		});
+		if (record.sandboxId !== this.sandbox.sandboxId) throw new TaskIdentityError("Task sandbox does not match the selected sandbox");
+		signal.throwIfAborted();
+		if (!guard()) throw new Error("authorization changed");
+		const command = pythonCommand(runnerScript, spec);
+		const handle = await this.sandbox.commands.run(command, {
+			background: true,
+			stdin: false,
+			timeoutMs: 0,
+			requestTimeoutMs: 1e4,
+			signal,
+			envs: markers(spec),
+			cwd: spec.requestedCwd
+		});
+		try {
+			validatePid(handle.pid);
+			const launch = {
+				launchPid: handle.pid,
+				sdkCommandDigest: sdkDigest(command)
+			};
+			const deadline = performance.now() + START_RECEIPT_MS;
+			while (!handle.stdout.includes("\n") && handle.exitCode === void 0 && performance.now() < deadline) {
+				if (!guard()) throw new Error("authorization changed");
+				await setTimeout$1(20, void 0, { signal });
+			}
+			signal.throwIfAborted();
+			if (!guard()) throw new Error("authorization changed");
+			const end = handle.stdout.indexOf("\n");
+			if (end < 0) {
+				if (handle.exitCode !== void 0) throw new TaskIdentityError("Runner exited before publishing its identity");
+				return launch;
+			}
+			const snapshot = parseSnapshot$1(parseResponse(handle.stdout.slice(0, end)));
+			snapshot.sdkCommandDigest = launch.sdkCommandDigest;
+			verifySnapshot({
+				...record,
+				...launch
+			}, snapshot);
+			return {
+				...launch,
+				snapshot
+			};
+		} finally {
+			await handle.disconnect();
+		}
+	}
+	async inspect(value, operation, data, signal, guard = () => true) {
+		const record = validateRecord(value);
+		if (record.sandboxId !== this.sandbox.sandboxId) throw new TaskIdentityError("Task sandbox selection changed");
+		if (operation !== "snapshot" && (!record.identity || !record.sdkCommandDigest || record.status !== "running")) throw new TaskIdentityError("Task control requires a verified running process");
+		if (operation === "stdin" && (!record.stdinEnabled || data === void 0 || Buffer.byteLength(data) > 16384)) throw new TaskIdentityError("Task stdin is disabled or the input exceeds 16 KiB");
+		signal.throwIfAborted();
+		if (!guard()) throw new Error("authorization changed");
+		const processes = await this.sandbox.commands.list({
+			signal,
+			requestTimeoutMs: 1e4
+		});
+		signal.throwIfAborted();
+		if (!guard()) throw new Error("authorization changed");
+		const candidates = processes.filter((process) => process.envs?.[MARKERS.taskId] === record.taskId);
+		if (candidates.length > 1) throw new TaskIdentityError("Multiple SDK processes claim the same task UUID");
+		const process = candidates[0];
+		const digest = record.sdkCommandDigest ?? sdkDigest(pythonCommand(runnerScript, taskSpec(record)));
+		if (process) verifySdkProcess(process, record, digest);
+		const pid = record.launchPid ?? record.identity?.pid;
+		if (pid !== void 0 && process && pid !== process.pid) throw new TaskIdentityError("SDK PID does not match the persisted runner identity");
+		const matchingPid = pid ?? process?.pid;
+		signal.throwIfAborted();
+		const request = {
+			spec: taskSpec(record),
+			identity: record.identity,
+			cwd: record.cwd,
+			startedAt: record.identity ? record.startedAt : void 0,
+			pid: matchingPid,
+			allowLive: process !== void 0,
+			starting: record.identity === void 0 && (record.launchPid !== void 0 || process !== void 0),
+			action: process ? operation : "snapshot",
+			...data === void 0 ? {} : { data }
+		};
+		if (!guard()) throw new Error("authorization changed");
+		const result = await this.runHelper(pythonCommand(probeScript, request), signal);
+		signal.throwIfAborted();
+		if (!guard()) throw new Error("authorization changed");
+		const snapshot = parseSnapshot$1(parseResponse(result.stdout));
+		snapshot.sdkCommandDigest = digest;
+		verifySnapshot(record, snapshot);
+		if (matchingPid !== void 0 && snapshot.identity.pid !== matchingPid) throw new TaskIdentityError("SDK process PID does not match runner identity");
+		if ((snapshot.status === "running" || snapshot.status === "stopping") && !process) throw new TaskIdentityError("Live runner has no matching SDK process record");
+		return snapshot;
+	}
+	async runHelper(command, signal) {
+		try {
+			return await this.sandbox.commands.run(command, {
+				signal,
+				stdin: false,
+				timeoutMs: 15e3,
+				requestTimeoutMs: 1e4
+			});
+		} catch (error) {
+			signal.throwIfAborted();
+			if (error instanceof import_dist.CommandExitError) {
+				if (/python3?.*(?:not found|no such file)/iu.test(error.stderr)) throw new TaskIdentityError("Sandbox lacks the python3 runner capability");
+				parseResponse(error.stdout);
+			}
+			throw error;
+		}
+	}
+};
+function createProcess(sandbox) {
+	return new TaskProcess(sandbox);
+}
+// src/commands/output-store.ts
+const MAX_COMMAND_STDOUT_CHARS = 16e3;
+const MAX_COMMAND_STDERR_CHARS = 8e3;
+const COMPLETED_TTL_MS = 24e4;
+var CommandOutputStore = class {
+	entries = /* @__PURE__ */ new Map();
+	changeListener = () => {};
+	onChange(listener) {
+		this.changeListener = listener;
+	}
+	begin(target) {
+		while ((this.count(target.sessionId) >= 16 || this.entries.size >= 128) && this.removeOldestCompleted(this.count(target.sessionId) >= 16 ? target.sessionId : void 0));
+		if (this.count(target.sessionId) >= 16 || this.entries.size >= 128) throw new Error("Too many commands are still running in this session");
+		const entry = {
+			...target,
+			status: "running",
+			startedAt: Date.now(),
+			firstSequence: 0,
+			nextSequence: 0,
+			chunks: [],
+			listeners: /* @__PURE__ */ new Set(),
+			retainedStdoutChars: 0,
+			retainedStderrChars: 0,
+			historyTruncated: false
+		};
+		this.entries.set(this.key(target), entry);
+		this.notify(target.sessionId);
+		return this.snapshotEntry(entry);
+	}
+	append(target, stream, text) {
+		const entry = this.entries.get(this.key(target));
+		if (!entry || entry.status !== "running" && entry.status !== "stopping") return;
+		const value = stream === "stdout" ? text.slice(-16e3) : text.slice(-8e3);
+		if (value.length < text.length) entry.historyTruncated = true;
+		const sequence = entry.nextSequence++;
+		const last = entry.chunks.at(-1);
+		if (last?.stream === stream && last.text.length < 4096 && entry.lastOutputSequence === sequence - 1) {
+			const available = 4096 - last.text.length;
+			const appended = value.slice(0, available);
+			last.text += appended;
+			last.lastSequence = sequence;
+			this.addChars(entry, stream, appended.length);
+			if (appended.length < value.length) {
+				entry.chunks.push({
+					sequence,
+					lastSequence: sequence,
+					stream,
+					text: value.slice(appended.length)
+				});
+				this.addChars(entry, stream, value.length - appended.length);
+			}
+		} else {
+			entry.chunks.push({
+				sequence,
+				lastSequence: sequence,
+				stream,
+				text: value
+			});
+			this.addChars(entry, stream, value.length);
+		}
+		entry.lastOutputSequence = sequence;
+		this.trimStream(entry, stream);
+		while (entry.chunks.length > 256) {
+			const stdoutIndex = entry.chunks.findIndex((chunk) => chunk.stream === "stdout");
+			this.dropChunk(entry, stdoutIndex < 0 ? 0 : stdoutIndex);
+		}
+		entry.firstSequence = entry.chunks[0]?.sequence ?? entry.nextSequence;
+		this.changed(entry);
+	}
+	status(target, status, exitCode) {
+		const entry = this.entries.get(this.key(target));
+		if (!entry) return;
+		entry.status = status;
+		if (exitCode !== void 0) entry.exitCode = exitCode;
+		if (status === "done" || status === "failed" || status === "canceled") {
+			entry.endedAt = Date.now();
+			clearTimeout(entry.cleanup);
+			entry.cleanup = setTimeout(() => this.delete(target), COMPLETED_TTL_MS).unref();
+		}
+		this.changed(entry);
+	}
+	snapshot(target) {
+		const entry = this.entries.get(this.key(target));
+		return entry && this.snapshotEntry(entry);
+	}
+	list(sessionId, selectionId) {
+		return [...this.entries.values()].filter((entry) => entry.sessionId === sessionId && (!selectionId || entry.selectionId === selectionId)).sort((left, right) => right.startedAt - left.startedAt).map((entry) => this.snapshotEntry(entry));
+	}
+	summaries(sessionId, selectionId) {
+		return [...this.entries.values()].filter((entry) => entry.sessionId === sessionId && (!selectionId || entry.selectionId === selectionId)).sort((left, right) => right.startedAt - left.startedAt).map(({ commandId, status, startedAt, endedAt, exitCode, historyTruncated }) => ({
+			commandId,
+			status,
+			startedAt,
+			endedAt,
+			exitCode,
+			historyTruncated
+		}));
+	}
+	summary(sessionId, selectionId, commandId) {
+		const entry = this.entries.get(this.key({
+			sessionId,
+			selectionId,
+			commandId,
+			sandboxId: ""
+		}));
+		if (!entry) return void 0;
+		const { status, historyTruncated } = entry;
+		return {
+			status,
+			historyTruncated
+		};
+	}
+	async *watch(target, signal) {
+		if (signal.aborted) return;
+		const entry = this.entries.get(this.key(target));
+		if (!entry) return;
+		if (entry.listeners.size >= 4) throw new Error("Too many command output subscribers");
+		let dirty = true;
+		let wake;
+		let pending;
+		const notify = () => {
+			dirty = true;
+			if (!pending) pending = setTimeout(() => {
+				pending = void 0;
+				wake?.();
+			}, 40);
+		};
+		const abort = () => {
+			clearTimeout(pending);
+			pending = void 0;
+			wake?.();
+		};
+		entry.listeners.add(notify);
+		signal.addEventListener("abort", abort, { once: true });
+		try {
+			while (!signal.aborted && this.entries.get(this.key(target)) === entry) {
+				if (!dirty) await new Promise((resolve) => {
+					wake = resolve;
+				});
+				wake = void 0;
+				if (signal.aborted) return;
+				dirty = false;
+				yield this.snapshotEntry(entry);
+			}
+		} finally {
+			clearTimeout(pending);
+			signal.removeEventListener("abort", abort);
+			entry.listeners.delete(notify);
+		}
+	}
+	clearSession(sessionId) {
+		for (const entry of this.entries.values()) if (entry.sessionId === sessionId) this.remove(entry);
+	}
+	clearOtherSelections(sessionId, selectionId) {
+		for (const entry of this.entries.values()) if (entry.sessionId === sessionId && entry.selectionId !== selectionId) this.remove(entry);
+	}
+	removeCompleted(sessionId) {
+		const completed = [...this.entries.values()].filter((entry) => entry.sessionId === sessionId && entry.status !== "running" && entry.status !== "stopping").sort((left, right) => (left.endedAt ?? 0) - (right.endedAt ?? 0));
+		while (this.count(sessionId) >= 16 && completed.length) this.remove(completed.shift());
+	}
+	removeOldestCompleted(sessionId) {
+		const oldest = [...this.entries.values()].filter((entry) => (!sessionId || entry.sessionId === sessionId) && entry.status !== "running" && entry.status !== "stopping").sort((left, right) => (left.endedAt ?? 0) - (right.endedAt ?? 0))[0];
+		if (!oldest) return false;
+		this.remove(oldest);
+		return true;
+	}
+	count(sessionId) {
+		let count = 0;
+		for (const entry of this.entries.values()) if (entry.sessionId === sessionId) count++;
+		return count;
+	}
+	addChars(entry, stream, count) {
+		if (stream === "stdout") entry.retainedStdoutChars += count;
+		else entry.retainedStderrChars += count;
+	}
+	trimStream(entry, stream) {
+		const limit = stream === "stdout" ? MAX_COMMAND_STDOUT_CHARS : MAX_COMMAND_STDERR_CHARS;
+		const retained = () => stream === "stdout" ? entry.retainedStdoutChars : entry.retainedStderrChars;
+		while (retained() > limit) {
+			const index = entry.chunks.findIndex((chunk) => chunk.stream === stream);
+			const chunk = entry.chunks[index];
+			if (!chunk) return;
+			const excess = retained() - limit;
+			if (chunk.text.length <= excess) this.dropChunk(entry, index);
+			else {
+				chunk.text = chunk.text.slice(excess);
+				this.addChars(entry, stream, -excess);
+				entry.historyTruncated = true;
+			}
+		}
+	}
+	dropChunk(entry, index) {
+		const removed = entry.chunks.splice(index, 1)[0];
+		if (!removed) return;
+		this.addChars(entry, removed.stream, -removed.text.length);
+		entry.historyTruncated = true;
+	}
+	delete(target) {
+		const entry = this.entries.get(this.key(target));
+		if (entry) this.remove(entry);
+	}
+	remove(entry) {
+		clearTimeout(entry.cleanup);
+		this.entries.delete(this.key(entry));
+		for (const listener of [...entry.listeners]) listener();
+		entry.listeners.clear();
+		this.notify(entry.sessionId);
+	}
+	changed(entry) {
+		for (const listener of [...entry.listeners]) listener();
+		this.notify(entry.sessionId);
+	}
+	notify(sessionId) {
+		this.changeListener(sessionId);
+	}
+	snapshotEntry(entry) {
+		return {
+			sessionId: entry.sessionId,
+			sandboxId: entry.sandboxId,
+			selectionId: entry.selectionId,
+			commandId: entry.commandId,
+			status: entry.status,
+			startedAt: entry.startedAt,
+			...entry.endedAt !== void 0 ? { endedAt: entry.endedAt } : {},
+			...entry.exitCode !== void 0 ? { exitCode: entry.exitCode } : {},
+			firstSequence: entry.firstSequence,
+			nextSequence: entry.nextSequence,
+			chunks: entry.chunks.map((chunk) => ({ ...chunk })),
+			historyTruncated: entry.historyTruncated
+		};
+	}
+	key(target) {
+		return `${target.sessionId}\0${target.selectionId}\0${target.commandId}`;
+	}
+};
+// src/commands/types.ts
+function hasCommandOutputGap(frame) {
+	if (frame.firstSequence > 0) return true;
+	let expected = frame.firstSequence;
+	for (const chunk of frame.chunks) {
+		if (chunk.sequence > expected) return true;
+		expected = Math.max(expected, chunk.lastSequence + 1);
+	}
+	return expected < frame.nextSequence;
+}
+// src/tasks/types.ts
+const TERMINAL_TASK_STATES = /* @__PURE__ */ new Set([
+	"completed",
+	"failed",
+	"timed_out",
+	"stopped",
+	"invalid",
+	"expired"
+]);
+// src/tasks/output.ts
+var TaskOutput = class {
+	store = new CommandOutputStore();
+	cursors = /* @__PURE__ */ new Map();
+	has(record, selectionId) {
+		return this.snapshot(record, selectionId) !== void 0;
+	}
+	sync(record, selectionId, snapshot, starting) {
+		const { sessionId, sandboxId, taskId } = record;
+		const target = {
+			sessionId,
+			sandboxId,
+			selectionId,
+			commandId: taskId
+		};
+		let cursor = this.cursors.get(taskId);
+		if (!cursor || cursor.target.selectionId !== selectionId || !this.store.snapshot(target)) {
+			this.store.begin(target);
+			for (const [id, entry] of this.cursors) if (!this.store.snapshot(entry.target)) this.cursors.delete(id);
+			cursor = {
+				target,
+				stdout: 0,
+				stderr: 0,
+				historyGap: !starting
+			};
+			this.cursors.set(taskId, cursor);
+		}
+		cursor.historyGap ||= record.historyGap;
+		this.append(cursor, "stdout", snapshot.stdout);
+		this.append(cursor, "stderr", snapshot.stderr);
+		const cached = this.store.snapshot(target);
+		if (TERMINAL_TASK_STATES.has(record.status) && cached?.endedAt === void 0) {
+			const status = record.status === "completed" ? "done" : record.status === "stopped" ? "canceled" : "failed";
+			this.store.status(target, status, record.exitCode);
+		} else if (record.status === "stopping" && cached?.status !== "stopping") this.store.status(target, "stopping");
+	}
+	snapshot(record, selectionId) {
+		const cursor = this.cursors.get(record.taskId);
+		if (!cursor || cursor.target.selectionId !== selectionId || cursor.target.sessionId !== record.sessionId || cursor.target.sandboxId !== record.sandboxId) return;
+		const frame = this.store.snapshot(cursor.target);
+		if (frame) return this.frame(frame, cursor);
+	}
+	markGap(record, selectionId) {
+		const cursor = this.cursors.get(record.taskId);
+		if (cursor?.target.selectionId === selectionId) cursor.historyGap = true;
+	}
+	async *watch(sessionId, selectionId, taskRef, signal) {
+		const cursor = this.cursors.get(taskRef);
+		if (!cursor || cursor.target.sessionId !== sessionId || cursor.target.selectionId !== selectionId) return;
+		for await (const snapshot of this.store.watch(cursor.target, signal)) {
+			if (this.cursors.get(taskRef) !== cursor || signal.aborted) return;
+			const frame = this.frame(snapshot, cursor);
+			yield frame;
+			if (frame.ended) return;
+		}
+	}
+	releaseSession(sessionId) {
+		this.store.clearSession(sessionId);
+		for (const [id, entry] of this.cursors) if (entry.target.sessionId === sessionId) this.cursors.delete(id);
+	}
+	dispose() {
+		for (const { target } of [...this.cursors.values()]) this.releaseSession(target.sessionId);
+	}
+	append(cursor, stream, window) {
+		if (window.total <= cursor[stream]) return;
+		if (window.offset > cursor[stream]) cursor.historyGap = true;
+		const skip = Math.max(0, cursor[stream] - window.offset);
+		const increment = Buffer.from(window.text).subarray(skip).toString("utf8");
+		if (increment) this.store.append(cursor.target, stream, increment);
+		cursor[stream] = window.total;
+	}
+	frame(snapshot, cursor) {
+		return {
+			taskRef: snapshot.commandId,
+			nextSequence: snapshot.nextSequence,
+			historyGap: cursor.historyGap || snapshot.historyTruncated || hasCommandOutputGap(snapshot),
+			stdout: snapshot.chunks.filter((chunk) => chunk.stream === "stdout").map((chunk) => chunk.text).join(""),
+			stderr: snapshot.chunks.filter((chunk) => chunk.stream === "stderr").map((chunk) => chunk.text).join(""),
+			ended: snapshot.endedAt !== void 0
+		};
+	}
+};
+// src/tasks/manager.ts
+const MAX_TASKS_PER_SESSION = 16;
+const MAX_WAIT_MS = 25e3;
+function validateStart(options) {
+	if (typeof options.command !== "string" || !options.command.trim() || options.command.length > 8192 || options.command.includes("\0")) throw new TypeError("command must contain 1–8192 characters without NUL");
+	if (options.cwd !== void 0 && (!posix.isAbsolute(options.cwd) || options.cwd.includes("\0") || posix.normalize(options.cwd) !== options.cwd)) throw new TypeError("cwd must be a normalized absolute sandbox path");
+	if (options.stdin !== void 0 && typeof options.stdin !== "boolean") throw new TypeError("stdin must be a boolean");
+	const timeout = options.taskTimeoutMs ?? 0;
+	if (!Number.isSafeInteger(timeout) || timeout < 0) throw new TypeError("task_timeout_ms must be a nonnegative safe integer");
+}
+function identityFailure(error) {
+	return error instanceof TaskIdentityError || error instanceof Error && error.name === "TaskIdentityError";
+}
+var BackgroundTaskManager = class {
+	resolve;
+	registry;
+	output;
+	locks = /* @__PURE__ */ new Map();
+	subscribers = /* @__PURE__ */ new Map();
+	disposed = false;
+	constructor(resolve, registry = new TaskRegistry(), output = new TaskOutput()) {
+		this.resolve = resolve;
+		this.registry = registry;
+		this.output = output;
+	}
+	async start(sessionId, options, signal) {
+		validateStart(options);
+		return this.serial("start:" + sessionId, async () => {
+			const context = await this.context(sessionId, signal);
+			if ((await this.registry.list(sessionId)).filter((record) => !TERMINAL_TASK_STATES.has(record.status)).length >= MAX_TASKS_PER_SESSION) throw new Error("Too many background tasks are still running in this session");
+			const record = {
+				version: 1,
+				owner: await this.registry.owner(),
+				sessionId,
+				taskId: randomUUID(),
+				nonce: randomBytes(32).toString("base64url"),
+				connection: context.connection,
+				sandboxId: context.sandbox.sandboxId,
+				command: options.command,
+				commandDigest: createHash("sha256").update(options.command).digest("hex"),
+				...options.cwd ? { requestedCwd: options.cwd } : {},
+				kind: "command",
+				stdinEnabled: options.stdin ?? false,
+				taskTimeoutMs: options.taskTimeoutMs ?? 0,
+				startedAt: Date.now(),
+				status: "starting",
+				historyGap: false
+			};
+			return this.serial(record.taskId, async () => {
+				await this.registry.save(record);
+				try {
+					this.assertCurrent(context, signal);
+					const started = await createProcess(context.sandbox).start(record, signal, context.isCurrent);
+					record.launchPid = started.launchPid;
+					record.sdkCommandDigest = started.sdkCommandDigest;
+					if (started.snapshot) await this.accept(record, context, started.snapshot, true, signal);
+					else {
+						record.historyGap = true;
+						await this.registry.save(record);
+						this.assertCurrent(context, signal);
+					}
+					return { task: projectTask(record, context.endAt) };
+				} catch (error) {
+					record.status = identityFailure(error) ? "invalid" : "disconnected";
+					record.historyGap = true;
+					await this.registry.save(record);
+					throw context.redact(error);
+				}
+			});
+		});
+	}
+	async list(sessionId, signal, allowed) {
+		const context = await this.context(sessionId, signal, allowed);
+		const scan = await this.registry.scan(sessionId);
+		const records = scan.records.filter((record) => record.sandboxId === context.sandbox.sandboxId);
+		const results = await Promise.all(records.map((record) => this.serial(record.taskId, async () => {
+			if (record.connection !== context.connection) {
+				const stale = {
+					...record,
+					status: TERMINAL_TASK_STATES.has(record.status) ? record.status : "disconnected",
+					historyGap: true
+				};
+				const message = record.status === "invalid" ? "identity_unconfirmed" : record.status === "expired" ? "sandbox_expired" : "connection_lost";
+				return {
+					task: projectTask(stale, context.endAt, message),
+					issue: {
+						reason: "connection_lost",
+						taskId: record.taskId
+					}
+				};
+			}
+			try {
+				const latest = await this.lookup(sessionId, record.taskId, context);
+				if (!TERMINAL_TASK_STATES.has(latest.status)) await this.refresh(latest, context, signal);
+				return { task: this.view(latest, context) };
+			} catch (error) {
+				this.assertCurrent(context, signal);
+				const message = identityFailure(error) ? "identity_unconfirmed" : "result_unavailable";
+				return {
+					task: projectTask({
+						...record,
+						status: TERMINAL_TASK_STATES.has(record.status) ? record.status : "invalid",
+						historyGap: true
+					}, context.endAt, message),
+					issue: {
+						reason: "record_unavailable",
+						taskId: record.taskId
+					}
+				};
+			}
+		})));
+		const tasks = results.map((result) => result.task);
+		this.assertCurrent(context, signal);
+		return {
+			tasks: tasks.sort((left, right) => right.startedAt - left.startedAt),
+			issues: [...scan.issues.map((issue) => ({ reason: issue.reason })), ...results.flatMap((result) => result.issue ? [result.issue] : [])]
+		};
+	}
+	async manage(sessionId, taskRef, action, input, waitTimeoutMs, signal, allowed) {
+		if (![
+			"connect",
+			"wait",
+			"sendStdin",
+			"kill"
+		].includes(action)) throw new TypeError("Invalid background task action");
+		if (!Number.isSafeInteger(waitTimeoutMs) || waitTimeoutMs < 0 || waitTimeoutMs > MAX_WAIT_MS) throw new TypeError("wait_timeout_ms must be between 0 and 25000");
+		if (typeof input !== "string" || Buffer.byteLength(input) > 16384) throw new TypeError("stdin data exceeds 16384 bytes");
+		const context = await this.context(sessionId, signal, allowed);
+		const deadline = Date.now() + waitTimeoutMs;
+		while (true) {
+			const result = await this.serial(taskRef, async () => {
+				const record = await this.lookup(sessionId, taskRef, context);
+				return this.control(record, context, action, input, signal);
+			});
+			this.assertCurrent(context, signal);
+			if (result.cleanup) {
+				const { tasks } = await this.list(sessionId, signal, context.isCurrent);
+				result.cleanup.others = tasks.filter((task) => task.taskRef !== taskRef).map(({ taskRef, status }) => ({
+					taskRef,
+					status
+				}));
+			}
+			if (action !== "wait" || TERMINAL_TASK_STATES.has(result.task.status) || result.task.status === "disconnected") return result;
+			const remaining = deadline - Date.now();
+			if (remaining <= 0) return {
+				...result,
+				waitTimedOut: true
+			};
+			await setTimeout$1(Math.min(750, remaining), void 0, { signal });
+		}
+	}
+	async *watch(sessionId, taskRef, signal, allowed) {
+		const context = await this.context(sessionId, signal, allowed);
+		const owners = this.subscribers.get(sessionId) ?? /* @__PURE__ */ new Set();
+		if (owners.size >= 4) throw new Error("Too many background task subscriptions");
+		const owner = new AbortController();
+		owners.add(owner);
+		this.subscribers.set(sessionId, owners);
+		const lifetime = AbortSignal.any([signal, owner.signal]);
+		let poll;
+		let failure;
+		try {
+			const initial = await this.manage(sessionId, taskRef, "wait", "", 0, lifetime, context.isCurrent);
+			if (!initial.output) return;
+			if (initial.task.status === "invalid" || initial.task.status === "disconnected" || initial.task.status === "expired") {
+				yield initial.output;
+				return;
+			}
+			poll = (async () => {
+				while (!lifetime.aborted && !initial.output?.ended) {
+					await setTimeout$1(1e3, void 0, { signal: lifetime });
+					const next = await this.manage(sessionId, taskRef, "wait", "", 0, lifetime, context.isCurrent);
+					if (next.output?.ended) return;
+					if (next.task.status === "disconnected" || next.task.status === "invalid") throw new Error("Background output requires a verified reconnect");
+				}
+			})().catch((error) => {
+				failure = error;
+				owner.abort();
+			});
+			for await (const frame of this.output.watch(sessionId, context.selectionId, taskRef, lifetime)) {
+				this.assertCurrent(context, lifetime);
+				yield frame;
+			}
+			if (failure && !signal.aborted) throw failure;
+		} finally {
+			owner.abort();
+			await poll;
+			owners.delete(owner);
+			if (!owners.size && this.subscribers.get(sessionId) === owners) this.subscribers.delete(sessionId);
+		}
+	}
+	releaseSession(sessionId) {
+		for (const owner of this.subscribers.get(sessionId) ?? []) owner.abort();
+		this.subscribers.delete(sessionId);
+		this.output.releaseSession(sessionId);
+	}
+	releaseAll() {
+		for (const sessionId of [...this.subscribers.keys()]) this.releaseSession(sessionId);
+	}
+	dispose() {
+		this.disposed = true;
+		for (const sessionId of this.subscribers.keys()) this.releaseSession(sessionId);
+		this.output.dispose();
+	}
+	async context(sessionId, signal, allowed) {
+		signal.throwIfAborted();
+		if (this.disposed || allowed && !allowed()) throw new Error("Background task authorization expired");
+		const resolved = await this.resolve(sessionId, signal);
+		const context = {
+			...resolved,
+			isCurrent: () => resolved.isCurrent() && (!allowed || allowed())
+		};
+		this.assertCurrent(context, signal);
+		return context;
+	}
+	assertCurrent(context, signal) {
+		signal.throwIfAborted();
+		if (this.disposed || !context.isCurrent()) throw new Error("Background task selection or authorization changed");
+	}
+	async lookup(sessionId, taskRef, context) {
+		const record = await this.registry.read(taskRef, sessionId);
+		if (!record || record.sessionId !== sessionId || record.taskId !== taskRef || record.kind !== "command" || record.owner !== await this.registry.owner() || record.connection !== context.connection || record.sandboxId !== context.sandbox.sandboxId) throw new Error("This task reference is unavailable in the selected session and sandbox");
+		return record;
+	}
+	view(record, context) {
+		const reason = record.status === "invalid" ? "identity_unconfirmed" : record.status === "disconnected" ? "connection_lost" : void 0;
+		return projectTask(record, context.endAt, reason);
+	}
+	async control(record, context, action, input, signal) {
+		if (action === "connect") record.historyGap = true;
+		if (!await this.refresh(record, context, signal)) {
+			const output = this.output.snapshot(record, context.selectionId);
+			return {
+				task: this.view(record, context),
+				...output ? { output } : {}
+			};
+		}
+		let cleanup;
+		if (record.status === "running" && (action === "kill" || action === "sendStdin")) {
+			if (action === "sendStdin" && !record.stdinEnabled) throw new Error("This task is not accepting stdin");
+			this.assertCurrent(context, signal);
+			try {
+				let snapshot = await createProcess(context.sandbox).inspect(record, action === "kill" ? "kill" : "stdin", input, signal, context.isCurrent);
+				this.assertCurrent(context, signal);
+				await this.accept(record, context, snapshot, false, signal);
+				if (action === "kill") {
+					const deadline = Date.now() + 5e3;
+					while (snapshot.status === "stopping" && Date.now() < deadline) {
+						await setTimeout$1(100, void 0, { signal });
+						this.assertCurrent(context, signal);
+						snapshot = await createProcess(context.sandbox).inspect(record, "snapshot", void 0, signal, context.isCurrent);
+						await this.accept(record, context, snapshot, false, signal);
+					}
+					cleanup = {
+						ports: snapshot.ports ?? [],
+						portsVerified: snapshot.portsVerified ?? false,
+						others: []
+					};
+				}
+			} catch (error) {
+				this.assertCurrent(context, signal);
+				if (!identityFailure(error)) throw context.redact(error);
+				await this.lost(record, error, context.selectionId);
+				return { task: this.view(record, context) };
+			}
+		}
+		const output = this.output.snapshot(record, context.selectionId);
+		return {
+			task: this.view(record, context),
+			...output ? { output } : {},
+			...cleanup ? { cleanup } : {}
+		};
+	}
+	async refresh(record, context, signal) {
+		this.assertCurrent(context, signal);
+		if (record.status === "invalid" || record.status === "expired") return false;
+		if (TERMINAL_TASK_STATES.has(record.status) && this.output.has(record, context.selectionId)) return true;
+		try {
+			const current = await this.resolve(record.sessionId, signal);
+			if (current.connection !== context.connection || current.selectionId !== context.selectionId) throw new Error("Background task connection or selection changed");
+			this.assertCurrent(context, signal);
+			const snapshot = await createProcess(context.sandbox).inspect(record, "snapshot", void 0, signal, context.isCurrent);
+			this.assertCurrent(context, signal);
+			await this.accept(record, context, snapshot, false, signal);
+			return true;
+		} catch (error) {
+			this.assertCurrent(context, signal);
+			await this.lost(record, error, context.selectionId);
+			return false;
+		}
+	}
+	async lost(record, error, selectionId) {
+		if (TERMINAL_TASK_STATES.has(record.status)) return;
+		record.status = identityFailure(error) ? "invalid" : "disconnected";
+		record.historyGap = true;
+		this.output.markGap?.(record, selectionId);
+		await this.registry.save(record);
+	}
+	async accept(record, context, snapshot, starting, signal) {
+		verifySnapshot(record, snapshot);
+		const previous = JSON.stringify(record);
+		Object.assign(record, {
+			cwd: snapshot.cwd,
+			identity: snapshot.identity,
+			status: snapshot.status,
+			startedAt: snapshot.startedAt,
+			...snapshot.sdkCommandDigest ? { sdkCommandDigest: snapshot.sdkCommandDigest } : {},
+			...snapshot.endedAt !== void 0 ? { endedAt: snapshot.endedAt } : {},
+			...snapshot.exitCode !== void 0 ? { exitCode: snapshot.exitCode } : {}
+		});
+		if (snapshot.stdout.offset || snapshot.stderr.offset || !starting && !this.output.has(record, context.selectionId)) record.historyGap = true;
+		if (starting || previous !== JSON.stringify(record)) await this.registry.save(record);
+		this.assertCurrent(context, signal);
+		this.output.sync(record, context.selectionId, snapshot, starting);
+	}
+	async serial(key, run) {
+		const pending = (this.locks.get(key) ?? Promise.resolve()).catch(() => {}).then(run);
+		this.locks.set(key, pending);
+		try {
+			return await pending;
+		} finally {
+			if (this.locks.get(key) === pending) this.locks.delete(key);
+		}
+	}
+};
 // src/runtime.ts
 var SandboxRuntime = class extends Service {
 	config;
 	panel = new PanelState();
-	selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args));
+	taskAuthorization = 0;
+	tasks = new BackgroundTaskManager(async (id, signal) => {
+		const authorization = this.taskAuthorization;
+		const selected = await this.resolveSelection(id, signal);
+		const { selectionId, endAt, state } = selected.info;
+		if (!selectionId || state !== "running") throw new Error("Select a running sandbox to manage background tasks");
+		return {
+			sandbox: selected.sandbox,
+			connection: selected.connection,
+			selectionId,
+			endAt,
+			redact: selected.redact,
+			isCurrent: () => !this.disposed && authorization === this.taskAuthorization && this.selections.get(id) === selected.selection && selected.selection.info.state === "running" && selected.selection.sandbox === selected.sandbox && !this.selections.isLifecycleActive(selected.connection, selected.sandbox.sandboxId)
+		};
+	});
+	selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args), (id) => this.tasks.releaseSession(id));
 	disposedSessions = /* @__PURE__ */ new WeakSet();
 	lifecycle = new SandboxLifecycle(this.selections, {
 		resolve: (id, signal) => this.resolveSelection(id, signal),
 		info: (id, signal, connection, allowDuringLifecycle) => this.getInfo(id, signal, connection, allowDuringLifecycle),
 		select: (...args) => this.select(...args)
 	});
-	snapshotCopies = /* @__PURE__ */ new Map();
+	provisioning = new SandboxProvisioning({
+		deployment: (signal) => this.deployment(signal),
+		resolveEnvironment: (settings, signal) => resolvePresetEnvironment(this.ctx.credentials, settings.environment, signal),
+		select: (...args) => this.select(...args),
+		assertActive: (signal) => this.assertActive(signal),
+		warnCleanup: (sandboxId) => this.ctx.logger.warn(`${PLUGIN_ID}: check cleanup of %s after incomplete creation`, sandboxId)
+	});
+	networkPolicy = new SandboxNetworkPolicy((agent, signal) => this.selection(agent, signal));
 	disposed = false;
 	constructor(ctx, config) {
 		super(ctx, "e2bSandbox");
@@ -27946,10 +30239,16 @@ var SandboxRuntime = class extends Service {
 			this.disposedSessions.add(session);
 		});
 		ctx.on("credentials/reference-updated", () => {
+			this.taskAuthorization++;
+			this.tasks.releaseAll();
 			this.revalidate();
 		});
 		ctx.on("settings/document-updated", (ns) => {
-			if (String(ns) === "dsh-e2b-sandbox") this.revalidate();
+			if (String(ns) === "dsh-e2b-sandbox") {
+				this.taskAuthorization++;
+				this.tasks.releaseAll();
+				this.revalidate();
+			}
 		});
 	}
 	async revalidate() {
@@ -27968,13 +30267,13 @@ var SandboxRuntime = class extends Service {
 	deployment(signal) {
 		return resolveDeployment(this.ctx, this.config, signal, () => this.assertActive(signal));
 	}
-	async select(agent, sandbox, connection, signal, previousInfo, sessionId) {
+	async select(agent, sandbox, connection, signal, previousInfo, sessionId, allowed = () => true) {
 		this.assertActive(signal);
 		const raw = await sandbox.getInfo({ signal });
 		const result = view(raw);
 		const metadata = {
 			...result,
-			startedAt: timestamp(raw.startedAt)
+			startedAt: timestamp$1(raw.startedAt)
 		};
 		this.assertActive(signal);
 		const id = sessionId ?? (agent && String(agent.session.id));
@@ -27983,7 +30282,7 @@ var SandboxRuntime = class extends Service {
 		if (result.sandboxId !== sandbox.sandboxId) throw new Error(`${PLUGIN_ID}: unexpected sandbox ID`);
 		if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": sandbox is unavailable");
 		const active = await this.deployment(signal);
-		if (active.connection !== connection || agent && this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
+		if (active.connection !== connection || !allowed() || agent && this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
 		if (previousInfo) {
 			this.selections.refresh(connection, result.sandboxId, metadata, previousInfo);
 			return result;
@@ -28004,50 +30303,30 @@ var SandboxRuntime = class extends Service {
 		return result;
 	}
 	async create(agent, template, signal) {
-		const { client, settings, connection, redact } = await this.deployment(signal);
-		let sandbox;
-		try {
-			const lifecycle = settings.timeoutAction === "pause" ? {
-				onTimeout: {
-					action: "pause",
-					keepMemory: true
-				},
-				autoResume: settings.autoResume ?? false
-			} : void 0;
-			sandbox = await client.Sandbox.create(template ?? settings.template, {
-				timeoutMs: settings.timeoutMs,
-				...lifecycle ? { lifecycle } : {},
-				signal
-			});
-		} catch (error) {
-			throw redact(error);
-		}
-		try {
-			return await this.select(agent, sandbox, connection, signal);
-		} catch (error) {
-			try {
-				await sandbox.kill({ requestTimeoutMs: 1e4 });
-			} catch {
-				this.ctx.logger.warn(`${PLUGIN_ID}: check cleanup of %s after incomplete creation`, sandbox.sandboxId);
-			}
-			throw redact(error);
-		}
+		return this.provisioning.create(agent, template, signal);
+	}
+	createForSession(sessionId, signal, allowed) {
+		return this.provisioning.create(void 0, void 0, signal, sessionId, allowed);
 	}
 	async list(signal) {
-		const { client, redact } = await this.deployment(signal);
-		try {
-			const paginator = client.Sandbox.list({
-				limit: 50,
-				requestTimeoutMs: 25e3
-			});
-			const items = paginator.hasNext ? await paginator.nextItems({ signal }) : [];
-			this.assertActive(signal);
-			return items.map(view);
-		} catch (error) {
-			throw redact(error);
-		}
+		return (await this.provisioning.list(signal)).items;
+	}
+	listPage(signal, filter) {
+		return this.provisioning.list(signal, filter);
+	}
+	prepareNetworkUpdate(agent, allowOut, denyOut, signal) {
+		return this.networkPolicy.prepare(agent, {
+			allowOut,
+			denyOut
+		}, signal);
+	}
+	applyNetworkUpdate(agent, confirmationId, confirmed, signal) {
+		return this.networkPolicy.apply(agent, confirmationId, confirmed, signal);
 	}
 	async connect(agent, sandboxId, signal) {
+		return this.connectForSession(String(agent.session.id), sandboxId, signal, agent);
+	}
+	async connectForSession(sessionId, sandboxId, signal, agent, allowed = () => true) {
 		const initial = await this.deployment(signal);
 		const { connection } = initial;
 		const release = this.lifecycle.acquire(connection, sandboxId);
@@ -28056,14 +30335,14 @@ var SandboxRuntime = class extends Service {
 		try {
 			const active = await this.deployment(signal);
 			redact = active.redact;
-			if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(`${PLUGIN_ID}: connection changed or session was disposed`);
+			if (active.connection !== connection || agent && this.disposedSessions.has(agent.session)) throw new Error(`${PLUGIN_ID}: connection changed or session was disposed`);
 			const before = this.selections.snapshot();
 			const sandbox = await active.client.Sandbox.connect(sandboxId, { signal });
-			const result = await this.select(agent, sandbox, connection, signal);
+			const result = await this.select(agent, sandbox, connection, signal, void 0, sessionId, allowed);
 			this.selections.replaceHandles(connection, sandboxId, before, sandbox);
 			return result;
 		} catch (error) {
-			throw redact(error);
+			throw serviceFailure(error, redact, "connecting to a sandbox");
 		} finally {
 			release();
 		}
@@ -28091,112 +30370,6 @@ var SandboxRuntime = class extends Service {
 	}
 	async selected(agent, signal) {
 		return (await this.selection(agent, signal)).sandbox;
-	}
-	async snapshotSelection(sessionId, sandboxId, selectionId, signal, action) {
-		const before = this.selections.get(sessionId);
-		if (!before || before.info.sandboxId !== sandboxId || before.info.selectionId !== selectionId) throw new Error(`${PLUGIN_ID}: sandbox selection changed; retry`);
-		const release = this.lifecycle.acquire(before.connection, sandboxId);
-		if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`);
-		try {
-			const selected = await this.resolveSelection(sessionId, signal);
-			if (selected.selection !== before) throw new Error(`${PLUGIN_ID}: sandbox selection changed; retry`);
-			return await action(selected);
-		} finally {
-			release();
-		}
-	}
-	async listSnapshots(sessionId, sandboxId, selectionId, signal) {
-		return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async (selected) => {
-			const pages = selected.sandbox.listSnapshots({ limit: 100 });
-			const snapshots = [];
-			while (pages.hasNext) snapshots.push(...await pages.nextItems({ signal }));
-			this.assertActive(signal);
-			return snapshots;
-		});
-	}
-	async createSnapshot(sessionId, sandboxId, selectionId, name, signal) {
-		return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async (selected) => {
-			if ((await this.getInfo(sandboxId, signal, selected.connection, true)).state !== "running") throw new Error(`${PLUGIN_ID}: snapshots require a running sandbox`);
-			const existing = selected.sandbox.listSnapshots({
-				name,
-				limit: 100
-			});
-			while (existing.hasNext) if ((await existing.nextItems({ signal })).some((item) => item.names.includes(name) || item.snapshotId === name)) throw new Error(`${PLUGIN_ID}: snapshot name already exists`);
-			try {
-				const snapshot = await selected.sandbox.createSnapshot({
-					name,
-					requestTimeoutMs: 3e5,
-					signal
-				});
-				signal.throwIfAborted();
-				const after = await this.getInfo(sandboxId, signal, selected.connection, true);
-				if (after.state === "running" || after.state === "paused") this.selections.refresh(selected.connection, sandboxId, {
-					...after,
-					startedAt: selected.info.startedAt
-				});
-				return snapshot;
-			} catch (error) {
-				if (error instanceof Error && /timeout|timed out/iu.test(error.message)) {
-					try {
-						const verification = selected.sandbox.listSnapshots({
-							name,
-							limit: 100
-						});
-						while (verification.hasNext) {
-							const found = (await verification.nextItems({ signal })).find((item) => item.names.includes(name) || item.snapshotId === name);
-							if (found) return found;
-						}
-					} catch {}
-					throw new Error(`${PLUGIN_ID}: snapshot result unknown after timeout; refresh snapshots before retrying`);
-				}
-				throw selected.redact(error);
-			}
-		});
-	}
-	async deleteSnapshot(snapshotId, signal) {
-		const { client, redact } = await this.deployment(signal);
-		try {
-			return await client.Sandbox.deleteSnapshot(snapshotId, {
-				requestTimeoutMs: 3e5,
-				signal
-			});
-		} catch (error) {
-			throw redact(error);
-		}
-	}
-	async createSnapshotCopies(sessionId, snapshotId, signal) {
-		const { client, connection, redact } = await this.deployment(signal);
-		const results = await createSnapshotCopies(async () => {
-			const sandbox = await client.Sandbox.create(snapshotId, {
-				requestTimeoutMs: 3e5,
-				signal
-			});
-			signal.throwIfAborted();
-			return sandbox;
-		}, redact);
-		const copies = this.snapshotCopies.get(sessionId) ?? /* @__PURE__ */ new Map();
-		for (const result of results) if (result.sandboxId) copies.set(result.sandboxId, connection);
-		this.snapshotCopies.set(sessionId, copies);
-		return results;
-	}
-	async selectSnapshotCopy(sessionId, sandboxId, signal) {
-		const connection = this.snapshotCopies.get(sessionId)?.get(sandboxId);
-		const active = await this.deployment(signal);
-		if (!connection || active.connection !== connection) throw new Error(`${PLUGIN_ID}: sandbox copy is not available to this session`);
-		const release = this.lifecycle.acquire(connection, sandboxId);
-		if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`);
-		try {
-			const before = this.selections.snapshot();
-			const sandbox = await active.client.Sandbox.connect(sandboxId, { signal });
-			const result = await this.select(void 0, sandbox, connection, signal, void 0, sessionId);
-			this.selections.replaceHandles(connection, sandboxId, before, sandbox);
-			this.snapshotCopies.get(sessionId)?.delete(sandboxId);
-			return result;
-		} catch (error) {
-			throw active.redact(error);
-		} finally {
-			release();
-		}
 	}
 	async afterRequest(id, selected, signal, request) {
 		const waking = selected.info.state === "paused" || selected.info.state === "unknown" && selected.info.lastState === "paused";
@@ -28230,7 +30403,7 @@ var SandboxRuntime = class extends Service {
 			if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": unrecognized sandbox state");
 			if (allowDuringLifecycle || !lifecycleAtRequest && !this.selections.isLifecycleActive(connection, sandboxId)) this.selections.refresh(connection, sandboxId, {
 				...result,
-				startedAt: timestamp(raw.startedAt)
+				startedAt: timestamp$1(raw.startedAt)
 			}, previous);
 			return result;
 		} catch (error) {
@@ -28274,6 +30447,8 @@ var SandboxRuntime = class extends Service {
 	}
 	dispose() {
 		this.disposed = true;
+		this.networkPolicy.clear();
+		this.tasks.dispose();
 		this.selections.dispose();
 		this.lifecycle.dispose();
 		this.panel.dispose();
@@ -28294,12 +30469,15 @@ function absoluteSandboxPath(path) {
 	if (normalized !== path.replace(/\/+$/u, "") && normalized !== "/") throw new ToolArgsError(["path must be normalized and must not contain traversal segments"]);
 	return normalized;
 }
-function sandboxView(value) {
+function sandboxView$1(value) {
 	return {
 		sandboxId: value.sandboxId,
 		templateId: value.templateId,
 		state: value.state,
-		endAt: value.endAt
+		endAt: value.endAt,
+		...value.cpuCount === void 0 ? {} : { cpuCount: value.cpuCount },
+		...value.memoryMB === void 0 ? {} : { memoryMB: value.memoryMB },
+		...value.network === void 0 ? {} : { network: value.network }
 	};
 }
 // src/tools/sandbox.ts
@@ -28323,12 +30501,12 @@ function registerSandboxTools(register, runtime) {
 		async execute(args, exec) {
 			const agent = requireAgent(exec);
 			const template = args.template?.trim() || void 0;
-			return sandboxView(await runtime.create(agent, template, exec.signal));
+			return sandboxView$1(await runtime.create(agent, template, exec.signal));
 		}
 	}));
 	register(defineTool({
 		name: "e2b_list_sandboxes",
-		description: "List up to 50 sandboxes visible to the configured E2B API key.",
+		description: "List the first page of up to 50 sandboxes visible to the configured E2B API key.",
 		parameters: {},
 		output: {
 			schema: {
@@ -28343,7 +30521,61 @@ function registerSandboxTools(register, runtime) {
 		host: "independent",
 		timeoutMs: 3e4,
 		async execute(_args, exec) {
-			return (await runtime.list(exec.signal)).map(sandboxView);
+			return (await runtime.list(exec.signal)).map(sandboxView$1);
+		}
+	}));
+	register(defineTool({
+		name: "e2b_list_sandbox_page",
+		description: "List one service-filtered page of sandboxes. Pass next_token from the previous result to continue.",
+		parameters: {
+			next_token: {
+				type: "string",
+				description: "Opaque next-page token returned by this tool."
+			},
+			state: {
+				type: "string",
+				enum: ["running", "paused"],
+				description: "Filter by sandbox state."
+			},
+			template: {
+				type: "string",
+				description: "Filter by template ID."
+			},
+			project_id: {
+				type: "string",
+				description: "Filter by the configured non-secret project metadata marker."
+			}
+		},
+		output: {
+			schema: {
+				type: "object",
+				additionalProperties: false,
+				properties: {
+					items: {
+						type: "array",
+						items: RESULT_OBJECT
+					},
+					nextToken: { type: "string" }
+				}
+			},
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		host: "independent",
+		timeoutMs: 3e4,
+		async execute(args, exec) {
+			const page = await runtime.listPage(exec.signal, {
+				nextToken: args.next_token,
+				state: args.state,
+				template: args.template,
+				projectId: args.project_id
+			});
+			return {
+				items: page.items.map(sandboxView$1),
+				...page.nextToken ? { nextToken: page.nextToken } : {}
+			};
 		}
 	}));
 	register(defineTool({
@@ -28364,7 +30596,73 @@ function registerSandboxTools(register, runtime) {
 		host: "independent",
 		timeoutMs: 6e4,
 		async execute(args, exec) {
-			return sandboxView(await runtime.connect(requireAgent(exec), args.sandbox_id, exec.signal));
+			return sandboxView$1(await runtime.connect(requireAgent(exec), args.sandbox_id, exec.signal));
+		}
+	}));
+	register(defineTool({
+		name: "e2b_prepare_network_update",
+		description: "Read and display a complete outbound policy diff for the selected sandbox. This does not change the sandbox.",
+		parameters: {
+			allow_out: {
+				type: "string",
+				description: "Comma- or space-separated outbound hostnames, IP addresses or CIDR ranges."
+			},
+			deny_out: {
+				type: "string",
+				description: "Comma- or space-separated denied hostnames, IP addresses or CIDR ranges."
+			}
+		},
+		output: {
+			schema: RESULT_OBJECT,
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		host: "independent",
+		async execute(args, exec) {
+			const diff = await runtime.prepareNetworkUpdate(requireAgent(exec), args.allow_out ?? "", args.deny_out ?? "", exec.signal);
+			const summarize = (value) => ({
+				allowOut: [...value.allowOut],
+				denyOut: [...value.denyOut],
+				allowInternetAccess: value.allowInternetAccess,
+				credentialRuleCount: value.credentialRuleCount,
+				credentialRuleHosts: [...value.credentialRuleHosts],
+				proxy: value.proxy
+			});
+			return {
+				confirmationId: diff.confirmationId,
+				sandboxId: diff.sandboxId,
+				current: summarize(diff.current),
+				updated: summarize(diff.updated)
+			};
+		}
+	}));
+	register(defineTool({
+		name: "e2b_apply_network_update",
+		description: "Apply a displayed outbound policy diff after explicitly confirming its confirmation ID.",
+		parameters: {
+			confirmation_id: {
+				type: "string",
+				required: true,
+				description: "Confirmation ID returned by e2b_prepare_network_update."
+			},
+			confirmed: {
+				type: "boolean",
+				required: true,
+				description: "Set true only after the complete policy diff has been reviewed."
+			}
+		},
+		output: {
+			schema: { type: "boolean" },
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		host: "independent",
+		async execute(args, exec) {
+			return runtime.applyNetworkUpdate(requireAgent(exec), args.confirmation_id, args.confirmed, exec.signal);
 		}
 	}));
 	register(defineTool({
@@ -28384,7 +30682,7 @@ function registerSandboxTools(register, runtime) {
 		},
 		host: "independent",
 		async execute(args, exec) {
-			return sandboxView(await runtime.getInfo(args.sandbox_id, exec.signal));
+			return sandboxView$1(await runtime.getInfo(args.sandbox_id, exec.signal));
 		}
 	}));
 	register(defineTool({
@@ -28417,7 +30715,7 @@ function registerSandboxTools(register, runtime) {
 		host: "independent",
 		timeoutMs: 6e4,
 		async execute(_args, exec) {
-			return sandboxView(await runtime.resume(requireAgent(exec), exec.signal));
+			return sandboxView$1(await runtime.resume(requireAgent(exec), exec.signal));
 		}
 	}));
 	register(defineTool({
@@ -28438,7 +30736,7 @@ function registerSandboxTools(register, runtime) {
 		host: "independent",
 		timeoutMs: 6e4,
 		async execute(args, exec) {
-			return sandboxView(await runtime.renew(requireAgent(exec), args.timeout_ms, exec.signal));
+			return sandboxView$1(await runtime.renew(requireAgent(exec), args.timeout_ms, exec.signal));
 		}
 	}));
 	register(defineTool({
@@ -28459,136 +30757,164 @@ function registerSandboxTools(register, runtime) {
 		}
 	}));
 }
-// src/tools/snapshots.ts
-const SNAPSHOT_RESULT = {
-	schema: { type: "json" },
-	render: (_args, value) => [{
-		type: "text",
-		text: JSON.stringify(value)
-	}]
+// src/tools/background-tasks.ts
+const requiredString = {
+	type: "string",
+	required: true
 };
-function snapshotName(value) {
-	if (typeof value !== "string" || !value.trim() || value.length > 128) throw new ToolArgsError(["name must contain 1 to 128 characters"]);
-	return value.trim();
-}
-function snapshotId(value) {
-	if (typeof value !== "string" || !value.trim()) throw new ToolArgsError(["snapshot_id is required"]);
-	return value.trim();
-}
-function failure(error) {
-	const message = error instanceof Error ? error.message : String(error);
-	const status = /\b(404|409|429|503)\b/u.exec(message)?.[1];
-	return {
-		status: status === "404" ? "expired_or_missing" : status === "409" || status === "429" || status === "503" ? "service_busy_or_conflict" : /timeout|timed out/iu.test(message) ? "result_unknown" : "failed",
-		message
-	};
-}
-function registerSnapshotTools(register, runtime) {
-	register(defineTool({
-		name: "e2b_list_snapshots",
-		description: "List snapshots created from the sandbox selected in this session.",
-		parameters: {},
-		output: SNAPSHOT_RESULT,
-		host: "independent",
-		timeoutMs: 33e4,
-		async execute(_args, exec) {
-			const agent = requireAgent(exec);
-			const selected = await runtime.selected(agent, exec.signal);
-			const info = await runtime.getInfo(selected.sandboxId, exec.signal);
-			if (info.state !== "running" && info.state !== "paused") return {
-				status: "unavailable",
-				snapshots: []
-			};
-			const current = runtime.panel.snapshot(String(agent.session.id)).sandbox;
-			if (!current?.selectionId) return {
-				status: "selection_changed",
-				snapshots: []
-			};
-			try {
-				return {
-					status: "ok",
-					snapshots: (await runtime.listSnapshots(String(agent.session.id), selected.sandboxId, current.selectionId, exec.signal)).map((item) => ({
-						snapshotId: item.snapshotId,
-						names: item.names
-					}))
-				};
-			} catch (error) {
-				return failure(error);
+const requiredNumber = {
+	type: "integer",
+	required: true
+};
+const requiredBoolean = {
+	type: "boolean",
+	required: true
+};
+const taskSchema = {
+	type: "object",
+	additionalProperties: false,
+	properties: {
+		taskRef: requiredString,
+		sandboxId: requiredString,
+		pid: { type: "integer" },
+		kind: requiredString,
+		command: requiredString,
+		cwd: { type: "string" },
+		status: requiredString,
+		startedAt: requiredNumber,
+		endedAt: { type: "integer" },
+		elapsedMs: requiredNumber,
+		exitCode: { type: "integer" },
+		stdinEnabled: requiredBoolean,
+		taskTimeoutMs: requiredNumber,
+		sandboxEndAt: requiredString,
+		historyGap: requiredBoolean,
+		message: { type: "string" }
+	}
+};
+const listSchema = {
+	type: "object",
+	additionalProperties: false,
+	properties: {
+		tasks: {
+			type: "array",
+			required: true,
+			items: taskSchema
+		},
+		issues: {
+			type: "array",
+			required: true,
+			items: {
+				type: "object",
+				additionalProperties: false,
+				properties: {
+					reason: requiredString,
+					taskId: { type: "string" }
+				}
 			}
 		}
-	}));
-	register(defineTool({
-		name: "e2b_create_snapshot",
-		description: "Save a named snapshot of the currently selected running sandbox. The request can take up to five minutes.",
-		parameters: { name: {
-			type: "string",
-			required: true,
-			description: "Unique snapshot name, up to 128 characters."
-		} },
-		output: SNAPSHOT_RESULT,
-		host: "independent",
-		timeoutMs: 33e4,
-		async execute(args, exec) {
-			const agent = requireAgent(exec);
-			const selected = await runtime.selected(agent, exec.signal);
-			const current = runtime.panel.snapshot(String(agent.session.id)).sandbox;
-			if (!current?.selectionId) return {
-				status: "selection_changed",
-				message: "Sandbox selection changed; retry."
-			};
-			try {
-				const snapshot = await runtime.createSnapshot(String(agent.session.id), selected.sandboxId, current.selectionId, snapshotName(args.name), exec.signal);
-				return {
-					status: "created",
-					snapshot: {
-						snapshotId: snapshot.snapshotId,
-						names: snapshot.names
+	}
+};
+const actionSchema = {
+	type: "object",
+	additionalProperties: false,
+	properties: {
+		task: {
+			...taskSchema,
+			required: true
+		},
+		waitTimedOut: { type: "boolean" },
+		output: {
+			type: "object",
+			additionalProperties: false,
+			properties: {
+				taskRef: requiredString,
+				nextSequence: requiredNumber,
+				historyGap: requiredBoolean,
+				stdout: requiredString,
+				stderr: requiredString,
+				ended: requiredBoolean
+			}
+		},
+		cleanup: {
+			type: "object",
+			additionalProperties: false,
+			properties: {
+				portsVerified: requiredBoolean,
+				ports: {
+					type: "array",
+					required: true,
+					items: {
+						type: "object",
+						additionalProperties: false,
+						properties: {
+							port: requiredNumber,
+							state: requiredString
+						}
 					}
-				};
-			} catch (error) {
-				return failure(error);
+				},
+				others: {
+					type: "array",
+					required: true,
+					items: {
+						type: "object",
+						additionalProperties: false,
+						properties: {
+							taskRef: requiredString,
+							status: requiredString
+						}
+					}
+				}
 			}
 		}
-	}));
+	}
+};
+function registerBackgroundTools(register, runtime) {
 	register(defineTool({
-		name: "e2b_create_snapshot_copies",
-		description: "Create two independent sandboxes from one snapshot. Each result reports its own sandbox ID or error.",
-		parameters: { snapshot_id: {
-			type: "string",
-			required: true,
-			description: "Snapshot ID returned by e2b_list_snapshots."
-		} },
-		output: SNAPSHOT_RESULT,
-		host: "independent",
-		timeoutMs: 66e4,
-		async execute(args, exec) {
-			try {
-				return {
-					status: "completed",
-					copies: await runtime.createSnapshotCopies(String(requireAgent(exec).session.id), snapshotId(args.snapshot_id), exec.signal)
-				};
-			} catch (error) {
-				return failure(error);
+		name: "e2b_background_task",
+		description: "Manage background commands in the selected sandbox of this session. List tasks, connect for output, wait for exit, sendStdin to an enabled task, or kill one verified task and check its ports and peers. After Host restart, first reconnect to the same sandbox.",
+		parameters: {
+			action: {
+				type: "string",
+				required: true,
+				enum: [
+					"list",
+					"connect",
+					"wait",
+					"sendStdin",
+					"kill"
+				]
+			},
+			task_ref: {
+				type: "string",
+				description: "The opaque taskRef from e2b_run_command or list. Required except for list."
+			},
+			data: {
+				type: "string",
+				description: "sendStdin only. Up to 16384 UTF-8 bytes. Include a newline if the program needs it."
+			},
+			wait_timeout_ms: {
+				type: "integer",
+				description: "wait only. 0–25000 ms, default 10000. Expiry ends this wait only."
 			}
-		}
-	}));
-	register(defineTool({
-		name: "e2b_delete_snapshot",
-		description: "Delete a snapshot by its exact snapshot ID after the user confirms its name and ID.",
-		parameters: { snapshot_id: {
-			type: "string",
-			required: true,
-			description: "Exact snapshot ID to delete."
-		} },
-		output: SNAPSHOT_RESULT,
+		},
+		output: {
+			schema: { oneOf: [listSchema, actionSchema] },
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
 		host: "independent",
-		timeoutMs: 33e4,
+		timeoutMs: 45e3,
 		async execute(args, exec) {
-			try {
-				return { status: await runtime.deleteSnapshot(snapshotId(args.snapshot_id), exec.signal) ? "deleted" : "expired_or_missing" };
-			} catch (error) {
-				return failure(error);
-			}
+			const sessionId = String(requireAgent(exec).session.id);
+			if (args.action === "list") return runtime.tasks.list(sessionId, exec.signal);
+			if (!args.task_ref) throw new ToolArgsError(["task_ref is required for this action"]);
+			if (args.action === "sendStdin" && args.data === void 0) throw new ToolArgsError(["sendStdin requires data"]);
+			if (args.action !== "sendStdin" && args.data !== void 0) throw new ToolArgsError(["data is only valid for sendStdin"]);
+			if (args.action !== "wait" && args.wait_timeout_ms !== void 0) throw new ToolArgsError(["wait_timeout_ms is only valid for wait"]);
+			return runtime.tasks.manage(sessionId, args.task_ref, args.action, args.data ?? "", args.wait_timeout_ms ?? 1e4, exec.signal);
 		}
 	}));
 }
@@ -28596,7 +30922,7 @@ function registerSnapshotTools(register, runtime) {
 function registerCommandTools(register, runtime) {
 	register(defineTool({
 		name: "e2b_run_command",
-		description: "Run a shell command in the sandbox selected in this session.",
+		description: "Run a shell command in the selected sandbox. For long builds, servers or interactive input, set background=true to return a taskRef immediately and use e2b_background_task.",
 		parameters: {
 			command: {
 				type: "string",
@@ -28606,10 +30932,22 @@ function registerCommandTools(register, runtime) {
 			cwd: {
 				type: "string",
 				description: "Optional absolute working directory inside the sandbox."
+			},
+			background: {
+				type: "boolean",
+				description: "Start a managed background command. Defaults to false."
+			},
+			stdin: {
+				type: "boolean",
+				description: "Background only. Keep standard input open for sendStdin. Defaults to false."
+			},
+			task_timeout_ms: {
+				type: "integer",
+				description: "Background process deadline in milliseconds. 0 (default) runs until stopped, exited or the sandbox expires. Does not extend sandbox lifetime."
 			}
 		},
 		output: {
-			schema: {
+			schema: { oneOf: [{
 				type: "object",
 				additionalProperties: false,
 				properties: {
@@ -28630,7 +30968,7 @@ function registerCommandTools(register, runtime) {
 						required: true
 					}
 				}
-			},
+			}, taskSchema] },
 			render: (_args, value) => [{
 				type: "text",
 				text: JSON.stringify(value)
@@ -28640,6 +30978,13 @@ function registerCommandTools(register, runtime) {
 		timeoutMs: 12e4,
 		async execute(args, exec) {
 			if (args.cwd !== void 0 && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(["cwd must be an absolute path inside the sandbox"]);
+			if (args.background === true) return (await runtime.tasks.start(String(requireAgent(exec).session.id), {
+				command: args.command,
+				cwd: args.cwd,
+				stdin: args.stdin,
+				taskTimeoutMs: args.task_timeout_ms
+			}, exec.signal)).task;
+			if (args.stdin !== void 0 || args.task_timeout_ms !== void 0) throw new ToolArgsError(["stdin and task_timeout_ms require background=true"]);
 			const result = await runtime.run(requireAgent(exec), args.command, args.cwd, exec.signal);
 			const stdout = result.stdout.slice(0, MAX_COMMAND_OUTPUT_CHARS);
 			const remaining = Math.max(0, MAX_COMMAND_OUTPUT_CHARS - stdout.length);
@@ -29237,8 +31582,8 @@ function registerTools(ctx, runtime) {
 		}));
 	};
 	registerSandboxTools(register, runtime);
-	registerSnapshotTools(register, runtime);
 	registerCommandTools(register, runtime);
+	registerBackgroundTools(register, runtime);
 	registerFileTools(register, runtime, state.uploadLocks);
 	registerWorkspaceUploadTools(register, runtime, state, ctx);
 	ctx.effect(() => () => {
@@ -29248,7 +31593,7 @@ function registerTools(ctx, runtime) {
 }
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-function identifier(value) {
+function identifier$1(value) {
 	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
 }
@@ -29265,7 +31610,35 @@ function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
 }
-function parameter(name, typeSymbol, parse = identifier, acceptsUndefined = false) {
+function listFilter(value) {
+	if (!value || typeof value !== "object") throw new TypeError("Invalid E2B sandbox list filter");
+	const filter = value;
+	if (filter.state !== void 0 && filter.state !== "running" && filter.state !== "paused") throw new TypeError("Invalid E2B sandbox state filter");
+	for (const field of [
+		"nextToken",
+		"template",
+		"projectId"
+	]) if (filter[field] !== void 0 && typeof filter[field] !== "string") throw new TypeError("Invalid E2B sandbox filter");
+	return filter;
+}
+function sandboxView(value) {
+	const sandbox = value;
+	if (!sandbox || typeof sandbox.sandboxId !== "string" || typeof sandbox.templateId !== "string" || typeof sandbox.state !== "string" || typeof sandbox.endAt !== "string" || sandbox.cpuCount !== void 0 && typeof sandbox.cpuCount !== "number" || sandbox.memoryMB !== void 0 && typeof sandbox.memoryMB !== "number") throw new TypeError("Invalid E2B sandbox view");
+	if (sandbox.network !== void 0) {
+		const network = sandbox.network;
+		if (!network || !Array.isArray(network.allowOut) || !network.allowOut.every((item) => typeof item === "string") || !Array.isArray(network.denyOut) || !network.denyOut.every((item) => typeof item === "string") || !Array.isArray(network.credentialRuleHosts) || !network.credentialRuleHosts.every((item) => typeof item === "string") || typeof network.credentialRuleCount !== "number" || network.proxy !== null && typeof network.proxy !== "string" || network.allowInternetAccess !== null && typeof network.allowInternetAccess !== "boolean") throw new TypeError("Invalid E2B sandbox network summary");
+	}
+	return sandbox;
+}
+function sandboxListPage(value) {
+	const page = value;
+	if (!page || !Array.isArray(page.items) || page.nextToken !== void 0 && typeof page.nextToken !== "string") throw new TypeError("Invalid E2B sandbox list page");
+	return {
+		...page,
+		items: page.items.map(sandboxView)
+	};
+}
+function parameter$1(name, typeSymbol, parse = identifier$1, acceptsUndefined = false) {
 	return {
 		name,
 		wire: name,
@@ -29281,97 +31654,385 @@ function parameter(name, typeSymbol, parse = identifier, acceptsUndefined = fals
 function parseSnapshot(value) {
 	const frame = value;
 	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	identifier(frame.sessionId);
+	identifier$1(frame.sessionId);
 	return frame;
 }
-const panelDescriptor = {
-	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
-	service: panelService,
-	namespace: panelService,
-	method: "watch",
-	mode: "stream",
-	invocation: { kind: "direct" },
-	parameters: [parameter("sessionId", "SessionId")],
-	cancellation: { parameter: "signal" },
-	result: {
-		mode: "strict",
-		typeSymbol: "PanelSnapshot",
-		create: () => ({ parse: parseSnapshot })
-	}
-};
-const manageDescriptor = {
-	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
-	service: panelService,
-	namespace: panelService,
-	method: "manage",
-	invocation: { kind: "direct" },
-	parameters: [
-		parameter("sessionId", "SessionId"),
-		parameter("sandboxId", "string"),
-		parameter("selectionId", "string"),
-		parameter("action", "PanelAction", action),
-		parameter("timeoutMs", "number", timeout, true)
-	],
-	cancellation: { parameter: "signal" },
-	result: {
-		mode: "strict",
-		typeSymbol: "PanelResult",
-		create: () => ({ parse: panelResult }),
-		decode: panelResult
-	}
-};
-function parseSnapshotList(value) {
-	if (!Array.isArray(value) || value.some((item) => !item || typeof item.snapshotId !== "string" || !Array.isArray(item.names))) throw new TypeError("Invalid E2B snapshot list");
-	return value;
-}
-function parseSnapshotResult(value) {
-	const result = value;
-	if (!result || typeof result.status !== "string") throw new TypeError("Invalid E2B snapshot result");
-	return result;
-}
-function snapshotInvocation(method, parameters) {
-	return {
-		id: `${PLUGIN_ID}#e2bSandboxPanel/${method}`,
+const panelDescriptors = [
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/watch",
 		service: panelService,
 		namespace: panelService,
-		method,
+		method: "watch",
+		mode: "stream",
 		invocation: { kind: "direct" },
-		parameters,
+		parameters: [parameter$1("sessionId", "SessionId")],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
-			typeSymbol: method === "snapshots" ? "PanelSnapshotInfo[]" : "PanelSnapshotResult",
-			create: () => ({ parse: method === "snapshots" ? parseSnapshotList : parseSnapshotResult })
+			typeSymbol: "PanelSnapshot",
+			create: () => ({ parse: parseSnapshot })
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/manage",
+		service: panelService,
+		namespace: panelService,
+		method: "manage",
+		invocation: { kind: "direct" },
+		parameters: [
+			parameter$1("sessionId", "SessionId"),
+			parameter$1("sandboxId", "string"),
+			parameter$1("selectionId", "string"),
+			parameter$1("action", "PanelAction", action),
+			parameter$1("timeoutMs", "number", timeout, true)
+		],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "PanelResult",
+			create: () => ({ parse: panelResult }),
+			decode: panelResult
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/list",
+		service: panelService,
+		namespace: panelService,
+		method: "list",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("filter", "SandboxListFilter", listFilter)],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "SandboxListPage",
+			create: () => ({ parse: sandboxListPage }),
+			decode: sandboxListPage
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/connect",
+		service: panelService,
+		namespace: panelService,
+		method: "connect",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("sandboxId", "string")],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "SandboxView",
+			create: () => ({ parse: sandboxView }),
+			decode: sandboxView
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/create",
+		service: panelService,
+		namespace: panelService,
+		method: "create",
+		invocation: { kind: "direct" },
+		parameters: [parameter$1("sessionId", "SessionId")],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "SandboxView",
+			create: () => ({ parse: sandboxView }),
+			decode: sandboxView
+		}
+	}
+];
+// src/tasks/wire.ts
+const taskService = "e2bSandboxTasks";
+const states = /* @__PURE__ */ new Set([
+	"starting",
+	"running",
+	"stopping",
+	"completed",
+	"failed",
+	"timed_out",
+	"stopped",
+	"disconnected",
+	"invalid",
+	"expired"
+]);
+function identifier(value) {
+	if (typeof value !== "string" || !value.trim() || value.length > 512 || value.includes("\0")) throw new TypeError("Invalid task identifier");
+	return value;
+}
+function taskRef(value) {
+	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(identifier(value))) throw new TypeError("Invalid task reference");
+	return value;
+}
+function parseAction(value) {
+	if (value === "connect" || value === "wait" || value === "sendStdin" || value === "kill") return value;
+	throw new TypeError("Invalid background task action");
+}
+function parseInput(value) {
+	if (typeof value !== "string" || new TextEncoder().encode(value).byteLength > 16384) throw new TypeError("Invalid stdin data");
+	return value;
+}
+function parseWait(value) {
+	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > 25e3) throw new TypeError("Invalid wait timeout");
+	return value;
+}
+function parseOutput(value) {
+	const frame = value;
+	taskRef(frame?.taskRef);
+	if (typeof frame.stdout !== "string" || typeof frame.stderr !== "string" || frame.stdout.length + frame.stderr.length > 24e3 || typeof frame.ended !== "boolean" || typeof frame.historyGap !== "boolean" || !Number.isSafeInteger(frame.nextSequence) || frame.nextSequence < 0) throw new TypeError("Invalid background output frame");
+	return frame;
+}
+function parseTask(value) {
+	taskRef(value?.taskRef);
+	identifier(value.sandboxId);
+	if (value.kind !== "command" || !states.has(value.status) || typeof value.command !== "string" || value.command.length > 8192 || typeof value.stdinEnabled !== "boolean" || !Number.isFinite(value.elapsedMs) || !Number.isFinite(value.startedAt) || !Number.isSafeInteger(value.taskTimeoutMs) || typeof value.sandboxEndAt !== "string" || typeof value.historyGap !== "boolean") throw new TypeError("Invalid background task");
+}
+function parseList(value) {
+	const frame = value;
+	if (!Array.isArray(frame?.tasks) || frame.tasks.length > 16 || !Array.isArray(frame.issues) || frame.issues.some((issue) => typeof issue?.reason !== "string")) throw new TypeError("Invalid background task list");
+	frame.tasks.forEach(parseTask);
+	return frame;
+}
+function parseResult(value) {
+	const result = value;
+	parseTask(result?.task);
+	if (result.output && parseOutput(result.output).taskRef !== result.task.taskRef) throw new TypeError("Output target changed");
+	if (result.waitTimedOut !== void 0 && typeof result.waitTimedOut !== "boolean") throw new TypeError("Invalid task wait result");
+	const cleanup = result.cleanup;
+	if (cleanup && (typeof cleanup.portsVerified !== "boolean" || !Array.isArray(cleanup.ports) || !Array.isArray(cleanup.others) || cleanup.ports.some((item) => !Number.isSafeInteger(item.port) || item.port < 1 || item.port > 65535 || ![
+		"closed",
+		"listening",
+		"unverified"
+	].includes(item.state)) || cleanup.others.some((item) => !states.has(item.status) || !taskRef(item.taskRef)))) throw new TypeError("Invalid task cleanup result");
+	return result;
+}
+function parameter(name, typeSymbol, parse = identifier) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse })
 		}
 	};
 }
-const sessionParameter = parameter("sessionId", "SessionId");
-const sandboxParameter = parameter("sandboxId", "string");
-const selectionParameter = parameter("selectionId", "string");
-const snapshotIdParameter = parameter("snapshotId", "string");
-const signalParameters = (items) => items;
-const panelDescriptors = [
-	panelDescriptor,
-	manageDescriptor,
-	snapshotInvocation("snapshots", signalParameters([
-		sessionParameter,
-		sandboxParameter,
-		selectionParameter
-	])),
-	snapshotInvocation("createSnapshot", signalParameters([
-		sessionParameter,
-		sandboxParameter,
-		selectionParameter,
-		parameter("name", "string")
-	])),
-	snapshotInvocation("createSnapshotCopies", signalParameters([sessionParameter, snapshotIdParameter])),
-	snapshotInvocation("deleteSnapshot", signalParameters([
-		sessionParameter,
-		snapshotIdParameter,
-		parameter("name", "string")
-	])),
-	snapshotInvocation("selectSnapshotCopy", signalParameters([sessionParameter, sandboxParameter]))
+const selection = [
+	parameter("sessionId", "SessionId"),
+	parameter("sandboxId", "string"),
+	parameter("selectionId", "string")
 ];
+const target = [...selection, parameter("taskRef", "string", taskRef)];
+const descriptor = {
+	namespace: taskService,
+	service: taskService,
+	invocation: { kind: "direct" },
+	cancellation: { parameter: "signal" }
+};
+const taskDescriptors = [
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxTasks/list",
+		method: "list",
+		parameters: selection,
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskListResult",
+			create: () => ({ parse: parseList }),
+			decode: parseList
+		}
+	},
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxTasks/manage",
+		method: "manage",
+		parameters: [
+			...target,
+			parameter("action", "TaskAction", parseAction),
+			parameter("input", "string", parseInput),
+			parameter("waitTimeoutMs", "number", parseWait)
+		],
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskResult",
+			create: () => ({ parse: parseResult }),
+			decode: parseResult
+		}
+	},
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxTasks/watch",
+		method: "watch",
+		mode: "stream",
+		parameters: target,
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskOutputFrame",
+			create: () => ({ parse: parseOutput })
+		}
+	}
+];
+// src/tasks/panel-remote.ts
+var __runInitializers$1 = function(thisArg, initializers, value) {
+	var useValue = arguments.length > 2;
+	for (var i = 0; i < initializers.length; i++) value = useValue ? initializers[i].call(thisArg, value) : initializers[i].call(thisArg);
+	return useValue ? value : void 0;
+};
+var __esDecorate$1 = function(ctor, descriptorIn, decorators, contextIn, initializers, extraInitializers) {
+	function accept(f) {
+		if (f !== void 0 && typeof f !== "function") throw new TypeError("Function expected");
+		return f;
+	}
+	var kind = contextIn.kind, key = kind === "getter" ? "get" : kind === "setter" ? "set" : "value";
+	var target = !descriptorIn && ctor ? contextIn["static"] ? ctor : ctor.prototype : null;
+	var descriptor = descriptorIn || (target ? Object.getOwnPropertyDescriptor(target, contextIn.name) : {});
+	var _, done = false;
+	for (var i = decorators.length - 1; i >= 0; i--) {
+		var context = {};
+		for (var p in contextIn) context[p] = p === "access" ? {} : contextIn[p];
+		for (var p in contextIn.access) context.access[p] = contextIn.access[p];
+		context.addInitializer = function(f) {
+			if (done) throw new TypeError("Cannot add initializers after decoration has completed");
+			extraInitializers.push(accept(f || null));
+		};
+		var result = (0, decorators[i])(kind === "accessor" ? {
+			get: descriptor.get,
+			set: descriptor.set
+		} : descriptor[key], context);
+		if (kind === "accessor") {
+			if (result === void 0) continue;
+			if (result === null || typeof result !== "object") throw new TypeError("Object expected");
+			if (_ = accept(result.get)) descriptor.get = _;
+			if (_ = accept(result.set)) descriptor.set = _;
+			if (_ = accept(result.init)) initializers.unshift(_);
+		} else if (_ = accept(result)) {
+			if (kind === "field") initializers.unshift(_);
+			else descriptor[key] = _;
+		}
+	}
+	if (target) Object.defineProperty(target, contextIn.name, descriptor);
+	done = true;
+};
+let TaskController = (() => {
+	let _classSuper = TypertRemoteService;
+	let _instanceExtraInitializers = [];
+	let _list_decorators;
+	let _manage_decorators;
+	let _watch_decorators;
+	return class TaskController extends _classSuper {
+		static {
+			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+			_list_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_manage_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_watch_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (sessionId) => sessionId }
+			})];
+			__esDecorate$1(this, null, _list_decorators, {
+				kind: "method",
+				name: "list",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "list" in obj,
+					get: (obj) => obj.list
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate$1(this, null, _manage_decorators, {
+				kind: "method",
+				name: "manage",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "manage" in obj,
+					get: (obj) => obj.manage
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate$1(this, null, _watch_decorators, {
+				kind: "method",
+				name: "watch",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "watch" in obj,
+					get: (obj) => obj.watch
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			if (_metadata) Object.defineProperty(this, Symbol.metadata, {
+				enumerable: true,
+				configurable: true,
+				writable: true,
+				value: _metadata
+			});
+		}
+		runtime = __runInitializers$1(this, _instanceExtraInitializers);
+		lifetime = new AbortController();
+		constructor(ctx, runtime) {
+			super(ctx, taskService);
+			this.runtime = runtime;
+			ctx.effect(() => () => this.lifetime.abort(), "E2B background task subscriptions");
+		}
+		access(sessionId, sandboxId, selectionId, signal, stream = false) {
+			const owner = new AbortController();
+			const allowed = () => {
+				const sandbox = this.runtime.panel.snapshot(sessionId).sandbox;
+				return sandbox?.sandboxId === sandboxId && sandbox.selectionId === selectionId && sandbox.state === "running" && this.ctx.remoteAccess.allows({
+					kind: "session",
+					id: sessionId
+				});
+			};
+			const lifetime = AbortSignal.any([
+				signal,
+				owner.signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(stream ? 6e4 : 4e4)
+			]);
+			if (!allowed()) throw new Error("Background task access denied or selection changed");
+			const timer = setInterval(() => {
+				if (!allowed()) owner.abort();
+			}, 250).unref();
+			const close = () => {
+				clearInterval(timer);
+				owner.abort();
+			};
+			lifetime.addEventListener("abort", () => clearInterval(timer), { once: true });
+			return {
+				lifetime,
+				allowed,
+				close
+			};
+		}
+		async list(sessionId, sandboxId, selectionId, signal) {
+			const access = this.access(sessionId, sandboxId, selectionId, signal);
+			try {
+				return await this.runtime.tasks.list(sessionId, access.lifetime, access.allowed);
+			} finally {
+				access.close();
+			}
+		}
+		async manage(sessionId, sandboxId, selectionId, taskRef, action, input, waitTimeoutMs, signal) {
+			const access = this.access(sessionId, sandboxId, selectionId, signal);
+			try {
+				return await this.runtime.tasks.manage(sessionId, taskRef, action, input, waitTimeoutMs, access.lifetime, access.allowed);
+			} finally {
+				access.close();
+			}
+		}
+		async *watch(sessionId, sandboxId, selectionId, taskRef, signal) {
+			const access = this.access(sessionId, sandboxId, selectionId, signal, true);
+			try {
+				for await (const frame of this.runtime.tasks.watch(sessionId, taskRef, access.lifetime, access.allowed)) {
+					if (access.lifetime.aborted || !access.allowed()) return;
+					yield frame;
+				}
+			} finally {
+				access.close();
+			}
+		}
+	};
+})();
 // src/panel-remote.ts
 var __runInitializers = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
@@ -29443,11 +32104,9 @@ let PanelController = (() => {
 	let _instanceExtraInitializers = [];
 	let _watch_decorators;
 	let _manage_decorators;
-	let _snapshots_decorators;
-	let _createSnapshot_decorators;
-	let _createSnapshotCopies_decorators;
-	let _deleteSnapshot_decorators;
-	let _selectSnapshotCopy_decorators;
+	let _list_decorators;
+	let _connect_decorators;
+	let _create_decorators;
 	return class PanelController extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
@@ -29456,11 +32115,9 @@ let PanelController = (() => {
 				resources: { session: (sessionId) => sessionId }
 			})];
 			_manage_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
-			_snapshots_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
-			_createSnapshot_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
-			_createSnapshotCopies_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
-			_deleteSnapshot_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
-			_selectSnapshotCopy_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_list_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_connect_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_create_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			__esDecorate(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
@@ -29483,58 +32140,36 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _snapshots_decorators, {
+			__esDecorate(this, null, _list_decorators, {
 				kind: "method",
-				name: "snapshots",
+				name: "list",
 				static: false,
 				private: false,
 				access: {
-					has: (obj) => "snapshots" in obj,
-					get: (obj) => obj.snapshots
+					has: (obj) => "list" in obj,
+					get: (obj) => obj.list
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _createSnapshot_decorators, {
+			__esDecorate(this, null, _connect_decorators, {
 				kind: "method",
-				name: "createSnapshot",
+				name: "connect",
 				static: false,
 				private: false,
 				access: {
-					has: (obj) => "createSnapshot" in obj,
-					get: (obj) => obj.createSnapshot
+					has: (obj) => "connect" in obj,
+					get: (obj) => obj.connect
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _createSnapshotCopies_decorators, {
+			__esDecorate(this, null, _create_decorators, {
 				kind: "method",
-				name: "createSnapshotCopies",
+				name: "create",
 				static: false,
 				private: false,
 				access: {
-					has: (obj) => "createSnapshotCopies" in obj,
-					get: (obj) => obj.createSnapshotCopies
-				},
-				metadata: _metadata
-			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _deleteSnapshot_decorators, {
-				kind: "method",
-				name: "deleteSnapshot",
-				static: false,
-				private: false,
-				access: {
-					has: (obj) => "deleteSnapshot" in obj,
-					get: (obj) => obj.deleteSnapshot
-				},
-				metadata: _metadata
-			}, null, _instanceExtraInitializers);
-			__esDecorate(this, null, _selectSnapshotCopy_decorators, {
-				kind: "method",
-				name: "selectSnapshotCopy",
-				static: false,
-				private: false,
-				access: {
-					has: (obj) => "selectSnapshotCopy" in obj,
-					get: (obj) => obj.selectSnapshotCopy
+					has: (obj) => "create" in obj,
+					get: (obj) => obj.create
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
@@ -29574,100 +32209,63 @@ let PanelController = (() => {
 			]);
 			return this.runtime.manage(sessionId, sandboxId, selectionId, action, timeoutMs ?? 0, lifetime, allowed);
 		}
-		async snapshots(sessionId, sandboxId, selectionId, signal) {
+		async list(sessionId, filter, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(3e4)
+			]);
 			if (!this.ctx.remoteAccess.allows({
 				kind: "session",
 				id: sessionId
-			})) return [];
-			return this.runtime.listSnapshots(sessionId, sandboxId, selectionId, signal);
+			})) throw new Error("Session access denied");
+			const page = await this.runtime.listPage(lifetime, filter);
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) throw new Error("Session access denied");
+			return page;
 		}
-		async createSnapshot(sessionId, sandboxId, selectionId, name, signal) {
-			if (!this.ctx.remoteAccess.allows({
+		async connect(sessionId, sandboxId, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(6e4)
+			]);
+			const allowed = () => this.ctx.remoteAccess.allows({
 				kind: "session",
 				id: sessionId
-			})) return { status: "denied" };
-			try {
-				return {
-					status: "created",
-					snapshot: await this.runtime.createSnapshot(sessionId, sandboxId, selectionId, name, AbortSignal.any([
-						signal,
-						this.lifetime.signal,
-						AbortSignal.timeout(33e4)
-					]))
-				};
-			} catch (error) {
-				return {
-					status: "failed",
-					message: error instanceof Error ? error.message : String(error)
-				};
-			}
+			});
+			if (!allowed()) throw new Error("Session access denied");
+			return this.runtime.connectForSession(sessionId, sandboxId, lifetime, void 0, allowed);
 		}
-		async createSnapshotCopies(sessionId, snapshotId, signal) {
-			if (!this.ctx.remoteAccess.allows({
+		async create(sessionId, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(18e4)
+			]);
+			const allowed = () => this.ctx.remoteAccess.allows({
 				kind: "session",
 				id: sessionId
-			})) return { status: "denied" };
-			try {
-				return {
-					status: "completed",
-					copies: await this.runtime.createSnapshotCopies(sessionId, snapshotId, AbortSignal.any([
-						signal,
-						this.lifetime.signal,
-						AbortSignal.timeout(66e4)
-					]))
-				};
-			} catch (error) {
-				return {
-					status: "failed",
-					message: error instanceof Error ? error.message : String(error)
-				};
-			}
-		}
-		async deleteSnapshot(sessionId, snapshotId, name, signal) {
-			if (!this.ctx.remoteAccess.allows({
-				kind: "session",
-				id: sessionId
-			})) return { status: "denied" };
-			try {
-				return {
-					status: await this.runtime.deleteSnapshot(snapshotId, signal) ? "deleted" : "missing",
-					snapshot: {
-						snapshotId,
-						names: [name]
-					}
-				};
-			} catch (error) {
-				return {
-					status: "failed",
-					message: error instanceof Error ? error.message : String(error)
-				};
-			}
-		}
-		async selectSnapshotCopy(sessionId, sandboxId, signal) {
-			if (!this.ctx.remoteAccess.allows({
-				kind: "session",
-				id: sessionId
-			})) return { status: "denied" };
-			try {
-				await this.runtime.selectSnapshotCopy(sessionId, sandboxId, signal);
-				return { status: "selected" };
-			} catch (error) {
-				return {
-					status: "failed",
-					message: error instanceof Error ? error.message : String(error)
-				};
-			}
+			});
+			if (!allowed()) throw new Error("Session access denied");
+			return this.runtime.createForSession(sessionId, lifetime, allowed);
 		}
 	};
 })();
 function servePanel(ctx, runtime) {
 	ctx.inject(["typert", "remoteAccess"], (scope) => {
 		new PanelController(scope, runtime);
+		if (runtime.tasks) new TaskController(scope, {
+			panel: runtime.panel,
+			tasks: runtime.tasks
+		});
 		scope.typert.register({
 			package: PLUGIN_ID,
 			face: "host",
 			schemas: [],
-			invocations: panelDescriptors,
+			invocations: runtime.tasks ? [...panelDescriptors, ...taskDescriptors] : panelDescriptors,
 			model: {
 				services: [],
 				events: [],

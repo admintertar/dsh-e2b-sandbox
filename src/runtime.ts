@@ -11,6 +11,12 @@ import { resolveDeployment } from './runtime/deployment.js'
 import { isMissingSandbox, timestamp, view, type SandboxView } from './runtime/metadata.js'
 import { SandboxSelections } from './runtime/selection-store.js'
 import { SandboxLifecycle, type AuthorizedSelection } from './runtime/lifecycle.js'
+import { SandboxProvisioning, type SandboxListFilter } from './runtime/provisioning.js'
+import { SandboxNetworkPolicy, type NetworkPolicyDiff } from './runtime/network-policy.js'
+import { serviceFailure } from './runtime/service-errors.js'
+import { resolvePresetEnvironment } from './runtime/environment.js'
+import { BackgroundTaskManager } from './tasks/manager.js'
+import { readSnapshots, saveSnapshot } from './runtime/snapshots.js'
 import { createSnapshotCopies as runSnapshotCopies } from './runtime/snapshot-copies.js'
 
 export type { SandboxView } from './runtime/metadata.js'
@@ -18,7 +24,20 @@ export type { SandboxView } from './runtime/metadata.js'
 /** Keep selection per DSH Session. Authorization is provided by the active Host credential. */
 export class SandboxRuntime extends Service {
   readonly panel = new PanelState()
-  private readonly selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args))
+  private taskAuthorization = 0
+  readonly tasks = new BackgroundTaskManager(async (id, signal) => {
+    const authorization = this.taskAuthorization
+    const selected = await this.resolveSelection(id, signal)
+    const { selectionId, endAt, state } = selected.info
+    if (!selectionId || state !== 'running') throw new Error('Select a running sandbox to manage background tasks')
+    return {
+      sandbox: selected.sandbox, connection: selected.connection, selectionId, endAt, redact: selected.redact,
+      isCurrent: () => !this.disposed && authorization === this.taskAuthorization && this.selections.get(id) === selected.selection
+        && selected.selection.info.state === 'running' && selected.selection.sandbox === selected.sandbox
+        && !this.selections.isLifecycleActive(selected.connection, selected.sandbox.sandboxId),
+    }
+  })
+  private readonly selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args), id => this.tasks.releaseSession(id))
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions = new WeakSet<Agent['session']>()
   private readonly lifecycle = new SandboxLifecycle(this.selections, {
@@ -26,6 +45,14 @@ export class SandboxRuntime extends Service {
     info: (id, signal, connection, allowDuringLifecycle) => this.getInfo(id, signal, connection, allowDuringLifecycle),
     select: (...args) => this.select(...args),
   })
+  private readonly provisioning = new SandboxProvisioning({
+    deployment: signal => this.deployment(signal),
+    resolveEnvironment: (settings, signal) => resolvePresetEnvironment(this.ctx.credentials, settings.environment, signal),
+    select: (...args) => this.select(...args),
+    assertActive: signal => this.assertActive(signal),
+    warnCleanup: sandboxId => this.ctx.logger.warn(`${PLUGIN_ID}: check cleanup of %s after incomplete creation`, sandboxId),
+  })
+  private readonly networkPolicy = new SandboxNetworkPolicy((agent, signal) => this.selection(agent, signal))
   private readonly snapshotCopies = new Map<string, Map<string, string>>()
   private disposed = false
 
@@ -34,11 +61,20 @@ export class SandboxRuntime extends Service {
     ctx.on('session/disposed', session => {
       const id = String(session.id)
       this.selections.forget(id)
+      this.snapshotCopies.delete(id)
       this.disposedSessions.add(session)
     })
-    ctx.on('credentials/reference-updated', () => { void this.revalidate() })
+    ctx.on('credentials/reference-updated', () => {
+      this.taskAuthorization++
+      this.tasks.releaseAll()
+      void this.revalidate()
+    })
     ctx.on('settings/document-updated', ns => {
-      if (String(ns) === PLUGIN_ID) void this.revalidate()
+      if (String(ns) === PLUGIN_ID) {
+        this.taskAuthorization++
+        this.tasks.releaseAll()
+        void this.revalidate()
+      }
     })
   }
 
@@ -65,7 +101,7 @@ export class SandboxRuntime extends Service {
   /** Commit the new selection only after the service confirms its public metadata. */
   private async select(
     agent: Agent | undefined, sandbox: Sandbox, connection: string, signal: AbortSignal,
-    previousInfo?: Map<string, PanelSandbox>, sessionId?: string,
+    previousInfo?: Map<string, PanelSandbox>, sessionId?: string, allowed: () => boolean = () => true,
   ) {
     this.assertActive(signal)
     const raw = await sandbox.getInfo({ signal })
@@ -82,7 +118,7 @@ export class SandboxRuntime extends Service {
       throw new Error(PLUGIN_ID + ': sandbox is unavailable')
     }
     const active = await this.deployment(signal)
-    if (active.connection !== connection || (agent && this.disposedSessions.has(agent.session))) {
+    if (active.connection !== connection || !allowed() || (agent && this.disposedSessions.has(agent.session))) {
       throw new Error(PLUGIN_ID + ': connection changed or session was disposed')
     }
     if (previousInfo) {
@@ -99,69 +135,59 @@ export class SandboxRuntime extends Service {
     return result
   }
 
-  /** Clean up a partially initialized sandbox using an independent timeout after cancellation. */
   async create(agent: Agent, template: string | undefined, signal: AbortSignal): Promise<SandboxView> {
-    const { client, settings, connection, redact } = await this.deployment(signal)
-    let sandbox: Sandbox
-    try {
-      const lifecycle = settings.timeoutAction === 'pause'
-        ? { onTimeout: { action: 'pause' as const, keepMemory: true }, autoResume: settings.autoResume ?? false }
-        : undefined
-      sandbox = await client.Sandbox.create(template ?? settings.template, {
-        timeoutMs: settings.timeoutMs, ...(lifecycle ? { lifecycle } : {}), signal,
-      })
-    } catch (error) {
-      throw redact(error)
-    }
-    try {
-      return await this.select(agent, sandbox, connection, signal)
-    } catch (error) {
-      try {
-        await sandbox.kill({ requestTimeoutMs: 10_000 })
-      } catch {
-        this.ctx.logger.warn(`${PLUGIN_ID}: check cleanup of %s after incomplete creation`, sandbox.sandboxId)
-      }
-      throw redact(error)
-    }
+    return this.provisioning.create(agent, template, signal)
+  }
+
+  createForSession(sessionId: string, signal: AbortSignal, allowed?: () => boolean): Promise<SandboxView> {
+    return this.provisioning.create(undefined, undefined, signal, sessionId, allowed)
   }
 
   /** Return one bounded page of running and paused sandboxes. */
   async list(signal: AbortSignal): Promise<SandboxView[]> {
-    const { client, redact } = await this.deployment(signal)
-    try {
-      const paginator = client.Sandbox.list({ limit: 50, requestTimeoutMs: 25_000 })
-      const items = paginator.hasNext ? await paginator.nextItems({ signal }) : []
-      this.assertActive(signal)
-      return items.map(view)
-    } catch (error) {
-      throw redact(error)
-    }
+    return (await this.provisioning.list(signal)).items
+  }
+
+  listPage(signal: AbortSignal, filter: SandboxListFilter) {
+    return this.provisioning.list(signal, filter)
+  }
+
+  prepareNetworkUpdate(agent: Agent, allowOut: string, denyOut: string, signal: AbortSignal): Promise<NetworkPolicyDiff> {
+    return this.networkPolicy.prepare(agent, { allowOut, denyOut }, signal)
+  }
+
+  applyNetworkUpdate(agent: Agent, confirmationId: string, confirmed: boolean, signal: AbortSignal): Promise<boolean> {
+    return this.networkPolicy.apply(agent, confirmationId, confirmed, signal)
   }
 
   async connect(agent: Agent, sandboxId: string, signal: AbortSignal): Promise<SandboxView> {
+    return this.connectForSession(String(agent.session.id), sandboxId, signal, agent)
+  }
+  async connectForSession(sessionId: string, sandboxId: string, signal: AbortSignal, agent?: Agent,
+    allowed: () => boolean = () => true, expectedConnection?: string): Promise<SandboxView> {
     const initial = await this.deployment(signal)
     const { connection } = initial
+    if (expectedConnection && connection !== expectedConnection) throw new Error(PLUGIN_ID + ": connection changed")
     const release = this.lifecycle.acquire(connection, sandboxId)
     if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`)
     let redact = initial.redact
     try {
       const active = await this.deployment(signal)
       redact = active.redact
-      if (active.connection !== connection || this.disposedSessions.has(agent.session)) {
+      if (active.connection !== connection || (agent && this.disposedSessions.has(agent.session))) {
         throw new Error(`${PLUGIN_ID}: connection changed or session was disposed`)
       }
       const before = this.selections.snapshot()
       const sandbox = await active.client.Sandbox.connect(sandboxId, { signal })
-      const result = await this.select(agent, sandbox, connection, signal)
+      const result = await this.select(agent, sandbox, connection, signal, undefined, sessionId, allowed)
       this.selections.replaceHandles(connection, sandboxId, before, sandbox)
       return result
     } catch (error) {
-      throw redact(error)
+      throw serviceFailure(error, redact, 'connecting to a sandbox')
     } finally {
       release()
     }
   }
-
   /** A selection cannot migrate between endpoints, even if both services use the same sandbox ID. */
   private async selection(agent: Agent, signal: AbortSignal) {
     return this.resolveSelection(String(agent.session.id), signal)
@@ -181,7 +207,6 @@ export class SandboxRuntime extends Service {
     }
     return { ...selected, selection: selected, client: active.client, redact: active.redact }
   }
-
   async selected(agent: Agent, signal: AbortSignal): Promise<Sandbox> {
     return (await this.selection(agent, signal)).sandbox
   }
@@ -199,65 +224,45 @@ export class SandboxRuntime extends Service {
     try {
       const selected = await this.resolveSelection(sessionId, signal)
       if (selected.selection !== before) throw new Error(`${PLUGIN_ID}: sandbox selection changed; retry`)
-      return await action(selected)
+      try {
+        return await action(selected)
+      } catch (error) { throw selected.redact(error) }
     } finally { release() }
   }
-
   async listSnapshots(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<SnapshotInfo[]> {
     return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async selected => {
-      const pages = selected.sandbox.listSnapshots({ limit: 100 })
-      const snapshots: SnapshotInfo[] = []
-      while (pages.hasNext) snapshots.push(...await pages.nextItems({ signal }))
-      this.assertActive(signal)
-      return snapshots
+      return readSnapshots(selected.sandbox.listSnapshots({ limit: 100 }), signal)
     })
   }
-
   async createSnapshot(
     sessionId: string, sandboxId: string, selectionId: string, name: string, signal: AbortSignal,
+    allowed: () => boolean = () => true,
   ): Promise<SnapshotInfo> {
     return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async selected => {
       const info = await this.getInfo(sandboxId, signal, selected.connection, true)
-      if (info.state !== 'running') throw new Error(`${PLUGIN_ID}: snapshots require a running sandbox`)
-      const existing = selected.sandbox.listSnapshots({ name, limit: 100 })
-      while (existing.hasNext) {
-        const page = await existing.nextItems({ signal })
-        if (page.some(item => item.names.includes(name) || item.snapshotId === name)) {
-          throw new Error(`${PLUGIN_ID}: snapshot name already exists`)
-        }
-      }
-      try {
-        const snapshot = await selected.sandbox.createSnapshot({ name, requestTimeoutMs: 300_000, signal })
-        signal.throwIfAborted()
-        const after = await this.getInfo(sandboxId, signal, selected.connection, true)
-        if (after.state === 'running' || after.state === 'paused') {
-          this.selections.refresh(selected.connection, sandboxId, { ...after, startedAt: selected.info.startedAt })
-        }
-        return snapshot
-      } catch (error) {
-        if (error instanceof Error && /timeout|timed out/iu.test(error.message)) {
-          try {
-            const verification = selected.sandbox.listSnapshots({ name, limit: 100 })
-            while (verification.hasNext) {
-              const page = await verification.nextItems({ signal })
-              const found = page.find(item => item.names.includes(name) || item.snapshotId === name)
-              if (found) return found
-            }
-          } catch { /* Preserve an explicit uncertain result when the service cannot verify the timed-out request. */ }
-          throw new Error(`${PLUGIN_ID}: snapshot result unknown after timeout; refresh snapshots before retrying`)
-        }
-        throw selected.redact(error)
-      }
+      if (info.state !== 'running') throw new Error(PLUGIN_ID + ': snapshots require a running sandbox')
+      const current = () => !this.disposed && this.selections.get(sessionId) === selected.selection && allowed()
+      const snapshot = await saveSnapshot(selected.sandbox, name, signal, current)
+      this.assertActive(signal)
+      // A subsequent metadata refresh failure cannot undo a confirmed snapshot.
+      await this.getInfo(sandboxId, signal, selected.connection, true).catch(() => undefined)
+      this.assertActive(signal)
+      return snapshot
     })
   }
-
-  async deleteSnapshot(snapshotId: string, signal: AbortSignal): Promise<boolean> {
-    const { client, redact } = await this.deployment(signal)
-    try {
-      return await client.Sandbox.deleteSnapshot(snapshotId, { requestTimeoutMs: 300_000, signal })
-    } catch (error) { throw redact(error) }
+  async deleteSnapshot(
+    sessionId: string, sandboxId: string, selectionId: string, snapshotId: string, name: string, signal: AbortSignal,
+    allowed: () => boolean = () => true,
+  ): Promise<boolean> {
+    return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async selected => {
+      const pages = selected.sandbox.listSnapshots({ name: snapshotId, limit: 100 })
+      const item = (await readSnapshots(pages, signal)).find(snapshot => snapshot.snapshotId === snapshotId)
+      if (!item) return false
+      if (!(item.names.length ? item.names.includes(name) : name === snapshotId)) throw new Error('Snapshot name changed')
+      if (this.selections.get(sessionId) !== selected.selection || !allowed()) throw new Error('Sandbox selection changed')
+      return selected.client.Sandbox.deleteSnapshot(snapshotId, { requestTimeoutMs: 300_000, signal })
+    })
   }
-
   async createSnapshotCopies(sessionId: string, snapshotId: string, signal: AbortSignal): Promise<Array<{
     sandboxId?: string
     error?: string
@@ -277,21 +282,13 @@ export class SandboxRuntime extends Service {
     return results
   }
 
-  async selectSnapshotCopy(sessionId: string, sandboxId: string, signal: AbortSignal): Promise<SandboxView> {
+  async selectSnapshotCopy(sessionId: string, sandboxId: string, signal: AbortSignal, allowed: () => boolean): Promise<SandboxView> {
     const connection = this.snapshotCopies.get(sessionId)?.get(sandboxId)
     const active = await this.deployment(signal)
-    if (!connection || active.connection !== connection) throw new Error(`${PLUGIN_ID}: sandbox copy is not available to this session`)
-    const release = this.lifecycle.acquire(connection, sandboxId)
-    if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`)
-    try {
-      const before = this.selections.snapshot()
-      const sandbox = await active.client.Sandbox.connect(sandboxId, { signal })
-      const result = await this.select(undefined, sandbox, connection, signal, undefined, sessionId)
-      this.selections.replaceHandles(connection, sandboxId, before, sandbox)
-      this.snapshotCopies.get(sessionId)?.delete(sandboxId)
-      return result
-    } catch (error) { throw active.redact(error) }
-    finally { release() }
+    if (!connection || active.connection !== connection) throw new Error(PLUGIN_ID + ': sandbox copy is not available to this session')
+    const result = await this.connectForSession(sessionId, sandboxId, signal, undefined, allowed, connection)
+    this.snapshotCopies.get(sessionId)?.delete(sandboxId)
+    return result
   }
 
   private async afterRequest<T>(
@@ -391,6 +388,9 @@ export class SandboxRuntime extends Service {
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
   dispose(): void {
     this.disposed = true
+    this.snapshotCopies.clear()
+    this.networkPolicy.clear()
+    this.tasks.dispose()
     this.selections.dispose()
     this.lifecycle.dispose()
     this.panel.dispose()

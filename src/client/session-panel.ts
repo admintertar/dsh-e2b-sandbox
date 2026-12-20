@@ -26,6 +26,15 @@ export function registerPanel(
     keyedHooks: { panel: key => sources.get(key) },
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+    list: (...args) => ctx.remote.e2bSandboxPanel.list(...args),
+    connect: (...args) => ctx.remote.e2bSandboxPanel.connect(...args),
+    create: (...args) => ctx.remote.e2bSandboxPanel.create(...args),
+    taskRemote: {
+      list: (...args) => ctx.remote.e2bSandboxTasks.list(...args),
+      manage: (...args) => ctx.remote.e2bSandboxTasks.manage(...args),
+      watch: (...args) => ctx.remote.e2bSandboxTasks.watch(...args),
+    },
+    taskLocale: () => ctx.locale.getSnapshot().active.startsWith('zh') ? 'zh' : 'en',
     snapshots: {
       snapshots: (...args) => ctx.remote.e2bSandboxPanel.snapshots(...args),
       createSnapshot: (...args) => ctx.remote.e2bSandboxPanel.createSnapshot(...args),

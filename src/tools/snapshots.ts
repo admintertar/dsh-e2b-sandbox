@@ -85,7 +85,15 @@ export function registerSnapshotTools(register: ToolRegistrar, runtime: SandboxR
     output: SNAPSHOT_RESULT, host: 'independent', timeoutMs: 330_000,
     async execute(args, exec) {
       try {
-        const deleted = await runtime.deleteSnapshot(snapshotId(args.snapshot_id), exec.signal)
+        const sessionId = String(requireAgent(exec).session.id)
+        const selected = runtime.panel.snapshot(sessionId).sandbox
+        if (!selected?.selectionId) return { status: 'expired_or_missing' }
+        const id = snapshotId(args.snapshot_id)
+        const snapshots = await runtime.listSnapshots(sessionId, selected.sandboxId, selected.selectionId, exec.signal)
+        const snapshot = snapshots.find(item => item.snapshotId === id)
+        if (!snapshot) return { status: 'expired_or_missing' }
+        const deleted = await runtime.deleteSnapshot(sessionId, selected.sandboxId, selected.selectionId, id,
+          snapshot.names[0] ?? id, exec.signal)
         return { status: deleted ? 'deleted' : 'expired_or_missing' }
       } catch (error) { return failure(error) }
     },

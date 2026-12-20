@@ -6,6 +6,7 @@ import type { ToolRegistrar } from './tools/types.js'
 import { registerSandboxTools } from './tools/sandbox.js'
 import { registerSnapshotTools } from './tools/snapshots.js'
 import { registerCommandTools } from './tools/commands.js'
+import { registerBackgroundTools } from './tools/background-tasks.js'
 import { registerFileTools } from './tools/files.js'
 import { createWorkspaceUploadState, registerWorkspaceUploadTools } from './tools/workspace-upload.js'
 import { trackTool } from './tools/tracking.js'
@@ -22,6 +23,7 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
   registerSandboxTools(register, runtime)
   registerSnapshotTools(register, runtime)
   registerCommandTools(register, runtime)
+  registerBackgroundTools(register, runtime)
   registerFileTools(register, runtime, state.uploadLocks)
   registerWorkspaceUploadTools(register, runtime, state, ctx)
   ctx.effect(() => () => {

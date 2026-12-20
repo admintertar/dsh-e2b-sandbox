@@ -5,6 +5,11 @@ import type { E2bSettingsKey } from './locales.ts'
 
 type Translate = (key: E2bSettingsKey) => string
 type SnapshotRemote = Pick<PanelRemote, 'snapshots' | 'createSnapshot' | 'createSnapshotCopies' | 'deleteSnapshot' | 'selectSnapshotCopy'>
+function value<T>(result: { ok: true; value: T } | { ok: false; error: unknown }): T {
+  if (result.ok) return result.value
+  const error = result.error as { message?: unknown }
+  throw new Error(typeof error?.message === 'string' ? error.message : String(result.error))
+}
 
 export function SnapshotControls({ remote, sessionId, sandboxId, selectionId, running, t }: {
   remote: SnapshotRemote
@@ -26,7 +31,7 @@ export function SnapshotControls({ remote, sessionId, sandboxId, selectionId, ru
     setPending('list')
     setMessage('')
     try {
-      const next = await remote.snapshots(sessionId, sandboxId, selectionId, AbortSignal.timeout(30_000))
+      const next = value(await remote.snapshots(sessionId, sandboxId, selectionId, AbortSignal.timeout(30_000)))
       setItems(next)
       setSelected(current => current && next.find(item => item.snapshotId === current.snapshotId))
     } catch (error) { setMessage(error instanceof Error ? error.message : t('panel.snapshotRefreshFailed')) }
@@ -40,7 +45,7 @@ export function SnapshotControls({ remote, sessionId, sandboxId, selectionId, ru
     setPending('save')
     setMessage('')
     try {
-      const result = await remote.createSnapshot(sessionId, sandboxId, selectionId, name.trim(), AbortSignal.timeout(330_000))
+      const result = value(await remote.createSnapshot(sessionId, sandboxId, selectionId, name.trim(), AbortSignal.timeout(330_000)))
       setMessage(result.status === 'created' ? t('panel.snapshotCreated') : result.message || t('panel.snapshotFailed'))
       if (result.status === 'created') { setName(''); await refresh() }
     } catch (error) { setMessage(error instanceof Error ? error.message : t('panel.snapshotFailed')) }
@@ -52,7 +57,7 @@ export function SnapshotControls({ remote, sessionId, sandboxId, selectionId, ru
     setPending('copies')
     setMessage('')
     try {
-      const result = await remote.createSnapshotCopies(sessionId, selected.snapshotId, AbortSignal.timeout(660_000))
+      const result = value(await remote.createSnapshotCopies(sessionId, selected.snapshotId, AbortSignal.timeout(660_000)))
       setCopies(result.copies ?? [])
       setMessage(result.message || '')
     } catch (error) { setMessage(error instanceof Error ? error.message : t('panel.snapshotFailed')) }
@@ -63,7 +68,8 @@ export function SnapshotControls({ remote, sessionId, sandboxId, selectionId, ru
     if (!selected || pending) return
     setPending('delete')
     try {
-      const result = await remote.deleteSnapshot(sessionId, selected.snapshotId, selected.names[0] ?? selected.snapshotId, AbortSignal.timeout(330_000))
+      const result = value(await remote.deleteSnapshot(sessionId, sandboxId, selectionId, selected.snapshotId,
+        selected.names[0] ?? selected.snapshotId, AbortSignal.timeout(330_000)))
       setMessage(result.status === 'deleted' ? t('panel.snapshotDeleted') : result.message || t('panel.snapshotFailed'))
       if (result.status === 'deleted') { setSelected(undefined); setConfirmDelete(false); await refresh() }
     } catch (error) { setMessage(error instanceof Error ? error.message : t('panel.snapshotFailed')) }
@@ -73,7 +79,7 @@ export function SnapshotControls({ remote, sessionId, sandboxId, selectionId, ru
   async function selectCopy(sandboxId: string) {
     setPending(sandboxId)
     try {
-      const result = await remote.selectSnapshotCopy(sessionId, sandboxId, AbortSignal.timeout(60_000))
+      const result = value(await remote.selectSnapshotCopy(sessionId, sandboxId, AbortSignal.timeout(60_000)))
       setMessage(result.status === 'selected' ? t('panel.snapshotSelected') : result.message || t('panel.snapshotFailed'))
     } catch (error) { setMessage(error instanceof Error ? error.message : t('panel.snapshotFailed')) }
     finally { setPending('') }
