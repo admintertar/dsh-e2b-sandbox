@@ -1,0 +1,157 @@
+# Issue #3 开发文档
+
+- 任务码 `85bff044`
+- 基线 `origin/main` `2e30be67740d33f797bcce035196c69ed88f82e5`
+- 分支 `codex/issue-3-85bff044`
+- Worktree 为调度分配的 Issue #3 专属 worktree
+- 执行会话 `执行会话 #3 · 复制 CLI 连接命令 · 85bff044`
+- 文档状态 设计完成
+
+## 需求目标
+
+从 DSH 会话面板当前沙箱的详情展开本机命令行连接，显示完整 ID、公开 API URL 和 Domain，生成可直接粘贴到 POSIX sh 或 zsh 的连接命令。API Key 由用户在本机配置。阿里云示例说明使用 `@e2b/cli@2.20.0`，连接已有实例后 `exit` 退出本地连接。
+
+## 需求矩阵
+
+| 编号 | 需求 | 实际入口 | 通过标准 | 失败标准 | 所需证据 | 当前状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| R1 | 完整 ID 和当前端点 | 会话面板 → 沙箱详情 → 本机命令行连接 | 阿里云、自定义配置展示完整 ID/API URL/Domain，选择切换后同步 | ID 截断、端点错配或残留旧目标 | Host 快照专项、实际面板观察 | 部分实现 |
+| R2 | 安全命令和凭据边界 | Shell 选择及只读命令文本 | sh/zsh 精确保留空格、单双引号、换行和 shell 元字符，仅投影公开字段 | shell 注入、转义改变参数、泄露凭据 | sh/zsh argv 往返、快照脱敏断言 | 缺失 |
+| R3 | 复制及降级 | 复制连接命令、全选 | 成功显示反馈，失败或无 Clipboard API 显示错误及完整可全选文本 | 静默失败、命令截断、无法手动复制 | 组件专项、实际 DSH 面板操作 | 缺失 |
+| R4 | 目标可连接性 | 详情中的 CLI 区域 | paused 提示先恢复，expired 提示不可连接，缺失信息/未知状态禁用生成与复制，过期截止时间到达立即停止生成 | 对不可用目标提供可执行命令 | 纯函数与组件状态专项、DSH 状态核对 | 缺失 |
+| R5 | 真实连接 | Box CLI → Agent 已连接实例 | CLI 读取 Agent 写入文件，退出后实例仍运行 | 连接到新实例或退出后实例销毁 | CLI 版本和操作证据，有环境限制时说明 | 未验证 |
+| R6 | 模块边界与契约 | 源码、测试和 dist | 生产文件 ≤400 行、测试 ≤600 行，既有工具、权限及文件行为通过回归 | 超限、契约变化、回归失败 | 行数检查、Box 专项/完整测试/typecheck/build/dist 核对 | 未验证 |
+| R7 | 可追溯交付 | 本文、Issue 评论、draft PR | 先推送本文再改源码，冻结最终 SHA 经 Box 验证，逐项记录结论 | 证据与 SHA 不一致 | GitHub 不可变链接、Box 结果和 PR | 进行中 |
+
+## 当前实现审计
+
+### 已实现
+
+- `src/client/session-panel.ts` 注册 DSH 原生 activity item content slot，实际详情组件为 `SandboxDetails`。
+- `src/client/panel-details.tsx` 展示完整 ID、服务商、地域、模板、状态、剩余时间以及暂停/销毁。
+- `src/panel-remote.ts` 通过 session 资源授权并持续复核，`panel-source.ts` 在撤权/断连时清空快照。
+- `src/config.ts` 校验 HTTP(S) API URL，拒绝用户密码、query、fragment，Domain 仅主机名。
+- `src/runtime.ts` 选择与配置/凭据连接绑定，`selection-store.ts` 保留选择代际、状态更新与到期重试。
+- `test/client-panel.test.ts`、`panel-lifecycle.test.ts`、`panel-remote.test.ts` 已覆盖投影、SDK 生命周期、过期清理、授权及旧目标保护。
+
+### 部分实现
+
+- `PanelSandbox` 已有公开 ID、状态与 endAt，尚无 API URL/Domain。增加可选字段以兼容旧快照。
+- `dist/client.js`/`index.js` 与声明已跟踪，已有详情和 SDK 打包，无 CLI 功能。需要由本次 Box build 生成产物。
+
+### 缺失
+
+- CLI 命令生成、安全 shell quoting、Shell 选择、复制反馈、错误/手动复制回退及该功能的专项测试。
+
+### 未验证
+
+- 当前分支的真实 DSH UI、云端 CLI 可达性、同 Team 本机凭据及目标实例。
+- 全量测试、类型检查、构建和 dist 漂移待 Box，最终 Desktop 验收由调度安排的独立会话负责。
+
+## 修改范围
+
+### 纳入本任务
+
+- 新增 `src/client/cli-command.ts`，负责公开连接信息校验、状态门控、POSIX quoting 和完整命令生成。
+- 新增 `src/client/panel-cli.tsx`，负责 Shell 选择、端点显示、只读文本、复制/全选与反馈。
+- 新增 CLI 专项测试，必要时在现有运行时测试补公开端点投影断言。
+- 更新本文及 Box 生成的 `dist/`。
+
+### 共享入口接线
+
+- `src/panel-types.ts` 新增可选公开 `apiUrl`、`domain`。
+- `src/runtime.ts` 的 `select()` 从本次已验证连接的 settings 明确投影两项公开字段。
+- `src/client/panel-details.tsx` 挂载 CLI 组件并按当前选择/端点重新挂载，`src/client/locales.ts` 补中英文文案。
+- 已向调度报告与 #4 的共享文件接线位置，后续按串行集成安排同步最新 main。
+
+## 模块和接口设计
+
+- 命令模型输入 `PanelSandbox`、当前时间和已支持的 Shell，输出可执行命令或明确的本地化原因。只从 ID/API URL/Domain 三个字符串生成文本。
+- POSIX 引用使用单引号包裹参数，将内部单引号拆为安全的单双引号序列。换行保留在引用内。NUL 不能作为 shell argv 表达，显示不可用。命令使用 `--` 结束 CLI 选项，保护以连字符开头的参数。
+- 命令显式设置 `E2B_API_URL` 和 `E2B_DOMAIN`，保留用户本机 `E2B_API_KEY` 的独立配置。UI 只提供 POSIX sh 和 zsh。
+- 暂停优先提示恢复。服务明确返回 expired/deleted 时不可用。running 的 endAt 超时只能提示到期待确认，未知状态提示等待确认，避免把本地时钟判断当成服务确认。
+- 服务确认过期/删除后，现有运行时清空选中项及详情。CLI 跟随清空，不保留过期可执行命令。
+- UI 在详情内展开，命令 textarea 只读、等宽、宽度自适应，支持全选和键盘复制。Clipboard API 拒绝/缺失时统一显示可读错误，保留完整文本，不展示底层异常内容。
+- 组件复制状态绑定选择代际、目标、端点和可连接性。切换目标或端点后旧成功/失败反馈清除。复制前重新检查时间，阻止到期边缘误复制。
+- 无新增 Remote 方法。沿用已有 session 授权快照和撤权清理。
+
+## 保留行为
+
+- 既有工具输入输出、SDK 错误脱敏、会话选择和暂停/销毁结果契约。
+- 既有会话权限、凭据更新失效、文件路径/覆盖限制、活动预览白名单。
+- 既有过期确认与重试行为、服务确认过期后清空选择行为。
+
+## UI 示意图
+
+```text
+E2B 沙箱 → 当前沙箱行 → 展开详情
+  ID       sbx-full-current-id
+  服务商   阿里云极速版 / 自定义 E2B
+  状态     运行中
+  [暂停] [销毁]
+  ▾ 本机命令行连接
+    API URL  https://api.example.test
+    Domain   sandbox.example.test
+    Shell    [POSIX sh ▾]  / zsh
+    ┌────────────────────────────────────────────────────────────┐
+    │ export E2B_API_URL='https://api.example.test'                │
+    │ export E2B_DOMAIN='sandbox.example.test'                    │
+    │ e2b sandbox connect -- 'sbx-full-current-id'                │
+    └────────────────────────────────────────────────────────────┘
+    本机配置同 Team 的 E2B_API_KEY。exit 后沙箱继续运行。
+    阿里云 CLI 示例版本 @e2b/cli@2.20.0
+    [复制连接命令] [全选]
+    成功 → 已复制连接命令
+    失败 → 剪贴板不可用，请全选命令并手动复制。
+
+  已暂停 → 请先恢复沙箱再连接。                 [复制按钮禁用]
+  已过期 → 沙箱已过期，无法连接。               [复制按钮禁用]
+  预计到期 → 已达预计到期时间，等待确认状态。    [复制按钮禁用]
+  未知状态 → 等待确认沙箱状态。                 [复制按钮禁用]
+  缺少信息 → 连接信息不完整，请重新连接沙箱。    [复制按钮禁用]
+  服务确认过期并清空选择 → 原有详情和 CLI 同步消失
+```
+
+## 测试计划
+
+| 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
+| --- | --- | --- | --- | --- |
+| 快速检查 | sh/zsh 字符引用、状态门控、UI 复制分支、端点投影 | 专项 vitest、git diff --check、文件行数 | 参数往返精确、命令无凭据、复制失败可全选、旧快照可用 | 本机已有依赖 |
+| 专项测试 | CLI 与面板生命周期/权限回归 | `npx vitest run test/cli-command.test.ts test/panel-cli.test.tsx test/panel-lifecycle.test.ts test/client-panel.test.ts test/panel-remote.test.ts` | 全部通过 | Box |
+| 全量测试 | 命令、文件、权限与脱敏 | `npm test` | 全部通过 | Box |
+| 静态与构建 | 类型、生产产物与声明 | `npm run typecheck`、`npm run build` | 通过且最终提交 dist 无漂移 | Box |
+| 真实 UI | 面板实际入口展开/复制/回退/状态/布局 | 任务隔离 DSH web profile | 真实注册入口可用，记录成功/失败/未验证 | Box |
+| CLI 联调 | 读取 Agent 文件，exit 后仍运行 | `@e2b/cli@2.20.0` | 记录版本、目标与脱敏结果 | Box 有可用环境时 |
+| Desktop 验收 | 合并后真实 Agent 消息 | 独立验收会话持有 Desktop 名额 | 调度完成主线验证后逐项核对 | 独立本机验收会话 |
+
+## 云沙箱验证计划
+
+- 源码推送并回读完整远端 SHA 后向调度申请一台 Box，预计 15–25 分钟，提供用途、分支、冻结 SHA。
+- Box 在独立任务目录从 GitHub fetch 后 checkout 精确 SHA，核对 HEAD、tree 和远端 SHA。执行 `npm ci`、专项、`npm test`、`npm run typecheck`、`npm run build`。
+- 取回 Box 生成的 `dist/index.js`、`dist/client.js`、`dist/index.d.ts`、`dist/client.d.ts`，在专属 worktree 提交并推送。
+- Box 再 fetch 最终 SHA 重跑专项、全量、类型检查与构建，用 `git diff --exit-code -- dist` 验证无漂移。
+- 真实 UI 仅使用分配 Box 的隔离 DSH_HOME 和端口。本机 Desktop 留待调度安排。
+- 取回证据，停止任务服务及进程，释放 Box 并回读空闲。通过后创建面向 main 的 draft PR。
+
+## 风险和未验证项
+
+- 本机 worktree 无 node_modules，可复用同一克隆已有依赖做轻量专项，依赖安装在 Box。
+- CLI 版本与 `--` 的兼容性须核对目标版本。需要真实连接时记录可达性及凭据条件，公开材料使用示例域名与虚构 ID。
+- 实际端点变更会使当前选择失效，重新连接后生成新端点命令。
+- UI 自动化证据与合并后的本机 Desktop 验收分别记录各自结果。
+
+## 开发记录
+
+| 时间 | 阶段 | 变化 | 证据 | 下一步 |
+| --- | --- | --- | --- | --- |
+| 2026-12-20 | 需求梳理 | 核对 #1/#3/#15、AGENTS、worktree 和远端基线，登记 goals，完成审计及设计 | main 精确 SHA 见文首，#3 无其他执行认领 | 推送本文及 Issue 认领评论，进入实现 |
+
+## 交接结论
+
+- 最终提交 SHA 待验证后填写
+- 远端分支 `codex/issue-3-85bff044`
+- Draft PR 待 Box 通过后创建
+- Box 机器和验证 SHA 待调度分配
+- 测试和构建结果 未验证
+- 需求矩阵结论 当前见矩阵，交接时逐项更新
+- 下一步 先推送本文再开始源码实现
