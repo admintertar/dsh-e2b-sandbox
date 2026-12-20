@@ -153,7 +153,7 @@
 | 2026-12-20 | 分支中心流程调整 | Box 后续 fetch 本任务远端分支最新头；#9 合入并主线验证后同步 main、接回差异回传 | 调度线程确认 | 当前仅推送浏览/下载模块，最终接入回传后申请 Box |
 | 2026-12-20 | 独立模块复核 | 修复归档测试中的 5 个实际 NUL 字节及路径测试中的反斜杠转义，补充沙箱祖先链接检查、畸形目录项拒绝、工作区身份复核、取消/卸载处理与生命周期错误分类 | Node TS 语法检查、NUL 扫描、TAR 和错误分类 smoke、差异空白检查通过；7 个文件专项 72/72 通过 | 推送修正和文档，等待 #9 依赖回执 |
 
-| 2026-12-20 | 依赖状态复核 | 回读最新 main、#9 PR、Issue #9 与 #15；确认 main 新增 PR #29 和 #30 仅修改流程文件，#9 仍未合并且位于 Desktop FIFO | `origin/main=caa13f180b611edabe942f82ad5ccf3a069a018b`；`git diff c2e1368..origin/main --name-only` 仅 6 个流程文件；PR #25 OPEN/DRAFT、无 mergeCommit；FIFO 为 #2 使用中、#3 排队、#9 排队 | 等 #9 合并和主线验证后同步 main，接回差异回传 |
+| 2026-12-20 | 依赖状态复核 | 回读最新 main、#9 PR、Issue #9 与 #15；确认 main 新增 PR #29 和 #30 仅修改流程文件，#9 仍未合并且位于 Desktop FIFO；后续观察到 #2 释放转待修复、#3 使用 Desktop、#9 继续排队 | `origin/main=caa13f180b611edabe942f82ad5ccf3a069a018b`；`git diff c2e1368..origin/main --name-only` 仅 6 个流程文件；PR #25 OPEN/DRAFT、无 mergeCommit；FIFO 回读为 #2 已释放/待修复、#3 使用中、#9 排队 | 等 #9 合并和主线验证后同步 main，接回差异回传 |
 
 ## 当前阶段检查结果
 
