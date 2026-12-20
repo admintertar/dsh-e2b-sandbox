@@ -5,6 +5,9 @@ export type E2bSettingsKey =
   | 'provider' | 'aliyun' | 'custom' | 'invalidOther' | 'customUrlHint' | 'customDomainHint' | 'customTemplateHint' | 'title' | 'apiUrl' | 'apiUrlHint' | 'domain' | 'domainHint' | 'template' | 'templateHint'
   | 'timeoutMs' | 'timeoutHint' | 'timeoutAction' | 'timeoutActionHint' | 'timeoutKill' | 'timeoutPause' | 'autoResume' | 'autoResumeHint' | 'invalidLifecyclePolicy'
   | 'apiKey' | 'apiKeyHint' | 'apiKeySet' | 'apiKeyUnset' | 'clearKey'
+  | 'projectId' | 'projectIdHint' | 'invalidProjectId' | 'cpuCount' | 'memoryMB' | 'sizeHint' | 'invalidSize'
+  | 'environment' | 'environmentHint'
+  | 'allowInternetAccess' | 'allowOut' | 'denyOut' | 'networkTargetsHint' | 'customCapabilitiesUnknown'
   | 'panel.paused' | 'panel.unknown' | 'panel.operations' | 'panel.target' | 'panel.region' | 'panel.endAt'
   | 'panel.status' | 'panel.remaining' | 'panel.current' | 'panel.lastState' | 'panel.retrying'
   | 'panel.day' | 'panel.hour' | 'panel.minute' | 'panel.second'
@@ -14,6 +17,7 @@ export type E2bSettingsKey =
   | 'panel.pausedStorage' | 'panel.autoResumeHint' | 'panel.resumed'
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.renew' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
+  | 'panel.selectSandbox' | 'panel.allStates' | 'panel.projectFilter' | 'panel.search' | 'panel.loadMore' | 'panel.createFromPreset'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
 
 export const en: Record<E2bSettingsKey, string> = {
@@ -25,6 +29,12 @@ export const en: Record<E2bSettingsKey, string> = {
   apiUrl: 'API URL', apiUrlHint: 'Aliyun default: https://api.cn-hangzhou.sandbox.aliyuncs.com. The region is encoded in this URL.',
   domain: 'Sandbox domain', domainHint: 'Aliyun default: cn-hangzhou.sandbox.aliyuncs.com. Enter the domain without a scheme.',
   template: 'Template ID', templateHint: 'New sandboxes use this template. Aliyun default: code-interpreter-v1.',
+  projectId: 'Project marker', projectIdHint: 'Non-secret metadata used to find this project’s sandboxes.', invalidProjectId: 'Use a project marker no longer than 256 characters.',
+  cpuCount: 'CPU count', memoryMB: 'Memory (MiB)', sizeHint: 'Positive integer. The service validates availability and quota.', invalidSize: 'Enter a positive integer.',
+  environment: 'Environment variables', environmentHint: 'One NAME=value per line. For secrets, use NAME=@credential:DSH_REFERENCE.',
+  allowInternetAccess: 'Allow public internet access', allowOut: 'Allowed outbound targets', denyOut: 'Denied outbound targets',
+  networkTargetsHint: 'Comma- or space-separated hostnames, IP addresses or CIDR ranges. The service validates the targets.',
+  customCapabilitiesUnknown: 'Capabilities for this custom service are unverified. Template availability is checked when creating a sandbox. Size and network controls are hidden.',
   timeoutMs: 'Timeout (ms)', timeoutHint: 'Default sandbox lifetime. Use a positive integer of at least 1000.',
   timeoutAction: 'When the sandbox times out', timeoutActionHint: 'Timeout pause depends on service support and may still incur storage charges.',
   timeoutKill: 'Destroy', timeoutPause: 'Pause', autoResume: 'Resume when a request arrives',
@@ -57,6 +67,8 @@ export const en: Record<E2bSettingsKey, string> = {
   'panel.pause': 'Pause sandbox', 'panel.resume': 'Resume sandbox', 'panel.renew': 'Renew sandbox', 'panel.destroy': 'Destroy sandbox',
   'panel.run': 'Run command', 'panel.read': 'Read file',
   'panel.write': 'Write file', 'panel.upload': 'Upload workspace', 'panel.other': 'E2B operation',
+  'panel.selectSandbox': 'Choose sandbox', 'panel.allStates': 'All states', 'panel.projectFilter': 'Project marker',
+  'panel.search': 'Search', 'panel.loadMore': 'Load more', 'panel.createFromPreset': 'Create from saved preset',
   save: 'Save', saving: 'Saving…', saveFailed: 'The settings were not accepted. Review them and retry.', readOnly: 'This deployment stores settings read-only.',
   unavailable: 'The Host plugin is not loaded.', invalidEndpoint: 'Enter an HTTP(S) API URL and a hostname-only sandbox domain.', invalidTimeout: 'Enter a positive integer of at least 1000.',
 }
@@ -70,6 +82,12 @@ export const zh: Record<E2bSettingsKey, string> = {
   apiUrl: 'API URL', apiUrlHint: '阿里云默认值为 https://api.cn-hangzhou.sandbox.aliyuncs.com，地域编码在 URL 中。',
   domain: 'Sandbox 域名', domainHint: '阿里云默认值为 cn-hangzhou.sandbox.aliyuncs.com，请勿填写协议头。',
   template: '模板 ID', templateHint: '创建新沙箱时使用此模板，阿里云默认值为 code-interpreter-v1。',
+  projectId: '项目标记', projectIdHint: '仅用于查找项目沙箱的非敏感 metadata。', invalidProjectId: '项目标记不能超过 256 个字符。',
+  cpuCount: 'CPU 数量', memoryMB: '内存（MiB）', sizeHint: '填写正整数，可用规格和配额由服务校验。', invalidSize: '请输入正整数。',
+  environment: '环境变量', environmentHint: '每行一个 NAME=value。敏感值使用 NAME=@credential:DSH_REFERENCE 引用 DSH 凭据。',
+  allowInternetAccess: '允许访问公网', allowOut: '允许出站目标', denyOut: '拒绝出站目标',
+  networkTargetsHint: '以逗号或空格分隔主机名、IP 地址或 CIDR 网段，服务将校验目标。',
+  customCapabilitiesUnknown: '自定义服务的能力尚未验证。创建时由服务检查模板可用性，暂不开放规格和网络配置。',
   timeoutMs: '超时时间（毫秒）', timeoutHint: '新建沙箱的默认生命周期，须为不小于 1000 的正整数。',
   timeoutAction: '到期处理', timeoutActionHint: '到期暂停取决于服务商支持，暂停期间可能仍产生存储费用。',
   timeoutKill: '销毁', timeoutPause: '暂停', autoResume: '收到请求时自动恢复',
@@ -102,6 +120,8 @@ export const zh: Record<E2bSettingsKey, string> = {
   'panel.pause': '暂停沙箱', 'panel.resume': '恢复沙箱', 'panel.renew': '续期沙箱', 'panel.destroy': '销毁沙箱',
   'panel.run': '执行命令', 'panel.read': '读取文件',
   'panel.write': '写入文件', 'panel.upload': '上传工作区', 'panel.other': 'E2B 操作',
+  'panel.selectSandbox': '选择沙箱', 'panel.allStates': '所有状态', 'panel.projectFilter': '项目标记',
+  'panel.search': '查询', 'panel.loadMore': '加载更多', 'panel.createFromPreset': '按已保存预设创建',
   save: '保存', saving: '保存中…', saveFailed: '设置未被接受，请检查后重试。', readOnly: '此部署的设置为只读。',
   unavailable: 'Host 插件尚未加载。', invalidEndpoint: '请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。', invalidTimeout: '请输入不小于 1000 的正整数。',
 }
