@@ -23,7 +23,7 @@
 ## SDK 与服务契约补充核查
 
 - `e2b@2.51.0` 的 Sandbox.list 接受 `query.metadata`、`query.state`、`query.template`、`limit` 和 `nextToken`，适合将游标和业务筛选直接交给服务。Sandbox.create 支持 metadata、timeout、cpuCount/memoryMB、allowInternetAccess 和 network 选项。
-- 阿里云极速版文档确认 `allowInternetAccess`、`allowOut`、`denyOut` 与 `rules`。运行时 `updateNetwork` 是整体替换，省略字段会清空，尤其 `rules`。`allowPublicTraffic` 和 `maskRequestHost` 仅创建时可设。`Sandbox.getInfo()` 会返回 `network.rules` 与 `egressProxy`（proxy password 被省略）。`updateNetwork` 只接受 egress 相关字段并整体替换，省略的 allow/deny/rules/proxy 会被清除。
+- 阿里云极速版文档确认 `allowInternetAccess`、`allowOut`、`denyOut` 与 `rules`。运行时 `updateNetwork` 是整体替换，省略字段会清空，尤其 `rules`。`allowPublicTraffic` 和 `maskRequestHost` 仅创建时可设。`Sandbox.getInfo()` 会返回 `network.rules` 与 `egressProxy`（proxy password 被省略），`allowInternetAccess` 是 SandboxInfo 顶层字段。`updateNetwork` 只接受 egress 相关字段并整体替换，省略的 allow/deny/rules/proxy 会被清除。
 - 因而策略编辑器在 Host 先读取当前 `network`，只有完整的 allow/deny/rules/proxy 信息可得时才允许更新；读取失败、字段缺失或无法重建 proxy password 时阻止更新。完整 egress diff 在确认前展示，`rules` 只显示条数和目标主机，不把凭证注入内容交给客户端。写入始终包含读取到的完整 rules 和可恢复的 proxy 凭证。
 - 来源：[阿里出网控制](https://help.aliyun.com/zh/agent-sandbox/network-access-control)、[阿里 E2B 兼容说明](https://help.aliyun.com/zh/agent-sandbox/e2b-compatibility-explanation)、[E2B SDK Sandbox API](https://github.com/e2b-dev/E2B/blob/main/packages/js-sdk/src/sandbox/index.ts)。在线文档还需由 Box 对锁定的 `2.51.0` 类型和目标后端复验。
 
@@ -64,7 +64,7 @@
 - `src/runtime.ts`、`src/runtime/{configuration,environment,metadata,network-policy,provisioning,service-errors}.ts` 处理创建选项、请求状态核实、业务 metadata、分页筛选、规则校验和服务错误映射。
 - `src/tools/sandbox.ts` 保持旧工具并新增分页查询和网络策略 prepare/apply。`src/panel-wire.ts`、`src/panel-remote.ts` 增加受 session 授权的 create/list/connect Remote。
 - `src/client/settings-controller.ts`、`src/client/settings-card.tsx`、`src/client/locales.ts` 保存单个当前预设；`src/client/sandbox-selector.tsx` 及 session panel 展示筛选、分页、创建、连接和失败信息。网络 prepare 的完整脱敏 diff 由 Agent 工具结果显示。
-- `test/` 增加相关覆盖；Box 产出 `dist/` 后与源码一同提交。
+- `test/` 增加相关覆盖；Box 产出 `dist/` 后与源码一同提交。首轮 Box typecheck 发现并修复了 `allowInternetAccess` 字段层级和 DSH `JsonValue` 返回类型问题。
 
 ### 共享入口接线
 
@@ -161,7 +161,8 @@
 | 时间 | 阶段 | 变化 | 证据 | 下一步 |
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | 需求梳理、审计、设计 | 对照 #12/#1/#15、源码、测试、dist 与锁定 SDK/阿里云接口。修正网络 readback 设计，确认 getInfo 返回完整 egress rules，但 proxy password 不回传 | `e2b@2.51.0` 类型与阿里出网控制资料，设计 SHA `cead678cb556b69f6f437bd99c1881aa48ce8c2c` | 实现并测试 |
-| 2026-12-20 | 实现和本机轻量验证 | 增加 preset 配置与 Host environment credential refs、分页筛选、创建超时 metadata 核实、network 两阶段 diff/确认、错误分类、Session Panel selector Remote | 6 个专项 Vitest 文件 48 tests passed；运行时 SDK HTTP mock 验证无权连接保留原选择；目标服务/Box/Desktop 未验证 | 更新文档，推送候选分支并申请 Box |
+| 2026-12-20 | 实现和本机轻量验证 | 增加 preset 配置与 Host environment credential refs、分页筛选、创建超时 metadata 核实、network 两阶段 diff/确认、错误分类、Session Panel selector Remote | 6 个专项 Vitest 文件 48 tests passed；无权连接的 HTTP mock 保留原选择 | Box 专项/全量验证 |
+| 2026-12-20 | Box 首轮与修复 | main3 从 GitHub checkout `d4312a0`，`npm ci`、专项 48 tests、`npm test` 95 tests 通过。typecheck 报告 SandboxNetworkInfo 没有 allowInternetAccess 字段，以及工具 JSON schema 接口要求 JsonValue | 首轮 typecheck 完整诊断已保存于 Box `/tmp/issue-12-typecheck.log`；修复改为读取 SandboxInfo 顶层 flag，并从 tool 执行器返回 JSON literal projection。随后在本机重跑 48 个专项通过 | 推送修复头并让 main3 对最新 SHA 重跑专项、typecheck、全量测试、build 与 dist 检查 |
 
 ## 交接结论
 
