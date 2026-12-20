@@ -13,6 +13,10 @@ export type E2bSettingsKey =
   | 'panel.manageFailed' | 'panel.manageDenied' | 'panel.manageRejected' | 'panel.manageOffline' | 'panel.busy' | 'panel.stale' | 'panel.pausing' | 'panel.destroying'
   | 'panel.pausedStorage' | 'panel.autoResumeHint' | 'panel.resumed'
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
+  | 'panel.uploadResult' | 'panel.uploadIncomplete' | 'panel.uploadCanceled' | 'panel.uploadDoneAfterStop'
+  | 'panel.uploadStage.scan' | 'panel.uploadStage.recheck' | 'panel.uploadStage.chunks' | 'panel.uploadStage.assemble' | 'panel.uploadStage.verify' | 'panel.uploadStage.replace' | 'panel.uploadStage.cleanup'
+  | 'panel.uploadFile' | 'panel.uploadConfirmed' | 'panel.uploadTotalConfirmed' | 'panel.uploadCompleted'
+  | 'panel.uploadFailedCount' | 'panel.uploadCanceledCount' | 'panel.uploadCleanupFailed' | 'panel.uploadStopRequested' | 'panel.uploadStoppedStage'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.renew' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
 
@@ -53,6 +57,14 @@ export const en: Record<E2bSettingsKey, string> = {
   'panel.target': 'Target', 'panel.region': 'Region', 'panel.endAt': 'Expires',
   'panel.running': 'Running', 'panel.done': 'Completed', 'panel.failed': 'Failed', 'panel.canceled': 'Canceled',
   'panel.duplicates': 'Duplicate files found', 'panel.create': 'Create sandbox',
+  'panel.uploadResult': 'Upload result', 'panel.uploadIncomplete': 'Upload incomplete', 'panel.uploadCanceled': 'Upload canceled',
+  'panel.uploadDoneAfterStop': 'Upload completed before the stop request took effect',
+  'panel.uploadStage.scan': 'Scanning workspace', 'panel.uploadStage.recheck': 'Rechecking source and remote files',
+  'panel.uploadStage.chunks': 'Transferring file chunks', 'panel.uploadStage.assemble': 'Assembling temporary file',
+  'panel.uploadStage.verify': 'Verifying file size and checksum', 'panel.uploadStage.replace': 'Replacing target file', 'panel.uploadStage.cleanup': 'Cleaning temporary files',
+  'panel.uploadFile': 'File', 'panel.uploadConfirmed': 'confirmed', 'panel.uploadTotalConfirmed': 'Total confirmed',
+  'panel.uploadCompleted': 'Completed files', 'panel.uploadFailedCount': 'Failed files', 'panel.uploadCanceledCount': 'Canceled files',
+  'panel.uploadCleanupFailed': 'Cleanup failures', 'panel.uploadStopRequested': 'Stop requested', 'panel.uploadStoppedStage': 'Stopped during',
   'panel.connect': 'Connect sandbox', 'panel.list': 'List sandboxes', 'panel.info': 'Check sandbox',
   'panel.pause': 'Pause sandbox', 'panel.resume': 'Resume sandbox', 'panel.renew': 'Renew sandbox', 'panel.destroy': 'Destroy sandbox',
   'panel.run': 'Run command', 'panel.read': 'Read file',
@@ -98,6 +110,14 @@ export const zh: Record<E2bSettingsKey, string> = {
   'panel.target': '操作目标', 'panel.region': '地域', 'panel.endAt': '到期时间',
   'panel.running': '运行中', 'panel.done': '已完成', 'panel.failed': '失败', 'panel.canceled': '已取消',
   'panel.duplicates': '发现重复文件', 'panel.create': '创建沙箱',
+  'panel.uploadResult': '上传结果', 'panel.uploadIncomplete': '上传未完成', 'panel.uploadCanceled': '上传已取消',
+  'panel.uploadDoneAfterStop': '停止请求生效前上传已完成',
+  'panel.uploadStage.scan': '正在扫描工作区', 'panel.uploadStage.recheck': '正在复核源文件和远端文件',
+  'panel.uploadStage.chunks': '正在传输文件分块', 'panel.uploadStage.assemble': '正在组装临时文件',
+  'panel.uploadStage.verify': '正在校验文件大小和校验和', 'panel.uploadStage.replace': '正在替换目标文件', 'panel.uploadStage.cleanup': '正在清理临时文件',
+  'panel.uploadFile': '文件', 'panel.uploadConfirmed': '已确认', 'panel.uploadTotalConfirmed': '累计已确认',
+  'panel.uploadCompleted': '已完成文件', 'panel.uploadFailedCount': '失败文件', 'panel.uploadCanceledCount': '已取消文件',
+  'panel.uploadCleanupFailed': '清理失败项', 'panel.uploadStopRequested': '已收到停止请求', 'panel.uploadStoppedStage': '中止阶段',
   'panel.connect': '连接沙箱', 'panel.list': '列出沙箱', 'panel.info': '查询沙箱',
   'panel.pause': '暂停沙箱', 'panel.resume': '恢复沙箱', 'panel.renew': '续期沙箱', 'panel.destroy': '销毁沙箱',
   'panel.run': '执行命令', 'panel.read': '读取文件',

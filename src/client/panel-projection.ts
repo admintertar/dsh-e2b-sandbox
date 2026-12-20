@@ -94,7 +94,11 @@ export function panelItems(snapshot: PanelSnapshot | undefined, t: PanelTranslat
   let label = state
   if (activity) {
     label = panelToolLabel(activity.tool, t)
-    if (activity.outcome === 'duplicates') label = t('panel.duplicates')
+    const upload = activity.tool === 'e2b_upload_workspace' ? activity.upload : undefined
+    if (upload && activity.status === 'failed') label = t('panel.uploadIncomplete')
+    else if (upload && activity.status === 'canceled') label = t('panel.uploadCanceled')
+    else if (activity.outcome === 'duplicates') label = t('panel.duplicates')
+    else if (upload?.cancelRequested && activity.status === 'done') label = t('panel.uploadDoneAfterStop')
     else if (running.length > 1) label += ' · ' + running.length + ' ' + t('panel.operations')
     else if (!active) label += ' · ' + statusText
     if (activity.sandboxId && activity.sandboxId !== sandbox?.sandboxId) {

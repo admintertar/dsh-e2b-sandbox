@@ -6,7 +6,7 @@
 - 分支  `codex/issue-9-77798dbd`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-9-77798dbd`
 - 执行会话  `执行会话 #9 · 大文件上传 · 77798dbd`
-- 文档状态  首轮 Desktop 已释放，原分支返修中。复验范围为传输中停止、已确认字节和阶段、部分失败与清理结果。[首轮验收证据](https://github.com/admintertar/dsh-e2b-sandbox/issues/9#issuecomment-7879944589)
+- 文档状态  原分支已实现返修并通过局部测试；受执行名额限制暂停 Box 和 Desktop。下一步先申请 Box 复验，再按原 FIFO 项复验。[首轮验收证据](https://github.com/admintertar/dsh-e2b-sandbox/issues/9#issuecomment-7879944589)
 
 ## 需求目标
 
@@ -25,7 +25,7 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 | 5 | 重试重新校验冲突 | 新调用及覆盖确认入口 | 失败后旧确认不可重放；新扫描比较本地清单和远端目标指纹，目标变化时拒绝写入 | 使用旧确认覆盖变化的目标 | 深圳实测旧确认及重放被拒，重扫后仅替换指定文件 | 通过 |
 | 6 | 保留工作区限制与安全保护 | `collectFiles` 和现有确认流程 | 总量 256 MiB、10,000 文件、敏感名称过滤、链接/越界防护和显式覆盖确认仍有效 | 任何限制或确认可绕过 | 深圳实测 256 MiB 加 1 B 被拒、敏感文件过滤及覆盖保护，10,000 文件上限沿用扫描检查，未直接测文件数边界 | 通过 |
 | 7 | 说明双重容量限制 | 英文/中文 README 和需求文档 | 说明每次请求的安全分块大小与每文件 64 MiB、工作区 256 MiB 限制分别作用 | 把分块限制误表述为单文件上限，或遗漏既有上限 | 双语 README 和需求文档已核对 | 通过 |
-| 8 | 运行中进度和失败展示 | 会话面板 → E2B 沙箱 → 当前操作 | 分块确认后推进字节，组装、校验、部分失败和取消各有反馈 | 只显示耗时或把部分失败显示为成功 | 首轮真实 UI 只显示操作和耗时，源码将 partial 归为完成 | 未通过 |
+| 8 | 运行中进度和失败展示 | 会话面板 → E2B 沙箱 → 当前操作 | 分块确认后推进字节，组装、校验、部分失败和取消各有反馈 | 只显示耗时或把部分失败显示为成功 | 首轮 UI 只显示操作和耗时；返修候选已通过客户端面板专项，Desktop 尚未复验 | 未验证 |
 
 ## 基线实现审计
 
@@ -106,9 +106,17 @@ Issue #9 的通过范围包括小文件、略低于 32 MiB、32 MiB、40 MiB、6
 
 ### 首轮预合并 Desktop 验收与返修审计
 
-- 分支头 273a762，安装包 SHA-256 为 eab66a5a8b5d3eb23e4805c7e7db317266e0a6170278c9a5c4e23d54477dd522。真实 DSH Agent 使用阿里云极速版 cn-shenzhen、code-interpreter-v1。五个合法文件共确认 176,160,804 B。三个测试沙箱已销毁，Desktop 已退出。[逐项记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/9#issuecomment-7879944589)
+- 首轮分支头 273a762，安装包 SHA-256 为 eab66a5a8b5d3eb23e4805c7e7db317266e0a6170278c9a5c4e23d54477dd522。真实 DSH Agent 使用阿里云极速版 cn-shenzhen、code-interpreter-v1。五个合法文件共确认 176,160,804 B。三个测试沙箱已销毁，Desktop 已退出。[逐项记录](https://github.com/admintertar/dsh-e2b-sandbox/issues/9#issuecomment-7879944589)
 - transfer-file.ts 在 SDK 写入返回后计数，upload.ts 汇总结果。源码和 dist 只在结束时返回字节。DSH 对已启动调用等待执行结束，取消时返回 ABORTED，Agent 可能收不到分块和清理结果。
 - tracking.ts 收到 abort 就结束活动，partial 落入成功分支。面板终态保留四秒，详情只渲染运行中的活动。复用现有按会话授权的 watch 快照流，保留实际完成数和清理结果。
+
+### 当前返修实现与局部检查
+
+- PanelActivity 通过现有按会话授权的 watch 快照流携带阶段、当前文件和累计确认字节、完成/失败/取消数及清理失败数。活动由 session 与必需的 callId 定位。快照不包含文件路径、哈希、scan ID、内容或凭据。
+- transfer-file.ts 在每次 SDK 分块写入应答成功后更新确认字节，并发送组装、校验、目标复核、替换和清理阶段。新文件和确认覆盖共用同一进度通道与结果汇总。tracking.ts 对上传取消先记停止请求，等待工具完成在途应答和临时清理后再生成终态。partial 现在映射为现有失败状态。
+- 面板双语详情显示当前阶段、文件和累计确认字节、完成数，以及失败、取消和清理失败的终态计数。迟到的停止请求保留实际完成状态。失败和取消摘要保留 30 秒，selection generation 切换仍沿用面板删除旧活动的既有行为。
+- 本地上传、PanelState、Panel Remote 和客户端面板专项共 4 个测试文件、60 项通过。tsc --noEmit -p tsconfig.json 与 git diff --check 通过。未运行全量测试或构建。
+- 调度确认 #2、#5、#6 占满三个执行名额。本候选尚未 Box 复验，当前按指示暂停；无 Box 和 Desktop 操作。
 
 ## 修改范围
 
@@ -202,7 +210,7 @@ Agent 工具：e2b_upload_workspace
 | Box 全量 | 锁文件依赖、完整测试、类型和构建 | `npm ci`、`npm test`、`npm run build` | 8 个文件 68 项通过，typecheck/build 通过 | main1 上 `eeb02d5a5ff3f7ea9b76201cab1884a9f53a6213` 已通过 |
 | Box 产物 | build 更新的追踪文件与构建输入一致 | 比较 Box 产物 SHA 并取回 `dist/index.js` | 取回内容与 Box SHA 相同，大小 1,147,763 字节 | dist 已提交并在 `f40af799b48d96260f924f03c9ca2ac4b23d8e18` 复验通过 |
 | Box 复验 | 包含 #4 合入主线后的专属分支头 | Box 从 GitHub 获取最新分支头，运行 `npm ci`、上传专项、全量测试和 build/typecheck，比较产物 | 上传专项 30 项、全量 96 项、typecheck/build 通过，跟踪产物不漂移 | main2 已在 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 通过；后续仅文档记录提交未重复验证 |
-| 返修专项 | 新增及覆盖应答、停止、清理失败、部分成功及迟到的取消 | 上传工具、PanelState 和客户端面板专项 | 确认字节随应答增长，清理完再显示取消，部分失败有准确状态，旧快照隔离 | 本机轻量与 Box |
+| 返修专项 | 新增及覆盖应答、停止、清理失败、部分成功及迟到的取消 | 上传工具、PanelState 和客户端面板专项 | 确认字节随应答增长，清理完再显示取消，部分失败有准确状态，旧快照隔离 | 本机 60/60 通过；Box 待排队 |
 | 返修 Box | 最新专属分支 | npm ci、上传与面板专项、npm test、npm run typecheck、npm run build、dist 核对 | 取回并核对变更产物，推送后复验无漂移 | 返修推送后申请，预计 10–20 分钟 |
 | Desktop 复验 | 已验证安装包、真实 Agent、会话面板和 DSH 停止 | 原执行会话重新排 FIFO，限时 30 分钟，传输中停止一次，检查远端原文件、临时清单及面板 | 复用首轮有效证据，按三项目标记录结论并释放。停止未命中则记未验证 | Box 通过后申请 |
 
@@ -217,6 +225,8 @@ Agent 工具：e2b_upload_workspace
 
 ## 风险和未验证项
 
+- 返修候选尚未经过 Box 构建或 Desktop 实测。等待一个执行名额释放后申请 Box，再沿用 b84d270872d4c4d8 与 v77798dbd 按 FIFO 复验。
+- sandbox selection generation 切换仍按现有 PanelState 规则删除旧沙箱活动。停止或进度更新后若同时切换选择，面板不保留旧沙箱摘要。该行为不纳入本轮返修。
 - 阿里云限制描述为 HTTP 单请求请求体约 32 MiB。SDK `files.write` 还有 multipart 封装，因此每次 8 MiB 是为请求体余量选择的实现阈值，不等同于后端保证的最大单文件。深圳实测验证了支持范围内文件的分块上传。
 - 沙箱内 `commands.run`、`cat`、`mv -fT` 的可用性及同目录替换语义经内存 mock 验证，深圳模板已实测通过。命令只接收由 Host 生成并 shell 引用的路径。
 - 客户端在成功替换后、响应确认前断线会产生结果不确定性。恢复逻辑应重新读取正式目标指纹，区分已替换、原目标仍在及发生外部修改，并避免自动重放旧覆盖确认。
@@ -239,9 +249,11 @@ Agent 工具：e2b_upload_workspace
 | 2026-12-20 | #4 合入后 Box 复验 | main2 从 GitHub 获取专属分支最新头 `e8c8db51c688e18ebecadc9bb5138b8081f016c0` 并运行依赖安装、上传专项、全量测试和 build/typecheck | tree `36f07257b0da30b9b12ee7cce79e442a8aa751da`；专项 `30 passed`、全量 `96 passed`、build/typecheck 通过，4 个已跟踪 dist 文件未漂移 | 发布开发文档纯文档验证记录，等待独立合并会话 |
 | 2026-12-20 | PR #29 流程同步 | 将 `origin/main` `874bc8582fbec69576fb9e2085245be76b86b455` 合入 #9 分支并取用分支 Desktop 队列脚本 | merge commit `00a123f0608fe4c865ba8284b1af8cfeeced36e9` 无冲突；只同步流程文件，无应用代码变更 | 推送分支后在自己的执行会话中登记、加载和完成本机 DSH 验收 |
 | 2026-12-20 | Desktop 首轮与返修审计 | 原分支同步 PR #30，范围限于上传停止和面板进度、失败反馈 | 首轮验收未通过，已释放 Desktop，#15 登记待修复 | 修订文档后实现并申请 Box |
+| 2026-12-20 | 取消与面板返修候选 | 增加逐块确认字节、阶段和安全计数摘要，取消后等待临时清理再显示终态，partial 显示失败 | 上传、PanelState、Panel Remote、客户端专项 60/60；本地 tsc 和 git diff --check 通过。Box 和 Desktop 未运行，当前执行名额满员 | 推送候选后暂停，名额释放时申请 Box，再沿原 FIFO 复验 |
 
 ## 交接结论
 
 - 远端分支 codex/issue-9-77798dbd，Draft PR [#25](https://github.com/admintertar/dsh-e2b-sandbox/pull/25) 开发中。
 - 首轮 Box main2 上传专项 30/30、全量 96/96、build/typecheck 通过，四份追踪产物无漂移，已释放。
-- 首轮 Desktop 目标一通过，目标二真实取消未验证，目标三进度 UI 未通过。修复并重新通过 Box 后由原会话排队复验。
+- 当前本机局部测试 60/60、TypeScript 检查和差异检查通过。返修候选尚未 Box 或 Desktop 验证，由于调度执行名额满员暂停。
+- 首轮 Desktop 目标一通过，目标二真实取消未验证，目标三进度 UI 未通过。名额释放后先 Box 复验，再由原会话按原 FIFO 排队。

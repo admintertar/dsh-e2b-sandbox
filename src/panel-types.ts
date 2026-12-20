@@ -13,11 +13,30 @@ export interface PanelSandbox {
   readonly region?: string
 }
 
+export type UploadStage = 'scan' | 'recheck' | 'chunks' | 'assemble' | 'verify' | 'replace' | 'cleanup'
+
+/** Only counters and phases cross the session boundary, never paths or scan IDs. */
+export interface UploadProgress {
+  readonly stage: UploadStage
+  readonly confirmedBytes: number
+  readonly uploaded: number
+  readonly failed: number
+  readonly canceled: number
+  readonly cleanupFailed: number
+  readonly cancelRequested?: boolean
+  readonly failureStage?: UploadStage
+  readonly fileIndex: number
+  readonly fileCount: number
+  readonly fileBytes: number
+  readonly fileConfirmedBytes: number
+}
+
 export interface PanelActivity {
   readonly id: string
   readonly tool: string
   readonly sandboxId?: string
   readonly commandPreview?: string
+  readonly upload?: UploadProgress
   readonly status: 'running' | 'done' | 'failed' | 'canceled'
   readonly startedAt: number
   readonly endedAt?: number

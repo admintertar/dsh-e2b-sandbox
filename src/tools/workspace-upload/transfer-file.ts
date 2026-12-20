@@ -13,9 +13,12 @@ export interface FileTransferResult {
   failure: string
 }
 
+export type ReportTransfer = (stage: FileTransferResult['stage'] | 'cleanup', confirmedBytes: number) => void
+
 export async function uploadFileAtomically(
   sandbox: SelectedSandbox, path: string, bytes: Uint8Array, expectedHash: string,
   expectedRemote: RemoteFingerprint | undefined, signal: AbortSignal, checkWorkspace: () => void,
+  report: ReportTransfer,
 ): Promise<FileTransferResult> {
   const directory = path.slice(0, path.lastIndexOf('/')) || WORKSPACE_DIR
   const temporaryBase = directory + '/.dsh-upload-' + randomUUID()
@@ -29,6 +32,7 @@ export async function uploadFileAtomically(
   let failure = 'The file was not replaced. Rescan the workspace before retrying.'
 
   try {
+    report(stage, confirmedBytes)
     for (let offset = 0, index = 0; offset < bytes.byteLength; index += 1) {
       signal.throwIfAborted()
       checkWorkspace()
@@ -39,11 +43,13 @@ export async function uploadFileAtomically(
       await sandbox.files.write(chunkPath, new Uint8Array(chunk).buffer, { signal })
       offset += chunk.byteLength
       confirmedBytes = offset
+      report(stage, confirmedBytes)
     }
 
-    stage = 'assemble'
     signal.throwIfAborted()
     checkWorkspace()
+    stage = 'assemble'
+    report(stage, confirmedBytes)
     temporaryPaths.push(assemblyPath)
     const assemble = chunkPaths.length === 0
       ? ': > ' + shellQuote(assemblyPath)
@@ -51,12 +57,14 @@ export async function uploadFileAtomically(
     await sandbox.commands.run(assemble, { signal, timeoutMs: 115_000 })
 
     stage = 'verify'
+    report(stage, confirmedBytes)
     const assembled = await remoteFingerprint(sandbox, assemblyPath, signal)
     if (!assembled || assembled.kind !== 'file' || assembled.size !== bytes.byteLength || assembled.hash !== expectedHash) {
       throw new Error('assembled file did not match the scanned source')
     }
 
     stage = 'recheck'
+    report(stage, confirmedBytes)
     signal.throwIfAborted()
     checkWorkspace()
     const currentRemote = await remoteFingerprint(sandbox, path, signal)
@@ -67,6 +75,8 @@ export async function uploadFileAtomically(
     }
 
     stage = 'replace'
+    report(stage, confirmedBytes)
+    signal.throwIfAborted()
     await sandbox.commands.run('mv -fT -- ' + shellQuote(assemblyPath) + ' ' + shellQuote(path), { signal, timeoutMs: 115_000 })
     status = 'uploaded'
     failure = ''
@@ -87,6 +97,7 @@ export async function uploadFileAtomically(
     }
     if (error instanceof Error && !signal.aborted && status === 'failed' && targetWasPreserved) failure += ' Transfer failed during ' + stage + '.'
   } finally {
+    report('cleanup', confirmedBytes)
     for (const temporaryPath of temporaryPaths) {
       const cleanupSignal = new AbortController().signal
       try {

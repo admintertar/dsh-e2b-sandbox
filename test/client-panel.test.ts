@@ -350,6 +350,76 @@ describe('E2B session activity', () => {
     expect(panelToolLabel('unrecognized secret', t)).toBe('E2B 操作')
   })
 
+  it('shows live upload byte and stage details without changing other activity rows', () => {
+    const upload: PanelActivity = {
+      id: 'upload', tool: 'e2b_upload_workspace', startedAt: 100, status: 'running', sandboxId: 'sbx-A',
+      upload: { stage: 'chunks', confirmedBytes: 8 * 1024 * 1024, uploaded: 0, failed: 0, canceled: 0, cleanupFailed: 0,
+        cancelRequested: true, fileIndex: 1, fileCount: 2, fileBytes: 40 * 1024 * 1024, fileConfirmedBytes: 8 * 1024 * 1024 },
+    }
+    const view = renderDetails(() => ({ ...snapshot, activities: [upload] }), vi.fn())
+    expect(view.content()).toContain('正在传输文件分块')
+    expect(view.content()).toContain('文件 1 / 2 · 已确认 8 MiB / 40 MiB')
+    expect(view.content()).toContain('累计已确认: 8 MiB')
+    expect(view.content()).toContain('已完成文件: 0 / 2')
+    expect(view.content()).toContain('已收到停止请求')
+    expect(panelItems({ ...snapshot, activities: [upload] }, t)[0].text).toContain('上传工作区')
+    view.dispose()
+  })
+
+  it('shows upload terminal status and counts, including a stop request that arrived after completion', () => {
+    const stoppedLate: PanelActivity = {
+      id: 'upload-done', tool: 'e2b_upload_workspace', startedAt: 100, endedAt: 400, status: 'done', sandboxId: 'sbx-A',
+      upload: { stage: 'replace', confirmedBytes: 40 * 1024 * 1024, uploaded: 1, failed: 0, canceled: 0, cleanupFailed: 0,
+        cancelRequested: true, fileIndex: 1, fileCount: 1, fileBytes: 40 * 1024 * 1024, fileConfirmedBytes: 40 * 1024 * 1024 },
+    }
+    const [doneRow] = panelItems({ ...snapshot, activities: [stoppedLate] }, t)
+    expect(doneRow.text).toContain('停止请求生效前上传已完成')
+    expect(doneRow.status).toBe('done')
+    const doneView = renderDetails(() => ({ ...snapshot, activities: [stoppedLate] }), vi.fn())
+    expect(doneView.content()).toContain('上传结果')
+    expect(doneView.content()).toContain('停止请求生效前上传已完成')
+    expect(doneView.content()).toContain('累计已确认: 40 MiB')
+    doneView.dispose()
+
+    const completed: PanelActivity = { ...stoppedLate, id: 'upload-completed', upload: { ...stoppedLate.upload!, cancelRequested: false } }
+    const completedView = renderDetails(() => ({ ...snapshot, activities: [completed] }), vi.fn())
+    expect(completedView.content()).toContain('已完成')
+    completedView.dispose()
+
+    const duplicate: PanelActivity = { ...completed, id: 'upload-duplicate', outcome: 'duplicates', upload: { ...completed.upload!, cancelRequested: true } }
+    const duplicateView = renderDetails(() => ({ ...snapshot, activities: [duplicate] }), vi.fn())
+    expect(duplicateView.content()).toContain('发现重复文件')
+    expect(duplicateView.content()).toContain('已收到停止请求')
+    expect(panelItems({ ...snapshot, activities: [duplicate] }, t)[0].text).toContain('发现重复文件')
+    duplicateView.dispose()
+
+    const failed: PanelActivity = { ...stoppedLate, id: 'upload-failed', status: 'failed', upload: { ...stoppedLate.upload!,
+      stage: 'cleanup', failed: 1, canceled: 1, cleanupFailed: 1, failureStage: 'verify', cancelRequested: false, fileConfirmedBytes: 8 * 1024 * 1024 } }
+    const [failedRow] = panelItems({ ...snapshot, activities: [failed] }, t)
+    expect(failedRow.text).toContain('上传未完成')
+    expect(failedRow.status).toBe('failed')
+    const failedView = renderDetails(() => ({ ...snapshot, activities: [failed] }), vi.fn())
+    expect(failedView.content()).toContain('上传未完成')
+    expect(failedView.content()).toContain('失败文件: 1')
+    expect(failedView.content()).toContain('已取消文件: 1')
+    expect(failedView.content()).toContain('清理失败项: 1')
+    expect(failedView.content()).toContain('中止阶段: 正在校验文件大小和校验和')
+    failedView.dispose()
+
+    const canceled: PanelActivity = { ...failed, id: 'upload-canceled', status: 'canceled', upload: { ...failed.upload!, stage: 'chunks', failureStage: undefined } }
+    expect(panelItems({ ...snapshot, activities: [canceled] }, t)[0].text).toContain('上传已取消')
+    const canceledView = renderDetails(() => ({ ...snapshot, activities: [canceled] }), vi.fn())
+    expect(canceledView.content()).toContain('上传已取消')
+    expect(canceledView.content()).toContain('中止阶段: 正在传输文件分块')
+    canceledView.dispose()
+
+    const scanFailed: PanelActivity = { ...failed, id: 'upload-scan-failed', upload: { ...failed.upload!,
+      stage: 'scan', failureStage: undefined, failed: 1, canceled: 0, cleanupFailed: 0 } }
+    const scanFailedView = renderDetails(() => ({ ...snapshot, activities: [scanFailed] }), vi.fn())
+    expect(scanFailedView.content()).toContain('中止阶段: 正在扫描工作区')
+    scanFailedView.dispose()
+  })
+
   it('registers a native group and matching island glyph, updates locale and detaches observers', () => {
     let activity!: SessionPanelActivity
     const unsubscribe = vi.fn()

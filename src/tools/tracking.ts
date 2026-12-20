@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import type { UploadProgress } from '../panel-types.js'
 import type { SandboxRuntime } from '../runtime.js'
 
 function safeCommandPreview(args: unknown): string | undefined {
@@ -26,16 +27,27 @@ export async function trackTool(
   }
   exec.signal.throwIfAborted()
   const commandPreview = sandboxId && tool === 'e2b_run_command' ? safeCommandPreview(args) : undefined
+  const upload: UploadProgress | undefined = tool === 'e2b_upload_workspace' ? {
+    stage: 'scan', confirmedBytes: 0, uploaded: 0, failed: 0, canceled: 0, cleanupFailed: 0,
+    fileIndex: 0, fileCount: 0, fileBytes: 0, fileConfirmedBytes: 0,
+  } : undefined
   const finish = runtime.panel.start(sessionId, {
     id: exec.callId ?? randomUUID(), tool, ...(sandboxId ? { sandboxId } : {}),
     ...(commandPreview ? { commandPreview } : {}),
+    ...(upload && { upload }),
   })
-  const abort = () => finish('canceled')
+  const abort = () => {
+    // An in-flight write or replacement can still succeed. Wait for cleanup and its actual result.
+    if (upload) runtime.panel.updateUpload(sessionId, exec.callId, { cancelRequested: true })
+    else finish('canceled')
+  }
   exec.signal.addEventListener('abort', abort, { once: true })
   try {
     const value = await execute()
-    const result = value as { exitCode?: number, status?: string }
-    if (value === false || result.exitCode || result.status === 'blocked' || result.status === 'conflict') {
+    const result = value as { exitCode?: number, status?: string, failed_files?: { status: string }[] }
+    if (upload && result.failed_files?.some(file => file.status === 'cancelled')) {
+      finish('canceled')
+    } else if (value === false || result.exitCode || result.status === 'blocked' || result.status === 'conflict' || result.status === 'partial') {
       finish('failed')
     } else {
       finish('done', result.status === 'duplicates' ? 'duplicates' : 'ok')

@@ -1,11 +1,15 @@
-import type { PanelActivity, PanelSandbox, PanelSnapshot } from './panel-types.js'
+import type { PanelActivity, PanelSandbox, PanelSnapshot, UploadProgress } from './panel-types.js'
 
 export type { PanelActivity, PanelSandbox, PanelSnapshot } from './panel-types.js'
+
+interface TrackedActivity extends Omit<PanelActivity, 'upload'> {
+  upload?: UploadProgress
+}
 
 interface SessionState {
   sandbox: PanelSandbox | null
   version: number
-  activities: Set<PanelActivity>
+  activities: Set<TrackedActivity>
   listeners: Set<() => void>
   timer?: NodeJS.Timeout
 }
@@ -20,7 +24,9 @@ export class PanelState {
     return {
       sessionId, version: state?.version ?? 0,
       sandbox: state?.sandbox ? { ...state.sandbox } : null,
-      activities: state ? Array.from(state.activities, item => ({ ...item })) : [],
+      activities: state ? Array.from(state.activities, item => ({
+        ...item, ...(item.upload && { upload: { ...item.upload } }),
+      })) : [],
     }
   }
 
@@ -47,8 +53,19 @@ export class PanelState {
     this.changed(id, state)
   }
 
+  updateUpload(id: string, callId: string, update: Partial<UploadProgress>): void {
+    const state = this.sessions.get(id)
+    if (!state) return
+    for (const item of state.activities) {
+      if (item.id !== callId || item.status !== 'running' || !item.upload) continue
+      item.upload = { ...item.upload, ...update }
+      this.changed(id, state)
+      return
+    }
+  }
+
   /** Keep all concurrent calls, and only the most recent short-lived result. */
-  start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId' | 'commandPreview'>) {
+  start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId' | 'commandPreview' | 'upload'>) {
     const state = this.session(id)
     const item: PanelActivity = { ...call, startedAt: Date.now(), status: 'running' }
     this.clearResult(state)
@@ -60,9 +77,11 @@ export class PanelState {
       const { commandPreview, ...operation } = item
       const result = { ...operation, status, endedAt: Date.now(), ...(outcome ? { outcome } : {}) }
       state.activities.add(result)
+      // DSH may replace the tool result with ABORTED. Leave time to read the final counters.
+      const retainUpload = result.upload && (status !== 'done' || result.upload.cancelRequested)
       state.timer = setTimeout(() => {
         if (state.activities.delete(result)) this.changed(id, state)
-      }, 4_000).unref()
+      }, retainUpload ? 30_000 : 4_000).unref()
       this.changed(id, state)
     }
   }

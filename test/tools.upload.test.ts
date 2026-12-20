@@ -1,4 +1,4 @@
-import { PanelState } from '../src/panel.js'
+import { PanelState, type PanelActivity } from '../src/panel.js'
 import { describe, expect, it, vi } from 'vitest'
 import { FileType } from 'e2b'
 import { registerTools } from '../src/tools.js'
@@ -137,13 +137,19 @@ function createHarness(options: { local?: Map<string, Uint8Array>, remote?: Map<
   }
   registerTools(ctx as never, runtime as never)
   const agent = { session: { id: 'session-test' } }
+  runtime.panel.select(agent.session.id, {
+    sandboxId: sandbox.sandboxId, selectionId: 'initial', templateId: 'base',
+    provider: 'aliyun', state: 'running', endAt: '2029-01-01T00:00:00Z',
+  })
+  let call = 0
   return {
     remote, remoteDirs, local, ctx, agent, sandbox, writeSizes, panel: runtime.panel,
+    activity: () => runtime.panel.snapshot(agent.session.id).activities[0],
     reconnect() { sandbox = { ...sandbox } },
     async upload(args: Record<string, unknown>) {
       const tool = toolDefinitions.get('e2b_upload_workspace')
       if (tool === undefined) throw new Error('workspace upload tool was not registered')
-      return await tool.execute(args, { agent, signal: controller.signal } as never) as Record<string, unknown>
+      return await tool.execute(args, { agent, callId: 'upload-' + ++call, signal: controller.signal } as never) as Record<string, unknown>
     },
     cancel() { controller.abort() },
   }
@@ -171,6 +177,75 @@ describe('E2B workspace upload duplicate confirmation', () => {
 
     expect(harness.writeSizes).toEqual([])
     expect(harness.remote.size).toBe(0)
+    expect(harness.activity()).toMatchObject({ status: 'failed', upload: { stage: 'scan', confirmedBytes: 0 } })
+  })
+
+  it('publishes acknowledged chunks, assembly and verification for new files and confirmed overwrites', async () => {
+    const chunk = 8 * 1024 * 1024
+    const bytes = new Uint8Array(chunk + 7)
+    const harness = createHarness({ local: new Map([['/workspace/data.bin', bytes]]), remote: new Map() })
+    const frames: PanelActivity[] = []
+    const off = harness.panel.subscribe(harness.agent.session.id, () => frames.push(harness.activity()))
+    await harness.upload({})
+    const scan = await harness.upload({})
+    await harness.upload({ overwrite_scan_id: scan.scan_id, overwrite_paths: ['data.bin'] })
+    off()
+
+    for (const id of ['upload-1', 'upload-3']) {
+      const updates = frames.filter(item => item.id === id && item.status === 'running').map(item => item.upload!)
+      expect(updates.filter(item => item.stage === 'chunks').map(item => item.confirmedBytes)).toEqual([0, chunk, chunk + 7])
+      expect(updates.map(item => item.stage)).toEqual(expect.arrayContaining(['assemble', 'verify', 'recheck', 'replace', 'cleanup']))
+      expect(updates.find(item => item.stage === 'verify')).toMatchObject({
+        fileIndex: 1, fileCount: 1, fileConfirmedBytes: bytes.length, fileBytes: bytes.length, uploaded: 0,
+      })
+    }
+    expect(harness.activity()).toMatchObject({ status: 'done', upload: { confirmedBytes: bytes.length, uploaded: 1 } })
+    expect(JSON.stringify(frames)).not.toContain('data.bin')
+    expect(JSON.stringify(frames)).not.toContain(scan.scan_id)
+  })
+
+  it('keeps an overwrite running until cleanup and retains confirmed bytes after a stop request', async () => {
+    const chunk = 8 * 1024 * 1024
+    const original = new TextEncoder().encode('old remote')
+    const harness = createHarness({
+      local: new Map([['/workspace/same.txt', new Uint8Array(chunk + 7)]]),
+      remote: new Map([['/home/user/workspace/same.txt', original]]),
+    })
+    const scan = await harness.upload({})
+    const remove = harness.sandbox.files.remove
+    let duringCleanup: PanelActivity | undefined
+    vi.spyOn(harness.sandbox.files, 'remove').mockImplementation(async path => {
+      duringCleanup = harness.activity()
+      await remove(path)
+    })
+    const off = harness.panel.subscribe(harness.agent.session.id, () => {
+      const { upload } = harness.activity()
+      if (upload?.confirmedBytes === chunk && !upload.cancelRequested) harness.cancel()
+    })
+    const result = await harness.upload({ overwrite_scan_id: scan.scan_id, overwrite_paths: ['same.txt'] })
+    off()
+
+    expect(duringCleanup).toMatchObject({ status: 'running', upload: { stage: 'cleanup', cancelRequested: true, confirmedBytes: chunk } })
+    expect(harness.activity()).toMatchObject({
+      status: 'canceled', upload: { confirmedBytes: chunk, uploaded: 0, failed: 0, canceled: 1, cleanupFailed: 0, failureStage: 'chunks' },
+    })
+    expect(result).toMatchObject({ status: 'partial', confirmed_bytes: chunk, failed_files: [{ status: 'cancelled' }] })
+    expect(harness.remote).toEqual(new Map([['/home/user/workspace/same.txt', original]]))
+  })
+
+  it('keeps the completed replacement visible when stop arrives during cleanup', async () => {
+    const bytes = new TextEncoder().encode('complete')
+    const harness = createHarness({ local: new Map([['/workspace/file.txt', bytes]]), remote: new Map() })
+    const off = harness.panel.subscribe(harness.agent.session.id, () => {
+      if (harness.activity().upload?.stage === 'cleanup') harness.cancel()
+    })
+    const result = await harness.upload({})
+    off()
+    expect(result).toMatchObject({ status: 'uploaded', uploaded: 1 })
+    expect(harness.activity()).toMatchObject({
+      status: 'done', upload: { cancelRequested: true, uploaded: 1, canceled: 0, confirmedBytes: bytes.length },
+    })
+    expect(harness.remote).toEqual(new Map([['/home/user/workspace/file.txt', bytes]]))
   })
 
   it('reports acknowledged chunk bytes and preserves an existing target after a chunk failure', async () => {
@@ -187,6 +262,7 @@ describe('E2B workspace upload duplicate confirmation', () => {
 
     expect(result).toMatchObject({ status: 'partial', uploaded: 0, confirmed_bytes: 8 * 1024 * 1024 })
     expect(result.failed_files).toMatchObject([{ path: 'same.txt', status: 'failed', stage: 'chunks' }])
+    expect(harness.activity()).toMatchObject({ status: 'failed', upload: { failureStage: 'chunks', failed: 1, confirmedBytes: 8 * 1024 * 1024 } })
     expect(harness.remote.get('/home/user/workspace/same.txt')).toEqual(original)
     expect([...harness.remote.keys()].filter(path => path.includes('.dsh-upload-'))).toEqual([])
   })
@@ -240,6 +316,9 @@ describe('E2B workspace upload duplicate confirmation', () => {
 
     expect(result).toMatchObject({ status: 'partial', uploaded: 1, uploaded_paths: ['first.txt'], confirmed_bytes: first.byteLength + 8 * 1024 * 1024 })
     expect(result.failed_files).toMatchObject([{ path: 'second.bin', status: 'cancelled', stage: 'chunks' }])
+    expect(harness.activity()).toMatchObject({ status: 'canceled', upload: {
+      fileIndex: 2, fileCount: 2, uploaded: 1, canceled: 1, fileConfirmedBytes: 8 * 1024 * 1024, confirmedBytes: result.confirmed_bytes,
+    } })
     expect(equalBytes(harness.remote.get('/home/user/workspace/first.txt'), first)).toBe(true)
     expect(harness.remote.has('/home/user/workspace/second.bin')).toBe(false)
   })
@@ -255,6 +334,7 @@ describe('E2B workspace upload duplicate confirmation', () => {
 
     expect(result).toMatchObject({ status: 'partial', uploaded: 0, confirmed_bytes: 8 * 1024 * 1024 })
     expect(result.failed_files).toEqual(expect.arrayContaining([expect.objectContaining({ status: 'cleanup_failed' })]))
+    expect(harness.activity()).toMatchObject({ status: 'failed', upload: { failed: 1, cleanupFailed: 1, failureStage: 'chunks' } })
     expect(harness.remote.get('/home/user/workspace/same.txt')).toEqual(original)
   })
 
