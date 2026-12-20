@@ -5,7 +5,7 @@
 - 分支  codex/issue-6-8a0c6e8b
 - Worktree  /Users/ping/.codex/worktrees/e4f6/e2b-sandbox
 - 执行会话  执行会话 #6 · 交互式 PTY 终端 · 8a0c6e8b
-- 文档状态  验证中
+- 文档状态  主线同步后准备 Box 复验
 
 ## 需求目标
 
@@ -70,12 +70,15 @@
 
 - SandboxRuntime 继续使用现有 selection/resolveSelection 的 connection、credential、session fencing，将 PTY 操作委托给 pool；普通命令仍沿原来的 selection / afterRequest 入口执行。
 - SandboxLifecycle acquire、pause/resume/destroy 和 SandboxSelections forget/replaceHandles 使用既有 lifecycle hooks 清理 PTY stream/lease 或重连，不改变既有命令结果。
-- servePanel 保留既有 panel descriptors 和 30 秒 manage 行为，并把 PTY descriptors 合并到同一 Host package-face 注册；servePty 只接入 PTY controller，避免重复注册。PTY stream 使用自己的 lifetime 和显式长连接超时。
+- 最新同步基线为 `origin/main=e8778778026f90f10ec5cefbb2028f720ad9852a`，包含 #5 后台任务和 #12 沙箱列表、选择器、配置与网络策略。#6 在此基础上保留独立 `PtyPool`，同时合入主线任务授权与释放、创建和连接选择回调、后台任务菜单。
+- `servePanel` 将 panel、task 和附加 PTY descriptors 注册到同一个 Host package-face，`TaskController` 与 `PanelController` 同处一次接线；`servePty` 仍只建立 PTY controller，不重复注册。PTY stream 使用自己的 lifetime 和显式长连接超时。
+- Client 侧一次 Remote mount 同时挂载 panel、tasks、PTY descriptors，并在两个详情 slot 的共同 inject scope 声明三个 Remote namespace。详情先保留 #12 selector 和 #5 TaskMenu，再单独渲染 #6 PTY 视图。
+- connectForSession 成功替换同资源 sandbox handle 后异步请求既存 PTY 重连，PTY pool 继续检查 connection、sandbox、selection 和 lifecycle lock。暂停、终止、过期、凭据更换、重复失效和请求取消均有独立状态路径。
 - registerPanel 继续使用现有活动 item，终端只在详情区域懒加载，避免把每个输出字节放进 PanelSnapshot。
 
 ### 明确排除
 
-- 不实现 #2 的普通命令实时输出、#5 的后台任务 manager 或 #7 的 Web 预览。
+- 不实现 #2 的普通命令实时输出、改变 #5 后台任务契约或加入 #7 的 Web 预览。
 - 不修改 e2b_run_command 结果契约、普通命令超时、现有生命周期按钮协议或文件工具。
 - 仅为满足 ANSI/VT 控制序列、IME、粘贴和终端 cell resize 加入 xterm.js 与 fit addon，不引入其他服务商、持久化或泛化 UI 依赖。
 - 不在本轮增加未被 Issue 要求的多服务商性能基准、持久化 PTY 历史或远端日志存储。
@@ -151,6 +154,7 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 | 2026-12-20 | 需求梳理/审计 | 核对 Issue #6/#1/#2/#5/#15、AGENTS、origin/main caa13f1、源码/测试/dist；确认无 PTY 现状并识别 #2/#5 共享 selection/lifecycle 入口 | 只读审计、wc -l、GitHub issue JSON、E2B 2.51 类型与实现 | 推送文档并同步 Issue/看板，随后按本设计实现独立模块 |
 | 2026-12-20 | 实现中 | 新增 pty-core/provider/pool、独立 pty wire/remote、client source/terminal、locale 和生命周期接线；原始 Uint8Array base64 传输、sequence/heartbeat、连接身份核验、独占租约/接管、pause/resume/destroy/dispose 清理已实现 | 本机 `vitest run test/pty-core.test.ts test/pty-wire.test.ts test/pty-pool.test.ts` 10/10；`tsc --noEmit` 通过；生产文件均低于 400 行，测试文件低于 600 行 | 推送候选 SHA，申请 Box 完成全量测试、构建和 dist 核对 |
 | 2026-12-20 | 修复/客户端验收补齐 | 本机独立安装依赖后复现 PTY pool 首次观察无状态帧导致测试超时，补当前 snapshot 状态回放；`pty-remote.ts` 改为显式应用 Remote 元数据，排除 Vitest 装饰器语法解析失败。UI 只读审查发现 pre 无 ANSI/VT 解释、IME 中间事件、外层 resize 和重连/租约过期状态缺口，调整为 xterm.js 与 fit addon 并补 source/UI 测试计划 | `npm test -- test/pty-core.test.ts test/pty-pool.test.ts test/pty-remote.test.ts test/pty-wire.test.ts test/runtime.test.ts test/panel-lifecycle.test.ts test/credential-refs.test.ts` 7 个文件、48 项通过；`npm run typecheck` 通过。旧的失败完整错误记录为 `test/pty-pool.test.ts:43` 超时 | 完成 xterm/source 修复和专项测试，再推送最新分支头让 main2 重跑全量验证 |
+| 2026-12-20 | 主线同步 | 从原 #6 头合入 `origin/main=e8778778026f90f10ec5cefbb2028f720ad9852a`。保留 #5 task authorization/release 与 #12 provisioning/selection，以及 #6 PTY pool、生命周期 hook；三个冲突 Host/Client 入口改为合并注册并补真实 Cordis/Gateway 回归。PTY request abort 不再被判为凭据撤销，重复暂停不覆盖首个原因，#12 重连路径也通知 PTY pool | 不含主线既有超时失败的最终轻量回归 19 个文件、159 项通过；`test/pty-pool.test.ts` 22 项通过。独立 `test/runtime.test.ts` 重跑有 8 项通过，`propagates TimeoutError while a sandbox list request is pending` 在 5 秒限制内超时，测试来自未修改的 `origin/main:test/runtime.test.ts:128`；`npm run typecheck` 通过 | 保存该基线失败证据，推送分支并请求 Box 全量及 dist 复验 |
 
 ## 最新验证记录
 
@@ -162,6 +166,10 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 - 客户端补齐暂停后的显式重连、终态和退出码保留、旧 lease generation 回放拒绝、迟到 acquire/release 回复保护，以及输入 RPC 串行发送与失效队列取消。PTY source 专项 18 项通过。
 - 本机重新运行 PTY/Remote/lifecycle 专项 12 个文件、97 项通过，npm run typecheck 与 git diff --check 通过。
 - 生产源码最大 370 行，测试文件最大 496 行。最终 Box 复验通过并确认 dist 无漂移。Desktop cycle 1 已执行并因详情槽空白失败，修复后待重新入 FIFO。
+- 当前主线合并候选源码检查：`src/runtime.ts` 363 行，`src/runtime/pty-pool.ts` 377 行，`test/pty-pool.test.ts` 438 行，均符合文件长度上限。
+- 合并候选中的四个 `dist/` 文件暂取 `origin/main` 生成版本。Box 必须对本次远端合并头生成 xterm 内联 bundle 和声明，取回后在本分支提交，再从最终远端 SHA 重跑检查并确认 `dist` 无漂移。
+- 主线同步后的真实 Remote 注入测试同时调用 panel、task 和 PTY 的 `list`，验证三个 namespace 均在声明的 Cordis scope 中。PTY pool lifecycle 专项 22 项通过，包含暂停、暂停后过期/失效升级、取消输入请求和 runtime dispose。
+- `test/runtime.test.ts:128` 的 TimeoutError 参数在本机独立运行也超出 Vitest 5 秒。该文件来自 `origin/main` 且未由 #6 修改。此失败尚未由 Box 复验，仍需在 Box 的全量 npm test 中准确记录。
 
 ### main2 产物验证
 
@@ -200,8 +208,8 @@ pty-source 为每个详情 session 建立独立 stream，按 tab 保存 sequence
 
 - Box 与下一轮 Desktop 验收版本  1ed7a15df72eb5e5f0618cb915dc3320d35ae990
 - 远端分支  codex/issue-6-8a0c6e8b
-- Draft PR  Desktop 真实验收完成后交接
+- Draft PR  Box 全量复验和之后的 Desktop 真实验收通过后交接
 - Box 机器和验证输入  main2，远端分支 1ed7a15df72eb5e5f0618cb915dc3320d35ae990
-- 测试和构建结果  本机专项 122 项与 typecheck 通过，main2 npm ci、专项 122 项、全量 150 项、typecheck/build 和 xterm bundle 检查通过，dist 无漂移
+- 测试和构建结果  合并前 Box 证据对应旧分支头，不能代表本次主线同步头；本次本机 PTY pool 22 项与 typecheck 通过。未修改的 origin/main `test/runtime.test.ts:128` TimeoutError 测试单独运行超过 5 秒。新 Box 全量测试、构建、typecheck 与最终 dist 无漂移待复验
 - 需求矩阵结论  目标 1–5 的真实 Desktop 场景未验证，目标 6 通过；各项自动化证据见上表
-- 未验证项和下一步  Desktop cycle 1 因详情槽空白失败，修复后的桌面多 PTY、中文/粘贴/ANSI/Ctrl+C/resize、超过 60 秒、断线恢复、接管/交还、失效、暂停和过期真实交互待重新进入 FIFO。早期三个 SyntaxError 的实际测试文件归属缺少原始日志，现仅能核实装饰器根因位置。
+- 未验证项和下一步  主线同步后的 Box 全量 test/build 与生成产物、之后的 Desktop cycle 3 真实多 PTY、中文/粘贴/ANSI/Ctrl+C/resize、超过 60 秒、断线恢复、接管/交还、失效、暂停和过期交互待完成。FIFO `v8a0c6e8br3` 保留原排位并由调度登记最新版本。早期三个 SyntaxError 的具体测试归属仍缺原始日志，目前可核实 `pty-remote.ts` 装饰器漏转是根因。

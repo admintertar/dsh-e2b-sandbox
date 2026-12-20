@@ -4,8 +4,7 @@ import { RemoteAccessService } from '@deepseek-ai/dsh-api-remote-access'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry'
 import { expect, it, vi } from 'vitest'
-import { PanelState } from '../src/panel.js'
-import { panelDescriptors } from '../src/panel-wire.js'
+import { SandboxRuntime } from '../src/runtime.js'
 import { servePanel } from '../src/panel-remote.js'
 import { servePty } from '../src/pty-remote.js'
 import { ptyDescriptors, type PtyDescriptor, type PtyFrame, type PtyLease, type PtyResult } from '../src/pty-wire.js'
@@ -61,7 +60,7 @@ it('registers all session-scoped PTY Remote methods and closes streams on dispos
   await registry.dispose()
 })
 
-it('registers panel and PTY Remote methods through one Host package-face contribution', async () => {
+it('registers panel, task and PTY Remote methods through one Host package-face contribution', async () => {
   const ctx = new Context()
   const registry = ctx.plugin(TypertRegistry)
   await registry
@@ -69,7 +68,7 @@ it('registers panel and PTY Remote methods through one Host package-face contrib
   await access
   const gateway = ctx.plugin(TypertGatewayService)
   await gateway
-  const panel = new PanelState()
+  const runtime = new SandboxRuntime(ctx, () => { throw new Error('Registration must not resolve a deployment') })
   const descriptor: PtyDescriptor = {
     sessionId: 'session', ptyId: 'pty', sandboxId: 'sandbox', selectionId: 'selection', pid: 4,
     cwd: '/workspace', state: 'connected', sequence: 0, leaseGeneration: 0, createdAt: Date.now(),
@@ -86,15 +85,19 @@ it('registers panel and PTY Remote methods through one Host package-face contrib
     async kill() { return 'ok' as PtyResult },
   }
   const owner = ctx.plugin(scope => {
-    servePanel(scope, { panel, manage: async () => 'ok' }, ptyDescriptors)
+    servePanel(scope, runtime, ptyDescriptors)
     servePty(scope, ptyRuntime, { registerInvocations: false })
   })
   await owner
   await vi.waitFor(() => expect(ctx.typert.local.get('e2bSandboxPty/watch')).toBeDefined())
-  expect(ctx.typert.local.get('e2bSandboxPanel/watch')).toBeDefined()
-  expect(ctx.typert.local.get('e2bSandboxPanel/manage')).toBeDefined()
   expect(ctx.typert.listPackages({ package: PLUGIN_ID, face: 'host' })).toHaveLength(1)
-  expect(remoteMethods(ctx.get('e2bSandboxPanel')).map(method => method.method)).toEqual(['watch', 'manage'])
+  for (const [service, methods] of [
+    ['e2bSandboxPanel', ['connect', 'create', 'list', 'manage', 'watch']],
+    ['e2bSandboxTasks', ['list', 'manage', 'watch']],
+  ] as const) {
+    expect(remoteMethods(ctx.get(service)).map(method => method.method).sort()).toEqual(methods)
+    for (const method of methods) expect(ctx.typert.local.get(service + '/' + method)).toBeDefined()
+  }
   expect(remoteMethods(ctx.get('e2bSandboxPty')).map(method => method.method).sort()).toEqual([
     'acquireInput', 'connect', 'create', 'kill', 'list', 'releaseInput', 'resize', 'sendInput', 'watch',
   ])
@@ -103,7 +106,7 @@ it('registers panel and PTY Remote methods through one Host package-face contrib
     peer: { principal: { kind: 'owner' }, signal } })
   expect(result).toEqual([descriptor])
   await owner.dispose()
-  panel.dispose()
+  runtime.dispose()
   await gateway.dispose()
   await access.dispose()
   await registry.dispose()

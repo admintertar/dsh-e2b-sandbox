@@ -1,5 +1,6 @@
 /** Public sandbox metadata and service error classification. */
 import { SandboxError, SandboxNotFoundError, type SandboxInfo } from 'e2b'
+import { networkSummary } from './configuration.js'
 
 /** The only sandbox metadata projected into Agent results. */
 export interface SandboxView {
@@ -7,6 +8,9 @@ export interface SandboxView {
   templateId: string
   state: string
   endAt: string
+  cpuCount?: number
+  memoryMB?: number
+  network?: ReturnType<typeof networkSummary>
 }
 
 export function view(info: SandboxInfo): SandboxView {
@@ -15,6 +19,10 @@ export function view(info: SandboxInfo): SandboxView {
     templateId: info.templateId,
     state: info.state,
     endAt: timestamp(info.endAt) ?? '',
+    ...(Number.isSafeInteger(info.cpuCount) ? { cpuCount: info.cpuCount } : {}),
+    ...(Number.isSafeInteger(info.memoryMB) ? { memoryMB: info.memoryMB } : {}),
+    ...(info.network || info.allowInternetAccess !== undefined
+      ? { network: networkSummary(info.network, info.allowInternetAccess) } : {}),
   }
 }
 

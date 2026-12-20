@@ -101,7 +101,7 @@ export class SandboxLifecycle {
         const paused = await sandbox.pause({ keepMemory: true, signal })
         signal.throwIfAborted()
         this.selections.refresh(connection, sandbox.sandboxId, { state: 'paused', pausedAt: paused ? new Date().toISOString() : undefined }, previous)
-        if (paused) this.hooks.pty?.invalidate(connection, sandbox.sandboxId, 'paused', 'sandbox paused')
+        this.hooks.pty?.invalidate(connection, sandbox.sandboxId, 'paused', 'sandbox paused')
         return paused
       }
       const destroyed = await sandbox.kill({ signal })

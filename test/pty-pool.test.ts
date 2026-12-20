@@ -93,6 +93,28 @@ it('disconnects observation without killing and rejects a changed selection', as
   await expect(pool.connect('session', descriptor.ptyId, signal())).rejects.toThrow('selection changed')
 })
 
+it('preserves a live PTY when an input request is cancelled during authorization', async () => {
+  const fixtureValue = fixture()
+  const descriptor = await fixtureValue.pool.create('session', 'sandbox', 'selection', '/workspace', 80, 24, signal())
+  const lease = await fixtureValue.pool.acquireInput('session', descriptor.ptyId, 'user', false, signal())
+  const originalResolve = fixtureValue.resolve.getMockImplementation()!
+  const controller = new AbortController()
+  const cancellation = new DOMException('Request cancelled', 'AbortError')
+  fixtureValue.resolve.mockImplementationOnce(originalResolve)
+  fixtureValue.resolve.mockImplementationOnce(async () => {
+    controller.abort(cancellation)
+    throw cancellation
+  })
+
+  await expect(fixtureValue.pool.sendInput(
+    'session', descriptor.ptyId, lease.token, Uint8Array.of(1), controller.signal,
+  )).rejects.toBe(cancellation)
+  expect(await fixtureValue.pool.list('session', signal())).toMatchObject([{ state: 'connected' }])
+  expect(fixtureValue.calls.disconnect).toBe(0)
+  expect(fixtureValue.calls.input).toEqual([])
+  fixtureValue.pool.dispose()
+})
+
 it('replays the current status and exclusive input lease to a new subscriber', async () => {
   const { pool } = fixture()
   const descriptor = await pool.create('session', 'sandbox', 'selection', '/workspace', 80, 24, signal())
@@ -340,6 +362,19 @@ it('invalidates only the requested session and preserves another sessions stream
   expect(calls.disconnect).toBe(1)
   expect(calls.kill).toEqual([])
   await otherStream.return?.()
+  pool.dispose()
+})
+
+it('keeps the original reason and closed frame when a paused PTY is invalidated again', async () => {
+  const { pool, calls, setSelection } = fixture()
+  const descriptor = await pool.create('session', 'sandbox', 'selection', '/workspace', 80, 24, signal())
+  pool.invalidateResource('connection', 'sandbox', 'paused', 'sandbox paused')
+  pool.invalidateResource('connection', 'sandbox', 'paused', 'duplicate pause notification')
+
+  expect(await pool.list('session', signal())).toMatchObject([{ state: 'paused', reason: 'sandbox paused' }])
+  expect(calls.disconnect).toBe(1)
+  setSelection({ info: { sandboxId: 'sandbox', selectionId: 'selection', state: 'paused' } })
+  await expect(pool.connect('session', descriptor.ptyId, signal())).rejects.toThrow('unavailable')
   pool.dispose()
 })
 

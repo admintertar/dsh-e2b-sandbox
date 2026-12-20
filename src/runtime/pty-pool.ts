@@ -211,7 +211,10 @@ export class PtyPool {
   async sendInput(sessionId: string, ptyId: string, token: string, bytes: Uint8Array, signal: AbortSignal): Promise<PtyResult> {
     const entry = await this.authorized(sessionId, ptyId, signal)
     return this.serialize(entry, async () => {
-      const selected = await this.resolve(sessionId, signal).catch(() => undefined)
+      let selected: PtySelection | undefined
+      try { selected = await this.resolve(sessionId, signal) }
+      catch { signal.throwIfAborted() }
+      signal.throwIfAborted()
       if (!selected || selected.connection !== entry.identity.connection) { this.invalidateEntry(entry, 'credential-revoked'); return 'credential-revoked' }
       if (selected.lifecycleActive || selected.info.sandboxId !== entry.identity.sandboxId || selected.info.selectionId !== entry.identity.selectionId) return 'invalid-selection'
       const state = sandboxPtyFailure(selected.info.state)
@@ -270,7 +273,10 @@ export class PtyPool {
 
   private async authorized(sessionId: string, ptyId: string, signal: AbortSignal): Promise<PtyEntry> {
     const entry = this.entry(sessionId, ptyId)
-    const selected = await this.resolve(sessionId, signal).catch(() => undefined)
+    let selected: PtySelection | undefined
+    try { selected = await this.resolve(sessionId, signal) }
+    catch { signal.throwIfAborted() }
+    signal.throwIfAborted()
     if (!selected || selected.connection !== entry.identity.connection) {
       this.invalidateEntry(entry, 'credential-revoked')
       throw new Error('PTY selection or credential unavailable')
@@ -325,6 +331,8 @@ export class PtyPool {
     await this.connect(entry.identity.sessionId, entry.ptyId, new AbortController().signal).catch(() => {})
   }
   private invalidateEntry(entry: PtyEntry, reason: PtyResult, message?: string): CoreFrame[] {
+    const nextState = reason === 'sandbox-paused' ? 'paused' : reason === 'sandbox-expired' ? 'expired' : 'invalid'
+    if (entry.core.closedFrame && (entry.core.isTerminal || entry.core.state === nextState)) return [entry.core.closedFrame]
     entry.connectionAttempt += 1
     const changed = reason === 'sandbox-paused' ? entry.core.markPaused(message)
       : reason === 'sandbox-expired' ? entry.core.markExpired(message) : entry.core.markInvalid(message)

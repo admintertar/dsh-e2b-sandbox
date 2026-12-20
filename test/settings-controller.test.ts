@@ -27,6 +27,43 @@ it('resolves old settings defaults and keeps custom lifecycle policy separate', 
   expect(() => Config({ timeoutAction: 'invalid' as never })).toThrow()
 })
 
+it('saves the Aliyun project, size and egress preset while keeping secret settings separate', async () => {
+  let revision = 0
+  const value: E2bConfigView = {
+    provider: 'aliyun', apiUrl: 'https://api.cn-shenzhen.sandbox.aliyuncs.com',
+    domain: 'cn-shenzhen.sandbox.aliyuncs.com', template: 'code-interpreter-v1', timeoutMs: 300_000,
+    apiKeyRef: 'ali_e2b_api_key',
+  }
+  const scope: SettingsFormScope<E2bConfigView> = {
+    getSnapshot: () => ({ status: 'ready', revision, writable: true, value, user: value, base: {} }),
+    subscribe: () => () => {},
+    mutate: async (ops, expected) => {
+      if (expected !== revision) return false
+      for (const operation of ops) if (operation.op === 'set') Object.assign(value, { [operation.path[0]]: operation.value })
+      revision++
+      return true
+    },
+  }
+  const controller = new E2bSettingsController({ remote: { credentials: { describe: async () => ({ ok: true, value: {} }) } }, effect: vi.fn() } as never, scope)
+  const form = controller.inject()
+  try {
+    form.edit('projectId', 'project-a')
+    form.edit('environment', ['NODE_ENV=development', 'API_TOKEN=@credential:BUILD_TOKEN'].join(String.fromCharCode(10)))
+    form.edit('cpuCount', '2')
+    form.edit('memoryMB', '4096')
+    form.edit('allowInternetAccess', 'true')
+    form.edit('allowOut', 'api.example.com')
+    form.edit('denyOut', '0.0.0.0/0')
+    form.save()
+    await vi.waitFor(() => expect(value).toMatchObject({
+      projectId: 'project-a', environment: expect.stringContaining('API_TOKEN=@credential:BUILD_TOKEN'),
+      cpuCount: 2, memoryMB: 4096, allowInternetAccess: true,
+      allowOut: 'api.example.com', denyOut: '0.0.0.0/0',
+    }))
+    expect(value).not.toHaveProperty('apiKey')
+  } finally { controller.dispose() }
+})
+
 it.each(['aliyun', 'custom'] as const)('blocks saving an invalid lifecycle policy in the inactive %s profile', async invalidProfile => {
   let revision = 0
   const value: E2bConfigView = {

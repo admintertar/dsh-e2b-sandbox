@@ -25,13 +25,18 @@ interface SlotRegistration {
   readonly inject?: (sessionId: string) => PanelFace
 }
 
-it('admits both Remote namespaces before injecting panel slots under real Cordis rules', async () => {
+it('admits panel, task and PTY Remote namespaces before injecting panel slots under real Cordis rules', async () => {
   const ctx = new Context()
   const registrations = new Map<string, SlotRegistration>()
   ctx.provide('connection', {
     interactions: 'none',
     rpc: {
-      async call() { return { ok: true, value: undefined } },
+      async call(_path: string, endpoint: string) {
+        if (endpoint === 'e2bSandboxPanel/list') return { ok: true, value: { items: [] } }
+        if (endpoint === 'e2bSandboxTasks/list') return { ok: true, value: { tasks: [], issues: [] } }
+        if (endpoint === 'e2bSandboxPty/list') return { ok: true, value: [] }
+        throw new Error('Unexpected endpoint ' + endpoint)
+      },
       async *open() {},
     },
   } as never)
@@ -44,6 +49,7 @@ it('admits both Remote namespaces before injecting panel slots under real Cordis
   } as never)
   ctx.provide('locale', {
     bind: () => (key: string) => key,
+    getSnapshot: () => ({ active: 'zh-CN' }),
     register: () => () => {},
   } as never)
   ctx.provide('configForms', {
@@ -64,7 +70,7 @@ it('admits both Remote namespaces before injecting panel slots under real Cordis
 
     // The actual Remote services are mounted, but Cordis still rejects an undeclared dependency.
     const undeclared = ctx.plugin({
-      inject: ['remote', 'remote.e2bSandboxPanel'],
+      inject: ['remote', 'remote.e2bSandboxPanel', 'remote.e2bSandboxTasks'],
       apply(scope: Context) {
         expect(() => scope.remote.e2bSandboxPty).toThrow('cannot get property "remote.e2bSandboxPty" without inject')
       },
@@ -78,7 +84,14 @@ it('admits both Remote namespaces before injecting panel slots under real Cordis
       const face = inject!('session')
       expect(face.panelSessionId).toBe('session')
       expect(face.manage).toBeTypeOf('function')
-      expect(face.pty.list).toBeTypeOf('function')
+      expect(face.create).toBeTypeOf('function')
+      expect(face.connect).toBeTypeOf('function')
+      expect(face.taskLocale()).toBe('zh')
+      const signal = new AbortController().signal
+      await expect(face.list('session', {}, signal)).resolves.toEqual({ ok: true, value: { items: [] } })
+      await expect(face.taskRemote.list('session', 'sandbox', 'selection', signal))
+        .resolves.toEqual({ ok: true, value: { tasks: [], issues: [] } })
+      await expect(face.pty.list('session', signal)).resolves.toEqual({ ok: true, value: [] })
       expect(face.pty.watch).toBeTypeOf('function')
     }
   } finally {
