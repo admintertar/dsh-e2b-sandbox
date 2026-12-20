@@ -131,7 +131,12 @@ def load(path):
                 or any(not isinstance(goal, str) or not goal.strip() for goal in item["tested_goals"])):
             raise ValueError("Desktop 验收缺少有效的逐项目标")
         if item.get("stage") == "testing" and (
-                item.get("loaded_plugin") != item.get("tested_main")
+                (item.get("tested_branch")
+                 and item.get("loaded_plugin") != item.get("tested_branch")
+                 and item.get("loaded_plugin") != item.get("tested_main")
+                 and not item.get("loaded_plugin"))
+                or (not item.get("tested_branch")
+                    and item.get("loaded_plugin") != item.get("tested_main"))
                 or not item.get("installed_artifact")):
             raise ValueError("Desktop 实际加载版本与测试版本不一致")
     held = [item for item in state["items"] if item["status"] in HELD]
