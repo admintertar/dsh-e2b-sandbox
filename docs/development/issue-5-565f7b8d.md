@@ -5,7 +5,7 @@
 - 分支  `codex/issue-5-565f7b8d`
 - Worktree  `e2b-issue-5-565f7b8d`
 - 执行会话  执行会话 #5 · 后台任务与进程管理 · 565f7b8d
-- 文档状态  Desktop FIFO 第 1 轮未通过；返修已暂停，等待调度安排执行名额
+- 文档状态  Desktop FIFO 第 1 轮未通过；正在修复启动时 runner 身份握手与任务引用交接
 
 ## 需求目标与授权
 
@@ -21,7 +21,7 @@
 | B2 | 三种超时 | start、wait、任务详情 | 任务 deadline、单次订阅 wait deadline、sandbox endAt 独立展示和执行 | 订阅超时误杀进程或暗改沙箱寿命 | manager、UI 和真实会话 | 未验证：wait 超时和任务期限未能在有效任务上区分 |
 | B3 | list/connect/wait 和退出结果 | Agent 任务工具、后台任务列表 | 仅列本会话受管普通进程，显示耗时、状态、退出码，支持断连再连 | 暴露其他会话、普通 PID 即获得控制 | manager、registry、Remote 专项 | 未验证：list/connect 仅得到失效记录，有效任务结果不可用 |
 | B4 | sendStdin | 任务工具、详情输入框 | 仅显式 stdin=true 的受管运行任务接受限长输入 | 向未开启 stdin 或 PTY 写入 | manager、工具和 UI 专项 | 未验证：stdin 开关和实际输入未测 |
-| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | 未验证：Host 重启、PID 重用和共享沙箱未测；身份不明时拒绝控制已观察 |
+| B5 | Host 重启与身份核验 | 持久清单、连接和每次控制 | 对照 Host 清单核实 owner、nonce、UUID、connection、sandbox、cwd、摘要和 Linux 进程身份 | 仅凭 PID 或沙箱返回自述即可控制 | process、registry、manager 专项，真实恢复 | 未验证：Host 重启、PID 重用和共享沙箱未测；已观察到身份不明状态，写入和停止拒绝未实测 |
 | B6 | 日志有界与历史缺口 | 远端日志、Host 输出缓存、详情 | 持续写入有上限，重连或回收后显示缺口 | SDK 或远端文件持续无界增长 | process、output 和 UI 专项 | 未验证：historyGap=true 已观察，未验证持续日志上限和可恢复输出 |
 | B7 | 精确停止与资源清理 | kill、停止按钮、Host/session dispose | 停止目标后回读端口和其他任务，释放订阅及授权资源 | 停错进程、隐藏未确认端口、遗留订阅 | manager、runner、Remote 专项，Desktop | 未验证：未执行受控 kill、端口回读和其它任务状态核实 |
 | B8 | UI | 更多 → 后台任务 | 列表、输出、受控输入、重连、停止和失效提示均可达 | 缺少入口或状态误导 | 组件/Remote 专项及 FIFO Desktop | 未验证：真实会话只观察到 E2B 沙箱计数，任务列表和详情控件未能到达 |
@@ -150,15 +150,15 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 - 在 DSH Desktop 新建真实会话 E2B 后台任务验收测试。e2b_create_sandbox 返回 running 沙箱 sbx-7ec03b7c-01c6-4255-b495-4a79781fb5e4，endAt 为 2026-12-20T04:36:14.091Z。
 - B1 未通过。Agent 使用 e2b_run_command 执行 sleep 125; printf 'issue5-long-task-ok\n'，设置 background=true、task_timeout_ms=180000 且未开启 stdin。工具没有在命令结束前返回 taskRef，而是报 Error: task result is unavailable。随后 e2b_background_task action=list 才返回 taskRef 11d4971a-e77f-471c-b708-bac594cb73b5，status=invalid、historyGap=true、message=identity_unconfirmed，首次 list 的 elapsedMs 为 6527，后续观测到 151649，未返回 pid、exitCode 或 stdout。action=wait、wait_timeout_ms=1000 立即返回同一失效记录且没有 waitTimedOut；后续 wait 和 connect 仍为 invalid。Agent 额外等待 95 秒后记录仍无退出结果。此记录说明后台启动与身份核验失败，不能据此认定任务已得到控制或读取到命令结果。
 - 前台 e2b_run_command 在同一会话返回 exitCode=0、stdout=agent-continued-while-background-running，前台契约的真实调用路径正常。session panel 显示 E2B 沙箱 1。由于后台任务身份不可用，没有打开任务详情进行输入、停止或重连 UI 验收。
-- B2–B8 均为未验证。等待超时与任务期限未能在有效任务上区分；未验证 stdin、PTY、Host 重启、PID 重用、共享沙箱、持续输出上限、有效重连、停止后的端口及其它任务状态。identity_unconfirmed 记录带 historyGap=true 且控制被拒绝，符合失效时 fail-closed 的单一观察。
-- 本轮仅在确认性清理阶段销毁本会话创建的测试沙箱，e2b_destroy_sandbox 返回 Destroyed: true；随后 e2b_get_sandbox_info 返回 Sandbox not found。未向其它任务发送控制操作。DSH Desktop 已正常退出，应用主进程和 Host 子进程查询均无匹配项。Desktop 本轮功能验收未通过，待台账结案释放名额。
+- B2–B8 均为未验证。等待超时与任务期限未能在有效任务上区分；未验证 stdin、PTY、Host 重启、PID 重用、共享沙箱、持续输出上限、有效重连、停止后的端口及其它任务状态。失效记录显示 identity_unconfirmed 和 historyGap=true，未发起写入或停止。
+- 本轮仅在确认性清理阶段销毁本会话创建的测试沙箱，e2b_destroy_sandbox 返回 Destroyed: true；随后 e2b_get_sandbox_info 返回 Sandbox not found。未向其它任务发送控制操作。DSH Desktop 已正常退出，应用主进程和 Host 子进程查询均无匹配项。Desktop 本轮功能验收未通过，已在 04:41 UTC 按 repair_required 结案并释放名额。
 
-## 最小返修范围（等待调度安排）
+## 最小返修范围（已恢复）
 
 - 根因尚未定位。现象落在 background task start 的 runner/Host 身份握手与初始结果交接：真实 Agent 收到 task result is unavailable，registry 随后保留 identity_unconfirmed 的 invalid 记录。
 - 返修只检查 src/tasks/manager.ts、src/tasks/process.ts 及 runner/probe 启动身份快照的直接交接点，补上启动过程身份快照未确认时的原子失败/清理行为，确保成功启动能即时返回可控制 taskRef。owner、nonce、任务 UUID、sandbox、cwd、命令摘要和进程身份核验继续 fail-closed。
 - 只为该启动交接补回归测试，覆盖 background=true 启动立即返回引用、身份握手不完整时不留下可误控的任务记录，以及有效任务可 list/connect/wait 并取得结果。保持前台命令契约和 #2 输出模块边界。
-- 当前执行会话已暂停，不进行代码或测试修改、不申请 Box。等 #2 或 #6 释放执行名额后，由调度安排在原分支返修；后续再执行获批的轻量检查、Box 和 FIFO Desktop 复验。
+- 调度已恢复任务码 565f7b8d。当前在原分支仅修复启动时 runner 身份握手与稳定任务引用交接，并补齐身份失败清理、有效任务 list/connect/wait/sendStdin/kill 及有界输出专项证据。继续保持 fail-closed、historyGap、前台命令契约和 #2 输出模块边界。完成轻量专项、typecheck 和 diff-check 后推送，再申请 Box 与 FIFO Desktop 复验。
 
 ## 风险和未验证项
 
@@ -175,14 +175,14 @@ Host 私有持久清单记录 owner、随机 nonce、任务 UUID、所属 sessio
 | 2026-12-20 | 实现 | 完成任务 registry、身份核验、runner/probe、manager、Remote、工具和面板 UI，补充旧 connection 历史缺口与输出 markGap 兼容 | `src/tasks/`、`src/tools/background-tasks.ts`、`src/client/background-tasks.tsx`，生产文件均 ≤400 行 | 本机专项和静态检查 |
 | 2026-12-20 | 本机验证 | Issue #5 专项 7 文件 57 项、全量 15 文件 138 项、typecheck 和 diff-check 通过，Mac runner 无 `/proc` 分支 fail-closed | `vitest run --maxWorkers=1 --no-cache`，`tsc --noEmit -p tsconfig.json` | 推送分支并申请 Box |
 | 2026-12-20 | Box 自测 | main3 上 npm ci、Issue #5 专项 57 项、全量 138 项、typecheck、build 和 dist 无漂移通过，取回四个入口并推送最终 SHA | #15 main3 记录，最终分支头 `05b4cb8` | 申请 FIFO Desktop，完成逐项目标验收 |
-
 | 2026-12-20 | Desktop FIFO 第 1 轮 | DSH Desktop 加载 Box 产物后，真实 Agent 的 background=true 长命令未返回 taskRef，list/connect 得到 identity_unconfirmed 失效记录；测试沙箱已销毁 | Agent 工具结果、taskRef 11d4971a-e77f-471c-b708-bac594cb73b5、Sandbox not found、Desktop 进程退出 | 等待调度安排返修名额；本轮不改源码、不申请 Box |
+| 2026-12-20 | 返修恢复 | 按调度恢复同一任务码和分支，开始诊断 TaskProcess.start 的 runner/SDK 身份握手与 taskRef 交接；计划新增集成专项覆盖状态清单/SDK 可见性顺序 | 首轮真实 Agent 错误 task result is unavailable；manager 测试此前 mock 掉 process adapter | 完成最小实现和专项，本机轻量验证后推送 |
 
 ## 交接结论
 
-- 最终远端分支  codex/issue-5-565f7b8d，Desktop 第 1 轮未通过，等待同分支修复
+- 最终远端分支  codex/issue-5-565f7b8d，Desktop 第 1 轮未通过，原分支返修中
 - Draft PR  本轮验收未通过，修复并重新验收前不创建
 - Box  main3 已自测并释放，最终 SHA `05b4cb897350e771e1dc13c3e92729ac21e56515`
-- Desktop  测试沙箱已销毁并核实为 not found，DSH Desktop 主进程和 Host 子进程均已退出；待台账结案释放名额
+- Desktop  测试沙箱已销毁并核实为 not found，DSH Desktop 主进程和 Host 子进程均已退出；已在 04:41 UTC 按 repair_required 结案并释放名额
 - 需求矩阵结论  B1 Desktop 未通过，B2–B8 未验证，B9 Box typecheck/build/dist 通过
-- 下一步  等待调度安排返修名额；当前不修改源码、不申请 Box
+- 下一步  修复 runner/Host 身份握手和稳定 taskRef 交接，补充启动、控制结果及有界输出专项后执行轻量验证
