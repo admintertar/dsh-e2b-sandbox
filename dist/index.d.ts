@@ -42,6 +42,11 @@ interface Config {
   allowOut: Volatile<string>;
   denyOut: Volatile<string>;
   environment: Volatile<string>;
+  volumeName: Volatile<string>;
+  volumePath: Volatile<string>;
+  volumeAccessMode: Volatile<'readOnly' | 'readWrite'>;
+  volumeAllowNonEmpty: Volatile<boolean>;
+  volumeReadProbePath: Volatile<string>;
   /** An explicit override distinguishes saved settings from implicit pre-upgrade defaults. */
   apiKeyRef: Volatile<string | undefined>;
 }
@@ -75,6 +80,11 @@ interface ConfigInput {
   allowOut?: string;
   denyOut?: string;
   environment?: string;
+  volumeName?: string;
+  volumePath?: string;
+  volumeAccessMode?: 'readOnly' | 'readWrite';
+  volumeAllowNonEmpty?: boolean;
+  volumeReadProbePath?: string;
   apiKeyRef?: string;
 }
 /** DSH schema, with fields that can be edited in the settings page. */
@@ -101,6 +111,11 @@ interface ResolvedConfig {
   readonly allowOut?: string;
   readonly denyOut?: string;
   readonly environment?: string;
+  readonly volumeName?: string;
+  readonly volumePath?: string;
+  readonly volumeAccessMode?: 'readOnly' | 'readWrite';
+  readonly volumeAllowNonEmpty?: boolean;
+  readonly volumeReadProbePath?: string;
   /** Credential reference containing the API key. */
   readonly apiKeyRef: string;
   /** Omitted when this profile already has a saved reference. */
@@ -110,6 +125,48 @@ interface ResolvedConfig {
 declare function readConfig(config: Config): ResolvedConfig;
 /** Validate a current runtime config and normalize the API URL. */
 declare function validateConfig(config: ResolvedConfig): ResolvedConfig;
+/** Shared volume mount contracts used by Host, tools and the client. */
+type VolumeAccessMode = 'readOnly' | 'readWrite';
+type VolumeMountStatus = 'checking' | 'conflict' | 'mounting' | 'mounted' | 'failed';
+interface VolumeMountPreset {
+  readonly provider: 'aliyun' | 'custom';
+  readonly name: string;
+  readonly path: string;
+  /** The expected mode is checked after mounting. Named mounts do not send this field. */
+  readonly accessMode: VolumeAccessMode;
+  readonly allowNonEmpty?: boolean;
+  readonly readProbePath?: string;
+}
+interface VolumeMountRecord {
+  readonly name: string;
+  readonly path: string;
+  readonly accessMode?: VolumeAccessMode;
+  readonly readProbePath?: string;
+}
+interface VolumeMountConflict {
+  readonly kind: 'non-empty' | 'path' | 'duplicate' | 'unsupported';
+  readonly path?: string;
+  readonly message: string;
+  readonly confirmationId?: string;
+}
+interface VolumeMountState {
+  readonly status: VolumeMountStatus;
+  readonly mount?: VolumeMountRecord;
+  readonly conflict?: VolumeMountConflict;
+  readonly reason?: string;
+  readonly requestApplied?: boolean;
+  readonly updatedAt: number;
+}
+interface VolumeHttpResponse {
+  readonly status: number;
+  readonly body?: string;
+}
+type VolumeHttpRequest = (input: {
+  readonly path: string;
+  readonly method: 'POST';
+  readonly body: unknown;
+  readonly signal: AbortSignal;
+}) => Promise<VolumeHttpResponse>;
 declare function networkSummary(network: SandboxNetworkInfo | undefined, allowInternetAccess?: boolean): {
   allowOut: string[];
   denyOut: string[];
@@ -127,6 +184,7 @@ interface SandboxView {
   cpuCount?: number;
   memoryMB?: number;
   network?: ReturnType<typeof networkSummary>;
+  volumeMounts?: readonly VolumeMountRecord[];
 }
 interface SandboxListFilter {
   readonly nextToken?: string;
@@ -151,6 +209,11 @@ interface PanelSandbox {
   readonly endAt: string;
   readonly provider: string;
   readonly region?: string;
+  readonly volumeStatus?: 'checking' | 'mounting';
+  readonly volumeMounts?: readonly {
+    name: string;
+    path: string;
+  }[];
 }
 interface PanelActivity {
   readonly id: string;
@@ -186,12 +249,18 @@ declare class PanelState {
 }
 type PanelAction = 'pause' | 'resume' | 'renew' | 'destroy';
 type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 'offline';
+interface VolumeMountRemoteResult {
+  readonly ok: boolean;
+  readonly state?: VolumeMountState;
+  readonly error?: string;
+}
 interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
   list(sessionId: string, filter: SandboxListFilter, signal: AbortSignal): Promise<RemoteResult<SandboxListPage>>;
   connect(sessionId: string, sandboxId: string, signal: AbortSignal): Promise<RemoteResult<SandboxView>>;
   create(sessionId: string, signal: AbortSignal): Promise<RemoteResult<SandboxView>>;
+  mountVolume(sessionId: string, sandboxId: string, selectionId: string, mount: VolumeMountPreset, confirmNonEmpty: boolean, confirmationId: string | undefined, signal: AbortSignal): Promise<RemoteResult<VolumeMountRemoteResult>>;
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceMap {
@@ -214,6 +283,7 @@ declare class SandboxRuntime extends Service {
   private readonly lifecycle;
   private readonly provisioning;
   private readonly networkPolicy;
+  private readonly volumeStates;
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private revalidate;
@@ -228,6 +298,8 @@ declare class SandboxRuntime extends Service {
   listPage(signal: AbortSignal, filter: SandboxListFilter): Promise<SandboxListPage>;
   prepareNetworkUpdate(agent: Agent, allowOut: string, denyOut: string, signal: AbortSignal): Promise<NetworkPolicyDiff>;
   applyNetworkUpdate(agent: Agent, confirmationId: string, confirmed: boolean, signal: AbortSignal): Promise<boolean>;
+  mountVolume(agent: Agent, mount: VolumeMountPreset, signal: AbortSignal, confirmed?: boolean, confirmationId?: string): Promise<VolumeMountState>;
+  mountVolumeForSession(sessionId: string, sandboxId: string, selectionId: string, mount: VolumeMountPreset, signal: AbortSignal, allowed: () => boolean, confirmed?: boolean, confirmationId?: string): Promise<VolumeMountState>;
   connect(agent: Agent, sandboxId: string, signal: AbortSignal): Promise<SandboxView>;
   connectForSession(sessionId: string, sandboxId: string, signal: AbortSignal, agent?: Agent, allowed?: () => boolean): Promise<SandboxView>;
   /** A selection cannot migrate between endpoints, even if both services use the same sandbox ID. */
@@ -249,6 +321,34 @@ declare class SandboxRuntime extends Service {
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
   dispose(): void;
 }
+type VolumeErrorCode = 'cross-team' | 'volume-not-found' | 'missing-role' | 'missing-client' | 'network-unreachable' | 'path-conflict' | 'duplicate' | 'unsupported' | 'unauthorized' | 'service-error';
+declare class VolumeMountError extends Error {
+  readonly code: VolumeErrorCode;
+  readonly status?: number | undefined;
+  constructor(code: VolumeErrorCode, message: string, status?: number | undefined);
+}
+interface AliyunVolumeAdapterOptions {
+  readonly request: VolumeHttpRequest;
+}
+interface AppendVolumeResult {
+  readonly status: 204;
+  readonly mount: VolumeMountRecord;
+}
+/** Adapter for Alibaba named Team volumes. It never sends named-mount options to custom services. */
+declare class AliyunVolumeAdapter {
+  private readonly options;
+  constructor(options: AliyunVolumeAdapterOptions);
+  createPayload(mount: VolumeMountPreset, nonEmptyConfirmed: boolean): {
+    volumeMounts: Record<string, string>;
+  };
+  append(sandboxId: string, mount: VolumeMountPreset, signal: AbortSignal): Promise<AppendVolumeResult>;
+}
+declare function classifyVolumeResponse(response: VolumeHttpResponse): VolumeMountError;
+declare function isPathOverlap(left: string, right: string): boolean;
+declare function validateVolumeName(name: string): string | undefined;
+declare function validateVolumePath(path: string): string | undefined;
+declare function validateVolumeMount(mount: VolumeMountPreset, existing?: readonly VolumeMountRecord[], targetNonEmpty?: boolean, confirmed?: boolean): VolumeMountConflict | undefined;
+declare function buildCreateVolumeMounts(mount: VolumeMountPreset, nonEmptyConfirmed?: boolean): Record<string, string>;
 /** Cordis plugin name shown in loader diagnostics. */
 declare const name = "dsh-e2b-sandbox";
 /** Host services used for settings, tools, credentials, and workspace access. */
@@ -269,5 +369,5 @@ declare module '@deepseek-ai/cordis' {
     workingDirectory: WorkingDirectoryService;
   }
 }
-export { Config, type ResolvedConfig, SandboxRuntime, apply, inject, name, readConfig, validateConfig };
+export { AliyunVolumeAdapter, Config, type ResolvedConfig, SandboxRuntime, type VolumeAccessMode, type VolumeMountConflict, VolumeMountError, type VolumeMountPreset, type VolumeMountRecord, type VolumeMountState, type VolumeMountStatus, apply, buildCreateVolumeMounts, classifyVolumeResponse, inject, isPathOverlap, name, readConfig, validateConfig, validateVolumeMount, validateVolumeName, validateVolumePath };
 //# sourceMappingURL=index.d.ts.map
