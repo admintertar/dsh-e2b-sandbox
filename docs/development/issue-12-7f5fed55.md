@@ -163,14 +163,14 @@
 | 2026-12-20 | 需求梳理、审计、设计 | 对照 #12/#1/#15、源码、测试、dist 与锁定 SDK/阿里云接口。修正网络 readback 设计，确认 getInfo 返回完整 egress rules，但 proxy password 不回传 | `e2b@2.51.0` 类型与阿里出网控制资料，设计 SHA `cead678cb556b69f6f437bd99c1881aa48ce8c2c` | 实现并测试 |
 | 2026-12-20 | 实现和本机轻量验证 | 增加 preset 配置与 Host environment credential refs、分页筛选、创建超时 metadata 核实、network 两阶段 diff/确认、错误分类、Session Panel selector Remote | 6 个专项 Vitest 文件 48 tests passed；无权连接的 HTTP mock 保留原选择 | Box 专项/全量验证 |
 | 2026-12-20 | Box 首轮与修复 | main3 从 GitHub checkout `d4312a0`，`npm ci`、专项 48 tests、`npm test` 95 tests 通过。typecheck 报告 SandboxNetworkInfo 没有 allowInternetAccess 字段，以及工具 JSON schema 接口要求 JsonValue | 首轮 typecheck 完整诊断已保存于 Box `/tmp/issue-12-typecheck.log`；修复改为读取 SandboxInfo 顶层 flag，并从 tool 执行器返回 JSON literal projection。随后在本机重跑 48 个专项通过 | 推送修复头并让 main3 对最新 SHA 重跑专项、typecheck、全量测试、build 与 dist 检查 |
-| 2026-12-20 | Box 最终提交复验 | main3 fetch 并 checkout `a85d78781d2691554945775409a683cb0d48d328`；六个专项 48/48、全量 95/95、typecheck、build 全通过，`dist/` 无漂移且工作树干净 | Box shell 完整命令输出；本机回读四个 dist SHA-256 与 Box 一致 | 进入 Desktop FIFO，真实 DSH Agent 与 UI 验收 |
+| 2026-12-20 | Box 最终提交复验 | main3 fetch 并 checkout `c43c4e9b201aa2a1a3a5329987288afe848097d3`；六个专项 48/48、全量 95/95、typecheck、build 全通过，`dist/` 无漂移且工作树干净 | Box shell 完整命令输出；本机回读四个 dist SHA-256 与 Box 一致 | 进入 Desktop FIFO，真实 DSH Agent 与 UI 验收 |
 
 ## 交接结论
 
-- 最终提交 SHA  `Box 复验 SHA a85d78781d2691554945775409a683cb0d48d328；文档更新后将复核最终 SHA`
+- 最终提交 SHA  `Box 复验 SHA c43c4e9b201aa2a1a3a5329987288afe848097d3`
 - 远端分支  `codex/issue-12-7f5fed55`
 - Draft PR  `待本机 Desktop 验收后创建`
-- Box 机器和验证 SHA  `main3；a85d78781d2691554945775409a683cb0d48d328`
+- Box 机器和验证 SHA  `main3；c43c4e9b201aa2a1a3a5329987288afe848097d3`
 - 测试和构建结果  `六个专项 48/48、npm test 95/95、typecheck、build、dist 无漂移均通过`
 - 需求矩阵结论  `目标 1–4 自动化/Box 证据通过；真实服务和 Desktop 观察未验证`
 - 未验证项和下一步  `按 verification.py 进入 Desktop FIFO，完成真实 Agent 会话、两张 UI 草图对应场景与凭据边界检查后再准备 draft PR`
