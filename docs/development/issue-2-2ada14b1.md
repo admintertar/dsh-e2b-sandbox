@@ -6,7 +6,7 @@
 - 分支  `codex/issue-2-2ada14b1`
 - Worktree  `e2b-issue-2-2ada14b1`
 - 执行会话  `执行会话 #2 · 命令实时输出与停止 · 2ada14b1`
-- 文档状态  Desktop r3 已由 verification.py 结案为 inconclusive 且已释放。r4 使用原 Issue 四项目标排在 FIFO 队尾，等待队首轮到后由原线程最小加载核对并结案。r3 历史保留不变。
+- 文档状态  主线同步后的 main2 自测已通过并释放 Box。Desktop r3 终态为 inconclusive 且已释放，r4 `v2ada14b1r4` 保留原 FIFO 排位并处于 queued，等待调度唤醒原线程做最小加载核对。
 
 ## 需求目标
 
@@ -20,8 +20,8 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | 分片 stdout/stderr、中文、未换行半行及结束前错误输出可见 | e2b_run_command → E2B 命令句柄回调 → Remote command stream → 会话面板详情 | 运行中首个分片可见；stdout/stderr 顺序、UTF-8 字符和半行保持；最终显示真实退出码、错误尾部及准确截断状态 | 只有工具结束后才显示，中文替换字符，丢失尾部错误、退出码或截断状态不准确 | A/B 运行时面板可见中文半行、续行和双流输出。B 在退出前显示错误尾部，退出码 7，truncated=false。D 超限后退出码 9，truncated=true。Box 的真实 SDK 2.51 专项覆盖拆分 UTF-8 字节和 decoder flush | 通过。实际云端最大协议帧未测 |
 | 2 | A/B 并行且单独停止 A，关闭详情仅取消订阅 | 两个独立 `e2b_run_command` 调用和各自的“停止命令”按钮 | 两个 SDK 句柄并行存活；停止 A 只 kill A，B 后续输出和沙箱仍正常；关闭详情保留命令运行；真实服务检查命令子进程 | A 的取消使 B、其子进程或沙箱失效；关闭详情 kill 命令 | A/B 同时运行 59 秒。单独停止 A 后 B 继续，C 在同一沙箱返回 0。关闭 D 的详情后 D 运行至自然结束 | 通过。未单独观测远端 shell 子进程 |
-| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别缺片；撤权后旧 Remote watch 结束，新读取与控制被拒；过期选择不能更新缓存、回传输出或通过 Stop | 撤权后旧 peer 仍读取/控制；切换选择后旧调用污染新选择状态 | test/command-remote-access.test.ts 3/3 通过，真实 policy/Gateway/Client Remote/SandboxRuntime 覆盖撤权和 selection。Desktop r3 重连同一沙箱后旧命令详情与 Stop 不再出现，新选择命令返回 0 | 通过。Desktop 未直接对撤权按钮操作，撤权与旧读写/Stop 由真实 Host/Remote 专项覆盖 |
-| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 CommandHandle 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲有明确定量上限；stderr 尾部与截断准确；记录真实 SDK 单帧暂态和采样内存 | 完成后 SDK 私有缓冲、插件历史或订阅对象无上限 | test/commands-sdk.test.ts 真实 SDK 2.51 句柄/受控传输 3/3 通过。32 MiB 高输出、1 MiB 单帧、Host cache/watcher 限额和 Box GC 采样 heap/RSS 均已记录 | 通过受控 SDK/Host/插件路径。实际服务传输最大帧尺寸及真实 E2B 云进程内存未覆盖 |
+| 3 | 重开恢复最近输出、指出缺片段、切换或撤权后阻止旧调用读写 | 命令详情展开/重连、session-scoped Remote、选择代际校验 | 重开取到有界保留窗口；首尾回调序号可识别缺片；撤权后旧 Remote watch 结束，新读取与控制被拒；过期选择不能更新缓存、回传输出或通过 Stop | 撤权后旧 peer 仍读取/控制；切换选择后旧调用污染新选择状态 | 最新 main2 的 test/command-remote-access.test.ts 4/4 通过，真实 policy/Gateway/Client Remote/SandboxRuntime 覆盖撤权、Agent 与 Panel connect 两条选择路径。Desktop r3 重连同一沙箱后旧命令详情与 Stop 不再出现，新选择命令返回 0 | 通过。主线同步后的实际面板入口由 r4 最小核对 |
+| 4 | SDK 累积输出与插件缓存均有界 | SDK 2.51 CommandHandle 输出回调、插件输出保留窗口和前台结果聚合 | 常驻 SDK/工具/面板/Remote watcher 缓冲有明确定量上限；stderr 尾部与截断准确；记录真实 SDK 单帧暂态和采样内存 | 完成后 SDK 私有缓冲、插件历史或订阅对象无上限 | test/commands-sdk.test.ts 真实 SDK 2.51 句柄/受控传输 3/3 通过。32 MiB 高输出、1 MiB 单帧、Host cache/watcher 限额、历史 GC 采样与本轮普通采样 heap/RSS 均已记录 | 通过受控 SDK/Host/插件路径。实际服务传输最大帧尺寸及真实 E2B 云进程内存未覆盖 |
 
 ## 起始审计（提交开发文档时）
 
@@ -352,3 +352,62 @@ main2 从 GitHub 检出 `809f2d87dc92385c300684d9d7dddfcceee718cc`，tree 为 `e
 | `dist/client.d.ts` | `4c5fef52f0a9aa478321b0f1c0ef1d54ee2595b11fc9d43134b17c44a2165862` |
 
 提交并推送取回的产物后，main2 将重新 fetch 原分支最新远端头，复跑精确专项、全量测试、typecheck、build 和 dist 无漂移核对。最终结果在下一节记录。
+
+## main2 最终复验与本轮交接（2026-12-20）
+
+main2 再次从 GitHub fetch `codex/issue-2-2ada14b1` 并检出 `ce3b99e00bea0d13dc61b7f0188db7950ea6c0b2`，tree 为 `a72fb81e4b8f153bc75a476c9b01ad2b5a66d8b8`，远端分支头与检出版本一致。最终复验在 15:15 UTC 完成，工作树 clean，四个受跟踪产物的 SHA-256 与上表一致。后续开发文档更新沿用这一源码、测试和 dist 证据。
+
+```sh
+npm ci
+npx vitest run test/background-tools.test.ts test/background-output.test.ts test/client-panel.test.ts test/command-panel.test.ts test/command-remote-access.test.ts test/commands-output.test.ts test/commands-sdk.test.ts test/panel-lifecycle.test.ts test/panel-remote.test.ts test/runtime-commands.test.ts test/runtime.test.ts
+npm test
+npm run typecheck
+npm run build
+git diff --check
+git diff --exit-code HEAD -- dist/
+```
+
+- 依赖安装成功。锁定 SDK 为 `e2b@2.51.0`，npm 审计报告 5 项依赖漏洞，其中 2 项 moderate、3 项 high。
+- 专项 11 个文件 103/103 通过，包含 Remote 撤权与 Agent/Panel 选择路径 4/4、真实 SDK 分片与输出测量 3/3、前后台工具边界及面板 20/20。
+- 完整测试 23 个文件 202/202 通过，typecheck、build、diff 检查和 dist 无漂移均通过。
+- 本机额外执行两个生成 JS 入口的 `node --check`，结果通过。相对 main 改动的生产源码均在 400 行内，测试均在 600 行内。
+- 测试进程核查为空。main2 已执行 release，随后 `sandbox.py status` 回读 main2 空闲。
+
+### 最终候选的真实 SDK 测量
+
+以下数据来自最终专项命令中执行真实 SDK `Commands.start()` / `CommandHandle` 的 Node worker。Connect transport 输入受控，`gcAvailable=false`。32 MiB bulk payload 加 22 bytes stderr 尾部，总输入为 33,554,454 bytes、2,049 callbacks。32 MiB 和后续 1 MiB 事件测试按顺序运行，`maxRSS` 记录该 worker 的累计高水位。
+
+| 观察项 | 最终专项实测 |
+| --- | --- |
+| 最大常规输入帧 | 16,384 bytes |
+| 32 MiB 路径 SDK callback 前峰值 | 105,468 UTF-16 单元 |
+| callback 后 SDK 私有缓冲、SDK result、前台结果各自上限 | 100,000 UTF-16 单元 |
+| 单命令 Host 缓存峰值 | 24,000 UTF-16 单元、6 chunks |
+| Host 缓存饱和 | 128 项、3,072,000 UTF-16 单元 |
+| 四个慢 watcher 持有的快照 | 合计 96,000 UTF-16 单元，第五个订阅被拒 |
+| 32 MiB 路径采样峰值 heapUsed / RSS | 51,634,992 / 138,428,416 bytes |
+| 后续 1 MiB 单帧 SDK callback 前峰值 | 349,532 UTF-16 单元，callback 后回到 100,000 |
+| 后续 1 MiB 路径采样峰值 heapUsed / RSS | 35,743,216 / 130,654,208 bytes |
+| 此 worker 累计 maxRSS | 135,184 KiB |
+
+已计数前台文本窗口的逻辑上界仍为 40,960,000 UTF-16 单元。前台 SDK、Host 缓存及 watcher 的测量与后台 TaskOutput 上限回归分别执行。上述采样值描述本轮前台测量 worker，前后台缓存同时饱和时的联合 RSS 尚无实测值。真实服务最大协议帧、远端进程树与服务端 RSS 继续作为额外未测量边界记录，Issue 原四目标的判定沿用范围更正评论 #7885177188。
+
+### 四项目标交接
+
+1. 通过。保留第二轮真实 DSH 中英文分片、半行、stderr 结束前可见及退出码/截断证据，本轮 SDK 分字节 UTF-8、decoder flush 和前台四字段契约专项再次通过。
+2. 通过。保留第二轮真实 A/B 并行、独立停止 A、B 与沙箱继续可用、收起详情后命令自然完成的证据。本轮自动化确认前台调用与后台启动活动分别接入对应生命周期和 UI，命令级停止仍按 commandId 路由。
+3. 通过现有组合证据。r3 保留同沙箱重连后旧详情/Stop 消失及新选择命令成功的现场结果。本轮 Remote 专项覆盖非 owner 撤权、新旧读取与控制拒绝、句柄延迟就绪的 Stop 复核，以及 Agent/Panel 两个 connect 入口使旧 callback 与选择失效。
+4. 通过。真实 E2B 2.51 SDK/受控 transport 和插件 store 在最终分支版本再次满足保留量、订阅数、stderr 尾部、截断和输出结果上限，并记录本轮 heap/RSS。
+
+### r4 最小短消息与面板计划
+
+r3 的 `inconclusive` 历史及 Desktop 已释放记录保留。`v2ada14b1r4` 仍使用原四项目标和 30 分钟预算，原 FIFO 排位由调度维护。本轮交接后等待明确唤醒，届时使用最终已验证分支产物。
+
+| 原目标 | 沿用证据与短消息 | 本次主线同步后实际面板核对 |
+| --- | --- | --- |
+| 1 | 沿用第二轮真实输出与本轮 SDK 证据。短消息“运行一个短命令，分次输出中文半行、续行与 stderr 尾部，然后以 7 退出。” | 在结束前展开详情，确认流标签和半行，完成后看到退出码 7。 |
+| 2 | 沿用第二轮真实 A/B 独立停止及关闭详情证据。 | 核对前台活动只关联同 commandId 的详情/Stop，后台任务入口与沙箱选择控件共存，收起再展开详情可正常订阅。 |
+| 3 | 短消息“重新连接当前同一沙箱，再执行一个输出新选择标记的短命令。”撤权继续引用本轮真实 Host/Remote policy 测试。 | 通过 #12 选择入口复核 selection 更新，旧详情与 Stop 消失，新选择输出可见。 |
+| 4 | 沿用本节真实 SDK 2.51、32 MiB 与 1 MiB 实测数据以及 Host/cache/watcher 上限。 | 核对详情保留截断与缺片提示的呈现，逐目标引用既有定量证据。 |
+
+Draft PR 为 #26。等待项是主线同步后最小实际面板核对及 r4 正式结案，当前执行责任仍由原任务 `2ada14b1` 持有。
