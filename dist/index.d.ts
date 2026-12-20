@@ -7,8 +7,103 @@ import { WorkingDirectoryService } from "@deepseek-ai/dsh-working-directory";
 import { Agent } from "@deepseek-ai/dsh-agent";
 import { CommandExitError, Sandbox, SandboxNetworkInfo, SandboxState } from "e2b";
 import z from "@deepseek-ai/schemastery";
+type ObservationStatus = 'ready' | 'empty' | 'not-configured' | 'permission-denied' | 'unsupported' | 'failed';
+interface TimeRange {
+  readonly start: number;
+  readonly end: number;
+}
+interface MetricSample {
+  readonly timestamp: string;
+  readonly cpuPercent?: number;
+  readonly memoryPercent?: number;
+  readonly diskPercent?: number;
+  readonly cpuCount?: number;
+  readonly memoryUsedBytes?: number;
+  readonly memoryTotalBytes?: number;
+  readonly memoryCacheBytes?: number;
+  readonly diskUsedBytes?: number;
+  readonly diskTotalBytes?: number;
+}
+interface MetricsResult {
+  readonly kind: 'metrics';
+  readonly status: ObservationStatus;
+  readonly source: string;
+  readonly sandboxId: string;
+  readonly queriedAt: string;
+  readonly range: TimeRange;
+  readonly periodSeconds?: number;
+  readonly allocation?: {
+    readonly cpuCount?: number;
+    readonly memoryMB?: number;
+  };
+  readonly allocationUnavailable?: boolean;
+  readonly missingFields?: readonly string[];
+  readonly samples: readonly MetricSample[];
+  readonly message?: string;
+  readonly requiredCapability?: string;
+}
+interface SandboxLog {
+  readonly timestamp: string;
+  readonly level: string;
+  readonly message: string;
+}
+interface LogsResult {
+  readonly kind: 'logs';
+  readonly status: ObservationStatus;
+  readonly source: string;
+  readonly sandboxId: string;
+  readonly queriedAt: string;
+  readonly range: TimeRange;
+  readonly keyword: string;
+  readonly logs: readonly SandboxLog[];
+  readonly truncated: boolean;
+  readonly message?: string;
+  readonly requiredCapability?: string;
+}
+interface UsageResult {
+  readonly kind: 'usage';
+  readonly status: ObservationStatus;
+  readonly source: string;
+  readonly queriedAt: string;
+  readonly range: TimeRange;
+  readonly aggregateScope?: string;
+  readonly measurements?: readonly UsageMeasurement[];
+  readonly missingUsageNames?: readonly string[];
+  readonly message: string;
+  readonly requiredCapability?: string;
+}
+type UsageDimension = 'teamID' | 'templateID' | 'snapshotID' | 'sandboxPlan';
+interface UsageBucket {
+  readonly start: string;
+  readonly end: string;
+  readonly total: number;
+}
+interface UsageMeasurement {
+  readonly dimension: UsageDimension;
+  readonly dimensionValue: string;
+  readonly usageName: string;
+  readonly unit: string;
+  readonly total?: number;
+  readonly buckets: readonly UsageBucket[];
+}
+type ObservationResult = MetricsResult | LogsResult | UsageResult;
+interface ObservationRequest {
+  readonly kind: 'metrics' | 'logs' | 'usage';
+  readonly range: TimeRange;
+  readonly keyword: string;
+}
+interface ObservationSettings {
+  readonly monitoringTeamId?: string;
+  readonly slsProject?: string;
+  readonly slsLogstore?: string;
+  readonly slsSandboxIdField?: string;
+}
 /** Persistent E2B settings resolved by DSH. */
 interface Config {
+  monitoringTeamId?: Volatile<string>;
+  slsProject?: Volatile<string>;
+  slsLogstore?: Volatile<string>;
+  slsSandboxIdField?: Volatile<string>;
   /** Select one complete profile, including its credential reference. */
   provider: Volatile<string>;
   customApiUrl: Volatile<string>;
@@ -46,7 +141,7 @@ interface Config {
   apiKeyRef: Volatile<string | undefined>;
 }
 /** Plain JSON input accepted by the Loader before volatile references are made. */
-interface ConfigInput {
+interface ConfigInput extends ObservationSettings {
   provider?: string;
   customApiUrl?: string;
   customDomain?: string;
@@ -80,7 +175,7 @@ interface ConfigInput {
 /** DSH schema, with fields that can be edited in the settings page. */
 declare const Config: z<ConfigInput, Config>;
 /** Fully resolved non-secret configuration used by Host operations. */
-interface ResolvedConfig {
+interface ResolvedConfig extends ObservationSettings {
   readonly provider?: 'aliyun' | 'custom';
   /** Selected API base URL. */
   readonly apiUrl: string;
@@ -187,6 +282,7 @@ declare class PanelState {
 type PanelAction = 'pause' | 'resume' | 'renew' | 'destroy';
 type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 'offline';
 interface PanelRemote {
+  observe(sessionId: string, sandboxId: string, selectionId: string, request: ObservationRequest, signal: AbortSignal): Promise<RemoteResult<ObservationResult>>;
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
   list(sessionId: string, filter: SandboxListFilter, signal: AbortSignal): Promise<RemoteResult<SandboxListPage>>;
@@ -422,6 +518,7 @@ declare class SandboxRuntime extends Service {
   private readonly provisioning;
   private readonly networkPolicy;
   private disposed;
+  private observationRevision;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private revalidate;
   private assertActive;
@@ -445,6 +542,7 @@ declare class SandboxRuntime extends Service {
   /** Recheck the public state after requests that can wake a paused selection. */
   withSelected<T>(agent: Agent, signal: AbortSignal, request: (sandbox: Sandbox) => Promise<T>): Promise<T>;
   getInfo(sandboxId: string, signal: AbortSignal, expectedConnection?: string, allowDuringLifecycle?: boolean): Promise<SandboxView>;
+  observe(sessionId: string, sandboxId: string, selectionId: string, request: ObservationRequest, signal: AbortSignal, allowed: () => boolean, managementAllowed?: boolean): Promise<ObservationResult>;
   pause(agent: Agent, signal: AbortSignal): Promise<boolean>;
   resume(agent: Agent, signal: AbortSignal): Promise<SandboxView>;
   renew(agent: Agent, timeoutMs: number, signal: AbortSignal): Promise<SandboxView>;

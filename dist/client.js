@@ -29,6 +29,12 @@ function E2bSettingsCard(props) {
 	const editKey = (0, react.useCallback)((value) => {
 		props.edit("apiKey", value);
 	}, [props.edit]);
+	const editManagementAccessKeyId = (0, react.useCallback)((value) => {
+		props.editManagement("accessKeyId", value);
+	}, [props.editManagement]);
+	const editManagementAccessKeySecret = (0, react.useCallback)((value) => {
+		props.editManagement("accessKeySecret", value);
+	}, [props.editManagement]);
 	const custom = state.provider === "custom";
 	const disabled = !state.writable || state.saving;
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsForm, {
@@ -269,14 +275,191 @@ function E2bSettingsCard(props) {
 						disabled: disabled || !state.canClear,
 						onClick: props.clearKey,
 						children: props.t("clearKey")
-					}) : null
+					}) : null,
+					!custom && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("fieldset", {
+						style: {
+							display: "grid",
+							gap: 10,
+							minWidth: 0
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("legend", { children: props.t("managementCredentialTitle") }),
+							[
+								"monitoringTeamId",
+								"slsProject",
+								"slsLogstore"
+							].map((field) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+								style: {
+									display: "grid",
+									gap: 4
+								},
+								children: [props.t(field), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+									value: state.observation[field].text,
+									disabled,
+									onChange: (event) => props.editObservation(field, event.currentTarget.value)
+								})]
+							}, field)),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [props.t("slsSandboxIdField"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+								value: state.observation.slsSandboxIdField.text,
+								disabled,
+								onChange: (event) => props.editObservation("slsSandboxIdField", event.currentTarget.value),
+								children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									value: "",
+									children: props.t("apiKeyUnset")
+								}), [
+									"sandboxID",
+									"sandboxId",
+									"sandbox_id"
+								].map((key) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", { children: key }, key))]
+							})] }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: props.t("slsHint") }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsSecretField, {
+								id: "e2b-management-access-key-id",
+								label: props.t("managementAccessKeyId"),
+								hint: props.t("managementCredentialHint"),
+								text: state.managementAccessKeyId,
+								disabled: disabled || !state.managementAccessKeyIdWritable,
+								configured: state.managementAccessKeyIdConfigured,
+								stateLabel: props.t(state.managementAccessKeyIdConfigured ? "apiKeySet" : "apiKeyUnset"),
+								onEdit: editManagementAccessKeyId
+							}),
+							state.managementAccessKeyIdConfigured && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								variant: "outline",
+								size: "sm",
+								disabled: disabled || !state.managementAccessKeyIdWritable,
+								onClick: () => props.clearManagement("accessKeyId"),
+								children: props.t("clearManagementCredential")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SettingsSecretField, {
+								id: "e2b-management-access-key-secret",
+								label: props.t("managementAccessKeySecret"),
+								hint: props.t("managementCredentialHint"),
+								text: state.managementAccessKeySecret,
+								disabled: disabled || !state.managementAccessKeySecretWritable,
+								configured: state.managementAccessKeySecretConfigured,
+								stateLabel: props.t(state.managementAccessKeySecretConfigured ? "apiKeySet" : "apiKeyUnset"),
+								onEdit: editManagementAccessKeySecret
+							}),
+							state.managementAccessKeySecretConfigured && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								variant: "outline",
+								size: "sm",
+								disabled: disabled || !state.managementAccessKeySecretWritable,
+								onClick: () => props.clearManagement("accessKeySecret"),
+								children: props.t("clearManagementCredential")
+							})
+						]
+					})
 				]
 			}, state.provider)
 		]
 	});
 }
+// src/client/observability-copy.ts
+/** Observability copy stays independent of the shared settings and panel entry points. */
+const observationEn = {
+	"obs.title": "More · monitoring, history and usage",
+	"obs.metrics": "Monitoring",
+	"obs.logs": "Historical logs",
+	"obs.usage": "Usage",
+	"obs.range": "Interval [start, end)",
+	"obs.last30m": "Last 30 minutes",
+	"obs.last6h": "Last 6 hours",
+	"obs.last24h": "Last 24 hours",
+	"obs.custom": "Custom UTC interval",
+	"obs.start": "Start (UTC)",
+	"obs.end": "End (UTC)",
+	"obs.invalidRange": "Choose a valid interval. Usage is limited to 7 days.",
+	"obs.usageRange": "Usage requires completed UTC hours. Recent totals may be delayed.",
+	"obs.query": "Query",
+	"obs.keyword": "Keyword",
+	"obs.anyKeyword": "Any",
+	"obs.loading": "Querying…",
+	"obs.source": "Source",
+	"obs.queriedAt": "Queried at",
+	"obs.scope": "Scope",
+	"obs.allocation": "Allocated · Sandbox metadata",
+	"obs.current": "Latest sample",
+	"obs.cpuChart": "Last 12 samples",
+	"obs.period": "Average interval (s)",
+	"obs.missingTotals": "Totals unavailable",
+	"obs.memory": "Memory",
+	"obs.disk": "Disk",
+	"obs.required": "Required capability",
+	"obs.ready": "Available",
+	"obs.empty": "No matching data",
+	"obs.not-configured": "Not configured",
+	"obs.permission-denied": "Permission denied",
+	"obs.unsupported": "Unsupported / unverified",
+	"obs.failed": "Query failed",
+	"obs.truncated": "Results may be incomplete. Narrow the interval or keyword.",
+	"obs.remoteFailed": "Unable to query. Check session access and connection.",
+	"obs.aggregateDisclaimer": "Aggregated usage does not represent an individual sandbox bill.",
+	"obs.allocationUnavailable": "Allocation metadata is incomplete",
+	"obs.usageChart": "Aggregate totals",
+	"obs.missing": "Missing fields in latest sample",
+	"obs.noSample": "No sample available",
+	"obs.noQuery": "Choose an interval and query this source.",
+	"obs.columns": "Dimension / usage / total / unit"
+};
+const observationZh = {
+	"obs.title": "更多 · 监控、历史日志与用量",
+	"obs.metrics": "资源监控",
+	"obs.logs": "历史日志",
+	"obs.usage": "用量",
+	"obs.range": "查询区间 [开始, 结束)",
+	"obs.last30m": "最近 30 分钟",
+	"obs.last6h": "最近 6 小时",
+	"obs.last24h": "最近 24 小时",
+	"obs.custom": "自定义 UTC 区间",
+	"obs.start": "开始（UTC）",
+	"obs.end": "结束（UTC）",
+	"obs.invalidRange": "请选择有效的查询区间。用量区间最多 7 天。",
+	"obs.usageRange": "用量仅查询已结束的 UTC 整点小时，最近累计值可能延迟。",
+	"obs.query": "查询",
+	"obs.keyword": "关键词",
+	"obs.anyKeyword": "不限",
+	"obs.loading": "正在查询…",
+	"obs.source": "数据来源",
+	"obs.queriedAt": "查询时间",
+	"obs.scope": "范围",
+	"obs.allocation": "分配规格 · Sandbox 元数据",
+	"obs.current": "最新样本",
+	"obs.cpuChart": "最近 12 个采样点",
+	"obs.period": "平均周期（秒）",
+	"obs.missingTotals": "缺少累计值",
+	"obs.memory": "内存",
+	"obs.disk": "磁盘",
+	"obs.required": "所需能力",
+	"obs.ready": "可用",
+	"obs.empty": "无匹配数据",
+	"obs.not-configured": "未配置",
+	"obs.permission-denied": "权限不足",
+	"obs.unsupported": "不支持或尚未验证",
+	"obs.failed": "查询失败",
+	"obs.truncated": "结果可能不完整，请缩小时间范围或调整关键词。",
+	"obs.remoteFailed": "无法查询，请检查会话访问权限和连接状态。",
+	"obs.aggregateDisclaimer": "聚合用量不代表任何单个沙箱的精确账单。",
+	"obs.allocationUnavailable": "分配规格元数据不完整",
+	"obs.usageChart": "聚合累计用量",
+	"obs.missing": "最新样本缺少字段",
+	"obs.noSample": "暂无可用采样",
+	"obs.noQuery": "选择时间区间后查询此数据源。",
+	"obs.columns": "维度 / 用量项 / 累计值 / 单位"
+};
 // src/client/locales.ts
+/** English and Chinese E2B settings copy. */
 const en = {
+	...observationEn,
+	managementCredentialTitle: "Alibaba Cloud monitoring and usage",
+	managementCredentialHint: "Optional RAM credentials for read-only monitoring, SLS and Team usage. Stored separately in DSH credentials.",
+	managementAccessKeyId: "AccessKey ID",
+	managementAccessKeySecret: "AccessKey Secret",
+	clearManagementCredential: "Clear credential",
+	monitoringTeamId: "Team ID for monitoring and usage",
+	slsProject: "SLS project",
+	slsLogstore: "SLS logstore",
+	slsSandboxIdField: "Trusted SLS sandbox ID index",
+	slsHint: "Choose the ID field populated by your collector. Keyword searches also require a message index.",
 	"panel.background": "Manage background tasks",
 	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
 	title: "E2B Sandbox",
@@ -401,6 +584,17 @@ const en = {
 	invalidTimeout: "Enter a positive integer of at least 1000."
 };
 const zh = {
+	...observationZh,
+	managementCredentialTitle: "阿里云监控与用量",
+	managementCredentialHint: "按需配置监控、SLS 与 Team 用量的只读 RAM 凭据，由 DSH 独立保存。",
+	managementAccessKeyId: "AccessKey ID",
+	managementAccessKeySecret: "AccessKey Secret",
+	clearManagementCredential: "清除凭据",
+	monitoringTeamId: "监控与用量 Team ID",
+	slsProject: "SLS Project",
+	slsLogstore: "SLS Logstore",
+	slsSandboxIdField: "可信沙箱 ID 索引",
+	slsHint: "选取由采集器写入的精确沙箱 ID 字段。关键词搜索还需 message 索引。",
 	"panel.background": "管理后台任务",
 	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
 	title: "E2B 沙箱",
@@ -553,6 +747,14 @@ function credentialRefs(provider, settings) {
 		legacyApiKeyRef: legacy[provider]
 	};
 }
+// src/observability/refs.ts
+const aliyunManagementRefs = {
+	accessKeyId: "ali_e2b_management_access_key_id",
+	accessKeySecret: "ali_e2b_management_access_key_secret"
+};
+function isManagementRef(ref) {
+	return Object.values(aliyunManagementRefs).some((name) => name === ref);
+}
 // src/client/settings-controller.ts
 const providers = ["aliyun", "custom"];
 const fields = {
@@ -589,6 +791,16 @@ const fields = {
 		apiKey: "customApiKey"
 	}
 };
+const managementFields = {
+	accessKeyId: "aliyunManagementAccessKeyId",
+	accessKeySecret: "aliyunManagementAccessKeySecret"
+};
+const observationFields = [
+	"monitoringTeamId",
+	"slsProject",
+	"slsLogstore",
+	"slsSandboxIdField"
+];
 const validRef = (text) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(text);
 function validUrl(text) {
 	try {
@@ -701,7 +913,11 @@ var E2bSettingsController = class {
 				return scope.mutate(ops, pin && revision === pin.before ? pin.after : revision);
 			}
 		};
-		this.form = new _deepseek_ai_dsh_client_ui_primitives_client.SettingsFormModel(formScope, [(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)("provider"), ...providers.flatMap(profileSpecs)], providers.map((provider) => ({
+		this.form = new _deepseek_ai_dsh_client_ui_primitives_client.SettingsFormModel(formScope, [
+			(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)("provider"),
+			...providers.flatMap(profileSpecs),
+			...observationFields.map((name) => (0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(name))
+		], [...providers.map((provider) => ({
 			field: fields[provider].apiKey,
 			write: async (secret) => {
 				const ref = this.secretRefs.get(provider);
@@ -710,7 +926,16 @@ var E2bSettingsController = class {
 				if (response.ok) await this.refresh();
 				return response.ok;
 			}
-		})));
+		})), ...["accessKeyId", "accessKeySecret"].map((field) => ({
+			field: managementFields[field],
+			write: async (secret) => {
+				const ref = aliyunManagementRefs[field];
+				if (this.secretRefs.get(managementFields[field]) !== ref || !this.credentials[ref]?.writable) return false;
+				const response = await ctx.remote.credentials.set(ref, secret);
+				if (response.ok) await this.refresh();
+				return response.ok;
+			}
+		}))]);
 		this.store = this.form.bind(() => this.project());
 		this.unsubscribe = scope.subscribe(() => {
 			this.refresh();
@@ -753,6 +978,16 @@ var E2bSettingsController = class {
 			},
 			clearKey: () => {
 				this.clearKey();
+			},
+			editObservation: (field, text) => actions.edit(field, text),
+			editManagement: (field, text) => {
+				const configField = managementFields[field];
+				this.failed = false;
+				this.secretRefs.set(configField, aliyunManagementRefs[field]);
+				actions.edit(configField, text);
+			},
+			clearManagement: (field) => {
+				this.clearManagement(field);
 			}
 		};
 	}
@@ -766,7 +1001,7 @@ var E2bSettingsController = class {
 	}
 	candidates() {
 		const settings = this.scope.getSnapshot().value ?? {};
-		return providers.flatMap((provider) => Object.values(credentialRefs(provider, settings))).filter(validRef);
+		return [...providers.flatMap((provider) => Object.values(credentialRefs(provider, settings))), ...Object.values(aliyunManagementRefs)].filter(validRef);
 	}
 	ref(provider) {
 		const { apiKeyRef, legacyApiKeyRef } = credentialRefs(provider, this.scope.getSnapshot().value ?? {});
@@ -777,7 +1012,7 @@ var E2bSettingsController = class {
 	* reappear after clearing the new one, even after a Host restart. */
 	async pinReference(provider, ref) {
 		const { value, writable, revision } = this.scope.getSnapshot();
-		if (!value || !writable || this.disposed || ref !== this.ref(provider)) return false;
+		if (isManagementRef(ref) || !value || !writable || this.disposed || ref !== this.ref(provider)) return false;
 		if (ref === this.ref(provider === "aliyun" ? "custom" : "aliyun")) return false;
 		const field = refFields[provider];
 		if (value[field] !== void 0) return value[field] === ref;
@@ -839,13 +1074,37 @@ var E2bSettingsController = class {
 			this.store.set(this.project());
 		}
 	}
+	async clearManagement(field) {
+		const ref = aliyunManagementRefs[field];
+		const info = this.credentials[ref];
+		if (this.provider() !== "aliyun" || !this.form.shell().writable || this.form.shell().saving || !info?.configured || !info.writable || this.clearing) return;
+		this.clearing = true;
+		this.failed = false;
+		this.store.set(this.project());
+		try {
+			if (!(await this.ctx.remote.credentials.unset(ref)).ok) {
+				this.failed = true;
+				return;
+			}
+			this.form.actions().edit(managementFields[field], "");
+			this.secretRefs.delete(managementFields[field]);
+			await this.refresh();
+		} catch {
+			this.failed = true;
+		} finally {
+			this.clearing = false;
+			this.store.set(this.project());
+		}
+	}
 	project() {
 		const shell = this.form.shell();
 		const provider = this.provider();
 		const names = fields[provider];
 		const ref = this.ref(provider);
 		const credential = this.credentials[ref];
-		const duplicateRef = ref === this.ref(provider === "custom" ? "aliyun" : "custom");
+		const managementId = this.credentials[aliyunManagementRefs.accessKeyId];
+		const managementSecret = this.credentials[aliyunManagementRefs.accessKeySecret];
+		const duplicateRef = isManagementRef(ref) || ref === this.ref(provider === "custom" ? "aliyun" : "custom");
 		const other = fields[provider === "custom" ? "aliyun" : "custom"];
 		const aliyunDomain = this.form.field("domain").text.trim().toLowerCase();
 		const aliyunUrl = this.form.field("apiUrl").text.trim().toLowerCase().replace(/\/$/u, "");
@@ -858,6 +1117,11 @@ var E2bSettingsController = class {
 			const key = this.form.field(fields[profile].apiKey).text;
 			return key !== "" && (!key.trim() || this.secretRefs.get(profile) !== this.ref(profile) || !this.credentials[this.ref(profile)]?.writable);
 		});
+		const invalidManagementSecret = ["accessKeyId", "accessKeySecret"].some((field) => {
+			const formField = managementFields[field];
+			const ref = aliyunManagementRefs[field];
+			return this.form.field(formField).text !== "" && (this.secretRefs.get(formField) !== ref || !this.credentials[ref]?.writable);
+		});
 		const timeoutAction = this.form.field(names.timeoutAction);
 		const autoResume = this.form.field(names.autoResume);
 		const invalidLifecyclePolicy = (timeoutAction.text || "kill") === "kill" && autoResume.text === "true";
@@ -866,7 +1130,7 @@ var E2bSettingsController = class {
 			provider,
 			invalidOther,
 			invalidLifecyclePolicy,
-			invalid: shell.invalid || duplicateRef || invalidSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy,
+			invalid: shell.invalid || duplicateRef || invalidSecret || invalidManagementSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy,
 			failed: shell.failed || this.failed,
 			saving: shell.saving || this.clearing,
 			apiUrl: {
@@ -891,10 +1155,74 @@ var E2bSettingsController = class {
 			apiKey: this.form.field(names.apiKey).text,
 			credentialConfigured: credential?.configured ?? false,
 			credentialWritable: !duplicateRef && (credential?.writable ?? false),
-			canClear: shell.writable && !duplicateRef && !!credential?.writable && !!credential.configured
+			canClear: shell.writable && !duplicateRef && !!credential?.writable && !!credential.configured,
+			observation: {
+				monitoringTeamId: this.form.field("monitoringTeamId"),
+				slsProject: this.form.field("slsProject"),
+				slsLogstore: this.form.field("slsLogstore"),
+				slsSandboxIdField: this.form.field("slsSandboxIdField")
+			},
+			managementAccessKeyId: this.form.field(managementFields.accessKeyId).text,
+			managementAccessKeySecret: this.form.field(managementFields.accessKeySecret).text,
+			managementAccessKeyIdConfigured: managementId?.configured ?? false,
+			managementAccessKeySecretConfigured: managementSecret?.configured ?? false,
+			managementAccessKeyIdWritable: managementId?.writable ?? false,
+			managementAccessKeySecretWritable: managementSecret?.writable ?? false
 		};
 	}
 };
+// src/observability/wire.ts
+function validRange(range) {
+	return Number.isSafeInteger(range?.start) && Number.isSafeInteger(range.end) && range.start >= 0 && range.end > range.start && range.end <= 864e13;
+}
+function observationRequest(value) {
+	const input = value;
+	if (!input || ![
+		"metrics",
+		"logs",
+		"usage"
+	].includes(input.kind) || !validRange(input.range) || input.range.end > Date.now() + 6e4 || typeof input.keyword !== "string" || input.keyword.length > 256 || input.kind !== "logs" && input.keyword || Object.keys(input).some((key) => ![
+		"kind",
+		"range",
+		"keyword"
+	].includes(key))) throw new TypeError("Invalid E2B observability query");
+	const { start, end } = input.range;
+	if (input.kind === "usage" && (start % 36e5 || end % 36e5 || end > Date.now() || end - start > 6048e5)) throw new TypeError("Invalid usage interval");
+	return {
+		kind: input.kind,
+		range: {
+			start,
+			end
+		},
+		keyword: input.keyword
+	};
+}
+function numeric(value) {
+	return value === void 0 || typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+function strings(value) {
+	return value === void 0 || Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+function observationResult(value) {
+	const result = value;
+	if (!result || ![
+		"ready",
+		"empty",
+		"not-configured",
+		"permission-denied",
+		"unsupported",
+		"failed"
+	].includes(result.status) || typeof result.source !== "string" || !validRange(result.range) || typeof result.queriedAt !== "string" || !Number.isFinite(Date.parse(result.queriedAt)) || result.message !== void 0 && typeof result.message !== "string" || result.requiredCapability !== void 0 && typeof result.requiredCapability !== "string") throw new TypeError("Invalid E2B observability response");
+	if (result.kind === "usage") {
+		if ("sandboxId" in result || !strings(result.missingUsageNames) || result.aggregateScope !== void 0 && typeof result.aggregateScope !== "string" || result.measurements !== void 0 && (!Array.isArray(result.measurements) || !result.measurements.every((item) => item?.dimension === "teamID" && result.aggregateScope === "Team " + item.dimensionValue && typeof item.usageName === "string" && typeof item.unit === "string" && numeric(item.total)))) throw new TypeError("Invalid usage response");
+		return result;
+	}
+	if (typeof result.sandboxId !== "string" || !result.sandboxId) throw new TypeError("Missing sandbox ID");
+	const inRange = (time) => typeof time === "string" && Date.parse(time) >= result.range.start && Date.parse(time) < result.range.end;
+	if (result.kind === "logs" && typeof result.keyword === "string" && typeof result.truncated === "boolean" && Array.isArray(result.logs) && result.logs.every((item) => inRange(item?.timestamp) && typeof item.level === "string" && typeof item.message === "string")) return result;
+	if (result.kind === "metrics" && numeric(result.allocation?.cpuCount) && numeric(result.allocation?.memoryMB) && numeric(result.periodSeconds) && strings(result.missingFields) && Array.isArray(result.samples) && result.samples.every((item) => inRange(item?.timestamp) && Object.entries(item).every(([key, field]) => key === "timestamp" || numeric(field)))) return result;
+	throw new TypeError("Invalid sandbox observation");
+}
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
 function identifier$1(value) {
@@ -1042,6 +1370,26 @@ const panelDescriptors = [
 			typeSymbol: "SandboxView",
 			create: () => ({ parse: sandboxView }),
 			decode: sandboxView
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/observe",
+		service: panelService,
+		namespace: panelService,
+		method: "observe",
+		invocation: { kind: "direct" },
+		parameters: [
+			parameter$1("sessionId", "SessionId"),
+			parameter$1("sandboxId", "string"),
+			parameter$1("selectionId", "string"),
+			parameter$1("request", "ObservationRequest", observationRequest)
+		],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "ObservationResult",
+			create: () => ({ parse: observationResult }),
+			decode: observationResult
 		}
 	}
 ];
@@ -1781,7 +2129,7 @@ function TaskBrowser({ sessionId, sandboxId, selectionId, endAt, remote, renderO
 function TaskMenu(props) {
 	const [view, setView] = (0, react.useState)("closed");
 	const chinese = props.locale === "zh";
-	if (view === "tasks") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackgroundTasks, {
+	if (view === "tasks" && props.tasksEnabled !== false) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(BackgroundTasks, {
 		...props,
 		onClose: () => setView("closed"),
 		renderOutput: (taskRef) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskOutput, {
@@ -1795,17 +2143,21 @@ function TaskMenu(props) {
 			flexWrap: "wrap",
 			gap: 6
 		},
-		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-			variant: "outline",
-			size: "sm",
-			onClick: () => setView(view === "closed" ? "more" : "closed"),
-			children: chinese ? "更多 ⋯" : "More ⋯"
-		}), view === "more" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-			variant: "outline",
-			size: "sm",
-			onClick: () => setView("tasks"),
-			children: chinese ? "后台任务" : "Background tasks"
-		})]
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				variant: "outline",
+				size: "sm",
+				onClick: () => setView(view === "closed" ? "more" : "closed"),
+				children: chinese ? "更多 ⋯" : "More ⋯"
+			}),
+			view === "more" && props.tasksEnabled !== false && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				variant: "outline",
+				size: "sm",
+				onClick: () => setView("tasks"),
+				children: chinese ? "后台任务" : "Background tasks"
+			}),
+			view === "more" && props.children
+		]
 	});
 }
 /** Resubscribe to bounded snapshots after the stream deadline. Closing the panel only aborts that stream. */
@@ -2061,6 +2413,434 @@ function SandboxSelector({ sessionId, list, connect, create, t }) {
 		]
 	});
 }
+// src/client/observability-result.tsx
+const mono = {
+	margin: 0,
+	overflowX: "auto",
+	fontFamily: "var(--dsw-font-mono)"
+};
+function ObservationResultView({ result, t }) {
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			display: "grid",
+			gap: 8,
+			minWidth: 0,
+			font: "var(--dsw-font-xs-13)"
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("dl", {
+				style: {
+					display: "grid",
+					gridTemplateColumns: "auto minmax(0,1fr)",
+					gap: "3px 10px",
+					margin: 0
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("obs.source") }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+						style: { margin: 0 },
+						children: result.source
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("obs.queriedAt") }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+						style: { margin: 0 },
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("time", {
+							dateTime: result.queriedAt,
+							children: formatUtc(result.queriedAt)
+						})
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("obs.scope") }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+						style: { margin: 0 },
+						children: /* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: result.kind === "usage" ? result.aggregateScope ?? "—" : result.sandboxId })
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: t("obs.range") }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("dd", {
+						style: { margin: 0 },
+						children: [
+							formatUtc(result.range.start),
+							" – ",
+							formatUtc(result.range.end)
+						]
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				role: result.status === "ready" || result.status === "empty" ? "status" : "alert",
+				children: [
+					statusText(result.status, t),
+					" ",
+					result.message
+				]
+			}),
+			result.kind === "metrics" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(MetricsView, {
+				result,
+				t
+			}),
+			result.kind === "logs" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(LogsView, {
+				result,
+				t
+			}),
+			result.kind === "usage" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+					role: "note",
+					children: t("obs.aggregateDisclaimer")
+				}),
+				!!result.missingUsageNames?.length && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", {
+					role: "status",
+					children: [
+						t("obs.missingTotals"),
+						"　",
+						result.missingUsageNames.join(", ")
+					]
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+					"aria-label": t("obs.usageChart"),
+					style: mono,
+					children: t("obs.usageChart") + "\n" + t("obs.columns") + "\n" + (result.measurements?.map((item) => item.dimension + "=" + item.dimensionValue + "  " + item.usageName + "  " + (item.total ?? "—") + " " + item.unit).join("\n") || "—")
+				})
+			] }),
+			result.requiredCapability && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("p", { children: [
+				t("obs.required"),
+				"　",
+				result.requiredCapability
+			] })
+		]
+	});
+}
+function MetricsView({ result, t }) {
+	const latest = result.samples.at(-1);
+	const native = result.periodSeconds !== void 0;
+	const memory = (sample) => native ? percent(sample?.memoryPercent) : metricBytes(sample?.memoryUsedBytes, sample?.memoryTotalBytes);
+	const disk = (sample) => native ? percent(sample?.diskPercent) : metricBytes(sample?.diskUsedBytes, sample?.diskTotalBytes);
+	const graph = result.samples.slice(-12).map((sample) => [
+		formatUtc(sample.timestamp),
+		percent(sample.cpuPercent).padStart(7),
+		memory(sample),
+		disk(sample)
+	].join(" │ ")).join("\n");
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			display: "grid",
+			gap: 6
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t("obs.allocation"),
+				"　",
+				result.allocation?.cpuCount ?? "—",
+				" vCPU　",
+				result.allocation?.memoryMB === void 0 ? "—" : result.allocation.memoryMB.toLocaleString() + " MiB",
+				result.allocationUnavailable ? " · " + t("obs.allocationUnavailable") : ""
+			] }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t("obs.current"),
+				"　",
+				latest ? formatUtc(latest.timestamp) : t("obs.noSample")
+			] }),
+			native && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t("obs.period"),
+				"　",
+				result.periodSeconds
+			] }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				"CPU ",
+				percent(latest?.cpuPercent),
+				"　",
+				t("obs.memory"),
+				" ",
+				memory(latest),
+				"　",
+				t("obs.disk"),
+				" ",
+				disk(latest)
+			] }),
+			!!result.missingFields?.length && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				role: "status",
+				children: [
+					t("obs.missing"),
+					"　",
+					result.missingFields.join(", ")
+				]
+			}),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+				"aria-label": t("obs.cpuChart"),
+				style: mono,
+				children: [
+					t("obs.cpuChart"),
+					"CPU",
+					t("obs.memory"),
+					t("obs.disk")
+				].join(" │ ") + "\n" + (graph || "—")
+			})
+		]
+	});
+}
+function LogsView({ result, t }) {
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			display: "grid",
+			gap: 4
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				t("obs.keyword"),
+				"　",
+				result.keyword || t("obs.anyKeyword")
+			] }),
+			result.truncated && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				role: "status",
+				children: t("obs.truncated")
+			}),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+				"aria-label": t("obs.logs"),
+				style: {
+					...mono,
+					maxHeight: 260,
+					whiteSpace: "pre-wrap"
+				},
+				children: result.logs.length > 0 ? result.logs.map((log) => formatUtc(log.timestamp) + " │ " + log.level.padEnd(7) + " " + log.message).join("\n") : formatUtc(result.queriedAt) + " │ " + statusText(result.status, t)
+			})
+		]
+	});
+}
+function metricBytes(value, total) {
+	return (value === void 0 ? "—" : formatBytes(value)) + " / " + (total === void 0 ? "—" : formatBytes(total));
+}
+function formatBytes(value) {
+	return (value / 1024 ** 3).toFixed(2) + " GiB";
+}
+function percent(value) {
+	return value === void 0 ? "—" : value.toFixed(1) + "%";
+}
+function formatUtc(value) {
+	const date = new Date(value);
+	return Number.isFinite(date.getTime()) ? date.toISOString().replace("T", " ").replace("Z", " UTC") : "—";
+}
+function statusText(status, t) {
+	return t("obs." + status);
+}
+// src/client/observability-range.ts
+function observationRange(kind, duration, start, end, now) {
+	const endTime = duration === -1 ? Date.parse(end.endsWith("Z") ? end : end + "Z") : kind === "usage" ? Math.floor(now / 36e5) * 36e5 : Math.floor(now / 1e3) * 1e3;
+	const startTime = duration === -1 ? Date.parse(start.endsWith("Z") ? start : start + "Z") : endTime - duration;
+	if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || startTime < 0 || startTime >= endTime || endTime > now) return void 0;
+	if (kind === "usage" && (endTime - startTime > 6048e5 || startTime % 36e5 || endTime % 36e5 || endTime > Math.floor(now / 36e5) * 36e5)) return void 0;
+	return {
+		start: startTime,
+		end: endTime
+	};
+}
+// src/client/observability-panel.tsx
+function ObservabilityPanel({ sessionId, sandboxId, selectionId, observe, t }) {
+	const [tab, setTab] = (0, react.useState)("metrics");
+	const [rangeMs, setRangeMs] = (0, react.useState)(18e5);
+	const [start, setStart] = (0, react.useState)("");
+	const [end, setEnd] = (0, react.useState)("");
+	const [keyword, setKeyword] = (0, react.useState)("");
+	const [result, setResult] = (0, react.useState)();
+	const [resultScope, setResultScope] = (0, react.useState)("");
+	const scope = JSON.stringify([
+		sessionId,
+		sandboxId,
+		selectionId
+	]);
+	const [pending, setPending] = (0, react.useState)(false);
+	const [failed, setFailed] = (0, react.useState)(false);
+	const [invalid, setInvalid] = (0, react.useState)(false);
+	const request = (0, react.useRef)(void 0);
+	function clear() {
+		request.current?.abort();
+		request.current = void 0;
+		setPending(false);
+		setFailed(false);
+		setInvalid(false);
+		setResult(void 0);
+	}
+	(0, react.useEffect)(() => {
+		clear();
+		return () => {
+			request.current?.abort();
+			request.current = void 0;
+		};
+	}, [
+		sessionId,
+		sandboxId,
+		selectionId
+	]);
+	async function query() {
+		clear();
+		const range = observationRange(tab, rangeMs, start, end, Date.now());
+		if (!range) {
+			setInvalid(true);
+			return;
+		}
+		const controller = new AbortController();
+		request.current = controller;
+		setPending(true);
+		try {
+			const response = await observe(sessionId, sandboxId, selectionId, {
+				kind: tab,
+				range,
+				keyword: tab === "logs" ? keyword.trim() : ""
+			}, AbortSignal.any([controller.signal, AbortSignal.timeout(3e4)]));
+			if (request.current !== controller || controller.signal.aborted) return;
+			if (!response.ok || response.value.kind !== tab || response.value.kind !== "usage" && response.value.sandboxId !== sandboxId) setFailed(true);
+			else {
+				setResult(response.value);
+				setResultScope(scope);
+			}
+		} catch {
+			if (request.current === controller && !controller.signal.aborted) setFailed(true);
+		} finally {
+			if (request.current === controller) {
+				request.current = void 0;
+				setPending(false);
+			}
+		}
+	}
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		style: {
+			display: "grid",
+			minWidth: 0,
+			width: "100%",
+			gap: 10,
+			padding: "8px 0 4px"
+		},
+		"aria-label": t("obs.title"),
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "tablist",
+				"aria-label": t("obs.title"),
+				style: {
+					display: "flex",
+					gap: 6,
+					flexWrap: "wrap"
+				},
+				children: [
+					"metrics",
+					"logs",
+					"usage"
+				].map((kind) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					variant: "outline",
+					role: "tab",
+					"aria-selected": tab === kind,
+					onClick: () => {
+						clear();
+						setTab(kind);
+						if (kind === "usage" && rangeMs > 0 && rangeMs < 36e5) setRangeMs(216e5);
+					},
+					children: t(kind === "metrics" ? "obs.metrics" : kind === "logs" ? "obs.logs" : "obs.usage")
+				}, kind))
+			}),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					alignItems: "end",
+					gap: 8,
+					flexWrap: "wrap"
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "grid",
+							gap: 3
+						},
+						children: [t("obs.range"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+							"aria-label": t("obs.range"),
+							value: rangeMs,
+							onChange: (event) => {
+								clear();
+								setRangeMs(Number(event.target.value));
+							},
+							children: [
+								tab !== "usage" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									value: 18e5,
+									children: t("obs.last30m")
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									value: 216e5,
+									children: t("obs.last6h")
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									value: 864e5,
+									children: t("obs.last24h")
+								}),
+								/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+									value: -1,
+									children: t("obs.custom")
+								})
+							]
+						})]
+					}),
+					rangeMs === -1 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("obs.start"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						type: "datetime-local",
+						"aria-label": t("obs.start"),
+						value: start,
+						placeholder: "YYYY-MM-DDTHH:mmZ",
+						onChange: (event) => {
+							clear();
+							setStart(event.target.value);
+						}
+					})] }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("obs.end"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						type: "datetime-local",
+						"aria-label": t("obs.end"),
+						value: end,
+						placeholder: "YYYY-MM-DDTHH:mmZ",
+						onChange: (event) => {
+							clear();
+							setEnd(event.target.value);
+						}
+					})] })] }),
+					tab === "logs" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: {
+							display: "grid",
+							gap: 3
+						},
+						children: [t("obs.keyword"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							"aria-label": t("obs.keyword"),
+							value: keyword,
+							maxLength: 256,
+							onChange: (event) => {
+								clear();
+								setKeyword(event.target.value);
+							}
+						})]
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "outline",
+						disabled: pending,
+						onClick: () => void query(),
+						children: pending ? t("obs.loading") : t("obs.query")
+					})
+				]
+			}),
+			tab === "usage" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", { children: t("obs.usageRange") }),
+			invalid && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				role: "alert",
+				children: t("obs.invalidRange")
+			}),
+			failed && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				role: "alert",
+				children: t("obs.remoteFailed")
+			}),
+			pending && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				role: "status",
+				children: t("obs.loading")
+			}),
+			!result && !failed && !pending && !invalid && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+				role: "status",
+				children: t("obs.noQuery")
+			}),
+			resultScope === scope && result?.kind === tab && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ObservationResultView, {
+				result,
+				t
+			})
+		]
+	});
+}
 // src/client/panel-details.tsx
 function SandboxStatus({ panelSessionId, usePanel, status }) {
 	const state = usePanel(panelSessionId, (frame) => frame?.sandbox?.state) ?? status;
@@ -2072,7 +2852,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, observe, taskRemote, taskLocale, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -2157,13 +2937,21 @@ function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, creat
 				id: sandbox.sandboxId,
 				run: (action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)
 			}, selectionId),
-			selectionId && taskRemote && sandbox.state === "running" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskMenu, {
+			selectionId && taskRemote && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskMenu, {
 				sessionId: frame.sessionId,
 				sandboxId: sandbox.sandboxId,
 				selectionId,
 				endAt: sandbox.endAt,
 				remote: taskRemote,
-				locale: taskLocale()
+				locale: taskLocale(),
+				tasksEnabled: sandbox.state === "running",
+				children: observe && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ObservabilityPanel, {
+					sessionId: frame.sessionId,
+					sandboxId: sandbox.sandboxId,
+					selectionId,
+					observe,
+					t
+				})
 			}, "tasks-" + selectionId)
 		]
 	});
@@ -2408,6 +3196,7 @@ function registerPanel(ctx, observe) {
 		list: (...args) => ctx.remote.e2bSandboxPanel.list(...args),
 		connect: (...args) => ctx.remote.e2bSandboxPanel.connect(...args),
 		create: (...args) => ctx.remote.e2bSandboxPanel.create(...args),
+		observe: (...args) => ctx.remote.e2bSandboxPanel.observe(...args),
 		taskRemote: {
 			list: (...args) => ctx.remote.e2bSandboxTasks.list(...args),
 			manage: (...args) => ctx.remote.e2bSandboxTasks.manage(...args),

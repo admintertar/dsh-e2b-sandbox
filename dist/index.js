@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { Service } from "@deepseek-ai/cordis";
 import { constants } from "node:fs";
 import process$1 from "node:process";
@@ -26641,6 +26641,778 @@ var PanelState = class {
 };
 // src/plugin-id.ts
 const PLUGIN_ID = "dsh-e2b-sandbox";
+// src/observability/aliyun-request.ts
+const regions = /* @__PURE__ */ new Set([
+	"cn-shenzhen",
+	"cn-beijing",
+	"ap-northeast-1",
+	"cn-chengdu",
+	"cn-shanghai",
+	"cn-hongkong",
+	"ap-southeast-1",
+	"cn-hangzhou",
+	"ap-southeast-8"
+]);
+function aliyunRegion(apiUrl, domain, provider) {
+	if (provider !== "aliyun") return void 0;
+	const region = domain.replace(/\.sandbox\.aliyuncs\.com$/, "");
+	return regions.has(region) && domain === region + ".sandbox.aliyuncs.com" && apiUrl.replace(/\/$/, "") === "https://api." + domain ? region : void 0;
+}
+function checkCredentials(credentials, region) {
+	if (!regions.has(region) || !credentials.accessKeyId || !credentials.accessKeySecret) throw new Error("Invalid management configuration");
+}
+function encode(value) {
+	return encodeURIComponent(value).replace(/[!'()*]/g, (character) => "%" + character.charCodeAt(0).toString(16).toUpperCase());
+}
+function queryString(params, escape) {
+	return Object.keys(params).sort().map((key) => key + "=" + (escape ? encode(params[key]) : params[key])).join("&");
+}
+function hash(value) {
+	return createHash("sha256").update(value).digest("hex");
+}
+async function sandboxReadRequest(action, region, credentials, params, signal) {
+	signal.throwIfAborted();
+	checkCredentials(credentials, region);
+	const host = "sandbox." + region + ".aliyuncs.com";
+	const path = "/pop/2026-08-20/" + (action === "GetMetricData" ? "metrics" : "resource-usage");
+	const query = queryString(params, true);
+	const payload = hash("");
+	const headers = {
+		host,
+		"x-acs-action": action,
+		"x-acs-version": "2026-08-20",
+		"x-acs-date": (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z"),
+		"x-acs-signature-nonce": randomUUID(),
+		"x-acs-content-sha256": payload
+	};
+	const names = Object.keys(headers).sort();
+	const canonicalRequest = [
+		"GET",
+		path,
+		query,
+		names.map((name) => name + ":" + headers[name].trim() + "\n").join(""),
+		names.join(";"),
+		payload
+	].join("\n");
+	const signature = createHmac("sha256", credentials.accessKeySecret).update("ACS3-HMAC-SHA256\n" + hash(canonicalRequest)).digest("hex");
+	headers.Authorization = "ACS3-HMAC-SHA256 Credential=" + credentials.accessKeyId + ",SignedHeaders=" + names.join(";") + ",Signature=" + signature;
+	return fetch("https://" + host + path + "?" + query, {
+		method: "GET",
+		headers,
+		signal,
+		redirect: "error"
+	});
+}
+async function slsLogsRequest(region, project, logstore, credentials, params, signal) {
+	signal.throwIfAborted();
+	checkCredentials(credentials, region);
+	if (!/^[a-z][a-z0-9-]{1,61}[a-z0-9]$/.test(project) || !/^[a-zA-Z0-9_-]{1,128}$/.test(logstore)) throw new Error("Invalid SLS target");
+	const path = "/logstores/" + logstore;
+	const date = (/* @__PURE__ */ new Date()).toUTCString();
+	const headers = {
+		"x-log-apiversion": "0.6.0",
+		"x-log-bodyrawsize": "0",
+		"x-log-signaturemethod": "hmac-sha256"
+	};
+	const canonicalHeaders = Object.keys(headers).sort().map((name) => name + ":" + headers[name] + "\n").join("");
+	const canonical = "GET\n\n\n" + date + "\n" + canonicalHeaders + path + "?" + queryString(params, false);
+	const signature = createHmac("sha256", credentials.accessKeySecret).update(canonical).digest("base64");
+	headers.Date = date;
+	headers.Authorization = "LOG " + credentials.accessKeyId + ":" + signature;
+	return fetch("https://" + project + "." + region + ".log.aliyuncs.com" + path + "?" + queryString(params, true), {
+		method: "GET",
+		headers,
+		signal,
+		redirect: "error"
+	});
+}
+// src/observability/aliyun-logs.ts
+const limit = 1e3;
+const identityFields = [
+	"sandboxID",
+	"sandboxId",
+	"sandbox_id"
+];
+function record$3(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function parseLogs$1(body, collection, credentials, query) {
+	if (!Array.isArray(body) || body.length > limit) throw new Error("Invalid SLS response");
+	return body.flatMap((entry) => {
+		if (!record$3(entry) || entry[collection.sandboxIdField] !== query.sandboxId || identityFields.some((field) => entry[field] !== void 0 && entry[field] !== query.sandboxId) || typeof entry.message !== "string" || typeof entry.__time__ !== "string" && typeof entry.__time__ !== "number" || entry.level !== void 0 && typeof entry.level !== "string") throw new Error("Invalid SLS identity or record");
+		const timestamp = Number(entry.__time__) * 1e3;
+		if (!Number.isFinite(timestamp) || !Number.isFinite(new Date(timestamp).getTime())) throw new Error("Invalid SLS timestamp");
+		if (timestamp < query.range.start || timestamp >= query.range.end || !entry.message.includes(query.keyword)) return [];
+		const redact = (value) => value.replaceAll(credentials.accessKeyId, "[REDACTED]").replaceAll(credentials.accessKeySecret, "[REDACTED]");
+		return [{
+			timestamp: new Date(timestamp).toISOString(),
+			level: redact(typeof entry.level === "string" ? entry.level : "unknown"),
+			message: redact(entry.message)
+		}];
+	}).sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
+}
+async function queryAliyunLogs(collection, credentials, query) {
+	const base = {
+		kind: "logs",
+		source: "Aliyun SLS · " + collection.project + "/" + collection.logstore,
+		sandboxId: query.sandboxId,
+		queriedAt: (/* @__PURE__ */ new Date()).toISOString(),
+		range: query.range,
+		keyword: query.keyword,
+		logs: [],
+		truncated: false
+	};
+	try {
+		query.signal.throwIfAborted();
+		if (!identityFields.includes(collection.sandboxIdField) || !/^[a-zA-Z0-9_-]{1,128}$/.test(query.sandboxId) || !Number.isSafeInteger(query.range.start) || !Number.isSafeInteger(query.range.end) || query.range.start < 0 || query.range.start >= query.range.end || query.keyword.length > 256 || /[\r\n\u0000-\u001f]/.test(query.keyword)) throw new Error("Invalid SLS query");
+		const escapedKeyword = query.keyword.replaceAll("\\", "\\\\").replaceAll("\"", "\\\"");
+		const response = await slsLogsRequest(collection.region, collection.project, collection.logstore, credentials, {
+			type: "log",
+			from: String(Math.floor(query.range.start / 1e3)),
+			to: String(Math.ceil(query.range.end / 1e3)),
+			query: collection.sandboxIdField + ": \"" + query.sandboxId + "\"" + (escapedKeyword ? " and message: \"" + escapedKeyword + "\"" : ""),
+			line: String(limit),
+			offset: "0",
+			reverse: "false"
+		}, query.signal);
+		query.signal.throwIfAborted();
+		if (response.status === 401 || response.status === 403) return {
+			...base,
+			status: "permission-denied",
+			message: "管理凭据没有当前 SLS logstore 的日志读取权限。",
+			requiredCapability: "log:GetLogStoreLogs"
+		};
+		const body = await response.json();
+		query.signal.throwIfAborted();
+		if (!response.ok) {
+			if (record$3(body) && [
+				"ProjectNotExist",
+				"LogStoreNotExist",
+				"IndexConfigNotExist"
+			].includes(String(body.errorCode))) return {
+				...base,
+				status: "not-configured",
+				message: "配置的 SLS project、logstore 或索引不存在。",
+				requiredCapability: "已启用的 SLS 采集与唯一 sandbox ID 精确索引"
+			};
+			throw new Error("SLS request failed");
+		}
+		const logs = parseLogs$1(body, collection, credentials, query);
+		const truncated = body.length >= limit || response.headers.get("x-log-progress") !== "Complete";
+		return {
+			...base,
+			status: logs.length ? "ready" : "empty",
+			logs,
+			truncated,
+			...!logs.length ? { message: truncated ? "已返回部分中没有匹配日志，查询结果尚不完整。" : "此区间和关键词没有匹配的沙箱日志。" } : {}
+		};
+	} catch {
+		query.signal.throwIfAborted();
+		return {
+			...base,
+			status: "failed",
+			message: "SLS 查询失败，请检查配置、沙箱精确关联字段和服务响应。"
+		};
+	}
+}
+// src/observability/aliyun-metrics.ts
+const fields$1 = {
+	containerCPUPercentAvg: "cpuPercent",
+	containerMemPercentAvg: "memoryPercent",
+	containerDiskPercentAvg: "diskPercent"
+};
+const periodSeconds = 60;
+function record$2(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function samplesFrom(data, scope, range) {
+	if (!record$2(data) || data.period !== periodSeconds || !Array.isArray(data.results) || !Array.isArray(data.groupBy) || data.groupBy.length || typeof data.startTime !== "string" || Date.parse(data.startTime) !== range.start || typeof data.endTime !== "string" || Date.parse(data.endTime) !== range.end) throw new Error("Invalid metric scope");
+	const samples = /* @__PURE__ */ new Map();
+	const seen = /* @__PURE__ */ new Set();
+	for (const result of data.results) {
+		if (!record$2(result) || typeof result.metricName !== "string" || !Object.hasOwn(fields$1, result.metricName) || seen.has(result.metricName) || result.unit !== "Percent" || !Array.isArray(result.series) || result.series.length > 1) throw new Error("Invalid metric");
+		seen.add(result.metricName);
+		const field = fields$1[result.metricName];
+		if (!result.series.length) continue;
+		const series = result.series[0];
+		if (!record$2(series) || !record$2(series.dimensions) || !Array.isArray(series.points)) throw new Error("Invalid metric series");
+		for (const [key, value] of Object.entries(series.dimensions)) if (!Object.hasOwn(scope, key) || scope[key] !== value) throw new Error("Metric identity mismatch");
+		for (const point of series.points) {
+			if (!record$2(point) || typeof point.timestamp !== "string" || typeof point.value !== "number" || !Number.isFinite(point.value) || point.value < 0) throw new Error("Invalid point");
+			const time = Date.parse(point.timestamp);
+			if (!Number.isFinite(time) || time % 1e3 || time < range.start || time >= range.end || samples.get(time)?.[field] !== void 0) throw new Error("Invalid sample time");
+			samples.set(time, {
+				timestamp: new Date(time).toISOString(),
+				...samples.get(time),
+				[field]: point.value
+			});
+		}
+	}
+	return [...samples.entries()].sort(([a], [b]) => a - b).map(([, sample]) => sample);
+}
+async function queryAliyunMetrics(region, credentials, scope, range, signal) {
+	const base = {
+		kind: "metrics",
+		source: "Aliyun GetMetricData · 2026-08-20",
+		sandboxId: scope.sandboxID,
+		queriedAt: (/* @__PURE__ */ new Date()).toISOString(),
+		range,
+		periodSeconds,
+		samples: []
+	};
+	try {
+		signal.throwIfAborted();
+		const { teamID, templateID, sandboxID } = scope;
+		if (![
+			teamID,
+			templateID,
+			sandboxID
+		].every((id) => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id)) || range.start < 0 || range.start >= range.end || range.end > Date.now() || range.start % 1e3 || range.end % 1e3 || range.end - range.start > 6048e5 || Math.ceil(range.start / 6e4) * 6e4 >= range.end) throw new Error("Invalid metric query");
+		const response = await sandboxReadRequest("GetMetricData", region, credentials, {
+			teamID,
+			templateID,
+			sandboxID,
+			metricNames: JSON.stringify(Object.keys(fields$1)),
+			period: String(periodSeconds),
+			startTime: new Date(range.start).toISOString().replace(".000Z", "Z"),
+			endTime: new Date(range.end).toISOString().replace(".000Z", "Z")
+		}, signal);
+		signal.throwIfAborted();
+		const body = await response.json().catch(() => void 0);
+		signal.throwIfAborted();
+		const code = record$2(body) ? body.code ?? body.Code : void 0;
+		if (code === "MonitoringServiceNotOpened") return {
+			...base,
+			status: "not-configured",
+			requiredCapability: "Prometheus / SLS",
+			message: "请先开通沙箱监控。"
+		};
+		if (response.status === 401 || response.status === 403) return {
+			...base,
+			status: "permission-denied",
+			requiredCapability: "sandbox:GetMetricData"
+		};
+		if (!response.ok || code !== "200" || !record$2(body)) throw new Error("Metrics failed");
+		const samples = samplesFrom(body.metricData, scope, range);
+		const missingFields = Object.values(fields$1).filter((field) => samples.at(-1)?.[field] === void 0);
+		return {
+			...base,
+			status: samples.length ? "ready" : "empty",
+			samples,
+			missingFields
+		};
+	} catch {
+		signal.throwIfAborted();
+		return {
+			...base,
+			status: "failed",
+			message: "请检查 Team、模板、监控范围与服务响应。"
+		};
+	}
+}
+// src/observability/aliyun-usage.ts
+const units = {
+	activeVCPU: "CoreSecond",
+	activeMemory: "GiBSecond",
+	totalDisk: "GiBSecond"
+};
+const hour = 36e5;
+function record$1(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function validateRange(start, end) {
+	if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || start % hour || end % hour || end > Math.floor(Date.now() / hour) * hour || end - start > 168 * hour) throw new Error("Invalid usage interval");
+}
+function measurements(body, teamId, query) {
+	if (!record$1(body) || body.code !== "200" || !record$1(body.resourceUsage)) throw new Error("Invalid usage response");
+	const usage = body.resourceUsage;
+	if (usage.granularity !== "All" || !Array.isArray(usage.groupBy) || usage.groupBy.length !== 1 || usage.groupBy[0] !== "teamID" || !Array.isArray(usage.groups) || typeof usage.startTime !== "string" || Date.parse(usage.startTime) !== query.range.start || typeof usage.endTime !== "string" || Date.parse(usage.endTime) !== query.range.end || usage.groups.length > 1) throw new Error("Usage scope mismatch");
+	return usage.groups.flatMap((group) => {
+		if (!record$1(group) || !record$1(group.dimensions) || group.dimensions.teamID !== teamId || Object.keys(group.dimensions).length !== 1 || !Array.isArray(group.items)) throw new Error("Usage group mismatch");
+		const names = /* @__PURE__ */ new Set();
+		return group.items.map((item) => {
+			if (!record$1(item) || typeof item.usageName !== "string" || !Object.hasOwn(units, item.usageName) || item.unit !== units[item.usageName] || names.has(item.usageName) || item.total !== void 0 && (typeof item.total !== "number" || !Number.isFinite(item.total) || item.total < 0)) throw new Error("Invalid usage measurement");
+			names.add(item.usageName);
+			return {
+				dimension: "teamID",
+				dimensionValue: teamId,
+				usageName: item.usageName,
+				unit: units[item.usageName],
+				...typeof item.total === "number" ? { total: item.total } : {},
+				buckets: []
+			};
+		});
+	});
+}
+async function queryAliyunUsage(region, teamId, credentials, query) {
+	const base = {
+		kind: "usage",
+		source: "Aliyun GetResourceUsage · 2026-08-20",
+		queriedAt: (/* @__PURE__ */ new Date()).toISOString(),
+		range: query.range,
+		aggregateScope: "Team " + teamId
+	};
+	try {
+		query.signal.throwIfAborted();
+		validateRange(query.range.start, query.range.end);
+		if (!/^[a-zA-Z0-9_-]{1,128}$/.test(teamId) || query.groupBy !== void 0 && query.groupBy !== "teamID" || query.filters.teamID !== teamId || Object.keys(query.filters).some((name) => name !== "teamID")) throw new Error("Invalid usage scope");
+		const response = await sandboxReadRequest("GetResourceUsage", region, credentials, {
+			teamID: teamId,
+			groupBy: JSON.stringify(["teamID"]),
+			usageNames: JSON.stringify(Object.keys(units)),
+			granularity: "All",
+			startTime: new Date(query.range.start).toISOString().replace(".000Z", "Z"),
+			endTime: new Date(query.range.end).toISOString().replace(".000Z", "Z")
+		}, query.signal);
+		query.signal.throwIfAborted();
+		if (response.status === 401 || response.status === 403) return {
+			...base,
+			status: "permission-denied",
+			message: "管理凭据没有聚合用量读取权限。",
+			requiredCapability: "sandbox:GetResourceUsage"
+		};
+		if (!response.ok) throw new Error("Usage service failed");
+		const body = await response.json();
+		query.signal.throwIfAborted();
+		const values = measurements(body, teamId, query);
+		const missing = Object.keys(units).filter((name) => !values.some((item) => item.usageName === name && item.total !== void 0));
+		return {
+			...base,
+			status: values.length ? "ready" : "empty",
+			measurements: values,
+			...missing.length ? { missingUsageNames: missing } : {},
+			message: values.length ? "此为 Team 区间累计用量，最近小时数据可能延迟。" : "此区间没有匹配的 Team 用量分组。"
+		};
+	} catch {
+		query.signal.throwIfAborted();
+		return {
+			...base,
+			status: "failed",
+			message: "用量查询失败，请检查整点区间、Team 配置、授权与服务响应。"
+		};
+	}
+}
+// src/observability/refs.ts
+const aliyunManagementRefs = {
+	accessKeyId: "ali_e2b_management_access_key_id",
+	accessKeySecret: "ali_e2b_management_access_key_secret"
+};
+function isManagementRef(ref) {
+	return Object.values(aliyunManagementRefs).some((name) => name === ref);
+}
+// src/observability/credentials.ts
+async function resolveManagementCredentials(ctx) {
+	const [accessKeyId, accessKeySecret] = await Promise.all([ctx.credentials.resolve(credentialRef(aliyunManagementRefs.accessKeyId)), ctx.credentials.resolve(credentialRef(aliyunManagementRefs.accessKeySecret))]);
+	if (!accessKeyId?.value || !accessKeySecret?.value) return void 0;
+	return {
+		accessKeyId: accessKeyId.value,
+		accessKeySecret: accessKeySecret.value
+	};
+}
+// src/observability/e2b.ts
+const E2B_API_ORIGIN = "https://api.e2b.app";
+const E2B_DOMAIN = "e2b.app";
+const SOURCE = "E2B Sandbox API";
+const LOG_LIMIT = 1e3;
+function nonnegative(value) {
+	return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+function record(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function supportsOfficialE2b(apiUrl, domain) {
+	try {
+		const url = new URL(apiUrl);
+		return url.origin === E2B_API_ORIGIN && url.pathname === "/" && !url.username && !url.password && !url.search && !url.hash && domain === E2B_DOMAIN;
+	} catch {
+		return false;
+	}
+}
+function validateQuery(sandboxId, range) {
+	if (!/^[a-zA-Z0-9_-]{1,128}$/.test(sandboxId) || !nonnegative(range.start) || !nonnegative(range.end) || range.start >= range.end || !Number.isFinite(new Date(range.end).getTime())) throw new Error("Invalid observation query");
+}
+function sample(metric, range) {
+	if (!record(metric) || !(metric.timestamp instanceof Date) || !Number.isFinite(metric.timestamp.getTime())) throw new Error("Invalid metrics response");
+	const time = metric.timestamp.getTime();
+	if (time < range.start || time >= range.end) return [];
+	return [{
+		timestamp: metric.timestamp.toISOString(),
+		...nonnegative(metric.cpuUsedPct) ? { cpuPercent: metric.cpuUsedPct } : {},
+		...nonnegative(metric.cpuCount) ? { cpuCount: metric.cpuCount } : {},
+		...nonnegative(metric.memUsed) ? { memoryUsedBytes: metric.memUsed } : {},
+		...nonnegative(metric.memTotal) ? { memoryTotalBytes: metric.memTotal } : {},
+		...nonnegative(metric.memCache) ? { memoryCacheBytes: metric.memCache } : {},
+		...nonnegative(metric.diskUsed) ? { diskUsedBytes: metric.diskUsed } : {},
+		...nonnegative(metric.diskTotal) ? { diskTotalBytes: metric.diskTotal } : {}
+	}];
+}
+function missingMetricFields(samples) {
+	const latest = samples.at(-1);
+	return [
+		"cpuPercent",
+		"memoryUsedBytes",
+		"memoryTotalBytes",
+		"diskUsedBytes",
+		"diskTotalBytes"
+	].filter((name) => latest?.[name] === void 0);
+}
+function observationStatus(error) {
+	const status = record(error) ? error.statusCode : void 0;
+	if (status === 401 || status === 403) return "permission-denied";
+	if (status === 501) return "unsupported";
+	return "failed";
+}
+async function queryMetrics(sandbox, sandboxId, range, signal) {
+	const base = {
+		kind: "metrics",
+		source: SOURCE,
+		sandboxId,
+		queriedAt: (/* @__PURE__ */ new Date()).toISOString(),
+		range
+	};
+	let allocation;
+	try {
+		signal.throwIfAborted();
+		validateQuery(sandboxId, range);
+		if (sandbox.sandboxId && sandbox.sandboxId !== sandboxId) throw new Error("Sandbox identity mismatch");
+		const [metrics, metadata] = await Promise.allSettled([sandbox.getMetrics({
+			start: new Date(range.start),
+			end: new Date(range.end),
+			signal,
+			requestTimeoutMs: 2e4
+		}), sandbox.getInfo({
+			signal,
+			requestTimeoutMs: 2e4
+		})]);
+		signal.throwIfAborted();
+		if (metadata.status === "fulfilled") {
+			const info = metadata.value;
+			if (!info || info.sandboxId !== sandboxId) throw new Error("Sandbox identity mismatch");
+			allocation = {
+				...nonnegative(info.cpuCount) ? { cpuCount: info.cpuCount } : {},
+				...nonnegative(info.memoryMB) ? { memoryMB: info.memoryMB } : {}
+			};
+		}
+		if (metrics.status === "rejected") throw metrics.reason;
+		if (!Array.isArray(metrics.value)) throw new Error("Invalid metrics response");
+		const samples = metrics.value.flatMap((value) => sample(value, range)).sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
+		const missingFields = missingMetricFields(samples);
+		return {
+			...base,
+			status: samples.length ? "ready" : "empty",
+			samples,
+			allocation,
+			allocationUnavailable: allocation?.cpuCount === void 0 || allocation.memoryMB === void 0,
+			...missingFields.length ? { missingFields } : {},
+			...!samples.length ? { message: "此时间范围没有可用指标样本。" } : {}
+		};
+	} catch (error) {
+		signal.throwIfAborted();
+		const status = observationStatus(error);
+		return {
+			...base,
+			status,
+			samples: [],
+			allocation,
+			allocationUnavailable: allocation?.cpuCount === void 0 || allocation.memoryMB === void 0,
+			message: statusMessage(status, "metrics read"),
+			...status === "permission-denied" ? { requiredCapability: "E2B metrics read access" } : {}
+		};
+	}
+}
+function statusMessage(status, capability) {
+	if (status === "permission-denied") return "当前 API key 缺少 " + capability + " 权限。";
+	if (status === "unsupported") return "当前 E2B 服务不支持此查询。";
+	return "查询失败，请确认沙箱仍可访问后重试。";
+}
+function verifyIdentity(value, sandboxId) {
+	for (const name of [
+		"sandboxID",
+		"sandboxId",
+		"sandbox_id"
+	]) if (value[name] !== void 0 && value[name] !== sandboxId) throw new Error("Log identity mismatch");
+}
+function parseLogs(body, sandboxId, range, keyword, apiKey) {
+	if (!record(body) || !Array.isArray(body.logs) || body.logs.length > LOG_LIMIT) throw new Error("Invalid logs response");
+	verifyIdentity(body, sandboxId);
+	return body.logs.flatMap((log) => {
+		if (!record(log) || typeof log.timestamp !== "string" || typeof log.message !== "string" || typeof log.level !== "string") throw new Error("Invalid log record");
+		verifyIdentity(log, sandboxId);
+		if (log.fields !== void 0) {
+			if (!record(log.fields)) throw new Error("Invalid log fields");
+			verifyIdentity(log.fields, sandboxId);
+		}
+		const time = Date.parse(log.timestamp);
+		if (!Number.isFinite(time)) throw new Error("Invalid log timestamp");
+		if (time < range.start || time >= range.end || !log.message.includes(keyword)) return [];
+		const redact = (value) => apiKey ? value.replaceAll(apiKey, "[REDACTED]") : value;
+		return [{
+			timestamp: new Date(time).toISOString(),
+			level: redact(log.level),
+			message: redact(log.message)
+		}];
+	}).sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
+}
+async function queryLogs(apiUrl, apiKey, sandboxId, range, keyword, signal) {
+	const base = {
+		kind: "logs",
+		source: "E2B Sandbox logs API",
+		sandboxId,
+		queriedAt: (/* @__PURE__ */ new Date()).toISOString(),
+		range,
+		keyword,
+		logs: [],
+		truncated: false
+	};
+	signal.throwIfAborted();
+	if (!supportsOfficialE2b(apiUrl, E2B_DOMAIN)) return {
+		...base,
+		status: "unsupported",
+		message: "日志查询仅为 E2B 官方 API endpoint 验证，当前服务不满足 endpoint 条件。",
+		requiredCapability: "使用 E2B 官方 API endpoint"
+	};
+	try {
+		validateQuery(sandboxId, range);
+		if (keyword.length > 256 || !apiKey) throw new Error("Invalid logs query");
+		const url = new URL("/v2/sandboxes/" + encodeURIComponent(sandboxId) + "/logs", apiUrl);
+		url.searchParams.set("cursor", String(Math.floor(range.start)));
+		url.searchParams.set("limit", String(LOG_LIMIT));
+		url.searchParams.set("direction", "forward");
+		if (keyword) url.searchParams.set("search", keyword);
+		const response = await fetch(url, {
+			headers: { "x-api-key": apiKey },
+			signal,
+			redirect: "error"
+		});
+		signal.throwIfAborted();
+		if (!response.ok) {
+			const status = response.status === 401 || response.status === 403 ? "permission-denied" : response.status === 501 ? "unsupported" : "failed";
+			return {
+				...base,
+				status,
+				message: statusMessage(status, "sandbox logs read"),
+				...status === "permission-denied" ? { requiredCapability: "E2B sandbox logs read access" } : {}
+			};
+		}
+		const body = await response.json();
+		signal.throwIfAborted();
+		const logs = parseLogs(body, sandboxId, range, keyword, apiKey);
+		const count = body.logs.length;
+		return {
+			...base,
+			status: logs.length ? "ready" : "empty",
+			logs,
+			truncated: count >= LOG_LIMIT,
+			...!logs.length ? { message: "此时间范围和关键词没有匹配的沙箱日志。" } : {}
+		};
+	} catch {
+		signal.throwIfAborted();
+		return {
+			...base,
+			status: "failed",
+			message: "日志查询失败，请检查连接、沙箱关联及响应格式。"
+		};
+	}
+}
+// src/observability/provider.ts
+function unavailableObservation(request, sandboxId, provider, queriedAt) {
+	if (request.kind === "metrics") return {
+		kind: "metrics",
+		status: provider === "aliyun" ? "not-configured" : "unsupported",
+		source: provider === "aliyun" ? "Aliyun GetMetricData" : "Custom E2B API",
+		sandboxId,
+		queriedAt,
+		range: request.range,
+		samples: [],
+		message: provider === "aliyun" ? "请配置监控 Team ID 并确认当前沙箱的模板 ID。" : "此自定义服务未声明 E2B 官方 metrics 能力。",
+		requiredCapability: provider === "aliyun" ? "sandbox:GetMetricData · Team ID · Template ID · RAM AK" : "Sandbox metrics API"
+	};
+	if (request.kind === "usage") {
+		const ali = provider === "aliyun";
+		return {
+			kind: "usage",
+			status: ali ? "not-configured" : "unsupported",
+			source: ali ? "Aliyun GetResourceUsage" : "Custom E2B API",
+			queriedAt,
+			range: request.range,
+			message: ali ? "请配置用量查询的 Team ID。" : "此自定义服务未声明聚合用量 API。",
+			requiredCapability: ali ? "sandbox:GetResourceUsage · Team ID · RAM AK" : "经服务商确认的聚合 usage API"
+		};
+	}
+	const ali = provider === "aliyun";
+	return {
+		kind: "logs",
+		status: ali ? "not-configured" : "unsupported",
+		source: ali ? "Aliyun SLS" : "Custom E2B API",
+		sandboxId,
+		queriedAt,
+		range: request.range,
+		keyword: request.keyword,
+		logs: [],
+		truncated: false,
+		message: ali ? "未配置 SLS project、logstore 和 sandbox ID 关联字段。" : "此自定义服务未声明 E2B 官方历史日志能力。",
+		requiredCapability: ali ? "log:GetLogStoreLogs · RAM AK · project/logstore · sandbox ID index" : "经服务商确认的 sandbox logs API"
+	};
+}
+// src/observability/observe.ts
+function collection(settings, region) {
+	const { slsProject: project, slsLogstore: logstore, slsSandboxIdField: sandboxIdField } = settings;
+	if (!project || !logstore || sandboxIdField !== "sandboxID" && sandboxIdField !== "sandboxId" && sandboxIdField !== "sandbox_id") return void 0;
+	return {
+		region,
+		project,
+		logstore,
+		sandboxIdField
+	};
+}
+function withAllocation(result, info) {
+	const { cpuCount, memoryMB } = info;
+	return {
+		...result,
+		allocation: {
+			cpuCount,
+			memoryMB
+		},
+		allocationUnavailable: cpuCount === void 0 || memoryMB === void 0
+	};
+}
+async function nativeObservation(context, request, region) {
+	const { info, settings, signal } = context;
+	const { sandboxId, templateId } = info;
+	const { kind, range, keyword } = request;
+	const teamId = settings.monitoringTeamId?.trim();
+	const sls = collection(settings, region);
+	const unavailable = unavailableObservation(request, sandboxId, "aliyun", (/* @__PURE__ */ new Date()).toISOString());
+	if (!context.managementAllowed) return {
+		...unavailable,
+		status: "permission-denied",
+		message: "需要 DSH 所有者的管理查询授权。",
+		requiredCapability: "DSH owner"
+	};
+	if (kind === "logs" ? !sls : !teamId || kind === "metrics" && !templateId) return unavailable;
+	let credentials;
+	try {
+		credentials = await resolveManagementCredentials(context.host);
+	} catch {
+		signal.throwIfAborted();
+		return {
+			...unavailable,
+			status: "failed",
+			message: "DSH 管理凭据读取失败。"
+		};
+	}
+	context.assertCurrent();
+	signal.throwIfAborted();
+	if (!credentials) return {
+		...unavailable,
+		message: "请在阿里云设置中配置独立管理凭据。"
+	};
+	if (kind === "logs" && sls) return queryAliyunLogs(sls, credentials, {
+		sandboxId,
+		range,
+		keyword,
+		signal
+	});
+	if (!teamId) return unavailable;
+	if (kind === "usage") return queryAliyunUsage(region, teamId, credentials, {
+		range,
+		groupBy: "teamID",
+		filters: { teamID: teamId },
+		signal
+	});
+	return queryAliyunMetrics(region, credentials, {
+		teamID: teamId,
+		templateID: templateId,
+		sandboxID: sandboxId
+	}, range, signal);
+}
+async function observeSandbox(context, request) {
+	const { settings, sandbox, info, signal } = context;
+	const { apiUrl, domain, provider = "custom" } = settings;
+	signal.throwIfAborted();
+	context.assertCurrent();
+	if (sandbox.sandboxId !== info.sandboxId) throw new Error("Sandbox selection mismatch");
+	const region = aliyunRegion(apiUrl, domain, provider);
+	const official = provider === "custom" && supportsOfficialE2b(apiUrl, domain);
+	let result;
+	if (region) result = await nativeObservation(context, request, region);
+	else if (official && request.kind === "metrics") result = await queryMetrics(sandbox, info.sandboxId, request.range, signal);
+	else if (official && request.kind === "logs") result = await context.officialLogs({
+		sandboxId: info.sandboxId,
+		range: request.range,
+		keyword: request.keyword,
+		signal
+	});
+	else {
+		result = unavailableObservation(request, info.sandboxId, "custom", (/* @__PURE__ */ new Date()).toISOString());
+		if (official) result = {
+			...result,
+			source: "E2B Sandbox API",
+			message: "E2B Sandbox API 未提供此聚合用量查询。"
+		};
+		if (provider === "aliyun") result = {
+			...result,
+			source: "Aliyun",
+			message: "当前地域或服务地址未验证。",
+			requiredCapability: "Aliyun public endpoint"
+		};
+	}
+	signal.throwIfAborted();
+	context.assertCurrent();
+	return result.kind === "metrics" && !official ? withAllocation(result, info) : result;
+}
+// src/observability/wire.ts
+function validRange(range) {
+	return Number.isSafeInteger(range?.start) && Number.isSafeInteger(range.end) && range.start >= 0 && range.end > range.start && range.end <= 864e13;
+}
+function observationRequest(value) {
+	const input = value;
+	if (!input || ![
+		"metrics",
+		"logs",
+		"usage"
+	].includes(input.kind) || !validRange(input.range) || input.range.end > Date.now() + 6e4 || typeof input.keyword !== "string" || input.keyword.length > 256 || input.kind !== "logs" && input.keyword || Object.keys(input).some((key) => ![
+		"kind",
+		"range",
+		"keyword"
+	].includes(key))) throw new TypeError("Invalid E2B observability query");
+	const { start, end } = input.range;
+	if (input.kind === "usage" && (start % 36e5 || end % 36e5 || end > Date.now() || end - start > 6048e5)) throw new TypeError("Invalid usage interval");
+	return {
+		kind: input.kind,
+		range: {
+			start,
+			end
+		},
+		keyword: input.keyword
+	};
+}
+function numeric(value) {
+	return value === void 0 || typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+function strings(value) {
+	return value === void 0 || Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+function observationResult(value) {
+	const result = value;
+	if (!result || ![
+		"ready",
+		"empty",
+		"not-configured",
+		"permission-denied",
+		"unsupported",
+		"failed"
+	].includes(result.status) || typeof result.source !== "string" || !validRange(result.range) || typeof result.queriedAt !== "string" || !Number.isFinite(Date.parse(result.queriedAt)) || result.message !== void 0 && typeof result.message !== "string" || result.requiredCapability !== void 0 && typeof result.requiredCapability !== "string") throw new TypeError("Invalid E2B observability response");
+	if (result.kind === "usage") {
+		if ("sandboxId" in result || !strings(result.missingUsageNames) || result.aggregateScope !== void 0 && typeof result.aggregateScope !== "string" || result.measurements !== void 0 && (!Array.isArray(result.measurements) || !result.measurements.every((item) => item?.dimension === "teamID" && result.aggregateScope === "Team " + item.dimensionValue && typeof item.usageName === "string" && typeof item.unit === "string" && numeric(item.total)))) throw new TypeError("Invalid usage response");
+		return result;
+	}
+	if (typeof result.sandboxId !== "string" || !result.sandboxId) throw new TypeError("Missing sandbox ID");
+	const inRange = (time) => typeof time === "string" && Date.parse(time) >= result.range.start && Date.parse(time) < result.range.end;
+	if (result.kind === "logs" && typeof result.keyword === "string" && typeof result.truncated === "boolean" && Array.isArray(result.logs) && result.logs.every((item) => inRange(item?.timestamp) && typeof item.level === "string" && typeof item.message === "string")) return result;
+	if (result.kind === "metrics" && numeric(result.allocation?.cpuCount) && numeric(result.allocation?.memoryMB) && numeric(result.periodSeconds) && strings(result.missingFields) && Array.isArray(result.samples) && result.samples.every((item) => inRange(item?.timestamp) && Object.entries(item).every(([key, field]) => key === "timestamp" || numeric(field)))) return result;
+	throw new TypeError("Invalid sandbox observation");
+}
 // node_modules/@deepseek-ai/cosmokit/lib/index.js
 function isNullable(value) {
 	return value === null || value === void 0;
@@ -27523,6 +28295,10 @@ function credentialRefs(provider, settings) {
 }
 // src/config.ts
 const Config = Schema.object({
+	monitoringTeamId: Schema.string().default("").volatile(),
+	slsProject: Schema.string().default("").volatile(),
+	slsLogstore: Schema.string().default("").volatile(),
+	slsSandboxIdField: Schema.string().default("").volatile(),
 	provider: Schema.string().pattern(/^(aliyun|custom)$/).default("aliyun").volatile(),
 	customApiUrl: Schema.string().default("https://api.e2b.app").volatile(),
 	customDomain: Schema.string().default("e2b.app").volatile(),
@@ -27583,6 +28359,10 @@ function readConfig(config) {
 		provider: "aliyun",
 		apiUrl,
 		domain,
+		monitoringTeamId: config.monitoringTeamId?.get(),
+		slsProject: config.slsProject?.get(),
+		slsLogstore: config.slsLogstore?.get(),
+		slsSandboxIdField: config.slsSandboxIdField?.get(),
 		template: config.template.get(),
 		timeoutMs: config.timeoutMs.get(),
 		timeoutAction: config.timeoutAction?.get() ?? "kill",
@@ -27615,6 +28395,7 @@ function validateConfig(config) {
 	if (timeoutAction === "kill" && autoResume) throw new Error(`${PLUGIN_ID}: autoResume requires timeoutAction pause`);
 	for (const [name, value] of [["cpuCount", config.cpuCount], ["memoryMB", config.memoryMB]]) if (value !== void 0 && (!Number.isSafeInteger(value) || value < 1)) throw new Error(`${PLUGIN_ID}: ${name} must be a positive integer`);
 	if (config.projectId && config.projectId.length > 256) throw new Error(`${PLUGIN_ID}: projectId must be at most 256 characters`);
+	if (isManagementRef(config.apiKeyRef) || config.legacyApiKeyRef && isManagementRef(config.legacyApiKeyRef)) throw new Error(PLUGIN_ID + ": management credential references are reserved");
 	credentialRef(config.apiKeyRef);
 	return {
 		...config,
@@ -27660,6 +28441,7 @@ async function resolveDeployment(ctx, config, signal, assertActive) {
 			apiUrl,
 			domain
 		}),
+		querySandboxLogs: (sandboxId, range, keyword, requestSignal) => queryLogs(apiUrl, key.value, sandboxId, range, keyword, requestSignal),
 		redact: (error) => {
 			signal.throwIfAborted();
 			return sanitizeError(error, key.value);
@@ -28226,6 +29008,7 @@ async function resolvePresetEnvironment(provider, specification, signal) {
 		if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name) || Object.hasOwn(environment, name)) throw new Error(PLUGIN_ID + ": environment preset has an invalid or duplicate variable name");
 		if (value.startsWith("@credential:")) {
 			const reference = value.slice(12).trim();
+			if (isManagementRef(reference)) throw new Error(PLUGIN_ID + ": management credentials cannot be used as environment variables");
 			const credential = await provider.resolve(credentialRef(reference));
 			signal.throwIfAborted();
 			if (!credential?.value) throw new Error(PLUGIN_ID + ": environment credential " + reference + " is not configured");
@@ -30230,6 +31013,7 @@ var SandboxRuntime = class extends Service {
 	});
 	networkPolicy = new SandboxNetworkPolicy((agent, signal) => this.selection(agent, signal));
 	disposed = false;
+	observationRevision = 0;
 	constructor(ctx, config) {
 		super(ctx, "e2bSandbox");
 		this.config = config;
@@ -30252,6 +31036,7 @@ var SandboxRuntime = class extends Service {
 		});
 	}
 	async revalidate() {
+		this.observationRevision++;
 		if (!this.selections.size) return;
 		const previous = this.selections.snapshot();
 		let connection;
@@ -30410,6 +31195,32 @@ var SandboxRuntime = class extends Service {
 			if (isMissingSandbox(error) && (allowDuringLifecycle || !lifecycleAtRequest && !this.selections.isLifecycleActive(connection, sandboxId))) this.selections.refresh(connection, sandboxId, null, previous);
 			throw redact(error);
 		}
+	}
+	async observe(sessionId, sandboxId, selectionId, request, signal, allowed, managementAllowed = false) {
+		const revision = this.observationRevision;
+		const selection = this.selections.get(sessionId);
+		const assertCurrent = () => {
+			this.assertActive(signal);
+			if (!allowed() || !selection || this.selections.get(sessionId) !== selection || revision !== this.observationRevision || selection.info.sandboxId !== sandboxId || selection.info.selectionId !== selectionId) throw new Error("Observation access or selection changed");
+		};
+		assertCurrent();
+		const query = observationRequest(request);
+		const active = await this.deployment(signal);
+		if (!selection || active.connection !== selection.connection || (active.settings.provider ?? "custom") !== selection.info.provider) throw new Error("Observation connection changed");
+		const result = await observeSandbox({
+			host: this.ctx,
+			settings: active.settings,
+			info: selection.info,
+			sandbox: selection.sandbox,
+			officialLogs: (input) => active.querySandboxLogs(input.sandboxId, input.range, input.keyword, input.signal),
+			signal,
+			assertCurrent,
+			managementAllowed
+		}, query);
+		const current = await this.deployment(signal);
+		assertCurrent();
+		if (current.connection !== selection.connection) throw new Error("Observation connection changed");
+		return result;
 	}
 	pause(agent, signal) {
 		return this.lifecycle.pause(agent, signal);
@@ -31738,6 +32549,26 @@ const panelDescriptors = [
 			create: () => ({ parse: sandboxView }),
 			decode: sandboxView
 		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/observe",
+		service: panelService,
+		namespace: panelService,
+		method: "observe",
+		invocation: { kind: "direct" },
+		parameters: [
+			parameter$1("sessionId", "SessionId"),
+			parameter$1("sandboxId", "string"),
+			parameter$1("selectionId", "string"),
+			parameter$1("request", "ObservationRequest", observationRequest)
+		],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "ObservationResult",
+			create: () => ({ parse: observationResult }),
+			decode: observationResult
+		}
 	}
 ];
 // src/tasks/wire.ts
@@ -32103,6 +32934,7 @@ let PanelController = (() => {
 	let _classSuper = TypertRemoteService;
 	let _instanceExtraInitializers = [];
 	let _watch_decorators;
+	let _observe_decorators;
 	let _manage_decorators;
 	let _list_decorators;
 	let _connect_decorators;
@@ -32114,6 +32946,7 @@ let PanelController = (() => {
 				mode: "stream",
 				resources: { session: (sessionId) => sessionId }
 			})];
+			_observe_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_manage_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_list_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_connect_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
@@ -32126,6 +32959,17 @@ let PanelController = (() => {
 				access: {
 					has: (obj) => "watch" in obj,
 					get: (obj) => obj.watch
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _observe_decorators, {
+				kind: "method",
+				name: "observe",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "observe" in obj,
+					get: (obj) => obj.observe
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
@@ -32196,6 +33040,20 @@ let PanelController = (() => {
 				})) return;
 				yield frame;
 			}
+		}
+		async observe(sessionId, sandboxId, selectionId, request, signal) {
+			const allowed = () => this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+			if (!allowed() || !this.runtime.observe) throw new Error("Observation unavailable");
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(3e4)
+			]);
+			const owner = this.ctx.invocation?.peer.principal.kind === "owner";
+			return this.runtime.observe(sessionId, sandboxId, selectionId, request, lifetime, allowed, owner);
 		}
 		async manage(sessionId, sandboxId, selectionId, action, timeoutMs, signal) {
 			const allowed = () => this.ctx.remoteAccess.allows({
