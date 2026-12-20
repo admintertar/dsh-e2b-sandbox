@@ -1,6 +1,6 @@
 import type { UsageQuery } from './provider.js'
 import type { UsageMeasurement, UsageResult } from './types.js'
-import { resourceUsageRequest, type ManagementCredentials } from './aliyun-request.js'
+import { sandboxReadRequest, type ManagementCredentials } from './aliyun-request.js'
 
 const units: Readonly<Record<string, string>> = { activeVCPU: 'CoreSecond', activeMemory: 'GiBSecond', totalDisk: 'GiBSecond' }
 const hour = 3_600_000
@@ -57,7 +57,7 @@ export async function queryAliyunUsage(
       || query.filters.teamID !== teamId || Object.keys(query.filters).some(name => name !== 'teamID')) {
       throw new Error('Invalid usage scope')
     }
-    const response = await resourceUsageRequest(region, credentials, {
+    const response = await sandboxReadRequest('GetResourceUsage', region, credentials, {
       teamID: teamId, groupBy: JSON.stringify(['teamID']), usageNames: JSON.stringify(Object.keys(units)), granularity: 'All',
       startTime: new Date(query.range.start).toISOString().replace('.000Z', 'Z'),
       endTime: new Date(query.range.end).toISOString().replace('.000Z', 'Z'),

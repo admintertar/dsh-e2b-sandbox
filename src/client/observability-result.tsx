@@ -18,7 +18,7 @@ export function ObservationResultView({ result, t }: { result: ObservationResult
     {result.kind === 'logs' && <LogsView result={result} t={t} />}
     {result.kind === 'usage' && <>
       <p role="note">{t('obs.aggregateDisclaimer')}</p>
-      {!!result.missingUsageNames?.length && <p role="status">{t('obs.missing')}　{result.missingUsageNames.join(', ')}</p>}
+      {!!result.missingUsageNames?.length && <p role="status">{t('obs.missingTotals')}　{result.missingUsageNames.join(', ')}</p>}
       <pre aria-label={t('obs.usageChart')} style={mono}>
         {t('obs.usageChart') + '\n' + t('obs.columns') + '\n'
           + (result.measurements?.map(item => item.dimension + '=' + item.dimensionValue + '  '
@@ -31,20 +31,24 @@ export function ObservationResultView({ result, t }: { result: ObservationResult
 
 function MetricsView({ result, t }: { result: Extract<ObservationResult, { kind: 'metrics' }>; t: ObservationTranslate }) {
   const latest = result.samples.at(-1)
-  const graph = result.samples.slice(-12).map(sample => {
-    const value = sample.cpuPercent
-    const bar = value === undefined ? '—' : '█'.repeat(Math.min(20, Math.round(value / 5)))
-    return formatUtc(sample.timestamp) + ' │ ' + bar.padEnd(20) + ' ' + percent(value)
-  }).join('\n')
+  const native = result.periodSeconds !== undefined
+  const memory = (sample?: typeof latest) => native ? percent(sample?.memoryPercent)
+    : metricBytes(sample?.memoryUsedBytes, sample?.memoryTotalBytes)
+  const disk = (sample?: typeof latest) => native ? percent(sample?.diskPercent)
+    : metricBytes(sample?.diskUsedBytes, sample?.diskTotalBytes)
+  const graph = result.samples.slice(-12).map(sample => [
+    formatUtc(sample.timestamp), percent(sample.cpuPercent).padStart(7), memory(sample), disk(sample),
+  ].join(' │ ')).join('\n')
   return <div style={{ display: 'grid', gap: 6 }}>
     <div>{t('obs.allocation')}　{result.allocation?.cpuCount ?? '—'} vCPU　{result.allocation?.memoryMB === undefined
       ? '—' : result.allocation.memoryMB.toLocaleString() + ' MB (memoryMB)'}
       {result.allocationUnavailable ? ' · ' + t('obs.allocationUnavailable') : ''}</div>
     <div>{t('obs.current')}　{latest ? formatUtc(latest.timestamp) : t('obs.noSample')}</div>
-    <div>CPU {percent(latest?.cpuPercent)}　{t('obs.memory')} {metricBytes(latest?.memoryUsedBytes, latest?.memoryTotalBytes)}　{t('obs.disk')} {metricBytes(latest?.diskUsedBytes, latest?.diskTotalBytes)}</div>
+    {native && <div>{t('obs.period')}　{result.periodSeconds}</div>}
+    <div>CPU {percent(latest?.cpuPercent)}　{t('obs.memory')} {memory(latest)}　{t('obs.disk')} {disk(latest)}</div>
     {!!result.missingFields?.length && <div role="status">{t('obs.missing')}　{result.missingFields.join(', ')}</div>}
     <pre aria-label={t('obs.cpuChart')} style={mono}>
-      {t('obs.cpuChart') + ' %\n' + (graph || '—') + '\nUTC                      0 ├────────────────────┤ 100%'}
+      {[t('obs.cpuChart'), 'CPU', t('obs.memory'), t('obs.disk')].join(' │ ') + '\n' + (graph || '—')}
     </pre>
   </div>
 }

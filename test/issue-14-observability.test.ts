@@ -2,7 +2,7 @@ import type { Sandbox } from 'e2b'
 import { afterEach, expect, it, vi } from 'vitest'
 import { queryLogs, queryMetrics, supportsOfficialE2b } from '../src/observability/e2b.js'
 import { unavailableObservation } from '../src/observability/provider.js'
-import { aliyunManagementConfigured, aliyunManagementRefs } from '../src/observability/credentials.js'
+import { resolveManagementCredentials, aliyunManagementRefs } from '../src/observability/credentials.js'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -112,8 +112,8 @@ it('never sends official logs credentials to a custom E2B-compatible endpoint', 
 
 it('resolves Alibaba management credentials from references separate from Sandbox API keys', async () => {
   const resolve = vi.fn(async (ref: string) => ({ value: ref.endsWith('access_key_id') ? 'test-id' : 'test-secret' }))
-  const configured = await aliyunManagementConfigured({ credentials: { resolve } } as never)
-  expect(configured).toBe(true)
+  const configured = await resolveManagementCredentials({ credentials: { resolve } } as never)
+  expect(configured).toEqual({ accessKeyId: 'test-id', accessKeySecret: 'test-secret' })
   expect(resolve).toHaveBeenCalledWith(expect.stringContaining('ali_e2b_management_access_key_id'))
   expect(resolve).toHaveBeenCalledWith(expect.stringContaining('ali_e2b_management_access_key_secret'))
   expect(aliyunManagementRefs.accessKeyId).not.toBe(aliyunManagementRefs.accessKeySecret)
@@ -124,7 +124,7 @@ it('reports Aliyun compatibility, SLS configuration and aggregate usage as disti
   const range = { start: 1000, end: 2000 }
   const base = { range, keyword: '' }
   expect(unavailableObservation({ ...base, kind: 'metrics' }, 'sb-current', 'aliyun', '2026-12-20T10:00:00Z'))
-    .toMatchObject({ kind: 'metrics', status: 'unsupported', source: 'Aliyun E2B-compatible API' })
+    .toMatchObject({ kind: 'metrics', status: 'not-configured', source: 'Aliyun GetMetricData' })
   expect(unavailableObservation({ ...base, kind: 'logs' }, 'sb-current', 'aliyun', '2026-12-20T10:00:00Z'))
     .toMatchObject({ kind: 'logs', status: 'not-configured', source: 'Aliyun SLS' })
   expect(unavailableObservation({ ...base, kind: 'usage' }, 'sb-current', 'aliyun', '2026-12-20T10:00:00Z'))

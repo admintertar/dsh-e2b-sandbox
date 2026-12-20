@@ -14,6 +14,8 @@ export interface TimeRange {
 export interface MetricSample {
   readonly timestamp: string
   readonly cpuPercent?: number
+  readonly memoryPercent?: number
+  readonly diskPercent?: number
   readonly cpuCount?: number
   readonly memoryUsedBytes?: number
   readonly memoryTotalBytes?: number
@@ -29,6 +31,7 @@ export interface MetricsResult {
   readonly sandboxId: string
   readonly queriedAt: string
   readonly range: TimeRange
+  readonly periodSeconds?: number
   readonly allocation?: { readonly cpuCount?: number; readonly memoryMB?: number }
   readonly allocationUnavailable?: boolean
   readonly missingFields?: readonly string[]

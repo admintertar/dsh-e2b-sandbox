@@ -35,17 +35,18 @@ function hash(value: string): string {
 }
 
 /** Fixed action and endpoint prevent callers from supplying an arbitrary management target. */
-export async function resourceUsageRequest(
+export async function sandboxReadRequest(
+  action: 'GetResourceUsage' | 'GetMetricData',
   region: string, credentials: ManagementCredentials, params: Readonly<Record<string, string>>, signal: AbortSignal,
 ): Promise<Response> {
   signal.throwIfAborted()
   checkCredentials(credentials, region)
   const host = 'sandbox.' + region + '.aliyuncs.com'
-  const path = '/pop/2026-08-20/resource-usage'
+  const path = '/pop/2026-08-20/' + (action === 'GetMetricData' ? 'metrics' : 'resource-usage')
   const query = queryString(params, true)
   const payload = hash('')
   const headers: Record<string, string> = {
-    host, 'x-acs-action': 'GetResourceUsage', 'x-acs-version': '2026-08-20',
+    host, 'x-acs-action': action, 'x-acs-version': '2026-08-20',
     'x-acs-date': new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
     'x-acs-signature-nonce': randomUUID(), 'x-acs-content-sha256': payload,
   }
