@@ -6,7 +6,7 @@
 - 分支  `codex/issue-2-2ada14b1`
 - Worktree  `e2b-issue-2-2ada14b1`
 - 执行会话  `执行会话 #2 · 命令实时输出与停止 · 2ada14b1`
-- 文档状态  目标一、二沿用第二轮真实 DSH 通过证据，目标三、四完成 Host/Remote、SDK 2.51 和插件缓存 Box 补证。本轮 Desktop r3 已完成同一沙箱重连、选择代际和旧详情/Stop UI 补验，验收台账已按原 Issue 范围结案为 pass。
+- 文档状态  Desktop r3 已由 verification.py 结案为 inconclusive 且已释放。r4 使用原 Issue 四项目标排在 FIFO 队尾，等待队首轮到后由原线程最小加载核对并结案。r3 历史保留不变。
 
 ## 需求目标
 
