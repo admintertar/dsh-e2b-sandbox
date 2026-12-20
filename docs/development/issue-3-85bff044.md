@@ -188,10 +188,19 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 
 ## 交接结论
 
-- Box 最终分支头 4ca5bbaf4c169bbe9dcb38cf8e8e46cac4ede6c6 已完成专项、完整套件、typecheck、build 和 dist 无漂移复验
+- Box 最终分支头 `fcae270db6b531061aa6e7234b70eb25e4002bac` 已完成专项、完整套件、typecheck、build 和 dist 无漂移复验
 - 远端分支 `codex/issue-3-85bff044`
-- Draft PR 面向 main，创建后填写链接
-- Box main1 已复验最终分支头并释放
+- Draft PR [#28](https://github.com/admintertar/dsh-e2b-sandbox/pull/28) 面向 main，保持 draft
+- Box main1 已复验最终分支头，当前仍按调度台账登记为使用中，等待调度释放，不自行释放或切换机器
 - 最终分支头测试、构建与 dist 无漂移全部通过
-- 需求矩阵结论 R1、R2、R6 通过；R3、R4、R5、R7 未验证。R3 的组件失败分支有 Box 自动化证据，但实际 DSH Clipboard 拒绝状态未触发。R4 的状态门控自动化通过，当前服务不支持暂停且 Desktop 未构造 expired/unknown。R5 未联调。
-- 下一步 保持 Issue 待验收及 PR #28 draft，向调度回报本机预合并验收结果和未验证项
+- 需求矩阵结论 R1、R2、R6 通过；R3、R4 的自动化分支通过且部分真实 UI 已观察，Clipboard 拒绝和不可用状态的真实面板仍未验证；R5 CLI 文件往返未验证；R7 以本轮最终 Box、PR 和文档链接回填后完成。
+- 下一步 向调度交回最终 Box 证据、最小真实验收缺口和 main1 释放请求，PR #28 保持 draft。
+
+## 最新主线同步与最终 Box 验证
+
+- 本轮在原分支纳入 `origin/main@e8778778026f90f10ec5cefbb2028f720ad9852a`，解决 `panel-details.tsx`、locale 与 dist 的实际冲突；保留 #12 selector/双配置/生命周期和 #5 TaskMenu/后台任务。合并提交为 `6c3d06cf6b4117b93777b1da50daaee4fad2b985`。
+- Box main1 对该合并 SHA 执行 `npm ci`、Issue #3 及相关 13 文件专项（155 项）、完整 `npm test`（20 文件、211 项）、`npm run typecheck` 和 `npm run build`，均通过。build 更新 `dist/client.js` 与 `dist/client.d.ts`，产物提交为 `fcae270db6b531061aa6e7234b70eb25e4002bac`。
+- main1 fetch 最终 SHA 后重跑相同专项、完整套件、typecheck 和 build，均通过。四个 tracked dist 文件构建前后 SHA-256 一致，`git diff --exit-code` 通过，Box 工作树干净。最终摘要为 `dist/client.js` `052dfbc56e730932a2d7bc2eddc21b5339bafdf166ef3a96f2a284f129666142`、`dist/client.d.ts` `9730d3241cb099131648919ed318c5ab6fabb968c4731d79182094e5b98d9dc9`、`dist/index.js` `a5fce5449254b4a29584adb0627c74bb8c28a4a845956f6b96efaac92d60d8c1`、`dist/index.d.ts` `30e36c7c77fe4c06cb32ef3b9b1c13a454b7d696726aa2f1a7fe370c1e09a5e7`。
+- `npm ci` 报告锁定依赖有 2 项 moderate 和 3 项 high 漏洞。本轮未修改依赖或锁文件。
+- PR #28 head 与 Box 最终验证 SHA 一致。实际 DSH 已验证完整详情命令展示、复制成功反馈、全选和 sh/zsh 选择。Clipboard 拒绝的真实错误 UI、真实 paused/expired/unknown/缺失信息面板及 CLI 文件往返仍未验证，原因和自动化证据见上文。本机 Desktop 未启动。
+- Box main1 仍由 #15 登记为 #3 / 85bff044 使用中，执行会话已报告验证完成并请求调度释放。
