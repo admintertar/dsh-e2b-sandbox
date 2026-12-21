@@ -1,5 +1,7 @@
 # 调度与执行技能保留核对
 
+> 本文记录重构时的历史流程和测试结果。当前交付顺序以 [AGENTS.md](../../../../AGENTS.md) 和[调度技能](../SKILL.md) 为准。
+
 ## 文件来源
 
 四个技能目录中的 15 个原受控文件按本地 `main@a96947a2f44de789cb034a1a01fe9286e7243069` 恢复到重构 worktree。原有脚本和 UI 元数据保留。保留 `e2b-issue-pr-workflow` 中的 `issue-development/SKILL.md`、`issue-development/scripts/progress.py` 与 `issue-orchestrator/SKILL.md` 最新流程更新。技能使用面向后续工作的通用阶段说明，不固定当前重构状态或已暂停的 Issue。
