@@ -189,16 +189,16 @@ UI 草图
                                           [取消] [确认删除]
     删除中… → 已删除 / 已过期或不存在 / 结果待核实 [刷新]
 
-本轮增加最小回归测试，证明删除前使用源列表而不是 ID 名称过滤。先在本机运行快照专项和静态检查，推送后申请 Box 重跑全量测试、构建和 dist 复验。Desktop 补验仍只覆盖原目标 1 和 3。
+本轮增加最小回归测试，证明删除前使用源列表而不是 ID 名称过滤。相关轻量测试 42/42 和 typecheck 通过。Box main2/apple 从 GitHub checkout 最终 SHA 47ad227，专项 42/42、完整 npm test 175/175、build（含 typecheck）通过，dist 无漂移。Desktop 补验仍只覆盖原目标 1 和 3。
 
 ## 交接结论
 
 - 本机轻量检查  专项 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过
-- Box 最终代码复验 SHA  `1d5b4d9c6603c1af2c600841561aed2c72e231d1`（快照专项 5 文件/37 测试，完整 20 文件/170 测试，build/typecheck 通过，dist 无漂移）
+- Box 最终代码复验 SHA  `47ad22798fb8cf306c99245c8fa0f76a18f8d316`（快照专项 6 文件/42 测试，完整 21 文件/175 测试，build/typecheck 通过，dist 无漂移）
 - Box 最终产物 SHA-256  `index.js 898a8dc11298117713e804793769d892b73c49d003fdedaa81d670de9ccbe512`；`index.d.ts e54d39be712a99de07210372e1e07232a1dfdf5b98d9b6bed68eba70d20325b2`；`client.js 9ecc86a914294cb5c6db1c464abb0e776d339b069b61b1c8b4dfb5537e06abc6`；`client.d.ts 472216a69c0c866fe972640ad013572bbc48b951c032d0ac6b1094fc032dd503`
 - 真实云端快照 smoke  `已实测保存、同名冲突、两个副本、文件/进程恢复和隔离；其余服务边界未验证`
 - 远端分支  `codex/issue-10-c15de870`
 - Draft PR  待真实验收通过后创建
-- 测试和构建结果  `main2 已 release 且 #15 回读空闲；Box 专项 37/37、完整 170/170、typecheck/build 通过，dist 无漂移`
+- 测试和构建结果  `main2 已 release 且 #15 回读空闲；Box 专项 42/42、完整 175/175、typecheck/build 通过，dist 无漂移`
 - 需求矩阵结论  `1 未验证；2 通过；3 未验证`
 - 目标 1 待补真实过期、服务忙及 300 秒超时后的列表核实。目标 2 沿用首次真实 DSH Agent 证据。目标 3 待核对删除确认中的名称与 ID、先取消再确认的结果和真实断流后的重连或重开提示。等待本机解锁及调度安排新 FIFO 周期。
