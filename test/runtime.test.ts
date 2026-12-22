@@ -138,6 +138,48 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
   }
 })
 
+it('prefers a later connect request after an earlier deployment is delayed', async () => {
+  const delayedDeployment = Promise.withResolvers<void>()
+  const calls: string[] = []
+  let credentialCalls = 0
+  const api = createServer((req, res) => {
+    const route = req.method + ' ' + req.url?.split('?')[0]
+    calls.push(route)
+    const sandboxId = req.url?.match(/sandboxes\/([BC])/u)?.[1] ?? 'B'
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({
+      sandboxID: sandboxId, templateID: 'base', state: 'running', envdVersion: '0.5.7',
+      startedAt: '2026-01-01T00:00:00Z', endAt: new Date(Date.now() + 300_000).toISOString(),
+    }))
+  })
+  api.listen(0, '127.0.0.1')
+  await once(api, 'listening')
+  try {
+    const addr = api.address()
+    if (!addr || typeof addr === 'string') throw new Error('Missing test address')
+    const ctx = new Context()
+    ctx.provide('credentials', { resolve: async () => {
+      if (++credentialCalls === 1) await delayedDeployment.promise
+      return { value: 'order-key' }
+    } } as never)
+    const runtime = new SandboxRuntime(ctx, () => ({
+      apiUrl: 'http://127.0.0.1:' + addr.port, domain: 'mock.test', apiKeyRef: 'E2B_TEST_KEY',
+      template: 'base', timeoutMs: 300_000,
+    }))
+    const agent = { session: { id: 'ordered' } } as Agent
+    const signal = new AbortController().signal
+    const older = runtime.connect(agent, 'B', signal)
+    await vi.waitFor(() => expect(credentialCalls).toBe(1))
+    const newer = runtime.connect(agent, 'C', signal)
+    await expect(newer).resolves.toMatchObject({ sandboxId: 'C' })
+    delayedDeployment.resolve()
+    await expect(older).rejects.toThrow(/superseded/)
+    expect(runtime.panel.snapshot('ordered').sandbox).toMatchObject({ sandboxId: 'C' })
+    expect(calls.some(route => route.endsWith('/sandboxes/C/connect'))).toBe(true)
+    runtime.dispose()
+  } finally { delayedDeployment.resolve(); api.close(); api.closeAllConnections() }
+})
+
 it.each(['AbortError', 'TimeoutError'])('propagates %s while a sandbox list request is pending', async reason => {
   let requestSeen!: () => void
   const seen = new Promise<void>(resolve => { requestSeen = resolve })

@@ -18,7 +18,9 @@ export type { SandboxView } from './runtime/metadata.js'
 export class SandboxRuntime extends Service {
   readonly panel = new PanelState()
   private readonly selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args))
-  /** Reject late connect/create responses after a newer request for the same session starts. */
+  /** Monotonic request tickets preserve start order even when deployment is delayed. */
+  private readonly selectionTickets = new Map<string, number>()
+  /** Reject late connect/create responses after a newer effective request for the same session starts. */
   private readonly selectionGenerations = new Map<string, number>()
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions = new WeakSet<Agent['session']>()
@@ -34,6 +36,7 @@ export class SandboxRuntime extends Service {
     ctx.on('session/disposed', session => {
       const id = String(session.id)
       this.selections.forget(id)
+      this.selectionTickets.delete(id)
       this.selectionGenerations.delete(id)
       this.disposedSessions.add(session)
     })
@@ -64,9 +67,15 @@ export class SandboxRuntime extends Service {
   }
 
   private beginSelection(id: string): number {
-    const generation = (this.selectionGenerations.get(id) ?? 0) + 1
-    this.selectionGenerations.set(id, generation)
-    return generation
+    const ticket = (this.selectionTickets.get(id) ?? 0) + 1
+    this.selectionTickets.set(id, ticket)
+    return ticket
+  }
+
+  /** Make a request eligible to supersede older requests after its resource is available. */
+  private activateSelection(id: string, ticket: number): void {
+    const current = this.selectionGenerations.get(id) ?? 0
+    if (ticket > current) this.selectionGenerations.set(id, ticket)
   }
 
   private assertCurrentSelection(id: string, generation: number): void {
@@ -119,6 +128,7 @@ export class SandboxRuntime extends Service {
   async create(agent: Agent, template: string | undefined, signal: AbortSignal): Promise<SandboxView> {
     const id = String(agent.session.id)
     const generation = this.beginSelection(id)
+    this.activateSelection(id, generation)
     const { client, settings, connection, redact } = await this.deployment(signal)
     let sandbox: Sandbox
     try {
@@ -166,11 +176,12 @@ export class SandboxRuntime extends Service {
 
   async connect(agent: Agent, sandboxId: string, signal: AbortSignal): Promise<SandboxView> {
     const id = String(agent.session.id)
+    const generation = this.beginSelection(id)
     const initial = await this.deployment(signal)
     const { connection } = initial
     const release = this.lifecycle.acquire(connection, sandboxId)
     if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`)
-    const generation = this.beginSelection(id)
+    this.activateSelection(id, generation)
     let redact = initial.redact
     try {
       const active = await this.deployment(signal)
@@ -311,6 +322,7 @@ export class SandboxRuntime extends Service {
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
   dispose(): void {
     this.disposed = true
+    this.selectionTickets.clear()
     this.selectionGenerations.clear()
     this.selections.dispose()
     this.lifecycle.dispose()
