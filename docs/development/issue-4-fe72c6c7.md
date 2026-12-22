@@ -161,7 +161,7 @@
 
 ## 云沙箱验证计划
 
-- 本轮申请用途为 `npm ci`、六个 lifecycle/settings/panel/upload 专项文件（含 connect(B/C) generation fence、create cleanup ownership/锁等待和 session dispose 回归）、`npm test`、`npm run build` 和 `dist/` 漂移核对，约 10 分钟，等待调度会话按 #15 分配 main2。
+- 本轮申请用途为 `npm ci`、六个 lifecycle/settings/panel/upload 专项文件（含 connect(B/C) generation fence、create cleanup ownership/锁等待和 session dispose 回归）、`npm test`、`npm run build` 和 `dist/` 漂移核对，约 10 分钟。main2 分配已在 #15 回读确认，待按 start/check 流程开始。
 - 在申请前推送最终候选分支并固定完整 SHA。Box 从 GitHub fetch `codex/issue-4-fe72c6c7`，checkout 指定 SHA，按技能要求使用本任务独立目录。
 - 如果 build 更新受跟踪 `dist/`，取回 Box 生成产物，与源码及测试一起提交推送；Box 再 fetch 最终 SHA 重跑对应检查并核对产物无漂移。
 - 完成或失败后停止任务进程，取回日志/产物，按调度流程释放并回读 Box 空闲状态。
@@ -190,13 +190,15 @@
 | 2026-12-20 | Box 含产物提交复验 | main2 精确检出 `76c612afdf40bdf9e0edd25bb4b7fefac308f1b6`，tree `3d7b67d505739ce96c435419db95aec7be4fa9bf`；`npm ci` 成功；专项 75/75、6 个文件通过；`npm test` 81/81、8 个文件通过；`npm run build` 内含 typecheck 成功，构建后 `git diff --exit-code -- dist` 无差异 | main2 `/tmp/issue-4-fe72c6c7-final-specialized.log`、`/tmp/issue-4-fe72c6c7-final-npm-test.log`、`/tmp/issue-4-fe72c6c7-final-build.log`；初始 checkout 工作树干净 | 发布本开发文档的新不可变版本 |
 | 2026-12-20 | 文档结论提交复验 | main2 精确检出 `97379a54c78f8c8892eb0b0d021db5254bcc6961`，tree `ffc8085b9cec9b6c6d999b8273299e11d5fb338e`；`npm ci` 成功；专项 75/75、6 个文件通过；`npm test` 81/81、8 个文件通过；`npm run build` 内含 typecheck 成功，`dist/` 无差异且工作树干净 | main2 `/tmp/issue-4-fe72c6c7-handoff-specialized.log`、`/tmp/issue-4-fe72c6c7-handoff-npm-test.log`、`/tmp/issue-4-fe72c6c7-handoff-build.log` | 本次文档只更新验收记录，最终分支 SHA 与最终 SHA 的 Box 证据链接在 Issue #4 交接评论中 |
 | 2026-12-22 | 并发选择及创建清理修复 | 为 Agent `create`/`connect` 增加 session generation fence，并补充五项回归。C 先成功后旧 B 被拒绝；最新 B 失败时旧 C 被拒绝且保留 A；旧 create 等待 in-flight connect(A) 后保留其选择；create(A) 经 connect(A) 接管后再切至 B 仍不发送 DELETE；未接管的 metadata 失败 create 仍清理资源。创建清理使用生命周期锁，并记录创建期间的资源接管以覆盖后续切换 | 第一轮已推送 `7c80d81ad0c4d5aa136667ef814537f923bf521d`；本轮补充了 create 资源接管记录与 cleanup lock 等待，并恢复 session disposed 的错误语义。测试尚未运行 | 完成本轮静态检查与提交推送，再申请 main2 运行专项、全量测试、build/typecheck 与 dist 漂移检查 |
+| 2026-12-22 | Box 分配映射受阻 | 暂停 Box 操作，等待调度核实 main2 映射或明确替代机器 | 调度只读核对显示 #15 登记 main2 空闲；Box by Simular 的实时 `box_list` 只显示 main3，main2 的 `box_status` 返回 `no box`。未改写分配，也未启动任何 Box | 映射确认前不调用 Box 工具；本地无 `node_modules`，本轮自动化测试待有归属的 Box 运行 |
+| 2026-12-22 | Box 分配重新核实 | 按调度更新恢复 main2 验证计划 | 调度回读 #15 确认 main2 已明确分配给 #4；名称 main2、apple connector 与 box_id 一致。状态 hibernated，image `sbxdesk:v45`，未升级镜像 | 按 sandbox.py start/check 后，以 apple link_id 和 main2 box_id 执行验证 |
 
 ## 交接结论
 
 - 最终提交 SHA  `并发选择与 create 清理修复候选待推送；以 Issue #4 新进度评论为准`
 - 远端分支  `codex/issue-4-fe72c6c7`
 - 后续 Draft PR  `PR #24 已合并。Box 与后续 Desktop 验收完成后，按调度要求从原分支创建并关联 #24/#4`
-- Box 机器和验证 SHA  `本轮待调度分配 main2；上一轮结果不覆盖新增并发选择用例`
+- Box 机器和验证 SHA  `main2 已在 #15 回读分配；候选 SHA 待 Box 验证`
 - 测试和构建结果  `上一轮 75/75 专项、81/81 全量、typecheck/build 通过且 dist 无漂移；本轮待复验`
 - 需求矩阵结论  `需求 1–5、7–8 保留上一轮模拟验证结果；需求 6 的 generation fence 与 create 清理保护待本轮验证。需求 4、7 的真实服务账号资格/限制未验证`
 - 未验证项和下一步  `本轮 Box 专项、全量测试、typecheck/build 与 dist 无漂移检查待完成；真实服务商资格及独立本机 DSH Desktop 验收留给后续验收阶段`
