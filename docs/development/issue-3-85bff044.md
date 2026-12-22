@@ -207,3 +207,10 @@ E2B 沙箱 → 当前沙箱行 → 展开详情
 - Box main1 已由调度释放，`sandbox.py status` 回读空闲。
 - PR #28 描述与本 Issue 最近一次评论已将 R1 更正为未验证。本轮最终合并分支没有重新加载到 DSH。R3/R4 的最终分支真实 UI 未验证，R5 真实 CLI 文件往返缺同 Team 凭据。
 - Issue 状态校准为待验收。调度确认既有 FIFO 为 #6 → #2 → #14 → #9，#3 暂不入队；前序主线集成后由原执行会话按需同步与复验。
+
+## 本机 Desktop 轮次 v209e364a
+
+- 统一验收脚本登记 cycle 2，测试代码 SHA 为 `fcae270db6b531061aa6e7234b70eb25e4002bac`，预算 30 分钟。台账开始时间为 2026-12-22 05:47:29 UTC，结束时 `timed_out=true`、`stage=preparing`、`loaded=null`。本轮没有送出 Agent 消息或取得新 UI/Agent 证据，结案 `inconclusive`。
+- 本轮五项目标逐项均为未验证。R1 未进入详情观察最终 ID/API URL/Domain；R2 未在最终 DSH 入口观察命令（Box sh/zsh argv 专项仍有通过证据）；R3 未观察复制成功、全选或拒绝回退；R4 未构造 paused/expired/unknown/缺失字段 UI；R5 未进行 CLI 文件往返和 exit 保活。完整验收评论见 https://github.com/admintertar/dsh-e2b-sandbox/issues/3#issuecomment-7939654737。
+- 由于 UI 操作触发锁屏，按到期预算立即停止 CUA。随后停止 DeepSeek Harness 主进程、Host 子进程和 CUA native helper。验收前备份的 Desktop `package.json` 与 `pnpm-lock.yaml` 已逐字节恢复，`dsh-e2b-sandbox` 包恢复为 #5 worktree link；临时 tarball 已删除，进程复查无残留。统一验收台账以 `desktop-released=true` 结束。
+- 状态保留“待验收”。本轮不增加代码或改变 Box 实测证据，后续需按调度 FIFO 与届时的主线状态重新安排。
