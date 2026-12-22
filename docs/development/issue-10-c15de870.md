@@ -195,7 +195,7 @@ UI 草图
 
 - 本机轻量检查  专项 2/2；Runtime/面板回归 51/51；typecheck 与 diff check 通过
 - Box 最终代码复验 SHA  `47ad22798fb8cf306c99245c8fa0f76a18f8d316`（快照专项 6 文件/42 测试，完整 21 文件/175 测试，build/typecheck 通过，dist 无漂移）
-- Box 最终产物 SHA-256  `index.js 898a8dc11298117713e804793769d892b73c49d003fdedaa81d670de9ccbe512`；`index.d.ts e54d39be712a99de07210372e1e07232a1dfdf5b98d9b6bed68eba70d20325b2`；`client.js 9ecc86a914294cb5c6db1c464abb0e776d339b069b61b1c8b4dfb5537e06abc6`；`client.d.ts 472216a69c0c866fe972640ad013572bbc48b951c032d0ac6b1094fc032dd503`
+- Box 最终产物 SHA-256  `index.js fdfb99831c6975fd9d9f88d09bdb0b52ad1835c7ca4ddbb51f841ccb17c772f6`；`index.d.ts e54d39be712a99de07210372e1e07232a1dfdf5b98d9b6bed68eba70d20325b2`；`client.js 9ecc86a914294cb5c6db1c464abb0e776d339b069b61b1c8b4dfb5537e06abc6`；`client.d.ts 472216a69c0c866fe972640ad013572bbc48b951c032d0ac6b1094fc032dd503`
 - 真实云端快照 smoke  `已实测保存、同名冲突、两个副本、文件/进程恢复和隔离；其余服务边界未验证`
 - 远端分支  `codex/issue-10-c15de870`
 - Draft PR  待真实验收通过后创建
