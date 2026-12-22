@@ -1,6 +1,6 @@
 import type { Sandbox, SnapshotInfo } from 'e2b'
 import { expect, it, vi } from 'vitest'
-import { saveSnapshot } from '../src/runtime/snapshots.js'
+import { findSnapshotById, saveSnapshot } from '../src/runtime/snapshots.js'
 
 function sandboxWith(responses: SnapshotInfo[][]) {
   let call = 0
@@ -31,4 +31,11 @@ it('reconciles a timed-out write by listing once without replaying it', async ()
     .resolves.toMatchObject({ snapshotId: 'created-id' })
   expect(sandbox.createSnapshot).toHaveBeenCalledTimes(1)
   expect(sandbox.listSnapshots).toHaveBeenCalledTimes(2)
+})
+
+it('matches an exact ID from the source list when an ID name filter would miss it', async () => {
+  const sandbox = sandboxWith([[{ snapshotId: 'target-id', names: ['project/issue10-live:default'] }]])
+  const matching = await findSnapshotById(sandbox, 'target-id', new AbortController().signal)
+  expect(matching?.snapshotId).toBe('target-id')
+  expect(sandbox.listSnapshots).toHaveBeenCalledWith({ limit: 100 })
 })

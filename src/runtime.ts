@@ -16,7 +16,7 @@ import { SandboxNetworkPolicy, type NetworkPolicyDiff } from './runtime/network-
 import { serviceFailure } from './runtime/service-errors.js'
 import { resolvePresetEnvironment } from './runtime/environment.js'
 import { BackgroundTaskManager } from './tasks/manager.js'
-import { readSnapshots, saveSnapshot } from './runtime/snapshots.js'
+import { findSnapshotById, readSnapshots, saveSnapshot } from './runtime/snapshots.js'
 import { createSnapshotCopies as runSnapshotCopies } from './runtime/snapshot-copies.js'
 
 export type { SandboxView } from './runtime/metadata.js'
@@ -255,8 +255,9 @@ export class SandboxRuntime extends Service {
     allowed: () => boolean = () => true,
   ): Promise<boolean> {
     return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async selected => {
-      const pages = selected.sandbox.listSnapshots({ name: snapshotId, limit: 100 })
-      const item = (await readSnapshots(pages, signal)).find(snapshot => snapshot.snapshotId === snapshotId)
+      // The Aliyun endpoint can return an empty page when snapshotId is sent as
+      // the name filter. Page the source sandbox and match the exact ID locally.
+      const item = await findSnapshotById(selected.sandbox, snapshotId, signal)
       if (!item) return false
       if (!(item.names.length ? item.names.includes(name) : name === snapshotId)) throw new Error('Snapshot name changed')
       if (this.selections.get(sessionId) !== selected.selection || !allowed()) throw new Error('Sandbox selection changed')

@@ -11,6 +11,11 @@ export async function readSnapshots(pages: ReturnType<Sandbox['listSnapshots']>,
   return items
 }
 
+export async function findSnapshotById(sandbox: Sandbox, snapshotId: string, signal: AbortSignal) {
+  return (await readSnapshots(sandbox.listSnapshots({ limit: 100 }), signal))
+    .find(snapshot => snapshot.snapshotId === snapshotId)
+}
+
 // Aliyun qualifies a short name as project/name:default, E2B uses :latest.
 function matchesName(fullName: string, requested: string) {
   const name = requested.includes('/') ? fullName : fullName.slice(fullName.lastIndexOf('/') + 1)
