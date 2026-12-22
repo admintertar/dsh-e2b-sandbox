@@ -13,6 +13,7 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
   }
   const calls: string[] = []
   let failInfo = false
+  let delayNextInfo: Promise<void> | undefined
   let key = 'local-test-key'
   let createBody
   let timeoutBody
@@ -38,6 +39,11 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     if (route === 'GET /sandboxes/sb-test' && failInfo) {
       res.writeHead(404).end(JSON.stringify({ code: 404, message: 'not found' }))
       return
+    }
+    if (route === 'GET /sandboxes/sb-test' && delayNextInfo) {
+      const delay = delayNextInfo
+      delayNextInfo = undefined
+      await delay
     }
     if (route.endsWith('/pause')) info.state = 'paused'
     if (route.endsWith('/connect')) info.state = 'running'
@@ -67,6 +73,13 @@ it('routes the SDK lifecycle through the configured API, invalidates selections 
     expect(createBody).toMatchObject({
       templateID: 'base', timeout: 300, autoPause: true, autoPauseMemory: true, autoResume: { enabled: true },
     })
+    const delayedConnectInfo = Promise.withResolvers<void>()
+    delayNextInfo = delayedConnectInfo.promise
+    const firstConnect = runtime.connect(agent, 'sb-test', signal)
+    await vi.waitFor(() => expect(calls.filter(route => route === 'GET /sandboxes/sb-test')).toHaveLength(2))
+    await expect(runtime.connect(agent, 'sb-test', signal)).rejects.toThrow(/another lifecycle operation is in progress/)
+    delayedConnectInfo.resolve()
+    await expect(firstConnect).resolves.toMatchObject({ sandboxId: 'sb-test' })
     const renewed = await runtime.renew(agent, 120_000, signal)
     expect(renewed.endAt).toBe(info.endAt)
     expect(calls).toContain('POST /sandboxes/sb-test/timeout')
