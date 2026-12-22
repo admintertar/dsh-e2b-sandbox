@@ -27653,6 +27653,7 @@ var SandboxSelections = class {
 	check;
 	sessions = /* @__PURE__ */ new Map();
 	lifecycle = /* @__PURE__ */ new Set();
+	pendingCreations = /* @__PURE__ */ new Set();
 	constructor(panel, check) {
 		this.panel = panel;
 		this.check = check;
@@ -27662,6 +27663,25 @@ var SandboxSelections = class {
 	}
 	get(id) {
 		return this.sessions.get(id);
+	}
+	isSelected(connection, sandboxId) {
+		for (const selected of this.sessions.values()) if (selected.connection === connection && selected.sandbox.sandboxId === sandboxId) return true;
+		return false;
+	}
+	trackCreation(connection, sandboxId) {
+		const creation = {
+			connection,
+			sandboxId,
+			adopted: false
+		};
+		this.pendingCreations.add(creation);
+		return creation;
+	}
+	wasAdopted(creation) {
+		return creation.adopted;
+	}
+	finishCreation(creation) {
+		this.pendingCreations.delete(creation);
 	}
 	snapshot() {
 		return new Map(this.sessions);
@@ -27688,6 +27708,7 @@ var SandboxSelections = class {
 	select(id, selected) {
 		clearTimeout(this.sessions.get(id)?.timer);
 		this.sessions.set(id, selected);
+		this.markCreationAdopted(selected.connection, selected.sandbox.sandboxId);
 	}
 	replaceHandles(connection, sandboxId, previous, sandbox) {
 		for (const [id, selected] of this.sessions) {
@@ -27706,18 +27727,25 @@ var SandboxSelections = class {
 			if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue;
 			if (previous && previous.get(id) !== selected.info) continue;
 			if (!update) this.forget(id);
-			else this.publish(id, selected, {
-				...selected.info,
-				...update,
-				lastState: void 0,
-				pausedAt: update.state === "running" ? void 0 : update.pausedAt ?? selected.info.pausedAt
-			});
+			else {
+				this.markCreationAdopted(connection, sandboxId);
+				this.publish(id, selected, {
+					...selected.info,
+					...update,
+					lastState: void 0,
+					pausedAt: update.state === "running" ? void 0 : update.pausedAt ?? selected.info.pausedAt
+				});
+			}
 		}
 	}
 	dispose() {
 		for (const selected of this.sessions.values()) clearTimeout(selected.timer);
 		this.sessions.clear();
 		this.lifecycle.clear();
+		this.pendingCreations.clear();
+	}
+	markCreationAdopted(connection, sandboxId) {
+		for (const creation of this.pendingCreations) if (creation.connection === connection && creation.sandboxId === sandboxId) creation.adopted = true;
 	}
 	publish(id, selected, info) {
 		clearTimeout(selected.timer);
@@ -27772,20 +27800,41 @@ function lifecycleResult(error, signal) {
 var SandboxLifecycle = class {
 	selections;
 	hooks;
-	locks = /* @__PURE__ */ new Set();
+	locks = /* @__PURE__ */ new Map();
+	releaseWaiters = /* @__PURE__ */ new Map();
+	disposed = false;
 	constructor(selections, hooks) {
 		this.selections = selections;
 		this.hooks = hooks;
 	}
 	acquire(connection, sandboxId) {
+		if (this.disposed) return;
 		const key = connection + ":" + sandboxId;
 		if (this.locks.has(key)) return;
-		this.locks.add(key);
+		const token = Symbol(key);
+		this.locks.set(key, token);
 		this.selections.beginLifecycle(connection, sandboxId);
 		return () => {
+			if (this.locks.get(key) !== token) return;
 			this.selections.endLifecycle(connection, sandboxId);
 			this.locks.delete(key);
+			const waiters = this.releaseWaiters.get(key);
+			this.releaseWaiters.delete(key);
+			for (const wake of waiters ?? []) wake();
 		};
+	}
+	async acquireWhenAvailable(connection, sandboxId) {
+		const key = connection + ":" + sandboxId;
+		while (true) {
+			if (this.disposed) return () => {};
+			const release = this.acquire(connection, sandboxId);
+			if (release) return release;
+			await new Promise((resolve) => {
+				const waiters = this.releaseWaiters.get(key) ?? /* @__PURE__ */ new Set();
+				waiters.add(resolve);
+				this.releaseWaiters.set(key, waiters);
+			});
+		}
 	}
 	async agent(agent, signal, action) {
 		const id = String(agent.session.id);
@@ -27911,7 +27960,12 @@ var SandboxLifecycle = class {
 		}
 	}
 	dispose() {
-		this.locks.clear();
+		this.disposed = true;
+		for (const [key, waiters] of this.releaseWaiters) {
+			if (this.locks.has(key)) continue;
+			this.releaseWaiters.delete(key);
+			for (const wake of waiters) wake();
+		}
 	}
 };
 // src/runtime.ts
@@ -27919,6 +27973,7 @@ var SandboxRuntime = class extends Service {
 	config;
 	panel = new PanelState();
 	selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args));
+	selectionGenerations = /* @__PURE__ */ new Map();
 	disposedSessions = /* @__PURE__ */ new WeakSet();
 	lifecycle = new SandboxLifecycle(this.selections, {
 		resolve: (id, signal) => this.resolveSelection(id, signal),
@@ -27932,6 +27987,7 @@ var SandboxRuntime = class extends Service {
 		ctx.on("session/disposed", (session) => {
 			const id = String(session.id);
 			this.selections.forget(id);
+			this.selectionGenerations.delete(id);
 			this.disposedSessions.add(session);
 		});
 		ctx.on("credentials/reference-updated", () => {
@@ -27957,7 +28013,15 @@ var SandboxRuntime = class extends Service {
 	deployment(signal) {
 		return resolveDeployment(this.ctx, this.config, signal, () => this.assertActive(signal));
 	}
-	async select(agent, sandbox, connection, signal, previousInfo, sessionId) {
+	beginSelection(id) {
+		const generation = (this.selectionGenerations.get(id) ?? 0) + 1;
+		this.selectionGenerations.set(id, generation);
+		return generation;
+	}
+	assertCurrentSelection(id, generation) {
+		if (this.selectionGenerations.get(id) !== generation) throw new Error(`${PLUGIN_ID}: sandbox selection superseded by a newer request`);
+	}
+	async select(agent, sandbox, connection, signal, previousInfo, sessionId, generation) {
 		this.assertActive(signal);
 		const raw = await sandbox.getInfo({ signal });
 		const result = view(raw);
@@ -27969,14 +28033,17 @@ var SandboxRuntime = class extends Service {
 		const id = sessionId ?? (agent && String(agent.session.id));
 		if (!id) throw new Error(`${PLUGIN_ID}: missing session while selecting a sandbox`);
 		if (agent && this.disposedSessions.has(agent.session)) throw new Error(`${PLUGIN_ID}: session was disposed while connecting to the sandbox`);
+		if (generation !== void 0) this.assertCurrentSelection(id, generation);
 		if (result.sandboxId !== sandbox.sandboxId) throw new Error(`${PLUGIN_ID}: unexpected sandbox ID`);
 		if (result.state !== "running" && result.state !== "paused") throw new Error(PLUGIN_ID + ": sandbox is unavailable");
 		const active = await this.deployment(signal);
 		if (active.connection !== connection || agent && this.disposedSessions.has(agent.session)) throw new Error(PLUGIN_ID + ": connection changed or session was disposed");
 		if (previousInfo) {
+			if (generation !== void 0) this.assertCurrentSelection(id, generation);
 			this.selections.refresh(connection, result.sandboxId, metadata, previousInfo);
 			return result;
 		}
+		if (generation !== void 0) this.assertCurrentSelection(id, generation);
 		const { provider = "custom", domain } = active.settings;
 		const info = {
 			...metadata,
@@ -27993,6 +28060,8 @@ var SandboxRuntime = class extends Service {
 		return result;
 	}
 	async create(agent, template, signal) {
+		const id = String(agent.session.id);
+		const generation = this.beginSelection(id);
 		const { client, settings, connection, redact } = await this.deployment(signal);
 		let sandbox;
 		try {
@@ -28011,15 +28080,21 @@ var SandboxRuntime = class extends Service {
 		} catch (error) {
 			throw redact(error);
 		}
+		const creation = this.selections.trackCreation(connection, sandbox.sandboxId);
 		try {
-			return await this.select(agent, sandbox, connection, signal);
+			return await this.select(agent, sandbox, connection, signal, void 0, id, generation);
 		} catch (error) {
+			const release = await this.lifecycle.acquireWhenAvailable(connection, sandbox.sandboxId);
 			try {
-				await sandbox.kill({ requestTimeoutMs: 1e4 });
+				if (!this.selections.isSelected(connection, sandbox.sandboxId) && !this.selections.wasAdopted(creation)) await sandbox.kill({ requestTimeoutMs: 1e4 });
 			} catch {
 				this.ctx.logger.warn(`${PLUGIN_ID}: check cleanup of %s after incomplete creation`, sandbox.sandboxId);
+			} finally {
+				release();
 			}
 			throw redact(error);
+		} finally {
+			this.selections.finishCreation(creation);
 		}
 	}
 	async list(signal) {
@@ -28037,6 +28112,8 @@ var SandboxRuntime = class extends Service {
 		}
 	}
 	async connect(agent, sandboxId, signal) {
+		const id = String(agent.session.id);
+		const generation = this.beginSelection(id);
 		const initial = await this.deployment(signal);
 		const { connection } = initial;
 		const release = this.lifecycle.acquire(connection, sandboxId);
@@ -28048,7 +28125,7 @@ var SandboxRuntime = class extends Service {
 			if (active.connection !== connection || this.disposedSessions.has(agent.session)) throw new Error(`${PLUGIN_ID}: connection changed or session was disposed`);
 			const before = this.selections.snapshot();
 			const sandbox = await active.client.Sandbox.connect(sandboxId, { signal });
-			const result = await this.select(agent, sandbox, connection, signal);
+			const result = await this.select(agent, sandbox, connection, signal, void 0, id, generation);
 			this.selections.replaceHandles(connection, sandboxId, before, sandbox);
 			return result;
 		} catch (error) {
@@ -28157,6 +28234,7 @@ var SandboxRuntime = class extends Service {
 	}
 	dispose() {
 		this.disposed = true;
+		this.selectionGenerations.clear();
 		this.selections.dispose();
 		this.lifecycle.dispose();
 		this.panel.dispose();

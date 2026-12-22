@@ -144,6 +144,8 @@ declare class SandboxRuntime extends Service {
   private readonly config;
   readonly panel: PanelState;
   private readonly selections;
+  /** Reject late connect/create responses after a newer request for the same session starts. */
+  private readonly selectionGenerations;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
   private readonly lifecycle;
@@ -152,6 +154,8 @@ declare class SandboxRuntime extends Service {
   private revalidate;
   private assertActive;
   private deployment;
+  private beginSelection;
+  private assertCurrentSelection;
   /** Commit the new selection only after the service confirms its public metadata. */
   private select;
   /** Clean up a partially initialized sandbox using an independent timeout after cancellation. */
