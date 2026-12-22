@@ -411,3 +411,18 @@ r3 的 `inconclusive` 历史及 Desktop 已释放记录保留。`v2ada14b1r4` �
 | 4 | 沿用本节真实 SDK 2.51、32 MiB 与 1 MiB 实测数据以及 Host/cache/watcher 上限。 | 核对详情保留截断与缺片提示的呈现，逐目标引用既有定量证据。 |
 
 Draft PR 为 #26。等待项是主线同步后最小实际面板核对及 r4 正式结案，当前执行责任仍由原任务 `2ada14b1` 持有。
+
+## Desktop r4 结案（2026-12-22）
+
+验收码为 v2ada14b1r4。本轮通过 verification.py 取得队首独占，正确登记四条原 Issue 目标，准备了持久验收目录 /Volumes/DATA/work-space2/com.waitylyou/e2b-acceptance-issue-2-2ada14b1-r4 和分支包 dsh-e2b-sandbox-0.2.0.tgz。分支仍为 codex/issue-2-2ada14b1，Box 通过代码 SHA 为 ce3b99e00bea0d13dc61b7f0188db7950ea6c0b2，包 SHA-256 为 97f81e811c07e4ff7c5b255334328b8d0cc7967204ac5bf872f58e73367e1bb7。
+
+本机 Desktop 工具在首次和重置后的第二次 cua.getState() 均返回 failed to start helper: No such file or directory。因此本轮没有安装、启用或切换插件，没有登记 loaded，没有发送 Agent 消息，没有创建测试沙箱，也没有启动 Harness。进程检查没有发现本任务的 DSH/Harness/验收进程，台账以 desktop_released=true 安全结案。verification.py 终态为 inconclusive，报告评论为 [Issue #2 r4 验收评论](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7936140102)。
+
+| 原目标 | r4 结论 | 证据范围 |
+| --- | --- | --- |
+| 1 | 未验证 | 本轮没有实机观察分次中文、半行、stderr 尾部、退出码 7 和截断标识。第二轮真实 DSH 证据保留在 [issuecomment-7880932553](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7880932553)。 |
+| 2 | 未验证 | 本轮没有重新发送 A/B 或检查当前 commandId Stop、后台任务和选择控件共存。第二轮真实 A/B 独立停止证据保留在 [issuecomment-7880932553](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7880932553)。 |
+| 3 | 未验证 | 本轮没有观察详情重开、缺片提示和选择切换 UI。r3 现场与本分支 Box Remote policy/Agent/Panel selection 4/4 自动化证据保留在 [issuecomment-7885177188](https://github.com/admintertar/dsh-e2b-sandbox/issues/2#issuecomment-7885177188) 和本文前述 Box 记录。 |
+| 4 | 通过 | 沿用 Box ce3b99e 对真实 E2B SDK 2.51 CommandHandle、32 MiB bulk output、1 MiB frame、SDK/Host/watcher/cache 上限、heap/RSS 和 dist 无漂移的最终复验。 |
+
+r4 没有修改生产源码或测试。由于 Desktop helper 在插件加载前不可用，后续补验条件是恢复本机 Desktop helper 后沿用同一任务码、分支、持久目录和四条原目标重新排队。
