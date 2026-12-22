@@ -897,7 +897,7 @@ var E2bSettingsController = class {
 };
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-function identifier$1(value) {
+function identifier$2(value) {
 	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
 }
@@ -942,7 +942,7 @@ function sandboxListPage(value) {
 		items: page.items.map(sandboxView)
 	};
 }
-function parameter$1(name, typeSymbol, parse = identifier$1, acceptsUndefined = false) {
+function parameter$2(name, typeSymbol, parse = identifier$2, acceptsUndefined = false) {
 	return {
 		name,
 		wire: name,
@@ -959,7 +959,7 @@ function parameter$1(name, typeSymbol, parse = identifier$1, acceptsUndefined = 
 function parseSnapshot(value) {
 	const frame = value;
 	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	identifier$1(frame.sessionId);
+	identifier$2(frame.sessionId);
 	return frame;
 }
 const panelDescriptors = [
@@ -970,7 +970,7 @@ const panelDescriptors = [
 		method: "watch",
 		mode: "stream",
 		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId")],
+		parameters: [parameter$2("sessionId", "SessionId")],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -985,11 +985,11 @@ const panelDescriptors = [
 		method: "manage",
 		invocation: { kind: "direct" },
 		parameters: [
-			parameter$1("sessionId", "SessionId"),
-			parameter$1("sandboxId", "string"),
-			parameter$1("selectionId", "string"),
-			parameter$1("action", "PanelAction", action),
-			parameter$1("timeoutMs", "number", timeout, true)
+			parameter$2("sessionId", "SessionId"),
+			parameter$2("sandboxId", "string"),
+			parameter$2("selectionId", "string"),
+			parameter$2("action", "PanelAction", action),
+			parameter$2("timeoutMs", "number", timeout, true)
 		],
 		cancellation: { parameter: "signal" },
 		result: {
@@ -1005,7 +1005,7 @@ const panelDescriptors = [
 		namespace: panelService,
 		method: "list",
 		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("filter", "SandboxListFilter", listFilter)],
+		parameters: [parameter$2("sessionId", "SessionId"), parameter$2("filter", "SandboxListFilter", listFilter)],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -1020,7 +1020,7 @@ const panelDescriptors = [
 		namespace: panelService,
 		method: "connect",
 		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("sandboxId", "string")],
+		parameters: [parameter$2("sessionId", "SessionId"), parameter$2("sandboxId", "string")],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -1035,7 +1035,7 @@ const panelDescriptors = [
 		namespace: panelService,
 		method: "create",
 		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId")],
+		parameters: [parameter$2("sessionId", "SessionId")],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -1059,12 +1059,12 @@ const states = /* @__PURE__ */ new Set([
 	"invalid",
 	"expired"
 ]);
-function identifier(value) {
+function identifier$1(value) {
 	if (typeof value !== "string" || !value.trim() || value.length > 512 || value.includes("\0")) throw new TypeError("Invalid task identifier");
 	return value;
 }
-function taskRef(value) {
-	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(identifier(value))) throw new TypeError("Invalid task reference");
+function taskRef$1(value) {
+	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(identifier$1(value))) throw new TypeError("Invalid task reference");
 	return value;
 }
 function parseAction(value) {
@@ -1081,13 +1081,13 @@ function parseWait(value) {
 }
 function parseOutput(value) {
 	const frame = value;
-	taskRef(frame?.taskRef);
+	taskRef$1(frame?.taskRef);
 	if (typeof frame.stdout !== "string" || typeof frame.stderr !== "string" || frame.stdout.length + frame.stderr.length > 24e3 || typeof frame.ended !== "boolean" || typeof frame.historyGap !== "boolean" || !Number.isSafeInteger(frame.nextSequence) || frame.nextSequence < 0) throw new TypeError("Invalid background output frame");
 	return frame;
 }
 function parseTask(value) {
-	taskRef(value?.taskRef);
-	identifier(value.sandboxId);
+	taskRef$1(value?.taskRef);
+	identifier$1(value.sandboxId);
 	if (value.kind !== "command" || !states.has(value.status) || typeof value.command !== "string" || value.command.length > 8192 || typeof value.stdinEnabled !== "boolean" || !Number.isFinite(value.elapsedMs) || !Number.isFinite(value.startedAt) || !Number.isSafeInteger(value.taskTimeoutMs) || typeof value.sandboxEndAt !== "string" || typeof value.historyGap !== "boolean") throw new TypeError("Invalid background task");
 }
 function parseList(value) {
@@ -1106,8 +1106,113 @@ function parseResult(value) {
 		"closed",
 		"listening",
 		"unverified"
-	].includes(item.state)) || cleanup.others.some((item) => !states.has(item.status) || !taskRef(item.taskRef)))) throw new TypeError("Invalid task cleanup result");
+	].includes(item.state)) || cleanup.others.some((item) => !states.has(item.status) || !taskRef$1(item.taskRef)))) throw new TypeError("Invalid task cleanup result");
 	return result;
+}
+function parameter$1(name, typeSymbol, parse = identifier$1) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse })
+		}
+	};
+}
+const selection$1 = [
+	parameter$1("sessionId", "SessionId"),
+	parameter$1("sandboxId", "string"),
+	parameter$1("selectionId", "string")
+];
+const target = [...selection$1, parameter$1("taskRef", "string", taskRef$1)];
+const descriptor$1 = {
+	namespace: taskService,
+	service: taskService,
+	invocation: { kind: "direct" },
+	cancellation: { parameter: "signal" }
+};
+const taskDescriptors = [
+	{
+		...descriptor$1,
+		id: PLUGIN_ID + "#e2bSandboxTasks/list",
+		method: "list",
+		parameters: selection$1,
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskListResult",
+			create: () => ({ parse: parseList }),
+			decode: parseList
+		}
+	},
+	{
+		...descriptor$1,
+		id: PLUGIN_ID + "#e2bSandboxTasks/manage",
+		method: "manage",
+		parameters: [
+			...target,
+			parameter$1("action", "TaskAction", parseAction),
+			parameter$1("input", "string", parseInput),
+			parameter$1("waitTimeoutMs", "number", parseWait)
+		],
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskResult",
+			create: () => ({ parse: parseResult }),
+			decode: parseResult
+		}
+	},
+	{
+		...descriptor$1,
+		id: PLUGIN_ID + "#e2bSandboxTasks/watch",
+		method: "watch",
+		mode: "stream",
+		parameters: target,
+		result: {
+			mode: "strict",
+			typeSymbol: "TaskOutputFrame",
+			create: () => ({ parse: parseOutput })
+		}
+	}
+];
+// src/preview/wire.ts
+const previewService = "e2bSandboxPreview";
+function identifier(value) {
+	if (typeof value !== "string" || !value.trim() || value.length > 512 || /[\u0000-\u001f\u007f]/u.test(value)) throw new TypeError("Invalid preview identifier");
+	return value;
+}
+function taskRef(value) {
+	const result = identifier(value);
+	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(result)) throw new TypeError("Invalid preview task reference");
+	return result;
+}
+function port(value) {
+	if (!Number.isSafeInteger(value) || value < 1 || value > 65535 || value === 49983) throw new TypeError("Invalid preview port");
+	return value;
+}
+function snapshot(value) {
+	const item = value;
+	taskRef(item?.taskRef);
+	identifier(item?.sandboxId);
+	if (item.routeId !== "" && !/^[a-f0-9-]{36}$/u.test(item.routeId)) throw new TypeError("Invalid preview route");
+	port(item.port);
+	if (!["public", "protected"].includes(item.access) || ![
+		"starting",
+		"not_listening",
+		"ready",
+		"stopped",
+		"expired",
+		"unavailable",
+		"denied",
+		"unverified"
+	].includes(item.status)) throw new TypeError("Invalid preview snapshot");
+	if (item.publicUrl !== void 0 && typeof item.publicUrl !== "string") throw new TypeError("Invalid preview URL");
+	return item;
+}
+function list(value) {
+	if (!Array.isArray(value) || value.length > 256) throw new TypeError("Invalid preview list");
+	return value.map(snapshot);
 }
 function parameter(name, typeSymbol, parse = identifier) {
 	return {
@@ -1121,58 +1226,58 @@ function parameter(name, typeSymbol, parse = identifier) {
 		}
 	};
 }
+const descriptor = {
+	namespace: previewService,
+	service: previewService,
+	invocation: { kind: "direct" },
+	cancellation: { parameter: "signal" }
+};
 const selection = [
 	parameter("sessionId", "SessionId"),
 	parameter("sandboxId", "string"),
 	parameter("selectionId", "string")
 ];
-const target = [...selection, parameter("taskRef", "string", taskRef)];
-const descriptor = {
-	namespace: taskService,
-	service: taskService,
-	invocation: { kind: "direct" },
-	cancellation: { parameter: "signal" }
-};
-const taskDescriptors = [
+const previewDescriptors = [
 	{
 		...descriptor,
-		id: PLUGIN_ID + "#e2bSandboxTasks/list",
+		id: PLUGIN_ID + "#e2bSandboxPreview/list",
 		method: "list",
 		parameters: selection,
 		result: {
 			mode: "strict",
-			typeSymbol: "TaskListResult",
-			create: () => ({ parse: parseList }),
-			decode: parseList
+			typeSymbol: "PreviewSnapshot[]",
+			create: () => ({ parse: list }),
+			decode: list
 		}
 	},
 	{
 		...descriptor,
-		id: PLUGIN_ID + "#e2bSandboxTasks/manage",
-		method: "manage",
+		id: PLUGIN_ID + "#e2bSandboxPreview/open",
+		method: "open",
 		parameters: [
-			...target,
-			parameter("action", "TaskAction", parseAction),
-			parameter("input", "string", parseInput),
-			parameter("waitTimeoutMs", "number", parseWait)
+			...selection,
+			parameter("taskRef", "string", taskRef),
+			parameter("port", "number", port)
 		],
 		result: {
 			mode: "strict",
-			typeSymbol: "TaskResult",
-			create: () => ({ parse: parseResult }),
-			decode: parseResult
+			typeSymbol: "PreviewSnapshot",
+			create: () => ({ parse: snapshot }),
+			decode: snapshot
 		}
 	},
 	{
 		...descriptor,
-		id: PLUGIN_ID + "#e2bSandboxTasks/watch",
-		method: "watch",
-		mode: "stream",
-		parameters: target,
+		id: PLUGIN_ID + "#e2bSandboxPreview/close",
+		method: "close",
+		parameters: [...selection, parameter("routeId", "string")],
 		result: {
 			mode: "strict",
-			typeSymbol: "TaskOutputFrame",
-			create: () => ({ parse: parseOutput })
+			typeSymbol: "boolean",
+			create: () => ({ parse: (value) => {
+				if (typeof value !== "boolean") throw new TypeError("Invalid preview close result");
+				return value;
+			} })
 		}
 	}
 ];
@@ -2072,7 +2177,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, previewRemote, taskLocale, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -2164,7 +2269,210 @@ function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, creat
 				endAt: sandbox.endAt,
 				remote: taskRemote,
 				locale: taskLocale()
-			}, "tasks-" + selectionId)
+			}, "tasks-" + selectionId),
+			selectionId && previewRemote && sandbox.state === "running" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PreviewMenu, {
+				sessionId: frame.sessionId,
+				sandboxId: sandbox.sandboxId,
+				selectionId,
+				preview: previewRemote,
+				tasks: taskRemote,
+				locale: taskLocale()
+			})
+		]
+	});
+}
+function PreviewMenu(props) {
+	const [open, setOpen] = (0, react.useState)(false);
+	if (!open) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+		variant: "outline",
+		size: "sm",
+		onClick: () => setOpen(true),
+		children: props.locale === "zh" ? "应用预览" : "Application preview"
+	});
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		role: "region",
+		"aria-label": props.locale === "zh" ? "应用预览" : "Application preview",
+		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			variant: "outline",
+			size: "sm",
+			onClick: () => setOpen(false),
+			children: props.locale === "zh" ? "关闭" : "Close"
+		}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PreviewList, { ...props })]
+	});
+}
+function PreviewList(props) {
+	const [items, setItems] = (0, react.useState)([]);
+	const [error, setError] = (0, react.useState)();
+	const [active, setActive] = (0, react.useState)();
+	const [output, setOutput] = (0, react.useState)();
+	const [showOutput, setShowOutput] = (0, react.useState)(false);
+	const text = props.locale === "zh" ? {
+		empty: "没有已确认监听的服务",
+		denied: "权限不足",
+		unavailable: "服务不可用",
+		refresh: "刷新",
+		open: "打开",
+		stop: "停止任务",
+		copy: "复制地址",
+		public: "公开",
+		protected: "受保护"
+	} : {
+		empty: "No verified listening services",
+		denied: "Permission denied",
+		unavailable: "Service unavailable",
+		refresh: "Refresh",
+		open: "Open",
+		stop: "Stop task",
+		copy: "Copy address",
+		public: "Public",
+		protected: "Protected"
+	};
+	const load = async () => {
+		try {
+			const result = await props.preview.list(props.sessionId, props.sandboxId, props.selectionId, AbortSignal.timeout(15e3));
+			if (!result.ok) throw Object.assign(/* @__PURE__ */ new Error(), { code: result.error?.code });
+			setItems(result.value);
+			setError(void 0);
+		} catch (cause) {
+			setError(cause?.code === "remote-access/denied" ? text.denied : text.unavailable);
+		}
+	};
+	(0, react.useEffect)(() => {
+		load();
+	}, [
+		props.sessionId,
+		props.sandboxId,
+		props.selectionId
+	]);
+	(0, react.useEffect)(() => () => {
+		if (active?.routeId) props.preview.close(props.sessionId, props.sandboxId, props.selectionId, active.routeId, AbortSignal.timeout(5e3));
+	}, [
+		active,
+		props.preview,
+		props.sessionId,
+		props.sandboxId,
+		props.selectionId
+	]);
+	(0, react.useEffect)(() => {
+		if (!active || !showOutput) return;
+		const controller = new AbortController();
+		(async () => {
+			try {
+				for await (const frame of props.tasks.watch(props.sessionId, props.sandboxId, props.selectionId, active.taskRef, controller.signal)) {
+					setOutput(frame);
+					if (frame.ended) break;
+				}
+			} catch {}
+		})();
+		return () => controller.abort();
+	}, [
+		active,
+		showOutput,
+		props.tasks,
+		props.sessionId,
+		props.sandboxId,
+		props.selectionId
+	]);
+	const open = async (item) => {
+		try {
+			const result = item.routeId ? {
+				ok: true,
+				value: item
+			} : await props.preview.open(props.sessionId, props.sandboxId, props.selectionId, item.taskRef, item.port, AbortSignal.timeout(15e3));
+			if (!result.ok) throw new Error("open failed");
+			setActive(result.value);
+		} catch {
+			setError(text.unavailable);
+		}
+	};
+	const stop = async (item) => {
+		try {
+			await props.tasks.manage(props.sessionId, props.sandboxId, props.selectionId, item.taskRef, "kill", "", 0, AbortSignal.timeout(15e3));
+			await load();
+		} catch {
+			setError(text.unavailable);
+		}
+	};
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			display: "grid",
+			gap: 6,
+			marginTop: 6
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+				variant: "outline",
+				size: "sm",
+				onClick: () => void load(),
+				children: text.refresh
+			}),
+			error && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "alert",
+				children: error
+			}),
+			!error && items.length === 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: text.empty
+			}),
+			items.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", { children: item.taskRef.slice(0, 8) }),
+				" · :",
+				item.port,
+				" · ",
+				item.access === "public" ? text.public : text.protected,
+				" · ",
+				item.status
+			] }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					gap: 6
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						disabled: item.status !== "ready",
+						onClick: () => void open(item),
+						children: text.open
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "outline",
+						onClick: () => {
+							setActive(item);
+							setShowOutput((value) => !value);
+						},
+						children: props.locale === "zh" ? "服务输出" : "Service output"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "outline",
+						onClick: () => void stop(item),
+						children: text.stop
+					}),
+					item.access === "public" && item.publicUrl && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "outline",
+						onClick: () => void navigator.clipboard?.writeText(item.publicUrl),
+						children: text.copy
+					})
+				]
+			})] }, item.taskRef + ":" + item.port)),
+			active?.routeId && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("iframe", {
+				title: "preview",
+				src: active.publicUrl ?? "/e2b/preview/" + active.routeId + "/",
+				sandbox: "allow-scripts",
+				style: {
+					width: "100%",
+					minHeight: 280
+				}
+			}), showOutput && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+				style: {
+					maxHeight: 160,
+					overflow: "auto",
+					whiteSpace: "pre-wrap"
+				},
+				children: output?.stdout || output?.stderr || "—"
+			})] })
 		]
 	});
 }
@@ -2413,6 +2721,11 @@ function registerPanel(ctx, observe) {
 			manage: (...args) => ctx.remote.e2bSandboxTasks.manage(...args),
 			watch: (...args) => ctx.remote.e2bSandboxTasks.watch(...args)
 		},
+		previewRemote: {
+			list: (...args) => ctx.remote.e2bSandboxPreview.list(...args),
+			open: (...args) => ctx.remote.e2bSandboxPreview.open(...args),
+			close: (...args) => ctx.remote.e2bSandboxPreview.close(...args)
+		},
 		taskLocale: () => ctx.locale.getSnapshot().active.startsWith("zh") ? "zh" : "en"
 	});
 	ctx.slots.inject("conversation.session.panel.activity.item.status", () => ctx.slots.register({
@@ -2560,9 +2873,17 @@ function apply(ctx) {
 	ctx.inject(["sessionPanelActivities"], async (scope) => {
 		await scope.remote.$mount({
 			package: PLUGIN_ID,
-			descriptors: [...panelDescriptors, ...taskDescriptors]
+			descriptors: [
+				...panelDescriptors,
+				...taskDescriptors,
+				...previewDescriptors
+			]
 		});
-		scope.inject(["remote.e2bSandboxPanel", "remote.e2bSandboxTasks"], (client) => {
+		scope.inject([
+			"remote.e2bSandboxPanel",
+			"remote.e2bSandboxTasks",
+			"remote.e2bSandboxPreview"
+		], (client) => {
 			registerPanel(client, (id) => panelSource(client.remote.e2bSandboxPanel, id));
 		});
 	});

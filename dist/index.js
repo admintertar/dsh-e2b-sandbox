@@ -26661,21 +26661,21 @@ function pick(source, keys, forced) {
 	return result;
 }
 const write = Symbol.for("cosmokit.volatile.write");
-function snapshot(value, ancestors = /* @__PURE__ */ new Set()) {
+function snapshot$1(value, ancestors = /* @__PURE__ */ new Set()) {
 	if (typeof value === "function") throw new TypeError("volatile config cannot contain functions");
 	if (value === null || typeof value !== "object") return value;
 	if (ancestors.has(value)) throw new TypeError("volatile config cannot contain cycles");
 	ancestors.add(value);
 	try {
-		if (Array.isArray(value)) return Object.freeze(value.map((item) => snapshot(item, ancestors)));
+		if (Array.isArray(value)) return Object.freeze(value.map((item) => snapshot$1(item, ancestors)));
 		if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) throw new TypeError("volatile config objects must be plain objects or arrays");
-		return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshot(item, ancestors)])));
+		return Object.freeze(Object.fromEntries(Object.entries(value).map(([key, item]) => [key, snapshot$1(item, ancestors)])));
 	} finally {
 		ancestors.delete(value);
 	}
 }
 function createVolatile(value) {
-	let current = snapshot(value);
+	let current = snapshot$1(value);
 	return Object.freeze({
 		get: () => current,
 		[write]: (value) => {
@@ -30231,6 +30231,322 @@ var BackgroundTaskManager = class {
 		}
 	}
 };
+// src/preview/registry.ts
+var PreviewAuthorizationError = class extends Error {
+	constructor() {
+		super("Preview authorization denied");
+	}
+};
+function validateTarget(target) {
+	for (const value of [
+		target.sessionId,
+		target.sandboxId,
+		target.selectionId,
+		target.connection
+	]) if (typeof value !== "string" || !value.trim() || value.length > 512 || /[\u0000-\u001f\u007f]/u.test(value)) throw new TypeError("Invalid preview binding");
+	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(target.taskRef)) throw new TypeError("Invalid preview binding");
+	if (!Number.isSafeInteger(target.port) || target.port < 1 || target.port > 65535 || target.port === 49983) throw new TypeError("Invalid preview port");
+	if (typeof target.publicTraffic !== "boolean") throw new TypeError("Invalid preview binding");
+}
+var PreviewRegistry = class {
+	routes = /* @__PURE__ */ new Map();
+	register(binding) {
+		validateTarget(binding);
+		if ([...this.routes.values()].filter((item) => item.sessionId === binding.sessionId).length >= 32) throw new Error("Preview limit reached");
+		const routeId = randomUUID();
+		const value = { ...binding };
+		this.routes.set(routeId, value);
+		return {
+			routeId,
+			binding: value
+		};
+	}
+	resolve(routeId, expected) {
+		const binding = this.routes.get(routeId);
+		if (!binding || !sameBinding$1(binding, expected)) return void 0;
+		return {
+			routeId,
+			binding: { ...binding }
+		};
+	}
+	get(routeId) {
+		const binding = this.routes.get(routeId);
+		return binding ? { ...binding } : void 0;
+	}
+	close(routeId, owner) {
+		const binding = this.routes.get(routeId);
+		if (!binding || binding.sessionId !== owner.sessionId || binding.selectionId !== owner.selectionId) return false;
+		return this.routes.delete(routeId);
+	}
+	invalidateSession(sessionId) {
+		for (const [routeId, binding] of this.routes) if (binding.sessionId === sessionId) this.routes.delete(routeId);
+	}
+	invalidateSelection(sessionId, selectionId) {
+		for (const [routeId, binding] of this.routes) if (binding.sessionId === sessionId && binding.selectionId !== selectionId) this.routes.delete(routeId);
+	}
+	invalidateConnection(connection) {
+		for (const [routeId, binding] of this.routes) if (binding.connection === connection) this.routes.delete(routeId);
+	}
+	clear() {
+		this.routes.clear();
+	}
+};
+function previewPath(routeId, path) {
+	if (!/^[a-f0-9-]{36}$/u.test(routeId) || typeof path !== "string" || path.length > 4096) return void 0;
+	try {
+		const rawPath = path.split("?", 1)[0];
+		const decoded = decodeURIComponent(rawPath);
+		if (/[\u0000-\u001f\u007f]/u.test(decoded) || decoded.startsWith("//") || decoded.includes("\\") || decoded.split("/").some((part) => part === ".." || part === ".")) return void 0;
+		const url = new URL(path, "http://preview.invalid");
+		if (url.origin !== "http://preview.invalid" || url.username || url.password || url.pathname.includes("\\")) return void 0;
+		return url.pathname.startsWith("/") ? url.pathname : `/${url.pathname}`;
+	} catch {
+		return;
+	}
+}
+function sameBinding$1(left, right) {
+	return left.sessionId === right.sessionId && left.sandboxId === right.sandboxId && left.selectionId === right.selectionId && left.connection === right.connection && left.taskRef === right.taskRef && left.port === right.port && left.publicTraffic === right.publicTraffic;
+}
+// src/preview/proxy.ts
+const previewBasePath = "/e2b/preview";
+const FORWARDED_REQUEST_HEADERS = /* @__PURE__ */ new Set([
+	"connection",
+	"content-length",
+	"cookie",
+	"host",
+	"origin",
+	"referer",
+	"transfer-encoding",
+	"authorization",
+	"proxy-authorization",
+	"e2b-traffic-access-token"
+]);
+const HOP_RESPONSE_HEADERS = /* @__PURE__ */ new Set([
+	"connection",
+	"keep-alive",
+	"proxy-authenticate",
+	"proxy-authorization",
+	"te",
+	"trailer",
+	"transfer-encoding",
+	"upgrade",
+	"set-cookie",
+	"set-cookie2"
+]);
+async function previewResource(options) {
+	const { registry, authority, sandbox, routeId, binding, request, signal, allowed } = options;
+	if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, {
+		status: 405,
+		headers: {
+			allow: "GET, HEAD",
+			"cache-control": "no-store"
+		}
+	});
+	let current;
+	try {
+		current = await authority.current(routeId, binding, signal, allowed);
+	} catch (error) {
+		return error instanceof PreviewAuthorizationError ? unavailable(403, "preview_denied") : unavailable(503, "service_unavailable");
+	}
+	const route = current && registry.resolve(routeId, current);
+	if (!route || !sameBinding(route.binding, binding) || binding.port !== route.binding.port) return unavailable(404, "preview_closed");
+	let task;
+	try {
+		task = await authority.ports(route.binding, signal, allowed);
+	} catch (error) {
+		return error instanceof PreviewAuthorizationError ? unavailable(403, "preview_denied") : unavailable(503, "service_unavailable");
+	}
+	if (task.status === "expired") return unavailable(410, "sandbox_expired");
+	if (task.status !== "running") return unavailable(410, "service_stopped");
+	if (!task.portsVerified || !task.ports.some((port) => port.port === binding.port && port.state === "listening")) return unavailable(503, "service_unavailable");
+	const path = previewPath(routeId, options.path);
+	if (!path) return unavailable(400, "invalid_preview_path");
+	const host = sandbox.getHost(binding.port);
+	const target = new URL(host.includes("://") ? host : `https://${host}`);
+	target.pathname = path;
+	target.search = options.search;
+	const headers = new Headers();
+	for (const [name, value] of request.headers) if (!FORWARDED_REQUEST_HEADERS.has(name.toLowerCase())) headers.append(name, value);
+	if (!binding.publicTraffic && sandbox.trafficAccessToken) headers.set("e2b-traffic-access-token", sandbox.trafficAccessToken);
+	let upstream;
+	try {
+		upstream = await fetch(target, {
+			method: request.method,
+			headers,
+			signal,
+			redirect: "manual"
+		});
+	} catch {
+		return unavailable(503, "service_unavailable");
+	}
+	const responseHeaders = new Headers();
+	for (const [name, value] of upstream.headers) if (!HOP_RESPONSE_HEADERS.has(name.toLowerCase())) {
+		if (name.toLowerCase() === "location") {
+			const location = safeRedirect(value, target, "/e2b/preview/" + routeId);
+			if (location) responseHeaders.set(name, location);
+		} else responseHeaders.append(name, value);
+	}
+	responseHeaders.set("cache-control", "no-store");
+	responseHeaders.set("access-control-allow-origin", "null");
+	responseHeaders.set("content-security-policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'");
+	return new Response(request.method === "HEAD" ? null : upstream.body, {
+		status: upstream.status,
+		headers: responseHeaders
+	});
+}
+function safeRedirect(location, upstream, previewPrefix) {
+	try {
+		const target = new URL(location, upstream);
+		if (target.origin !== upstream.origin || target.username || target.password) return void 0;
+		return previewPrefix + target.pathname + target.search + target.hash;
+	} catch {
+		return;
+	}
+}
+function sameBinding(left, right) {
+	return left.sessionId === right.sessionId && left.sandboxId === right.sandboxId && left.selectionId === right.selectionId && left.connection === right.connection && left.taskRef === right.taskRef && left.port === right.port && left.publicTraffic === right.publicTraffic;
+}
+function unavailable(status, reason) {
+	return Response.json({ error: reason }, {
+		status,
+		headers: { "cache-control": "no-store" }
+	});
+}
+// src/preview/remote.ts
+var PreviewService = class {
+	resolve;
+	readPorts;
+	readTasks;
+	registry = new PreviewRegistry();
+	constructor(resolve, readPorts, readTasks) {
+		this.resolve = resolve;
+		this.readPorts = readPorts;
+		this.readTasks = readTasks;
+	}
+	async list(sessionId, sandboxId, selectionId, signal, allowed) {
+		const context = await this.context(sessionId, sandboxId, selectionId, signal, allowed);
+		if (!this.readTasks) return [];
+		const tasks = await this.readTasks(sessionId, signal, allowed);
+		this.assertCurrent(context, signal, allowed);
+		const items = [];
+		for (const task of tasks.tasks) {
+			const state = await this.readPorts(sessionId, task.taskRef, selectionId, signal, allowed);
+			for (const item of state.ports) items.push(project("", {
+				sessionId,
+				sandboxId,
+				selectionId,
+				connection: context.connection,
+				taskRef: task.taskRef,
+				port: item.port,
+				publicTraffic: context.allowPublicTraffic
+			}, previewStatus(state, item.port, context.endAt), context.sandbox));
+		}
+		return items;
+	}
+	async register(sessionId, sandboxId, selectionId, taskRef, port, signal, allowed) {
+		const context = await this.context(sessionId, sandboxId, selectionId, signal, allowed);
+		const binding = {
+			sessionId,
+			sandboxId,
+			selectionId,
+			connection: context.connection,
+			taskRef,
+			port,
+			publicTraffic: context.allowPublicTraffic
+		};
+		const task = await this.readPorts(sessionId, taskRef, selectionId, signal, allowed);
+		this.assertCurrent(context, signal, allowed);
+		const status = previewStatus(task, port, context.endAt);
+		if (status !== "ready") return project("", binding, status);
+		return project(this.registry.register(binding).routeId, binding, status, context.sandbox);
+	}
+	async current(routeId, expected, signal, allowed) {
+		const context = await this.context(expected.sessionId, expected.sandboxId, expected.selectionId, signal, allowed);
+		const route = this.registry.resolve(routeId, expected);
+		if (!route || route.binding.connection !== context.connection) return void 0;
+		this.assertCurrent(context, signal, allowed);
+		return route.binding;
+	}
+	async ports(binding, signal, allowed) {
+		const context = await this.context(binding.sessionId, binding.sandboxId, binding.selectionId, signal, allowed);
+		if (context.connection !== binding.connection || context.allowPublicTraffic !== binding.publicTraffic) throw new Error("Preview connection or access scope changed");
+		const task = await this.readPorts(binding.sessionId, binding.taskRef, binding.selectionId, signal, allowed);
+		this.assertCurrent(context, signal, allowed);
+		return task;
+	}
+	async http(routeId, request, path, search, signal, allowed) {
+		const binding = this.registry.get(routeId);
+		if (!binding) return Response.json({ error: "preview_closed" }, { status: 404 });
+		const context = await this.context(binding.sessionId, binding.sandboxId, binding.selectionId, signal, allowed);
+		return previewResource({
+			registry: this.registry,
+			authority: {
+				current: (id, expected, currentSignal, guard) => this.current(id, expected, currentSignal, guard),
+				ports: (target, currentSignal, guard) => this.ports(target, currentSignal, guard)
+			},
+			sandbox: context.sandbox,
+			routeId,
+			binding,
+			path,
+			search,
+			request,
+			signal,
+			allowed
+		});
+	}
+	binding(routeId) {
+		return this.registry.get(routeId);
+	}
+	close(routeId, sessionId, selectionId) {
+		return this.registry.close(routeId, {
+			sessionId,
+			selectionId
+		});
+	}
+	invalidateSession(sessionId) {
+		this.registry.invalidateSession(sessionId);
+	}
+	invalidateSelection(sessionId, selectionId) {
+		this.registry.invalidateSelection(sessionId, selectionId);
+	}
+	invalidateConnection(connection) {
+		this.registry.invalidateConnection(connection);
+	}
+	dispose() {
+		this.registry.clear();
+	}
+	async context(sessionId, sandboxId, selectionId, signal, allowed) {
+		signal.throwIfAborted();
+		if (!allowed()) throw new PreviewAuthorizationError();
+		const value = await this.resolve(sessionId, signal);
+		this.assertCurrent(value, signal, allowed);
+		if (value.sessionId !== sessionId || value.sandboxId !== sandboxId || value.selectionId !== selectionId) throw new Error("Preview selection changed");
+		return value;
+	}
+	assertCurrent(context, signal, allowed) {
+		signal.throwIfAborted();
+		if (!allowed()) throw new PreviewAuthorizationError();
+		if (!context.isCurrent()) throw new Error("Preview selection or connection changed");
+	}
+};
+function previewStatus(task, port, endAt) {
+	if (task.status === "expired" || Date.parse(endAt) <= Date.now()) return "expired";
+	if (task.status === "starting") return "starting";
+	if (task.status === "completed" || task.status === "failed" || task.status === "timed_out" || task.status === "stopping" || task.status === "stopped") return "stopped";
+	if (task.status !== "running" || !task.portsVerified) return "unverified";
+	return task.ports.some((item) => item.port === port && item.state === "listening") ? "ready" : "not_listening";
+}
+function project(routeId, binding, status, sandbox) {
+	return {
+		routeId,
+		sandboxId: binding.sandboxId,
+		taskRef: binding.taskRef,
+		port: binding.port,
+		access: binding.publicTraffic ? "public" : "protected",
+		status,
+		...status === "ready" && binding.publicTraffic && sandbox ? { publicUrl: sandbox.getHost(binding.port) } : {}
+	};
+}
 // src/runtime.ts
 var SandboxRuntime = class extends Service {
 	config;
@@ -30251,6 +30567,21 @@ var SandboxRuntime = class extends Service {
 		};
 	});
 	selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args), (id) => this.tasks.releaseSession(id));
+	preview = new PreviewService(async (id, signal) => {
+		const selected = await this.resolveSelection(id, signal);
+		const { selectionId, endAt, state } = selected.info;
+		if (!selectionId || state !== "running") throw new Error("Select a running sandbox to preview services");
+		return {
+			sandbox: selected.sandbox,
+			sessionId: id,
+			sandboxId: selected.info.sandboxId,
+			selectionId,
+			connection: selected.connection,
+			allowPublicTraffic: true,
+			endAt,
+			isCurrent: () => !this.disposed && this.selections.get(id) === selected.selection && selected.selection.info.state === "running" && selected.selection.sandbox === selected.sandbox
+		};
+	}, (id, taskRef, selectionId, signal, allowed) => this.tasks.ports(id, taskRef, selectionId, signal, allowed), (id, signal, allowed) => this.tasks.list(id, signal, allowed));
 	disposedSessions = /* @__PURE__ */ new WeakSet();
 	lifecycle = new SandboxLifecycle(this.selections, {
 		resolve: (id, signal) => this.resolveSelection(id, signal),
@@ -30272,17 +30603,20 @@ var SandboxRuntime = class extends Service {
 		ctx.on("session/disposed", (session) => {
 			const id = String(session.id);
 			this.selections.forget(id);
+			this.preview.invalidateSession(id);
 			this.disposedSessions.add(session);
 		});
 		ctx.on("credentials/reference-updated", () => {
 			this.taskAuthorization++;
 			this.tasks.releaseAll();
+			this.preview.dispose();
 			this.revalidate();
 		});
 		ctx.on("settings/document-updated", (ns) => {
 			if (String(ns) === "dsh-e2b-sandbox") {
 				this.taskAuthorization++;
 				this.tasks.releaseAll();
+				this.preview.dispose();
 				this.revalidate();
 			}
 		});
@@ -30294,7 +30628,10 @@ var SandboxRuntime = class extends Service {
 		try {
 			connection = (await this.deployment(new AbortController().signal)).connection;
 		} catch {}
-		for (const [id, selected] of previous) if (selected === this.selections.get(id) && selected.connection !== connection) this.selections.forget(id);
+		for (const [id, selected] of previous) if (selected === this.selections.get(id) && selected.connection !== connection) {
+			this.preview.invalidateConnection(selected.connection);
+			this.selections.forget(id);
+		}
 	}
 	assertActive(signal) {
 		signal.throwIfAborted();
@@ -30330,6 +30667,7 @@ var SandboxRuntime = class extends Service {
 			selectionId: randomUUID(),
 			...provider === "aliyun" ? { region: domain.split(".")[0] } : {}
 		};
+		if (this.selections.get(id)?.info.selectionId !== info.selectionId) this.preview.invalidateSelection(id, info.selectionId);
 		this.selections.select(id, {
 			sandbox,
 			connection,
@@ -30485,6 +30823,7 @@ var SandboxRuntime = class extends Service {
 		this.disposed = true;
 		this.networkPolicy.clear();
 		this.tasks.dispose();
+		this.preview.dispose();
 		this.selections.dispose();
 		this.lifecycle.dispose();
 		this.panel.dispose();
@@ -31629,7 +31968,7 @@ function registerTools(ctx, runtime) {
 }
 // src/panel-wire.ts
 const panelService = "e2bSandboxPanel";
-function identifier$1(value) {
+function identifier$2(value) {
 	if (typeof value !== "string" || !value.trim()) throw new TypeError("Missing E2B panel identifier");
 	return value;
 }
@@ -31674,7 +32013,7 @@ function sandboxListPage(value) {
 		items: page.items.map(sandboxView)
 	};
 }
-function parameter$1(name, typeSymbol, parse = identifier$1, acceptsUndefined = false) {
+function parameter$2(name, typeSymbol, parse = identifier$2, acceptsUndefined = false) {
 	return {
 		name,
 		wire: name,
@@ -31690,7 +32029,7 @@ function parameter$1(name, typeSymbol, parse = identifier$1, acceptsUndefined = 
 function parseSnapshot(value) {
 	const frame = value;
 	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
-	identifier$1(frame.sessionId);
+	identifier$2(frame.sessionId);
 	return frame;
 }
 const panelDescriptors = [
@@ -31701,7 +32040,7 @@ const panelDescriptors = [
 		method: "watch",
 		mode: "stream",
 		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId")],
+		parameters: [parameter$2("sessionId", "SessionId")],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -31716,11 +32055,11 @@ const panelDescriptors = [
 		method: "manage",
 		invocation: { kind: "direct" },
 		parameters: [
-			parameter$1("sessionId", "SessionId"),
-			parameter$1("sandboxId", "string"),
-			parameter$1("selectionId", "string"),
-			parameter$1("action", "PanelAction", action),
-			parameter$1("timeoutMs", "number", timeout, true)
+			parameter$2("sessionId", "SessionId"),
+			parameter$2("sandboxId", "string"),
+			parameter$2("selectionId", "string"),
+			parameter$2("action", "PanelAction", action),
+			parameter$2("timeoutMs", "number", timeout, true)
 		],
 		cancellation: { parameter: "signal" },
 		result: {
@@ -31736,7 +32075,7 @@ const panelDescriptors = [
 		namespace: panelService,
 		method: "list",
 		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("filter", "SandboxListFilter", listFilter)],
+		parameters: [parameter$2("sessionId", "SessionId"), parameter$2("filter", "SandboxListFilter", listFilter)],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -31751,7 +32090,7 @@ const panelDescriptors = [
 		namespace: panelService,
 		method: "connect",
 		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId"), parameter$1("sandboxId", "string")],
+		parameters: [parameter$2("sessionId", "SessionId"), parameter$2("sandboxId", "string")],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -31766,7 +32105,7 @@ const panelDescriptors = [
 		namespace: panelService,
 		method: "create",
 		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId")],
+		parameters: [parameter$2("sessionId", "SessionId")],
 		cancellation: { parameter: "signal" },
 		result: {
 			mode: "strict",
@@ -31790,12 +32129,12 @@ const states = /* @__PURE__ */ new Set([
 	"invalid",
 	"expired"
 ]);
-function identifier(value) {
+function identifier$1(value) {
 	if (typeof value !== "string" || !value.trim() || value.length > 512 || value.includes("\0")) throw new TypeError("Invalid task identifier");
 	return value;
 }
-function taskRef(value) {
-	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(identifier(value))) throw new TypeError("Invalid task reference");
+function taskRef$1(value) {
+	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(identifier$1(value))) throw new TypeError("Invalid task reference");
 	return value;
 }
 function parseAction(value) {
@@ -31812,13 +32151,13 @@ function parseWait(value) {
 }
 function parseOutput(value) {
 	const frame = value;
-	taskRef(frame?.taskRef);
+	taskRef$1(frame?.taskRef);
 	if (typeof frame.stdout !== "string" || typeof frame.stderr !== "string" || frame.stdout.length + frame.stderr.length > 24e3 || typeof frame.ended !== "boolean" || typeof frame.historyGap !== "boolean" || !Number.isSafeInteger(frame.nextSequence) || frame.nextSequence < 0) throw new TypeError("Invalid background output frame");
 	return frame;
 }
 function parseTask(value) {
-	taskRef(value?.taskRef);
-	identifier(value.sandboxId);
+	taskRef$1(value?.taskRef);
+	identifier$1(value.sandboxId);
 	if (value.kind !== "command" || !states.has(value.status) || typeof value.command !== "string" || value.command.length > 8192 || typeof value.stdinEnabled !== "boolean" || !Number.isFinite(value.elapsedMs) || !Number.isFinite(value.startedAt) || !Number.isSafeInteger(value.taskTimeoutMs) || typeof value.sandboxEndAt !== "string" || typeof value.historyGap !== "boolean") throw new TypeError("Invalid background task");
 }
 function parseList(value) {
@@ -31837,10 +32176,10 @@ function parseResult(value) {
 		"closed",
 		"listening",
 		"unverified"
-	].includes(item.state)) || cleanup.others.some((item) => !states.has(item.status) || !taskRef(item.taskRef)))) throw new TypeError("Invalid task cleanup result");
+	].includes(item.state)) || cleanup.others.some((item) => !states.has(item.status) || !taskRef$1(item.taskRef)))) throw new TypeError("Invalid task cleanup result");
 	return result;
 }
-function parameter(name, typeSymbol, parse = identifier) {
+function parameter$1(name, typeSymbol, parse = identifier$1) {
 	return {
 		name,
 		wire: name,
@@ -31852,13 +32191,13 @@ function parameter(name, typeSymbol, parse = identifier) {
 		}
 	};
 }
-const selection = [
-	parameter("sessionId", "SessionId"),
-	parameter("sandboxId", "string"),
-	parameter("selectionId", "string")
+const selection$1 = [
+	parameter$1("sessionId", "SessionId"),
+	parameter$1("sandboxId", "string"),
+	parameter$1("selectionId", "string")
 ];
-const target = [...selection, parameter("taskRef", "string", taskRef)];
-const descriptor = {
+const target = [...selection$1, parameter$1("taskRef", "string", taskRef$1)];
+const descriptor$1 = {
 	namespace: taskService,
 	service: taskService,
 	invocation: { kind: "direct" },
@@ -31866,10 +32205,10 @@ const descriptor = {
 };
 const taskDescriptors = [
 	{
-		...descriptor,
+		...descriptor$1,
 		id: PLUGIN_ID + "#e2bSandboxTasks/list",
 		method: "list",
-		parameters: selection,
+		parameters: selection$1,
 		result: {
 			mode: "strict",
 			typeSymbol: "TaskListResult",
@@ -31878,14 +32217,14 @@ const taskDescriptors = [
 		}
 	},
 	{
-		...descriptor,
+		...descriptor$1,
 		id: PLUGIN_ID + "#e2bSandboxTasks/manage",
 		method: "manage",
 		parameters: [
 			...target,
-			parameter("action", "TaskAction", parseAction),
-			parameter("input", "string", parseInput),
-			parameter("waitTimeoutMs", "number", parseWait)
+			parameter$1("action", "TaskAction", parseAction),
+			parameter$1("input", "string", parseInput),
+			parameter$1("waitTimeoutMs", "number", parseWait)
 		],
 		result: {
 			mode: "strict",
@@ -31895,7 +32234,7 @@ const taskDescriptors = [
 		}
 	},
 	{
-		...descriptor,
+		...descriptor$1,
 		id: PLUGIN_ID + "#e2bSandboxTasks/watch",
 		method: "watch",
 		mode: "stream",
@@ -32069,6 +32408,111 @@ let TaskController = (() => {
 		}
 	};
 })();
+// src/preview/wire.ts
+const previewService = "e2bSandboxPreview";
+function identifier(value) {
+	if (typeof value !== "string" || !value.trim() || value.length > 512 || /[\u0000-\u001f\u007f]/u.test(value)) throw new TypeError("Invalid preview identifier");
+	return value;
+}
+function taskRef(value) {
+	const result = identifier(value);
+	if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/u.test(result)) throw new TypeError("Invalid preview task reference");
+	return result;
+}
+function port(value) {
+	if (!Number.isSafeInteger(value) || value < 1 || value > 65535 || value === 49983) throw new TypeError("Invalid preview port");
+	return value;
+}
+function snapshot(value) {
+	const item = value;
+	taskRef(item?.taskRef);
+	identifier(item?.sandboxId);
+	if (item.routeId !== "" && !/^[a-f0-9-]{36}$/u.test(item.routeId)) throw new TypeError("Invalid preview route");
+	port(item.port);
+	if (!["public", "protected"].includes(item.access) || ![
+		"starting",
+		"not_listening",
+		"ready",
+		"stopped",
+		"expired",
+		"unavailable",
+		"denied",
+		"unverified"
+	].includes(item.status)) throw new TypeError("Invalid preview snapshot");
+	if (item.publicUrl !== void 0 && typeof item.publicUrl !== "string") throw new TypeError("Invalid preview URL");
+	return item;
+}
+function list(value) {
+	if (!Array.isArray(value) || value.length > 256) throw new TypeError("Invalid preview list");
+	return value.map(snapshot);
+}
+function parameter(name, typeSymbol, parse = identifier) {
+	return {
+		name,
+		wire: name,
+		source: "json",
+		codec: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse })
+		}
+	};
+}
+const descriptor = {
+	namespace: previewService,
+	service: previewService,
+	invocation: { kind: "direct" },
+	cancellation: { parameter: "signal" }
+};
+const selection = [
+	parameter("sessionId", "SessionId"),
+	parameter("sandboxId", "string"),
+	parameter("selectionId", "string")
+];
+const previewDescriptors = [
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxPreview/list",
+		method: "list",
+		parameters: selection,
+		result: {
+			mode: "strict",
+			typeSymbol: "PreviewSnapshot[]",
+			create: () => ({ parse: list }),
+			decode: list
+		}
+	},
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxPreview/open",
+		method: "open",
+		parameters: [
+			...selection,
+			parameter("taskRef", "string", taskRef),
+			parameter("port", "number", port)
+		],
+		result: {
+			mode: "strict",
+			typeSymbol: "PreviewSnapshot",
+			create: () => ({ parse: snapshot }),
+			decode: snapshot
+		}
+	},
+	{
+		...descriptor,
+		id: PLUGIN_ID + "#e2bSandboxPreview/close",
+		method: "close",
+		parameters: [...selection, parameter("routeId", "string")],
+		result: {
+			mode: "strict",
+			typeSymbol: "boolean",
+			create: () => ({ parse: (value) => {
+				if (typeof value !== "boolean") throw new TypeError("Invalid preview close result");
+				return value;
+			} })
+		}
+	}
+];
 // src/panel-remote.ts
 var __runInitializers = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
@@ -32290,6 +32734,139 @@ let PanelController = (() => {
 		}
 	};
 })();
+let PreviewController = (() => {
+	let _classSuper = TypertRemoteService;
+	let _instanceExtraInitializers = [];
+	let _list_decorators;
+	let _open_decorators;
+	let _close_decorators;
+	return class PreviewController extends _classSuper {
+		static {
+			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
+			_list_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_open_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_close_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			__esDecorate(this, null, _list_decorators, {
+				kind: "method",
+				name: "list",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "list" in obj,
+					get: (obj) => obj.list
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _open_decorators, {
+				kind: "method",
+				name: "open",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "open" in obj,
+					get: (obj) => obj.open
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _close_decorators, {
+				kind: "method",
+				name: "close",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "close" in obj,
+					get: (obj) => obj.close
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			if (_metadata) Object.defineProperty(this, Symbol.metadata, {
+				enumerable: true,
+				configurable: true,
+				writable: true,
+				value: _metadata
+			});
+		}
+		runtime = __runInitializers(this, _instanceExtraInitializers);
+		lifetime = new AbortController();
+		disposeRoute;
+		constructor(ctx, runtime) {
+			super(ctx, "e2bSandboxPreview");
+			this.runtime = runtime;
+			ctx.effect(() => () => {
+				this.lifetime.abort();
+				this.disposeRoute?.();
+			}, "E2B preview routes");
+			const webServer = ctx.webServer;
+			if (webServer) this.disposeRoute = webServer.register({
+				kind: "prefix",
+				path: previewBasePath,
+				auth: "required",
+				handler: (request, response) => this.handle(request, response)
+			});
+		}
+		access(sessionId, sandboxId, selectionId, signal) {
+			const allowed = () => {
+				const sandbox = this.runtime.panel.snapshot(sessionId).sandbox;
+				return sandbox?.sandboxId === sandboxId && sandbox.selectionId === selectionId && sandbox.state === "running" && this.ctx.remoteAccess.allows({
+					kind: "session",
+					id: sessionId
+				});
+			};
+			if (!allowed()) throw new Error("Preview access denied or selection changed");
+			return allowed;
+		}
+		async list(sessionId, sandboxId, selectionId, signal) {
+			const allowed = this.access(sessionId, sandboxId, selectionId, signal);
+			return this.runtime.preview.list(sessionId, sandboxId, selectionId, signal, allowed);
+		}
+		async open(sessionId, sandboxId, selectionId, taskRef, port, signal) {
+			const allowed = this.access(sessionId, sandboxId, selectionId, signal);
+			return this.runtime.preview.register(sessionId, sandboxId, selectionId, taskRef, port, signal, allowed);
+		}
+		async close(sessionId, sandboxId, selectionId, routeId, signal) {
+			if (!this.access(sessionId, sandboxId, selectionId, signal)()) throw new Error("Preview access denied");
+			return this.runtime.preview.close(routeId, sessionId, selectionId);
+		}
+		async handle(request, response) {
+			const raw = request.url ?? "/";
+			if (!raw.startsWith("/e2b/preview/")) {
+				response.writeHead(404).end();
+				return;
+			}
+			const rest = raw.slice(13);
+			const slash = rest.indexOf("/");
+			const routeId = slash < 0 ? rest : rest.slice(0, slash);
+			const path = slash < 0 ? "/" : rest.slice(slash);
+			const url = new URL(raw, "http://preview.invalid");
+			const binding = this.runtime.preview.binding(routeId);
+			if (!binding || !this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: binding.sessionId
+			})) {
+				response.writeHead(404, { "cache-control": "no-store" }).end();
+				return;
+			}
+			const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(3e4)]);
+			try {
+				const requestHeaders = new Headers();
+				for (const [name, value] of Object.entries(request.headers)) if (typeof value === "string") requestHeaders.set(name, value);
+				else if (Array.isArray(value)) requestHeaders.set(name, value.join(", "));
+				const result = await this.runtime.preview.http(routeId, new Request(url, {
+					method: request.method,
+					headers: requestHeaders
+				}), path, url.search, signal, () => this.ctx.remoteAccess.allows({
+					kind: "session",
+					id: binding.sessionId
+				}));
+				response.writeHead(result.status, Object.fromEntries(result.headers));
+				response.end(Buffer.from(await result.arrayBuffer()));
+			} catch (error) {
+				const status = error instanceof PreviewAuthorizationError ? 403 : 503;
+				response.writeHead(status, { "cache-control": "no-store" }).end();
+			}
+		}
+	};
+})();
 function servePanel(ctx, runtime) {
 	ctx.inject(["typert", "remoteAccess"], (scope) => {
 		new PanelController(scope, runtime);
@@ -32297,11 +32874,19 @@ function servePanel(ctx, runtime) {
 			panel: runtime.panel,
 			tasks: runtime.tasks
 		});
+		if (runtime.preview) new PreviewController(scope, {
+			panel: runtime.panel,
+			preview: runtime.preview
+		});
 		scope.typert.register({
 			package: PLUGIN_ID,
 			face: "host",
 			schemas: [],
-			invocations: runtime.tasks ? [...panelDescriptors, ...taskDescriptors] : panelDescriptors,
+			invocations: [
+				...panelDescriptors,
+				...runtime.tasks ? taskDescriptors : [],
+				...runtime.preview ? previewDescriptors : []
+			],
 			model: {
 				services: [],
 				events: [],

@@ -419,6 +419,69 @@ declare class BackgroundTaskManager {
   private accept;
   private serial;
 }
+interface PreviewSelection {
+  sessionId: string;
+  sandboxId: string;
+  selectionId: string;
+}
+interface PreviewBinding extends PreviewSelection {
+  connection: string;
+  taskRef: string;
+  port: number;
+  publicTraffic: boolean;
+}
+type PreviewStatus = 'starting' | 'not_listening' | 'ready' | 'stopped' | 'expired' | 'unavailable' | 'denied' | 'unverified';
+interface PreviewSnapshot {
+  routeId: string;
+  sandboxId: string;
+  taskRef: string;
+  port: number;
+  access: 'public' | 'protected';
+  status: PreviewStatus;
+  publicUrl?: string;
+}
+interface PreviewTaskState {
+  status: TaskStatus;
+  ports: {
+    port: number;
+    state: string;
+  }[];
+  portsVerified: boolean;
+}
+interface PreviewContext {
+  sandbox: Sandbox;
+  sessionId: string;
+  sandboxId: string;
+  selectionId: string;
+  connection: string;
+  allowPublicTraffic: boolean;
+  endAt: string;
+  isCurrent(): boolean;
+}
+type ResolvePreview = (sessionId: string, signal: AbortSignal) => Promise<PreviewContext>;
+type ReadTaskPorts = (sessionId: string, taskRef: string, selectionId: string, signal: AbortSignal, allowed?: () => boolean) => Promise<PreviewTaskState>;
+type ReadTasks = (sessionId: string, signal: AbortSignal, allowed?: () => boolean) => Promise<TaskListResult>;
+/** Owned by the Host runtime, with a new authorization check for each registration and read. */
+declare class PreviewService {
+  private readonly resolve;
+  private readonly readPorts;
+  private readonly readTasks?;
+  private readonly registry;
+  constructor(resolve: ResolvePreview, readPorts: ReadTaskPorts, readTasks?: ReadTasks | undefined);
+  list(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal, allowed: () => boolean): Promise<PreviewSnapshot[]>;
+  register(sessionId: string, sandboxId: string, selectionId: string, taskRef: string, port: number, signal: AbortSignal, allowed: () => boolean): Promise<PreviewSnapshot>;
+  current(routeId: string, expected: PreviewBinding, signal: AbortSignal, allowed: () => boolean): Promise<PreviewBinding | undefined>;
+  ports(binding: PreviewBinding, signal: AbortSignal, allowed: () => boolean): Promise<PreviewTaskState>;
+  http(routeId: string, request: Request, path: string, search: string, signal: AbortSignal, allowed: () => boolean): Promise<Response>;
+  binding(routeId: string): PreviewBinding | undefined;
+  close(routeId: string, sessionId: string, selectionId: string): boolean;
+  invalidateSession(sessionId: string): void;
+  invalidateSelection(sessionId: string, selectionId: string): void;
+  invalidateConnection(connection: string): void;
+  dispose(): void;
+  private context;
+  private assertCurrent;
+}
 /** Keep selection per DSH Session. Authorization is provided by the active Host credential. */
 declare class SandboxRuntime extends Service {
   private readonly config;
@@ -426,6 +489,7 @@ declare class SandboxRuntime extends Service {
   private taskAuthorization;
   readonly tasks: BackgroundTaskManager;
   private readonly selections;
+  readonly preview: PreviewService;
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions;
   private readonly lifecycle;
