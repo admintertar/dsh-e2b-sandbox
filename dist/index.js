@@ -28113,11 +28113,11 @@ var SandboxRuntime = class extends Service {
 	}
 	async connect(agent, sandboxId, signal) {
 		const id = String(agent.session.id);
-		const generation = this.beginSelection(id);
 		const initial = await this.deployment(signal);
 		const { connection } = initial;
 		const release = this.lifecycle.acquire(connection, sandboxId);
 		if (!release) throw new Error(`${PLUGIN_ID}: another lifecycle operation is in progress; retry later`);
+		const generation = this.beginSelection(id);
 		let redact = initial.redact;
 		try {
 			const active = await this.deployment(signal);
