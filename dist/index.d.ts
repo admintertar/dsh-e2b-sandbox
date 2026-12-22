@@ -4,7 +4,7 @@ import { ToolsService } from "@deepseek-ai/dsh-tools";
 import { RemoteResult } from "@deepseek-ai/dsh-typert-protocol";
 import { FileSystem } from "@deepseek-ai/dsh-fs";
 import { WorkingDirectoryService } from "@deepseek-ai/dsh-working-directory";
-import { Agent } from "@deepseek-ai/dsh-agent";
+import { Agent, AgentRegistry } from "@deepseek-ai/dsh-agent";
 import { CommandExitError, Sandbox } from "e2b";
 import z from "@deepseek-ai/schemastery";
 /** Persistent E2B settings resolved by DSH. */
@@ -121,11 +121,72 @@ declare class PanelState {
   private changed;
   private release;
 }
+type SandboxFileKind = 'file' | 'directory' | 'symlink' | 'other';
+interface SandboxFileEntry {
+  readonly name: string;
+  readonly path: string;
+  readonly kind: SandboxFileKind;
+  readonly size: number;
+  readonly modifiedAt?: string;
+  readonly mode: number;
+  readonly permissions: string;
+}
+interface FileBrowseResult {
+  readonly status: 'ok' | 'error' | 'stale';
+  readonly path: string;
+  readonly entries: readonly SandboxFileEntry[];
+  readonly error?: string;
+}
+interface FileDownloadResult {
+  readonly status: 'downloaded' | 'conflict' | 'failed' | 'cancelled' | 'stale';
+  readonly sourcePath: string;
+  readonly targetPath?: string;
+  readonly bytes?: number;
+  readonly files?: number;
+  readonly overwriteVersion?: string;
+  readonly message?: string;
+}
+type FilePreview = {
+  kind: 'text' | 'image';
+  content: string;
+} | {
+  kind: 'error';
+  message: string;
+};
+type FileAction = 'mkdir' | 'rename' | 'delete' | 'upload';
+type FileChange = {
+  action: FileAction;
+  path: string;
+  value: string;
+};
+type ChangeResult = {
+  status: 'ok' | 'error';
+  message: string;
+};
+type FileNotice = 'refresh' | 'disconnected';
+interface ComparisonItem {
+  path: string;
+  status: 'new' | 'same' | 'conflict' | 'blocked';
+  message?: string;
+  difference?: string;
+}
+interface Comparison {
+  workspace: string;
+  scanId: string;
+  items: ComparisonItem[];
+  error?: string;
+}
 type PanelAction = 'pause' | 'resume' | 'renew' | 'destroy';
 type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 'offline';
 interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>;
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>;
+  watchFiles(sessionId: string, sandboxId: string, selectionId: string, path: string, signal: AbortSignal): AsyncIterable<FileNotice>;
+  previewFile(sessionId: string, sandboxId: string, selectionId: string, path: string, signal: AbortSignal): Promise<RemoteResult<FilePreview>>;
+  changeFile(sessionId: string, sandboxId: string, selectionId: string, change: FileChange, signal: AbortSignal): Promise<RemoteResult<ChangeResult>>;
+  compareFiles(sessionId: string, sandboxId: string, selectionId: string, paths: string[], signal: AbortSignal): Promise<RemoteResult<Comparison>>;
+  browseFiles(sessionId: string, sandboxId: string, selectionId: string, path: string, signal: AbortSignal): Promise<RemoteResult<FileBrowseResult>>;
+  downloadFile(sessionId: string, sandboxId: string, selectionId: string, path: string, destinationPath: string, overwriteVersion: string | undefined, signal: AbortSignal): Promise<RemoteResult<FileDownloadResult>>;
 }
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertRemoteNamespaceMap {
@@ -196,6 +257,7 @@ declare module '@deepseek-ai/cordis' {
     credentials: CredentialProvider;
     fs: FileSystem;
     workingDirectory: WorkingDirectoryService;
+    agents: AgentRegistry;
   }
 }
 export { Config, type ResolvedConfig, SandboxRuntime, apply, inject, name, readConfig, validateConfig };

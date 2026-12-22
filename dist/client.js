@@ -180,8 +180,37 @@ function E2bSettingsCard(props) {
 		]
 	});
 }
-// src/client/locales.ts
 const en = {
+	"file.close": "Close",
+	"file.upload": "Upload file",
+	"file.mkdir": "New directory",
+	"file.rename": "Rename",
+	"file.delete": "Delete",
+	"file.preview": "Preview",
+	"file.confirmDelete": "Confirm deletion",
+	"file.deleteWarning": "Delete this path and its contents?",
+	"file.selectPath": "File path in the current workspace",
+	"file.name": "New name",
+	"file.disconnected": "Watcher disconnected. Refresh to reconnect.",
+	"file.selected": "Selected",
+	"file.return": "Return to workspace",
+	"file.compare": "Compare again",
+	"file.confirm": "Confirm selected files",
+	"file.skip": "Skip",
+	"file.overwrite": "Replace local file with sandbox version",
+	"file.new": "New",
+	"file.same": "Identical",
+	"file.conflict": "Conflict",
+	"file.blocked": "Blocked",
+	"file.diff": "View differences",
+	"file.working": "Processing…",
+	"file.unfinished": "Incomplete",
+	"file.interrupted": "Interrupted. Check the target before retrying.",
+	"file.empty": "Empty file",
+	"file.unknown": "Result unknown. Check destination.",
+	"file.write": "Save",
+	"file.download": "Download",
+	"file.unavailable": "Preview unavailable",
 	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
 	title: "E2B Sandbox",
 	provider: "Sandbox service",
@@ -262,6 +291,20 @@ const en = {
 	"panel.done": "Completed",
 	"panel.failed": "Failed",
 	"panel.canceled": "Canceled",
+	"panel.files": "Files",
+	"panel.fileBack": "Up one directory",
+	"panel.fileRefresh": "Refresh files",
+	"panel.fileLoading": "Loading directory…",
+	"panel.fileDownload": "Download to workspace",
+	"panel.fileDownloading": "Downloading…",
+	"panel.fileEmpty": "This directory is empty.",
+	"panel.fileTarget": "Workspace target",
+	"panel.fileConflict": "Target exists. Confirm replacing this exact version.",
+	"panel.fileDownloaded": "Saved to the current workspace",
+	"panel.fileCancelled": "Cancellation requested. Check the target file before retrying.",
+	"panel.fileUnavailable": "Files are unavailable while the sandbox is paused or expired.",
+	"panel.fileSymlink": "Symbolic link",
+	"panel.noSelectedSandbox": "No sandbox is selected in this session.",
 	"panel.duplicates": "Duplicate files found",
 	"panel.create": "Create sandbox",
 	"panel.connect": "Connect sandbox",
@@ -285,6 +328,36 @@ const en = {
 	invalidTimeout: "Enter a positive integer of at least 1000."
 };
 const zh = {
+	"file.close": "关闭",
+	"file.upload": "上传文件",
+	"file.mkdir": "新建目录",
+	"file.rename": "重命名",
+	"file.delete": "删除",
+	"file.preview": "预览",
+	"file.confirmDelete": "确认删除",
+	"file.deleteWarning": "确认删除以下路径及其内容？",
+	"file.selectPath": "当前工作区内的文件相对路径",
+	"file.name": "新名称",
+	"file.disconnected": "目录监听已断开，请刷新重连。",
+	"file.selected": "已选",
+	"file.return": "回传工作区",
+	"file.compare": "重新比较",
+	"file.confirm": "确认回传已选文件",
+	"file.skip": "跳过",
+	"file.overwrite": "使用沙箱版本覆盖本地",
+	"file.new": "新增",
+	"file.same": "相同",
+	"file.conflict": "冲突",
+	"file.blocked": "受阻",
+	"file.diff": "查看差异",
+	"file.working": "处理中…",
+	"file.unfinished": "未完成",
+	"file.interrupted": "操作中断，请核对目标后重试。",
+	"file.empty": "空文件",
+	"file.unknown": "结果未知，请核对目标。",
+	"file.write": "保存",
+	"file.download": "下载",
+	"file.unavailable": "无法预览",
 	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
 	title: "E2B 沙箱",
 	provider: "沙箱服务",
@@ -365,6 +438,20 @@ const zh = {
 	"panel.done": "已完成",
 	"panel.failed": "失败",
 	"panel.canceled": "已取消",
+	"panel.files": "文件",
+	"panel.fileBack": "上级目录",
+	"panel.fileRefresh": "刷新文件",
+	"panel.fileLoading": "正在读取目录…",
+	"panel.fileDownload": "下载到工作区",
+	"panel.fileDownloading": "正在下载…",
+	"panel.fileEmpty": "此目录为空。",
+	"panel.fileTarget": "工作区目标路径",
+	"panel.fileConflict": "目标已存在。确认覆盖当前版本。",
+	"panel.fileDownloaded": "已保存到当前工作区",
+	"panel.fileCancelled": "已请求取消，请检查目标文件后重试。",
+	"panel.fileUnavailable": "沙箱暂停或过期时无法读取文件。",
+	"panel.fileSymlink": "符号链接",
+	"panel.noSelectedSandbox": "当前会话未选择沙箱。",
 	"panel.duplicates": "发现重复文件",
 	"panel.create": "创建沙箱",
 	"panel.connect": "连接沙箱",
@@ -720,6 +807,44 @@ function timeout(value) {
 	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new TypeError("Invalid E2B lifecycle timeout");
 	return value;
 }
+function relativePath(value) {
+	if (typeof value !== "string" || value.includes("\0") || value.includes("\\") || value.startsWith("/")) throw new TypeError("Invalid E2B workspace-relative path");
+	if (value !== "" && value.split("/").some((part) => !part || part === "." || part === "..")) throw new TypeError("Invalid E2B workspace-relative path segments");
+	return value;
+}
+function optionalVersion(value) {
+	if (value === void 0) return void 0;
+	if (typeof value !== "string" || !value) throw new TypeError("Invalid local workspace version");
+	return value;
+}
+function fileBrowseResult(value) {
+	const result = value;
+	if (!result || ![
+		"ok",
+		"error",
+		"stale"
+	].includes(result.status) || typeof result.path !== "string" || !Array.isArray(result.entries)) throw new TypeError("Invalid E2B file browse result");
+	for (const item of result.entries) if (!item || typeof item.name !== "string" || typeof item.path !== "string" || ![
+		"file",
+		"directory",
+		"symlink",
+		"other"
+	].includes(item.kind) || !Number.isSafeInteger(item.size) || item.size < 0 || !Number.isSafeInteger(item.mode) || typeof item.permissions !== "string" || item.modifiedAt !== void 0 && typeof item.modifiedAt !== "string") throw new TypeError("Invalid E2B file entry");
+	if (result.error !== void 0 && typeof result.error !== "string") throw new TypeError("Invalid E2B file error");
+	return result;
+}
+function fileDownloadResult(value) {
+	const result = value;
+	if (!result || ![
+		"downloaded",
+		"conflict",
+		"failed",
+		"cancelled",
+		"stale"
+	].includes(result.status) || typeof result.sourcePath !== "string") throw new TypeError("Invalid E2B file download result");
+	if (result.targetPath !== void 0 && typeof result.targetPath !== "string" || result.bytes !== void 0 && (!Number.isSafeInteger(result.bytes) || result.bytes < 0) || result.files !== void 0 && (!Number.isSafeInteger(result.files) || result.files < 0) || result.overwriteVersion !== void 0 && typeof result.overwriteVersion !== "string" || result.message !== void 0 && typeof result.message !== "string") throw new TypeError("Invalid E2B file download result fields");
+	return result;
+}
 function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
@@ -744,7 +869,7 @@ function parseSnapshot(value) {
 	identifier(frame.sessionId);
 	return frame;
 }
-const panelDescriptors = [{
+const panelDescriptor = {
 	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
 	service: panelService,
 	namespace: panelService,
@@ -758,7 +883,8 @@ const panelDescriptors = [{
 		typeSymbol: "PanelSnapshot",
 		create: () => ({ parse: parseSnapshot })
 	}
-}, {
+};
+const manageDescriptor = {
 	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
 	service: panelService,
 	namespace: panelService,
@@ -778,7 +904,121 @@ const panelDescriptors = [{
 		create: () => ({ parse: panelResult }),
 		decode: panelResult
 	}
-}];
+};
+const browseFilesDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/browseFiles",
+	service: panelService,
+	namespace: panelService,
+	method: "browseFiles",
+	invocation: { kind: "direct" },
+	parameters: [
+		parameter("sessionId", "SessionId"),
+		parameter("sandboxId", "string"),
+		parameter("selectionId", "string"),
+		parameter("path", "string", relativePath)
+	],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "FileBrowseResult",
+		create: () => ({ parse: fileBrowseResult }),
+		decode: fileBrowseResult
+	}
+};
+const downloadFileDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/downloadFile",
+	service: panelService,
+	namespace: panelService,
+	method: "downloadFile",
+	invocation: { kind: "direct" },
+	parameters: [
+		parameter("sessionId", "SessionId"),
+		parameter("sandboxId", "string"),
+		parameter("selectionId", "string"),
+		parameter("path", "string", relativePath),
+		parameter("destinationPath", "string", relativePath),
+		parameter("overwriteVersion", "string", optionalVersion, true)
+	],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "FileDownloadResult",
+		create: () => ({ parse: fileDownloadResult }),
+		decode: fileDownloadResult
+	}
+};
+function changeRequest(value) {
+	const request = value;
+	if (!request || ![
+		"mkdir",
+		"rename",
+		"delete",
+		"upload"
+	].includes(request.action) || typeof request.value !== "string" || !request.value) throw new TypeError("Invalid file change");
+	relativePath(request.path);
+	if (request.action === "upload") relativePath(request.value);
+	if (request.action === "delete" && (!request.path || request.value !== "/home/user/workspace/" + request.path)) throw new TypeError("Invalid deletion confirmation");
+	return request;
+}
+function selectedPaths(value) {
+	if (!Array.isArray(value) || !value.length || value.length > 1e4 || new Set(value).size !== value.length || value.some((item) => !relativePath(item))) throw new TypeError("Invalid file selection");
+	return value;
+}
+function comparison(value) {
+	const result = value;
+	if (!result || typeof result.scanId !== "string" || typeof result.workspace !== "string" || !Array.isArray(result.items) || result.error !== void 0 && typeof result.error !== "string") throw new TypeError("Invalid file comparison");
+	for (const item of result.items) if (!item || !relativePath(item.path) || ![
+		"new",
+		"conflict",
+		"same",
+		"blocked"
+	].includes(item.status) || item.message !== void 0 && typeof item.message !== "string" || item.difference !== void 0 && typeof item.difference !== "string") throw new TypeError("Invalid comparison item");
+	return result;
+}
+function preview(value) {
+	const result = value;
+	if (result?.kind === "error" && typeof result.message === "string") return result;
+	if (result?.kind === "text" && typeof result.content === "string") return result;
+	if (result?.kind === "image" && typeof result.content === "string" && /^data:image\/(?:png|jpeg|gif|webp);base64,[a-zA-Z0-9+/]+=*$/u.test(result.content)) return result;
+	throw new TypeError("Invalid file preview");
+}
+function changeResult(value) {
+	const result = value;
+	if (!result || !["ok", "error"].includes(result.status) || typeof result.message !== "string") throw new TypeError("Invalid file result");
+	return result;
+}
+function notice(value) {
+	if (value !== "refresh" && value !== "disconnected") throw new TypeError("Invalid file event");
+	return value;
+}
+function fileDescriptor(method, input, typeSymbol, parse) {
+	return {
+		id: PLUGIN_ID + "#e2bSandboxPanel/" + method,
+		service: panelService,
+		namespace: panelService,
+		method,
+		invocation: { kind: "direct" },
+		...method === "watchFiles" ? { mode: "stream" } : {},
+		parameters: [...browseFilesDescriptor.parameters.slice(0, 3), input],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse }),
+			decode: parse
+		}
+	};
+}
+const panelDescriptors = [
+	panelDescriptor,
+	manageDescriptor,
+	browseFilesDescriptor,
+	downloadFileDescriptor,
+	fileDescriptor("watchFiles", parameter("path", "string", relativePath), "FileNotice", notice),
+	fileDescriptor("previewFile", parameter("path", "string", relativePath), "FilePreview", preview),
+	fileDescriptor("changeFile", parameter("change", "FileChange", changeRequest), "ChangeResult", changeResult),
+	fileDescriptor("compareFiles", parameter("paths", "string[]", selectedPaths), "Comparison", comparison)
+];
 // src/client/panel-projection.ts
 function duration(ms, t) {
 	if (!Number.isFinite(ms)) return "—";
@@ -891,6 +1131,571 @@ function panelItems(snapshot, t, locale) {
 		}
 	}];
 }
+// src/client/file-compare.tsx
+function ComparisonView({ scan, sandboxId, t, confirm, cancel }) {
+	const [chosen, setChosen] = (0, react.useState)(() => scan.items.filter((item) => item.status === "new").map((item) => item.path));
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		style: {
+			display: "grid",
+			gap: 8
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("file.return") }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: [
+				sandboxId,
+				" → ",
+				scan.workspace
+			] }),
+			scan.items.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+					style: {
+						display: "flex",
+						alignItems: "baseline",
+						gap: 5
+					},
+					children: [
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							type: "checkbox",
+							checked: chosen.includes(item.path),
+							disabled: item.status === "blocked" || item.status === "same",
+							onChange: (event) => setChosen(event.target.checked ? [...chosen, item.path] : chosen.filter((path) => path !== item.path))
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("code", {
+							style: { flex: 1 },
+							children: item.path
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t(`file.${item.status}`) })
+					]
+				}),
+				item.status === "conflict" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: { paddingLeft: 22 },
+					children: [chosen.includes(item.path) ? t("file.overwrite") : t("file.skip"), item.difference && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("summary", { children: t("file.diff") }), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+						style: {
+							whiteSpace: "pre-wrap",
+							maxHeight: 180,
+							overflow: "auto"
+						},
+						children: item.difference
+					})] })]
+				}),
+				item.message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: item.message
+				})
+			] }, item.path)),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					flexWrap: "wrap",
+					gap: 6
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					disabled: !chosen.length,
+					onClick: () => confirm(chosen),
+					children: [
+						t("file.confirm"),
+						" (",
+						chosen.length,
+						")"
+					]
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					size: "sm",
+					variant: "outline",
+					onClick: cancel,
+					children: t("panel.cancel")
+				})]
+			})
+		]
+	});
+}
+// src/client/file-directory.ts
+function useDirectory(api, ids, path, t, enabled) {
+	const [listing, setListing] = (0, react.useState)();
+	const [disconnected, setDisconnected] = (0, react.useState)(false);
+	const [revision, setRevision] = (0, react.useState)(0);
+	const [session, sandbox, selection] = ids;
+	const active = (0, react.useRef)(void 0);
+	(0, react.useEffect)(() => {
+		if (!enabled) return;
+		const watcher = new AbortController();
+		setDisconnected(false);
+		setListing(void 0);
+		async function reload() {
+			active.current?.abort();
+			const controller = new AbortController();
+			active.current = controller;
+			try {
+				const response = await api.browseFiles(...ids, path, controller.signal);
+				if (!response.ok) throw new Error();
+				if (!controller.signal.aborted) setListing(response.value);
+			} catch {
+				if (!controller.signal.aborted) setListing({
+					status: "error",
+					error: t("file.interrupted"),
+					path,
+					entries: []
+				});
+			}
+		}
+		async function watch() {
+			try {
+				for await (const notice of api.watchFiles(...ids, path, watcher.signal)) {
+					if (watcher.signal.aborted || notice === "disconnected") break;
+					await reload();
+				}
+			} catch {}
+			if (!watcher.signal.aborted) setDisconnected(true);
+		}
+		reload();
+		watch();
+		return () => {
+			watcher.abort();
+			active.current?.abort();
+		};
+	}, [
+		session,
+		sandbox,
+		selection,
+		path,
+		revision,
+		enabled
+	]);
+	return {
+		listing: listing?.path === path ? listing : void 0,
+		disconnected,
+		refresh: () => setRevision((value) => value + 1)
+	};
+}
+// src/client/files-panel.tsx
+const row = {
+	display: "flex",
+	flexWrap: "wrap",
+	alignItems: "center",
+	gap: 6
+};
+const grid = {
+	display: "grid",
+	gap: 8,
+	minWidth: 0
+};
+const root = "/home/user/workspace/";
+function FilesPanel({ state, ...props }) {
+	const [open, setOpen] = (0, react.useState)(false);
+	const { t } = props;
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			...grid,
+			borderTop: "1px solid var(--dsw-alias-line-secondary)",
+			paddingTop: 8
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: row,
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled: !open && state !== "running",
+					onClick: () => setOpen(!open),
+					children: open ? t("file.close") : t("panel.files")
+				}), open && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+					t("panel.files"),
+					" · ",
+					props.ids[1]
+				] })]
+			}),
+			state !== "running" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: t("panel.fileUnavailable")
+			}),
+			open && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(FileBrowser, {
+				...props,
+				enabled: state === "running"
+			})
+		]
+	});
+}
+function FileBrowser({ ids, api, t, enabled }) {
+	const [path, setPath] = (0, react.useState)("");
+	const { listing, refresh, disconnected } = useDirectory(api, ids, path, t, enabled);
+	const [selected, setSelected] = (0, react.useState)([]);
+	const [action, setAction] = (0, react.useState)();
+	const [input, setInput] = (0, react.useState)("");
+	const [target, setTarget] = (0, react.useState)("");
+	const [version, setVersion] = (0, react.useState)();
+	const [preview, setPreview] = (0, react.useState)();
+	const [scan, setScan] = (0, react.useState)();
+	const [message, setMessage] = (0, react.useState)("");
+	const [results, setResults] = (0, react.useState)([]);
+	const [progress, setProgress] = (0, react.useState)();
+	const request = (0, react.useRef)(void 0);
+	const entries = listing?.status === "ok" ? listing.entries : [];
+	const single = selected.length === 1 ? entries.find((item) => item.path === selected[0]) : void 0;
+	const regular = single?.kind === "file" || single?.kind === "directory";
+	const busy = !!progress;
+	const parent = path.split("/").slice(0, -1).join("/");
+	(0, react.useEffect)(() => {
+		if (!enabled) {
+			setScan(void 0);
+			setVersion(void 0);
+			setPreview(void 0);
+			setAction(void 0);
+		}
+		return () => request.current?.abort();
+	}, [enabled]);
+	function reset() {
+		setVersion(void 0);
+		setMessage("");
+		setResults([]);
+		setAction(void 0);
+		setPreview(void 0);
+		setScan(void 0);
+	}
+	function navigate(directory) {
+		reset();
+		setSelected([]);
+		setPath(directory);
+		if (path === directory) refresh();
+	}
+	function choose(paths) {
+		reset();
+		setSelected(paths);
+		const item = paths.length === 1 ? entries.find((entry) => entry.path === paths[0]) : void 0;
+		setTarget(item?.kind === "directory" ? item.name + ".tar.gz" : item?.path ?? "");
+	}
+	async function run(task) {
+		if (!enabled || request.current) return;
+		const controller = new AbortController();
+		request.current = controller;
+		setMessage("");
+		setResults([]);
+		setProgress({
+			done: 0,
+			total: 1
+		});
+		try {
+			await task(controller.signal);
+		} catch (error) {
+			setMessage(controller.signal.aborted ? t("file.interrupted") : error instanceof Error ? error.message : t("panel.failed"));
+		} finally {
+			request.current = void 0;
+			setProgress(void 0);
+		}
+	}
+	function begin(next) {
+		reset();
+		setInput(next === "rename" ? single?.name ?? "" : "");
+		setAction(next);
+	}
+	async function applyChange(signal) {
+		if (!action) return;
+		const source = action === "delete" || action === "rename" ? single?.path : path;
+		if (source === void 0) throw new Error(t("panel.stale"));
+		const result = await api.changeFile(...ids, {
+			action,
+			path: source,
+			value: action === "delete" ? root + source : input
+		}, signal);
+		if (!result.ok) throw new Error(t("file.interrupted"));
+		if (result.value.status === "error") throw new Error(result.value.message);
+		navigate(path);
+		setMessage(t("panel.done") + " · " + result.value.message);
+	}
+	async function showPreview(signal) {
+		if (!single) return;
+		reset();
+		const result = await api.previewFile(...ids, single.path, signal);
+		if (!result.ok) throw new Error(t("file.unavailable"));
+		signal.throwIfAborted();
+		setPreview(result.value);
+	}
+	async function compare(signal) {
+		reset();
+		const result = await api.compareFiles(...ids, selected, signal);
+		if (!result.ok) throw new Error(t("file.interrupted"));
+		if (result.value.error) throw new Error(result.value.error);
+		signal.throwIfAborted();
+		setScan(result.value);
+	}
+	async function transfer(paths, signal, comparison) {
+		const completed = [];
+		setScan(void 0);
+		setVersion(void 0);
+		setProgress({
+			done: 0,
+			total: paths.length
+		});
+		for (const [index, source] of paths.entries()) {
+			const item = entries.find((entry) => entry.path === source);
+			const destination = comparison ? source : paths.length === 1 ? target : downloadTarget(item, source);
+			try {
+				signal.throwIfAborted();
+				const response = await api.downloadFile(...ids, source, destination, comparison?.scanId ?? version, signal);
+				if (!response.ok) throw new Error(t("file.unknown"));
+				const value = response.value;
+				if (value.status === "conflict" && !comparison && paths.length === 1) {
+					signal.throwIfAborted();
+					setTarget(value.targetPath ?? destination);
+					setVersion(value.overwriteVersion);
+					setMessage(t("panel.fileConflict") + " " + destination);
+					return;
+				}
+				if (value.status !== "downloaded") throw new Error(value.message ?? t("panel.failed"));
+				completed.push(t("panel.done") + " · " + source + " → " + value.targetPath + " (" + value.bytes + " B)");
+				setProgress({
+					done: index + 1,
+					total: paths.length
+				});
+				setResults([...completed]);
+			} catch (error) {
+				setResults([...completed, ...paths.slice(index).map((name) => t("file.unfinished") + " · " + name)]);
+				setMessage(signal.aborted ? t("panel.fileCancelled") : error instanceof Error ? error.message : t("file.unknown"));
+				return;
+			}
+		}
+	}
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("section", {
+		style: grid,
+		children: [
+			enabled && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: [root, path] }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: row,
+					children: [
+						path && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy,
+							onClick: () => navigate(parent),
+							children: t("panel.fileBack")
+						}),
+						["upload", "mkdir"].map((name) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy,
+							onClick: () => begin(name),
+							children: t(name === "upload" ? "file.upload" : "file.mkdir")
+						}, name)),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							disabled: busy,
+							onClick: () => navigate(path),
+							children: t("panel.fileRefresh")
+						})
+					]
+				}),
+				disconnected && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t("file.disconnected")
+				}),
+				!listing && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t("panel.fileLoading")
+				}),
+				listing && listing.status !== "ok" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "alert",
+					children: listing.error ?? t("panel.stale")
+				}),
+				listing?.status === "ok" && !entries.length && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("panel.fileEmpty") }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					style: {
+						maxHeight: 270,
+						overflowY: "auto"
+					},
+					children: entries.map((entry) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: {
+							...row,
+							paddingBlock: 4
+						},
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+								type: "checkbox",
+								"aria-label": entry.path,
+								checked: selected.includes(entry.path),
+								disabled: busy,
+								onChange: (event) => choose(event.target.checked ? [...selected, entry.path] : selected.filter((key) => key !== entry.path))
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
+								type: "button",
+								disabled: busy,
+								onClick: () => entry.kind === "directory" ? navigate(entry.path) : choose([entry.path]),
+								style: {
+									flex: 1,
+									minWidth: 80,
+									textAlign: "left",
+									border: 0,
+									background: "transparent",
+									color: "inherit",
+									cursor: "pointer",
+									overflowWrap: "anywhere"
+								},
+								children: [entry.kind === "directory" ? "▸ " : entry.kind === "symlink" ? "↪ " : "", entry.name]
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: entry.kind === "file" ? entry.size + " B" : entry.kind === "symlink" ? t("panel.fileSymlink") : "—" }),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: entry.modifiedAt && new Date(entry.modifiedAt).toLocaleString() })
+						]
+					}, entry.path))
+				}),
+				selected.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("strong", { children: [
+						t("file.selected"),
+						" ",
+						selected.length,
+						" · ",
+						selected.join(", ")
+					] }),
+					single && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+						single.permissions,
+						" · ",
+						single.size,
+						" B · ",
+						single.modifiedAt ?? "—"
+					] }),
+					!action && !scan && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [regular && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: grid,
+						children: [t("panel.fileTarget"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							value: target,
+							disabled: busy,
+							onChange: (event) => {
+								setTarget(event.target.value);
+								setVersion(void 0);
+								setMessage("");
+							}
+						})]
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: row,
+						children: [
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: busy || single?.kind !== "file",
+								onClick: () => void run(showPreview),
+								children: t("file.preview")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: busy || selected.length === 1 && (!regular || !target),
+								onClick: () => void run((signal) => transfer(selected, signal)),
+								children: version ? t("file.overwrite") : t("file.download")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								disabled: busy,
+								onClick: () => void run(compare),
+								children: results.length ? t("file.compare") : t("file.return")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: busy || !regular,
+								onClick: () => begin("rename"),
+								children: t("file.rename")
+							}),
+							/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+								size: "sm",
+								variant: "outline",
+								disabled: busy || !regular,
+								onClick: () => begin("delete"),
+								children: t("file.delete")
+							})
+						]
+					})] })
+				] }),
+				action && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: grid,
+					children: [action === "delete" ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						role: "alert",
+						children: [
+							t("file.deleteWarning"),
+							" ",
+							/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: [root, selected[0]] })
+						]
+					}) : /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+						style: grid,
+						children: [t(action === "upload" ? "file.selectPath" : "file.name"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+							id: "e2b-file-action",
+							disabled: busy,
+							value: input,
+							onChange: (event) => setInput(event.target.value)
+						})]
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+						style: row,
+						children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							disabled: busy || (action === "delete" ? !regular : !input),
+							onClick: () => void run(applyChange),
+							children: action === "delete" ? t("file.confirmDelete") : t("file.write")
+						}), !busy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+							size: "sm",
+							variant: "outline",
+							onClick: reset,
+							children: t("panel.cancel")
+						})]
+					})]
+				}),
+				preview?.kind === "text" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("pre", {
+					style: {
+						overflow: "auto",
+						maxHeight: 260,
+						whiteSpace: "pre-wrap"
+					},
+					children: preview.content || t("file.empty")
+				}),
+				preview?.kind === "image" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("img", {
+					style: {
+						maxWidth: "100%",
+						maxHeight: 320
+					},
+					src: preview.content,
+					alt: selected[0]
+				}),
+				preview?.kind === "error" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "alert",
+					children: preview.message
+				}),
+				scan && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(ComparisonView, {
+					scan,
+					sandboxId: ids[1],
+					t,
+					cancel: reset,
+					confirm: (paths) => void run((signal) => transfer(paths, signal, scan))
+				}, scan.scanId)
+			] }),
+			progress && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: row,
+				role: "status",
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("progress", {
+						max: progress.total,
+						value: progress.done
+					}),
+					" ",
+					t("file.working"),
+					" ",
+					progress.done,
+					"/",
+					progress.total,
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+						size: "sm",
+						variant: "outline",
+						onClick: () => request.current?.abort(),
+						children: t("panel.cancel")
+					})
+				]
+			}),
+			message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: message
+			}),
+			results.map((result) => /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: result }, result))
+		]
+	});
+}
+function downloadTarget(item, source) {
+	return item?.kind === "directory" ? item.name + ".tar.gz" : source;
+}
 // src/client/panel-details.tsx
 function SandboxStatus({ panelSessionId, usePanel, status }) {
 	const state = usePanel(panelSessionId, (frame) => frame?.sandbox?.state) ?? status;
@@ -902,7 +1707,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, browseFiles, downloadFile, watchFiles, previewFile, changeFile, compareFiles, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -912,7 +1717,12 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 		const timer = setInterval(() => tick((value) => value + 1), 1e3);
 		return () => clearInterval(timer);
 	}, [ticking]);
-	if (!sandbox || !frame || frame.sessionId !== panelSessionId) return null;
+	if (!frame || frame.sessionId !== panelSessionId) return null;
+	if (!sandbox) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+		role: "status",
+		style: { padding: "4px 6px 8px 30px" },
+		children: t("panel.noSelectedSandbox")
+	});
 	const now = Date.now();
 	const selectionId = sandbox.selectionId;
 	const current = frame.activities.filter((item) => item.status === "running" && item.sandboxId === sandbox.sandboxId);
@@ -969,7 +1779,24 @@ function SandboxDetails({ panelSessionId, usePanel, manage, t }) {
 				endAt: sandbox.endAt,
 				id: sandbox.sandboxId,
 				run: (action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)
-			}, selectionId)
+			}, selectionId),
+			selectionId && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(FilesPanel, {
+				ids: [
+					frame.sessionId,
+					sandbox.sandboxId,
+					selectionId
+				],
+				state: sandbox.state,
+				t,
+				api: {
+					browseFiles,
+					downloadFile,
+					watchFiles,
+					previewFile,
+					changeFile,
+					compareFiles
+				}
+			}, frame.sessionId + selectionId)
 		]
 	});
 }
@@ -1209,7 +2036,13 @@ function registerPanel(ctx, observe) {
 	const inject = (id) => ({
 		keyedHooks: { panel: (key) => sources.get(key) },
 		panelSessionId: id,
-		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args)
+		manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+		watchFiles: (...args) => ctx.remote.e2bSandboxPanel.watchFiles(...args),
+		previewFile: (...args) => ctx.remote.e2bSandboxPanel.previewFile(...args),
+		changeFile: (...args) => ctx.remote.e2bSandboxPanel.changeFile(...args),
+		compareFiles: (...args) => ctx.remote.e2bSandboxPanel.compareFiles(...args),
+		browseFiles: (...args) => ctx.remote.e2bSandboxPanel.browseFiles(...args),
+		downloadFile: (...args) => ctx.remote.e2bSandboxPanel.downloadFile(...args)
 	});
 	ctx.slots.inject("conversation.session.panel.activity.item.status", () => ctx.slots.register({
 		name: "conversation.session.panel.activity.item.status",

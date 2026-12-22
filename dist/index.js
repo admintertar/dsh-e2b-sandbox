@@ -8,6 +8,7 @@ import { isAbsolute, posix, relative, resolve, sep } from "node:path";
 import { credentialRef } from "@deepseek-ai/dsh-credentials";
 import { ToolArgsError, ToolContextUnavailableError, defineTool } from "@deepseek-ai/dsh-tools";
 import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
+import { gzipSync } from "node:zlib";
 // \0rolldown/runtime.js
 var __defProp$1 = Object.defineProperty;
 var __getOwnPropDesc$1 = Object.getOwnPropertyDescriptor;
@@ -28162,6 +28163,22 @@ var SandboxRuntime = class extends Service {
 		this.panel.dispose();
 	}
 };
+// src/tools/locks.ts
+async function withUploadLock(locks, sandboxId, action) {
+	const previous = locks.get(sandboxId) ?? Promise.resolve();
+	let release;
+	const current = new Promise((resolve) => {
+		release = resolve;
+	});
+	locks.set(sandboxId, current);
+	await previous;
+	try {
+		return await action();
+	} finally {
+		release();
+		if (locks.get(sandboxId) === current) locks.delete(sandboxId);
+	}
+}
 // src/tools/shared.ts
 const RESULT_OBJECT = { type: "json" };
 const EMPTY_RESULT = { type: "json" };
@@ -28184,6 +28201,422 @@ function sandboxView(value) {
 		state: value.state,
 		endAt: value.endAt
 	};
+}
+// src/tools/workspace-upload/types.ts
+const WORKSPACE_DIR$1 = "/home/user/workspace";
+const MAX_WORKSPACE_FILE_BYTES = 67108864;
+const MAX_WORKSPACE_FILES = 1e4;
+const MAX_WORKSPACE_BYTES = 268435456;
+function createWorkspaceUploadState() {
+	return {
+		pendingScans: /* @__PURE__ */ new Map(),
+		uploadLocks: /* @__PURE__ */ new Map()
+	};
+}
+// src/tools/workspace-upload/manifest.ts
+function hashBytes(bytes) {
+	return createHash("sha256").update(bytes).digest("hex");
+}
+function prunePendingScans(scans) {
+	const now = Date.now();
+	for (const [id, scan] of scans) if (scan.expiresAt <= now) scans.delete(id);
+	while (scans.size > 32) {
+		const oldest = scans.keys().next().value;
+		if (oldest === void 0) break;
+		scans.delete(oldest);
+	}
+}
+function sameManifest(previous, current) {
+	if (previous.size !== current.size) return false;
+	for (const [path, before] of previous) {
+		const after = current.get(path);
+		if (after === void 0 || before.target.targetKey !== after.target.targetKey || before.hash !== after.hash || before.version !== after.version || before.size !== after.size) return false;
+	}
+	return true;
+}
+// src/tools/workspace-upload/file-scan.ts
+const EXCLUDED_NAMES = /^(?:[.]git|node_modules|[.]ssh|[.]aws|[.]npmrc|[.]netrc|[.]env(?:[.].*)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*[.](?:key|pem|p12|pfx|ppk))$/iu;
+async function collectFiles(ctx, root, directory, files, sizeBudget, signal) {
+	signal.throwIfAborted();
+	const entries = await ctx.fs.listDir(directory, signal);
+	for (const entry of entries) {
+		signal.throwIfAborted();
+		if (entry.type === "other" || EXCLUDED_NAMES.test(entry.name)) continue;
+		if (!entry.name || entry.name === "." || entry.name === ".." || /[\\/\0]/u.test(entry.name)) continue;
+		const lexicalPath = resolve(directory.displayPath, entry.name);
+		const linkInfo = await ctx.fs.lstat(lexicalPath, void 0, signal);
+		if (linkInfo === void 0 || linkInfo.type === "symlink" || linkInfo.type === "other") continue;
+		const target = await ctx.fs.resolve(lexicalPath, { signal });
+		if (!ctx.fs.contains(root, target) || target.targetKey === directory.targetKey) continue;
+		if (entry.type === "directory" || linkInfo.type === "directory") {
+			await collectFiles(ctx, root, target, files, sizeBudget, signal);
+			continue;
+		}
+		const info = await ctx.fs.stat(target, signal);
+		if (info?.type !== "file") continue;
+		const filePath = relative(root.displayPath, lexicalPath).split(sep).join("/");
+		if (filePath.startsWith("../") || filePath === ".." || isAbsolute(filePath)) continue;
+		if (files.length >= 1e4) throw new ToolArgsError([`workspace contains more than ${MAX_WORKSPACE_FILES} files`]);
+		const size = info.size ?? 0;
+		if (size > 67108864) throw new ToolArgsError([`file exceeds the workspace upload file limit: ${filePath}`]);
+		if (sizeBudget.totalBytes + size > 268435456) throw new ToolArgsError([`workspace exceeds the ${MAX_WORKSPACE_BYTES} byte upload limit`]);
+		const limit = Math.min(MAX_WORKSPACE_FILE_BYTES, MAX_WORKSPACE_BYTES - sizeBudget.totalBytes);
+		const bytes = await ctx.fs.readBytes(target, signal, limit);
+		if (bytes.byteLength > limit) throw new ToolArgsError(["workspace upload limit exceeded"]);
+		sizeBudget.totalBytes += bytes.byteLength;
+		const after = await ctx.fs.stat(target, signal);
+		if (after?.type !== "file" || String(after.version) !== String(info.version) || after.size !== void 0 && after.size !== bytes.byteLength) throw new ToolArgsError([`workspace file changed while scanning: ${filePath}; scan again`]);
+		files.push({
+			path: filePath,
+			target,
+			hash: hashBytes(bytes),
+			version: String(after.version),
+			size: bytes.byteLength
+		});
+	}
+}
+// src/tools/workspace-upload/remote-files.ts
+async function remoteFingerprint(sandbox, path, signal) {
+	if (!await sandbox.files.exists(path, { signal })) return void 0;
+	const entry = await sandbox.files.getInfo(path, { signal });
+	if (entry.type !== import_dist.FileType.FILE || entry.symlinkTarget !== void 0) return {
+		kind: "other",
+		size: entry.size
+	};
+	if (entry.size > 67108864) return {
+		kind: "other",
+		size: entry.size
+	};
+	const reader = (await sandbox.files.read(path, {
+		format: "stream",
+		signal,
+		streamIdleTimeoutMs: 15e3
+	})).getReader();
+	const hash = createHash("sha256");
+	let size = 0;
+	let complete = false;
+	try {
+		while (true) {
+			signal.throwIfAborted();
+			const part = await reader.read();
+			if (part.done) {
+				complete = true;
+				break;
+			}
+			size += part.value.byteLength;
+			if (size > 67108864) return {
+				kind: "other",
+				size: (await sandbox.files.getInfo(path, { signal })).size
+			};
+			hash.update(part.value);
+		}
+	} finally {
+		if (!complete) try {
+			await reader.cancel();
+		} catch {}
+		reader.releaseLock();
+	}
+	const after = await sandbox.files.getInfo(path, { signal });
+	if (after.type !== import_dist.FileType.FILE || after.size !== size || entry.size !== size) throw new ToolArgsError([`remote file changed while scanning: ${path}; scan again`]);
+	return {
+		kind: "file",
+		size,
+		hash: hash.digest("hex")
+	};
+}
+async function ensureWorkspaceDirectory(sandbox, signal) {
+	await ensureRemoteDirectory(sandbox, "/home", signal);
+	await ensureRemoteDirectory(sandbox, "/home/user", signal);
+	await ensureRemoteDirectory(sandbox, WORKSPACE_DIR$1, signal);
+}
+async function ensureWorkspaceParents(sandbox, relativePath, signal) {
+	const parts = relativePath.split("/");
+	let current = WORKSPACE_DIR$1;
+	for (const part of parts.slice(0, -1)) {
+		signal.throwIfAborted();
+		current += "/" + part;
+		await ensureRemoteDirectory(sandbox, current, signal);
+	}
+}
+async function verifyWorkspaceParents(sandbox, files, signal) {
+	await verifyRemoteDirectory(sandbox, "/home", signal);
+	await verifyRemoteDirectory(sandbox, "/home/user", signal);
+	await verifyRemoteDirectory(sandbox, WORKSPACE_DIR$1, signal);
+	for (const file of files) {
+		const parts = file.path.split("/");
+		let current = WORKSPACE_DIR$1;
+		for (const part of parts.slice(0, -1)) {
+			current += "/" + part;
+			await verifyRemoteDirectory(sandbox, current, signal);
+		}
+	}
+}
+async function verifyRemoteDirectory(sandbox, path, signal) {
+	signal.throwIfAborted();
+	if (!await sandbox.files.exists(path, { signal })) throw new ToolArgsError([`sandbox workspace directory changed since the scan: ${path}; scan again`]);
+	const entry = await sandbox.files.getInfo(path, { signal });
+	if (entry.type !== import_dist.FileType.DIR || entry.symlinkTarget !== void 0) throw new ToolArgsError([`sandbox workspace path is no longer a safe directory: ${path}; scan again`]);
+}
+async function ensureRemoteDirectory(sandbox, path, signal) {
+	signal.throwIfAborted();
+	if (!await sandbox.files.exists(path, { signal })) await sandbox.files.makeDir(path, { signal });
+	const entry = await sandbox.files.getInfo(path, { signal });
+	if (entry.type !== import_dist.FileType.DIR || entry.symlinkTarget !== void 0) throw new ToolArgsError([`workspace upload path is not a safe directory: ${path}`]);
+}
+async function inspectRemotePaths(sandbox, paths, signal) {
+	const entries = /* @__PURE__ */ new Map();
+	for (const path of paths) {
+		signal.throwIfAborted();
+		const current = await remoteFingerprint(sandbox, WORKSPACE_DIR$1 + "/" + path, signal);
+		if (current !== void 0) entries.set(path, current);
+	}
+	return entries;
+}
+function sameRemoteManifest(before, after) {
+	if (before.size !== after.size) return false;
+	for (const [path, fingerprint] of before) {
+		const current = after.get(path);
+		if (current === void 0 || current.kind !== fingerprint.kind || current.size !== fingerprint.size || current.hash !== fingerprint.hash) return false;
+	}
+	return true;
+}
+// src/tools/workspace-upload/upload.ts
+async function uploadWorkspace(ctx, runtime, state, scanId, overwritePaths, exec) {
+	const agent = requireAgent(exec);
+	return runtime.withSelected(agent, exec.signal, async (sandbox) => {
+		return withUploadLock(state.uploadLocks, sandbox.sandboxId, async () => {
+			if (ctx.workingDirectory.host(agent.session)) throw new ToolArgsError(["select a local DSH workspace before uploading"]);
+			if (await runtime.selected(agent, exec.signal) !== sandbox) throw new ToolArgsError(["the selected sandbox changed while waiting to upload. Scan again"]);
+			return uploadWorkspaceLocked(ctx, sandbox, state.pendingScans, scanId, overwritePaths, agent, exec);
+		});
+	});
+}
+async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwritePaths, agent, exec) {
+	exec.signal.throwIfAborted();
+	const sessionId = String(agent.session.id);
+	prunePendingScans(pendingScans);
+	const pending = scanId === void 0 ? void 0 : pendingScans.get(scanId);
+	const requested = new Set(overwritePaths);
+	if (scanId !== void 0) {
+		if (!pending || pending.sessionId !== sessionId || pending.sandbox.deref() !== sandbox) throw new ToolArgsError(["overwrite_scan_id is invalid, expired, or belongs to another session or sandbox"]);
+		pendingScans.delete(scanId);
+		const allowed = /* @__PURE__ */ new Set([...pending.unchangedPaths, ...pending.conflictingPaths]);
+		if (!overwritePaths?.length || requested.size !== overwritePaths.length || overwritePaths.some((path) => !allowed.has(path))) throw new ToolArgsError(["overwrite_paths must list unique, exact duplicate paths reported by this scan"]);
+	} else if (overwritePaths !== void 0) throw new ToolArgsError(["overwrite_paths requires overwrite_scan_id"]);
+	else for (const [id, scan] of pendingScans) if (scan.sessionId === sessionId) pendingScans.delete(id);
+	const destination = {
+		sandbox_id: sandbox.sandboxId,
+		workspace_dir: WORKSPACE_DIR$1
+	};
+	const cwd = await ctx.workingDirectory.ensure(agent, exec.signal);
+	const checkWorkspace = () => {
+		exec.signal.throwIfAborted();
+		if (ctx.workingDirectory.host(agent.session) || ctx.workingDirectory.get(agent.session) !== cwd) throw new ToolArgsError(["the session workspace changed during upload. Scan again"]);
+	};
+	checkWorkspace();
+	const root = await ctx.fs.resolve(cwd, { signal: exec.signal });
+	if (pending && root.targetKey !== pending.rootKey) throw new ToolArgsError(["the workspace changed since the scan. Scan again"]);
+	if ((await ctx.fs.stat(root, exec.signal))?.type !== "directory") throw new ToolArgsError(["the current session workspace is unavailable"]);
+	const files = [];
+	await collectFiles(ctx, root, root, files, { totalBytes: 0 }, exec.signal);
+	checkWorkspace();
+	if (pending) {
+		const current = new Map(files.map((file) => [file.path, file]));
+		if (!sameManifest(pending.files, current)) throw new ToolArgsError(["the workspace changed since the scan; scan again before uploading"]);
+		await verifyWorkspaceParents(sandbox, files, exec.signal);
+		const expectedRemote = pending.existing;
+		if (!sameRemoteManifest(expectedRemote, await inspectRemotePaths(sandbox, files.map((file) => file.path), exec.signal))) throw new ToolArgsError(["the sandbox files changed since the scan; scan again before uploading"]);
+		let uploaded = 0;
+		for (const path of requested) {
+			exec.signal.throwIfAborted();
+			const previous = pending.files.get(path);
+			const local = current.get(path);
+			if (previous === void 0 || local === void 0) throw new ToolArgsError([`file is not part of the confirmed workspace: ${path}`]);
+			const bytes = await ctx.fs.readBytes(local.target, exec.signal, MAX_WORKSPACE_FILE_BYTES);
+			if (hashBytes(bytes) !== previous.hash) throw new ToolArgsError([`local file changed since the scan: ${path}; scan again before upload`]);
+			const currentFingerprint = await remoteFingerprint(sandbox, WORKSPACE_DIR$1 + "/" + path, exec.signal);
+			const expectedFingerprint = expectedRemote.get(path);
+			if (Date.now() >= pending.expiresAt || currentFingerprint === void 0 || expectedFingerprint === void 0 || currentFingerprint.kind !== expectedFingerprint.kind || currentFingerprint.hash !== expectedFingerprint.hash || currentFingerprint.size !== expectedFingerprint.size) throw new ToolArgsError([`remote file changed since the scan: ${path}; scan again before upload`]);
+			checkWorkspace();
+			await sandbox.files.write(WORKSPACE_DIR$1 + "/" + path, new Uint8Array(bytes).buffer, { signal: exec.signal });
+			uploaded += 1;
+		}
+		const skippedPaths = [
+			...pending.unchangedPaths,
+			...pending.conflictingPaths,
+			...pending.blockedPaths
+		].filter((path) => !requested.has(path)).sort();
+		const unchangedPaths = pending.unchangedPaths.filter((path) => !requested.has(path));
+		return {
+			status: "uploaded",
+			...destination,
+			uploaded,
+			uploaded_paths: [...requested],
+			unchanged: unchangedPaths.length,
+			unchanged_paths: unchangedPaths,
+			skipped_paths: skippedPaths,
+			conflicts: [],
+			blocked_paths: pending.blockedPaths,
+			message: "Selected duplicate files were replaced. All other duplicate files were skipped."
+		};
+	}
+	const uploaded = [];
+	const unchangedPaths = [];
+	const conflictingPaths = [];
+	const blockedPaths = [];
+	await ensureWorkspaceDirectory(sandbox, exec.signal);
+	for (const file of files) await ensureWorkspaceParents(sandbox, file.path, exec.signal);
+	const existing = await inspectRemotePaths(sandbox, files.map((file) => file.path), exec.signal);
+	for (const file of files) {
+		exec.signal.throwIfAborted();
+		const targetPath = WORKSPACE_DIR$1 + "/" + file.path;
+		await ensureWorkspaceParents(sandbox, file.path, exec.signal);
+		let remote = existing.get(file.path);
+		if (!remote) {
+			const bytes = await ctx.fs.readBytes(file.target, exec.signal, MAX_WORKSPACE_FILE_BYTES);
+			if (hashBytes(bytes) !== file.hash) throw new ToolArgsError(["local file changed during upload. Scan again"]);
+			remote = await remoteFingerprint(sandbox, targetPath, exec.signal);
+			if (!remote) {
+				checkWorkspace();
+				await sandbox.files.write(targetPath, new Uint8Array(bytes).buffer, { signal: exec.signal });
+				uploaded.push(file.path);
+				existing.set(file.path, {
+					kind: "file",
+					size: bytes.byteLength,
+					hash: file.hash
+				});
+				continue;
+			}
+			existing.set(file.path, remote);
+		}
+		if (remote.kind === "other") blockedPaths.push(file.path);
+		else if (remote.hash === file.hash) unchangedPaths.push(file.path);
+		else conflictingPaths.push(file.path);
+	}
+	const skipped = [
+		...unchangedPaths,
+		...conflictingPaths,
+		...blockedPaths
+	].sort();
+	const result = {
+		...destination,
+		uploaded: uploaded.length,
+		uploaded_paths: uploaded,
+		unchanged: unchangedPaths.length,
+		unchanged_paths: unchangedPaths,
+		skipped_paths: skipped,
+		conflicts: conflictingPaths,
+		blocked_paths: blockedPaths
+	};
+	if (!skipped.length) return {
+		...result,
+		status: "uploaded"
+	};
+	if (!unchangedPaths.length && !conflictingPaths.length) return {
+		...result,
+		status: "blocked",
+		message: "Blocked paths cannot be replaced."
+	};
+	const id = randomUUID();
+	pendingScans.set(id, {
+		sessionId,
+		sandbox: new WeakRef(sandbox),
+		rootKey: root.targetKey,
+		files: new Map(files.map((file) => [file.path, file])),
+		existing,
+		unchangedPaths: [...unchangedPaths],
+		conflictingPaths: [...conflictingPaths],
+		blockedPaths: [...blockedPaths],
+		expiresAt: Date.now() + 6e5
+	});
+	prunePendingScans(pendingScans);
+	return {
+		...result,
+		status: "duplicates",
+		scan_id: id,
+		message: "Skipped duplicates. To replace selected files within 10 minutes, pass overwrite_scan_id and exact overwrite_paths from conflicts or unchanged_paths. Blocked paths cannot be replaced."
+	};
+}
+// src/tools/workspace-upload.ts
+function registerWorkspaceUploadTools(register, runtime, state, ctx) {
+	register(defineTool({
+		name: "e2b_upload_workspace",
+		description: "Upload new files from the DSH session workspace to /home/user/workspace in the selected sandbox. Excludes .git, node_modules, links, .env files and common private key names. Existing paths are reported and skipped. Tell the user which duplicates you will skip or replace. If intent is unclear or valuable data could be lost, ask first. To replace files call again with overwrite_scan_id set to the returned scan_id and exact overwrite_paths.",
+		parameters: {
+			overwrite_scan_id: {
+				type: "string",
+				description: "Scan ID returned by a previous upload call."
+			},
+			overwrite_paths: {
+				type: "array",
+				items: { type: "string" },
+				description: "Exact conflicting relative paths the Agent has chosen to overwrite."
+			}
+		},
+		output: {
+			schema: {
+				type: "object",
+				additionalProperties: false,
+				properties: {
+					status: {
+						type: "string",
+						required: true
+					},
+					sandbox_id: {
+						type: "string",
+						required: true
+					},
+					workspace_dir: {
+						type: "string",
+						required: true
+					},
+					uploaded_paths: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					scan_id: { type: "string" },
+					uploaded: {
+						type: "integer",
+						required: true
+					},
+					unchanged: {
+						type: "integer",
+						required: true
+					},
+					unchanged_paths: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					skipped_paths: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					conflicts: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					blocked_paths: {
+						type: "array",
+						items: { type: "string" },
+						required: true
+					},
+					message: { type: "string" }
+				}
+			},
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		timeoutMs: 18e4,
+		async execute(args, exec) {
+			return uploadWorkspace(ctx, runtime, state, args.overwrite_scan_id, args.overwrite_paths, exec);
+		}
+	}));
 }
 // src/tools/sandbox.ts
 function registerSandboxTools(register, runtime) {
@@ -28403,22 +28836,6 @@ function registerCommandTools(register, runtime) {
 		}
 	}));
 }
-// src/tools/locks.ts
-async function withUploadLock(locks, sandboxId, action) {
-	const previous = locks.get(sandboxId) ?? Promise.resolve();
-	let release;
-	const current = new Promise((resolve) => {
-		release = resolve;
-	});
-	locks.set(sandboxId, current);
-	await previous;
-	try {
-		return await action();
-	} finally {
-		release();
-		if (locks.get(sandboxId) === current) locks.delete(sandboxId);
-	}
-}
 // src/tools/files.ts
 function registerFileTools(register, runtime, locks) {
 	register(defineTool({
@@ -28520,422 +28937,6 @@ function registerFileTools(register, runtime, locks) {
 		}
 	}));
 }
-// src/tools/workspace-upload/types.ts
-const WORKSPACE_DIR = "/home/user/workspace";
-const MAX_WORKSPACE_FILE_BYTES = 67108864;
-const MAX_WORKSPACE_FILES = 1e4;
-const MAX_WORKSPACE_BYTES = 268435456;
-function createWorkspaceUploadState() {
-	return {
-		pendingScans: /* @__PURE__ */ new Map(),
-		uploadLocks: /* @__PURE__ */ new Map()
-	};
-}
-// src/tools/workspace-upload/manifest.ts
-function hashBytes(bytes) {
-	return createHash("sha256").update(bytes).digest("hex");
-}
-function prunePendingScans(scans) {
-	const now = Date.now();
-	for (const [id, scan] of scans) if (scan.expiresAt <= now) scans.delete(id);
-	while (scans.size > 32) {
-		const oldest = scans.keys().next().value;
-		if (oldest === void 0) break;
-		scans.delete(oldest);
-	}
-}
-function sameManifest(previous, current) {
-	if (previous.size !== current.size) return false;
-	for (const [path, before] of previous) {
-		const after = current.get(path);
-		if (after === void 0 || before.target.targetKey !== after.target.targetKey || before.hash !== after.hash || before.version !== after.version || before.size !== after.size) return false;
-	}
-	return true;
-}
-// src/tools/workspace-upload/file-scan.ts
-const EXCLUDED_NAMES = /^(?:[.]git|node_modules|[.]ssh|[.]aws|[.]npmrc|[.]netrc|[.]env(?:[.].*)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*[.](?:key|pem|p12|pfx|ppk))$/iu;
-async function collectFiles(ctx, root, directory, files, sizeBudget, signal) {
-	signal.throwIfAborted();
-	const entries = await ctx.fs.listDir(directory, signal);
-	for (const entry of entries) {
-		signal.throwIfAborted();
-		if (entry.type === "other" || EXCLUDED_NAMES.test(entry.name)) continue;
-		if (!entry.name || entry.name === "." || entry.name === ".." || /[\\/\0]/u.test(entry.name)) continue;
-		const lexicalPath = resolve(directory.displayPath, entry.name);
-		const linkInfo = await ctx.fs.lstat(lexicalPath, void 0, signal);
-		if (linkInfo === void 0 || linkInfo.type === "symlink" || linkInfo.type === "other") continue;
-		const target = await ctx.fs.resolve(lexicalPath, { signal });
-		if (!ctx.fs.contains(root, target) || target.targetKey === directory.targetKey) continue;
-		if (entry.type === "directory" || linkInfo.type === "directory") {
-			await collectFiles(ctx, root, target, files, sizeBudget, signal);
-			continue;
-		}
-		const info = await ctx.fs.stat(target, signal);
-		if (info?.type !== "file") continue;
-		const filePath = relative(root.displayPath, lexicalPath).split(sep).join("/");
-		if (filePath.startsWith("../") || filePath === ".." || isAbsolute(filePath)) continue;
-		if (files.length >= 1e4) throw new ToolArgsError([`workspace contains more than ${MAX_WORKSPACE_FILES} files`]);
-		const size = info.size ?? 0;
-		if (size > 67108864) throw new ToolArgsError([`file exceeds the workspace upload file limit: ${filePath}`]);
-		if (sizeBudget.totalBytes + size > 268435456) throw new ToolArgsError([`workspace exceeds the ${MAX_WORKSPACE_BYTES} byte upload limit`]);
-		const limit = Math.min(MAX_WORKSPACE_FILE_BYTES, MAX_WORKSPACE_BYTES - sizeBudget.totalBytes);
-		const bytes = await ctx.fs.readBytes(target, signal, limit);
-		if (bytes.byteLength > limit) throw new ToolArgsError(["workspace upload limit exceeded"]);
-		sizeBudget.totalBytes += bytes.byteLength;
-		const after = await ctx.fs.stat(target, signal);
-		if (after?.type !== "file" || String(after.version) !== String(info.version) || after.size !== void 0 && after.size !== bytes.byteLength) throw new ToolArgsError([`workspace file changed while scanning: ${filePath}; scan again`]);
-		files.push({
-			path: filePath,
-			target,
-			hash: hashBytes(bytes),
-			version: String(after.version),
-			size: bytes.byteLength
-		});
-	}
-}
-// src/tools/workspace-upload/remote-files.ts
-async function remoteFingerprint(sandbox, path, signal) {
-	if (!await sandbox.files.exists(path, { signal })) return void 0;
-	const entry = await sandbox.files.getInfo(path, { signal });
-	if (entry.type !== import_dist.FileType.FILE || entry.symlinkTarget !== void 0) return {
-		kind: "other",
-		size: entry.size
-	};
-	if (entry.size > 67108864) return {
-		kind: "other",
-		size: entry.size
-	};
-	const reader = (await sandbox.files.read(path, {
-		format: "stream",
-		signal,
-		streamIdleTimeoutMs: 15e3
-	})).getReader();
-	const hash = createHash("sha256");
-	let size = 0;
-	let complete = false;
-	try {
-		while (true) {
-			signal.throwIfAborted();
-			const part = await reader.read();
-			if (part.done) {
-				complete = true;
-				break;
-			}
-			size += part.value.byteLength;
-			if (size > 67108864) return {
-				kind: "other",
-				size: (await sandbox.files.getInfo(path, { signal })).size
-			};
-			hash.update(part.value);
-		}
-	} finally {
-		if (!complete) try {
-			await reader.cancel();
-		} catch {}
-		reader.releaseLock();
-	}
-	const after = await sandbox.files.getInfo(path, { signal });
-	if (after.type !== import_dist.FileType.FILE || after.size !== size || entry.size !== size) throw new ToolArgsError([`remote file changed while scanning: ${path}; scan again`]);
-	return {
-		kind: "file",
-		size,
-		hash: hash.digest("hex")
-	};
-}
-async function ensureWorkspaceDirectory(sandbox, signal) {
-	await ensureRemoteDirectory(sandbox, "/home", signal);
-	await ensureRemoteDirectory(sandbox, "/home/user", signal);
-	await ensureRemoteDirectory(sandbox, WORKSPACE_DIR, signal);
-}
-async function ensureWorkspaceParents(sandbox, relativePath, signal) {
-	const parts = relativePath.split("/");
-	let current = WORKSPACE_DIR;
-	for (const part of parts.slice(0, -1)) {
-		signal.throwIfAborted();
-		current += "/" + part;
-		await ensureRemoteDirectory(sandbox, current, signal);
-	}
-}
-async function verifyWorkspaceParents(sandbox, files, signal) {
-	await verifyRemoteDirectory(sandbox, "/home", signal);
-	await verifyRemoteDirectory(sandbox, "/home/user", signal);
-	await verifyRemoteDirectory(sandbox, WORKSPACE_DIR, signal);
-	for (const file of files) {
-		const parts = file.path.split("/");
-		let current = WORKSPACE_DIR;
-		for (const part of parts.slice(0, -1)) {
-			current += "/" + part;
-			await verifyRemoteDirectory(sandbox, current, signal);
-		}
-	}
-}
-async function verifyRemoteDirectory(sandbox, path, signal) {
-	signal.throwIfAborted();
-	if (!await sandbox.files.exists(path, { signal })) throw new ToolArgsError([`sandbox workspace directory changed since the scan: ${path}; scan again`]);
-	const entry = await sandbox.files.getInfo(path, { signal });
-	if (entry.type !== import_dist.FileType.DIR || entry.symlinkTarget !== void 0) throw new ToolArgsError([`sandbox workspace path is no longer a safe directory: ${path}; scan again`]);
-}
-async function ensureRemoteDirectory(sandbox, path, signal) {
-	signal.throwIfAborted();
-	if (!await sandbox.files.exists(path, { signal })) await sandbox.files.makeDir(path, { signal });
-	const entry = await sandbox.files.getInfo(path, { signal });
-	if (entry.type !== import_dist.FileType.DIR || entry.symlinkTarget !== void 0) throw new ToolArgsError([`workspace upload path is not a safe directory: ${path}`]);
-}
-async function inspectRemotePaths(sandbox, paths, signal) {
-	const entries = /* @__PURE__ */ new Map();
-	for (const path of paths) {
-		signal.throwIfAborted();
-		const current = await remoteFingerprint(sandbox, WORKSPACE_DIR + "/" + path, signal);
-		if (current !== void 0) entries.set(path, current);
-	}
-	return entries;
-}
-function sameRemoteManifest(before, after) {
-	if (before.size !== after.size) return false;
-	for (const [path, fingerprint] of before) {
-		const current = after.get(path);
-		if (current === void 0 || current.kind !== fingerprint.kind || current.size !== fingerprint.size || current.hash !== fingerprint.hash) return false;
-	}
-	return true;
-}
-// src/tools/workspace-upload/upload.ts
-async function uploadWorkspace(ctx, runtime, state, scanId, overwritePaths, exec) {
-	const agent = requireAgent(exec);
-	return runtime.withSelected(agent, exec.signal, async (sandbox) => {
-		return withUploadLock(state.uploadLocks, sandbox.sandboxId, async () => {
-			if (ctx.workingDirectory.host(agent.session)) throw new ToolArgsError(["select a local DSH workspace before uploading"]);
-			if (await runtime.selected(agent, exec.signal) !== sandbox) throw new ToolArgsError(["the selected sandbox changed while waiting to upload. Scan again"]);
-			return uploadWorkspaceLocked(ctx, sandbox, state.pendingScans, scanId, overwritePaths, agent, exec);
-		});
-	});
-}
-async function uploadWorkspaceLocked(ctx, sandbox, pendingScans, scanId, overwritePaths, agent, exec) {
-	exec.signal.throwIfAborted();
-	const sessionId = String(agent.session.id);
-	prunePendingScans(pendingScans);
-	const pending = scanId === void 0 ? void 0 : pendingScans.get(scanId);
-	const requested = new Set(overwritePaths);
-	if (scanId !== void 0) {
-		if (!pending || pending.sessionId !== sessionId || pending.sandbox.deref() !== sandbox) throw new ToolArgsError(["overwrite_scan_id is invalid, expired, or belongs to another session or sandbox"]);
-		pendingScans.delete(scanId);
-		const allowed = /* @__PURE__ */ new Set([...pending.unchangedPaths, ...pending.conflictingPaths]);
-		if (!overwritePaths?.length || requested.size !== overwritePaths.length || overwritePaths.some((path) => !allowed.has(path))) throw new ToolArgsError(["overwrite_paths must list unique, exact duplicate paths reported by this scan"]);
-	} else if (overwritePaths !== void 0) throw new ToolArgsError(["overwrite_paths requires overwrite_scan_id"]);
-	else for (const [id, scan] of pendingScans) if (scan.sessionId === sessionId) pendingScans.delete(id);
-	const destination = {
-		sandbox_id: sandbox.sandboxId,
-		workspace_dir: WORKSPACE_DIR
-	};
-	const cwd = await ctx.workingDirectory.ensure(agent, exec.signal);
-	const checkWorkspace = () => {
-		exec.signal.throwIfAborted();
-		if (ctx.workingDirectory.host(agent.session) || ctx.workingDirectory.get(agent.session) !== cwd) throw new ToolArgsError(["the session workspace changed during upload. Scan again"]);
-	};
-	checkWorkspace();
-	const root = await ctx.fs.resolve(cwd, { signal: exec.signal });
-	if (pending && root.targetKey !== pending.rootKey) throw new ToolArgsError(["the workspace changed since the scan. Scan again"]);
-	if ((await ctx.fs.stat(root, exec.signal))?.type !== "directory") throw new ToolArgsError(["the current session workspace is unavailable"]);
-	const files = [];
-	await collectFiles(ctx, root, root, files, { totalBytes: 0 }, exec.signal);
-	checkWorkspace();
-	if (pending) {
-		const current = new Map(files.map((file) => [file.path, file]));
-		if (!sameManifest(pending.files, current)) throw new ToolArgsError(["the workspace changed since the scan; scan again before uploading"]);
-		await verifyWorkspaceParents(sandbox, files, exec.signal);
-		const expectedRemote = pending.existing;
-		if (!sameRemoteManifest(expectedRemote, await inspectRemotePaths(sandbox, files.map((file) => file.path), exec.signal))) throw new ToolArgsError(["the sandbox files changed since the scan; scan again before uploading"]);
-		let uploaded = 0;
-		for (const path of requested) {
-			exec.signal.throwIfAborted();
-			const previous = pending.files.get(path);
-			const local = current.get(path);
-			if (previous === void 0 || local === void 0) throw new ToolArgsError([`file is not part of the confirmed workspace: ${path}`]);
-			const bytes = await ctx.fs.readBytes(local.target, exec.signal, MAX_WORKSPACE_FILE_BYTES);
-			if (hashBytes(bytes) !== previous.hash) throw new ToolArgsError([`local file changed since the scan: ${path}; scan again before upload`]);
-			const currentFingerprint = await remoteFingerprint(sandbox, WORKSPACE_DIR + "/" + path, exec.signal);
-			const expectedFingerprint = expectedRemote.get(path);
-			if (Date.now() >= pending.expiresAt || currentFingerprint === void 0 || expectedFingerprint === void 0 || currentFingerprint.kind !== expectedFingerprint.kind || currentFingerprint.hash !== expectedFingerprint.hash || currentFingerprint.size !== expectedFingerprint.size) throw new ToolArgsError([`remote file changed since the scan: ${path}; scan again before upload`]);
-			checkWorkspace();
-			await sandbox.files.write(WORKSPACE_DIR + "/" + path, new Uint8Array(bytes).buffer, { signal: exec.signal });
-			uploaded += 1;
-		}
-		const skippedPaths = [
-			...pending.unchangedPaths,
-			...pending.conflictingPaths,
-			...pending.blockedPaths
-		].filter((path) => !requested.has(path)).sort();
-		const unchangedPaths = pending.unchangedPaths.filter((path) => !requested.has(path));
-		return {
-			status: "uploaded",
-			...destination,
-			uploaded,
-			uploaded_paths: [...requested],
-			unchanged: unchangedPaths.length,
-			unchanged_paths: unchangedPaths,
-			skipped_paths: skippedPaths,
-			conflicts: [],
-			blocked_paths: pending.blockedPaths,
-			message: "Selected duplicate files were replaced. All other duplicate files were skipped."
-		};
-	}
-	const uploaded = [];
-	const unchangedPaths = [];
-	const conflictingPaths = [];
-	const blockedPaths = [];
-	await ensureWorkspaceDirectory(sandbox, exec.signal);
-	for (const file of files) await ensureWorkspaceParents(sandbox, file.path, exec.signal);
-	const existing = await inspectRemotePaths(sandbox, files.map((file) => file.path), exec.signal);
-	for (const file of files) {
-		exec.signal.throwIfAborted();
-		const targetPath = WORKSPACE_DIR + "/" + file.path;
-		await ensureWorkspaceParents(sandbox, file.path, exec.signal);
-		let remote = existing.get(file.path);
-		if (!remote) {
-			const bytes = await ctx.fs.readBytes(file.target, exec.signal, MAX_WORKSPACE_FILE_BYTES);
-			if (hashBytes(bytes) !== file.hash) throw new ToolArgsError(["local file changed during upload. Scan again"]);
-			remote = await remoteFingerprint(sandbox, targetPath, exec.signal);
-			if (!remote) {
-				checkWorkspace();
-				await sandbox.files.write(targetPath, new Uint8Array(bytes).buffer, { signal: exec.signal });
-				uploaded.push(file.path);
-				existing.set(file.path, {
-					kind: "file",
-					size: bytes.byteLength,
-					hash: file.hash
-				});
-				continue;
-			}
-			existing.set(file.path, remote);
-		}
-		if (remote.kind === "other") blockedPaths.push(file.path);
-		else if (remote.hash === file.hash) unchangedPaths.push(file.path);
-		else conflictingPaths.push(file.path);
-	}
-	const skipped = [
-		...unchangedPaths,
-		...conflictingPaths,
-		...blockedPaths
-	].sort();
-	const result = {
-		...destination,
-		uploaded: uploaded.length,
-		uploaded_paths: uploaded,
-		unchanged: unchangedPaths.length,
-		unchanged_paths: unchangedPaths,
-		skipped_paths: skipped,
-		conflicts: conflictingPaths,
-		blocked_paths: blockedPaths
-	};
-	if (!skipped.length) return {
-		...result,
-		status: "uploaded"
-	};
-	if (!unchangedPaths.length && !conflictingPaths.length) return {
-		...result,
-		status: "blocked",
-		message: "Blocked paths cannot be replaced."
-	};
-	const id = randomUUID();
-	pendingScans.set(id, {
-		sessionId,
-		sandbox: new WeakRef(sandbox),
-		rootKey: root.targetKey,
-		files: new Map(files.map((file) => [file.path, file])),
-		existing,
-		unchangedPaths: [...unchangedPaths],
-		conflictingPaths: [...conflictingPaths],
-		blockedPaths: [...blockedPaths],
-		expiresAt: Date.now() + 6e5
-	});
-	prunePendingScans(pendingScans);
-	return {
-		...result,
-		status: "duplicates",
-		scan_id: id,
-		message: "Skipped duplicates. To replace selected files within 10 minutes, pass overwrite_scan_id and exact overwrite_paths from conflicts or unchanged_paths. Blocked paths cannot be replaced."
-	};
-}
-// src/tools/workspace-upload.ts
-function registerWorkspaceUploadTools(register, runtime, state, ctx) {
-	register(defineTool({
-		name: "e2b_upload_workspace",
-		description: "Upload new files from the DSH session workspace to /home/user/workspace in the selected sandbox. Excludes .git, node_modules, links, .env files and common private key names. Existing paths are reported and skipped. Tell the user which duplicates you will skip or replace. If intent is unclear or valuable data could be lost, ask first. To replace files call again with overwrite_scan_id set to the returned scan_id and exact overwrite_paths.",
-		parameters: {
-			overwrite_scan_id: {
-				type: "string",
-				description: "Scan ID returned by a previous upload call."
-			},
-			overwrite_paths: {
-				type: "array",
-				items: { type: "string" },
-				description: "Exact conflicting relative paths the Agent has chosen to overwrite."
-			}
-		},
-		output: {
-			schema: {
-				type: "object",
-				additionalProperties: false,
-				properties: {
-					status: {
-						type: "string",
-						required: true
-					},
-					sandbox_id: {
-						type: "string",
-						required: true
-					},
-					workspace_dir: {
-						type: "string",
-						required: true
-					},
-					uploaded_paths: {
-						type: "array",
-						items: { type: "string" },
-						required: true
-					},
-					scan_id: { type: "string" },
-					uploaded: {
-						type: "integer",
-						required: true
-					},
-					unchanged: {
-						type: "integer",
-						required: true
-					},
-					unchanged_paths: {
-						type: "array",
-						items: { type: "string" },
-						required: true
-					},
-					skipped_paths: {
-						type: "array",
-						items: { type: "string" },
-						required: true
-					},
-					conflicts: {
-						type: "array",
-						items: { type: "string" },
-						required: true
-					},
-					blocked_paths: {
-						type: "array",
-						items: { type: "string" },
-						required: true
-					},
-					message: { type: "string" }
-				}
-			},
-			render: (_args, value) => [{
-				type: "text",
-				text: JSON.stringify(value)
-			}]
-		},
-		timeoutMs: 18e4,
-		async execute(args, exec) {
-			return uploadWorkspace(ctx, runtime, state, args.overwrite_scan_id, args.overwrite_paths, exec);
-		}
-	}));
-}
 // src/tools/tracking.ts
 function safeCommandPreview(args) {
 	const value = args?.command;
@@ -28977,8 +28978,7 @@ async function trackTool(runtime, tool, args, exec, execute) {
 	}
 }
 // src/tools.ts
-function registerTools(ctx, runtime) {
-	const state = createWorkspaceUploadState();
+function registerTools(ctx, runtime, state = createWorkspaceUploadState()) {
 	const registrations = [];
 	const register = (tool) => {
 		registrations.push(ctx.tools.register({
@@ -29010,6 +29010,44 @@ function timeout(value) {
 	if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new TypeError("Invalid E2B lifecycle timeout");
 	return value;
 }
+function relativePath(value) {
+	if (typeof value !== "string" || value.includes("\0") || value.includes("\\") || value.startsWith("/")) throw new TypeError("Invalid E2B workspace-relative path");
+	if (value !== "" && value.split("/").some((part) => !part || part === "." || part === "..")) throw new TypeError("Invalid E2B workspace-relative path segments");
+	return value;
+}
+function optionalVersion(value) {
+	if (value === void 0) return void 0;
+	if (typeof value !== "string" || !value) throw new TypeError("Invalid local workspace version");
+	return value;
+}
+function fileBrowseResult(value) {
+	const result = value;
+	if (!result || ![
+		"ok",
+		"error",
+		"stale"
+	].includes(result.status) || typeof result.path !== "string" || !Array.isArray(result.entries)) throw new TypeError("Invalid E2B file browse result");
+	for (const item of result.entries) if (!item || typeof item.name !== "string" || typeof item.path !== "string" || ![
+		"file",
+		"directory",
+		"symlink",
+		"other"
+	].includes(item.kind) || !Number.isSafeInteger(item.size) || item.size < 0 || !Number.isSafeInteger(item.mode) || typeof item.permissions !== "string" || item.modifiedAt !== void 0 && typeof item.modifiedAt !== "string") throw new TypeError("Invalid E2B file entry");
+	if (result.error !== void 0 && typeof result.error !== "string") throw new TypeError("Invalid E2B file error");
+	return result;
+}
+function fileDownloadResult(value) {
+	const result = value;
+	if (!result || ![
+		"downloaded",
+		"conflict",
+		"failed",
+		"cancelled",
+		"stale"
+	].includes(result.status) || typeof result.sourcePath !== "string") throw new TypeError("Invalid E2B file download result");
+	if (result.targetPath !== void 0 && typeof result.targetPath !== "string" || result.bytes !== void 0 && (!Number.isSafeInteger(result.bytes) || result.bytes < 0) || result.files !== void 0 && (!Number.isSafeInteger(result.files) || result.files < 0) || result.overwriteVersion !== void 0 && typeof result.overwriteVersion !== "string" || result.message !== void 0 && typeof result.message !== "string") throw new TypeError("Invalid E2B file download result fields");
+	return result;
+}
 function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
@@ -29033,7 +29071,7 @@ function parseSnapshot(value) {
 	identifier(frame.sessionId);
 	return frame;
 }
-const panelDescriptors = [{
+const panelDescriptor = {
 	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
 	service: panelService,
 	namespace: panelService,
@@ -29047,7 +29085,8 @@ const panelDescriptors = [{
 		typeSymbol: "PanelSnapshot",
 		create: () => ({ parse: parseSnapshot })
 	}
-}, {
+};
+const manageDescriptor = {
 	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
 	service: panelService,
 	namespace: panelService,
@@ -29067,7 +29106,762 @@ const panelDescriptors = [{
 		create: () => ({ parse: panelResult }),
 		decode: panelResult
 	}
-}];
+};
+const browseFilesDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/browseFiles",
+	service: panelService,
+	namespace: panelService,
+	method: "browseFiles",
+	invocation: { kind: "direct" },
+	parameters: [
+		parameter("sessionId", "SessionId"),
+		parameter("sandboxId", "string"),
+		parameter("selectionId", "string"),
+		parameter("path", "string", relativePath)
+	],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "FileBrowseResult",
+		create: () => ({ parse: fileBrowseResult }),
+		decode: fileBrowseResult
+	}
+};
+const downloadFileDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/downloadFile",
+	service: panelService,
+	namespace: panelService,
+	method: "downloadFile",
+	invocation: { kind: "direct" },
+	parameters: [
+		parameter("sessionId", "SessionId"),
+		parameter("sandboxId", "string"),
+		parameter("selectionId", "string"),
+		parameter("path", "string", relativePath),
+		parameter("destinationPath", "string", relativePath),
+		parameter("overwriteVersion", "string", optionalVersion, true)
+	],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "FileDownloadResult",
+		create: () => ({ parse: fileDownloadResult }),
+		decode: fileDownloadResult
+	}
+};
+function changeRequest(value) {
+	const request = value;
+	if (!request || ![
+		"mkdir",
+		"rename",
+		"delete",
+		"upload"
+	].includes(request.action) || typeof request.value !== "string" || !request.value) throw new TypeError("Invalid file change");
+	relativePath(request.path);
+	if (request.action === "upload") relativePath(request.value);
+	if (request.action === "delete" && (!request.path || request.value !== "/home/user/workspace/" + request.path)) throw new TypeError("Invalid deletion confirmation");
+	return request;
+}
+function selectedPaths(value) {
+	if (!Array.isArray(value) || !value.length || value.length > 1e4 || new Set(value).size !== value.length || value.some((item) => !relativePath(item))) throw new TypeError("Invalid file selection");
+	return value;
+}
+function comparison(value) {
+	const result = value;
+	if (!result || typeof result.scanId !== "string" || typeof result.workspace !== "string" || !Array.isArray(result.items) || result.error !== void 0 && typeof result.error !== "string") throw new TypeError("Invalid file comparison");
+	for (const item of result.items) if (!item || !relativePath(item.path) || ![
+		"new",
+		"conflict",
+		"same",
+		"blocked"
+	].includes(item.status) || item.message !== void 0 && typeof item.message !== "string" || item.difference !== void 0 && typeof item.difference !== "string") throw new TypeError("Invalid comparison item");
+	return result;
+}
+function preview(value) {
+	const result = value;
+	if (result?.kind === "error" && typeof result.message === "string") return result;
+	if (result?.kind === "text" && typeof result.content === "string") return result;
+	if (result?.kind === "image" && typeof result.content === "string" && /^data:image\/(?:png|jpeg|gif|webp);base64,[a-zA-Z0-9+/]+=*$/u.test(result.content)) return result;
+	throw new TypeError("Invalid file preview");
+}
+function changeResult(value) {
+	const result = value;
+	if (!result || !["ok", "error"].includes(result.status) || typeof result.message !== "string") throw new TypeError("Invalid file result");
+	return result;
+}
+function notice(value) {
+	if (value !== "refresh" && value !== "disconnected") throw new TypeError("Invalid file event");
+	return value;
+}
+function fileDescriptor(method, input, typeSymbol, parse) {
+	return {
+		id: PLUGIN_ID + "#e2bSandboxPanel/" + method,
+		service: panelService,
+		namespace: panelService,
+		method,
+		invocation: { kind: "direct" },
+		...method === "watchFiles" ? { mode: "stream" } : {},
+		parameters: [...browseFilesDescriptor.parameters.slice(0, 3), input],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol,
+			create: () => ({ parse }),
+			decode: parse
+		}
+	};
+}
+const panelDescriptors = [
+	panelDescriptor,
+	manageDescriptor,
+	browseFilesDescriptor,
+	downloadFileDescriptor,
+	fileDescriptor("watchFiles", parameter("path", "string", relativePath), "FileNotice", notice),
+	fileDescriptor("previewFile", parameter("path", "string", relativePath), "FilePreview", preview),
+	fileDescriptor("changeFile", parameter("change", "FileChange", changeRequest), "ChangeResult", changeResult),
+	fileDescriptor("compareFiles", parameter("paths", "string[]", selectedPaths), "Comparison", comparison)
+];
+// src/files/paths.ts
+const WORKSPACE_DIR = "/home/user/workspace";
+function sandboxWorkspacePath(relativePath) {
+	if (relativePath.includes("\0") || relativePath.includes("\\") || posix.isAbsolute(relativePath)) throw new ToolArgsError(["path must be relative to the sandbox workspace"]);
+	const parts = relativePath.split("/");
+	if (parts.some((part) => part === "." || part === ".." || part === "")) {
+		if (relativePath !== "") throw new ToolArgsError(["path must not contain empty or traversal segments"]);
+	}
+	return relativePath ? `${WORKSPACE_DIR}/${parts.join("/")}` : WORKSPACE_DIR;
+}
+function workspaceDestination(relativePath) {
+	if (!relativePath || relativePath.includes("\0") || relativePath.includes("\\") || posix.isAbsolute(relativePath) || relativePath.includes(":")) throw new ToolArgsError(["download target must be a relative workspace path"]);
+	if (relativePath.split("/").some((part) => !part || part === "." || part === "..")) throw new ToolArgsError(["download target must not contain empty or traversal segments"]);
+	return relativePath;
+}
+function sandboxChildPath(parent, name) {
+	if (!name || name.includes("/")) throw new Error("unsafe sandbox directory entry name");
+	const child = parent ? parent + "/" + name : name;
+	sandboxWorkspacePath(child);
+	return child;
+}
+// src/files/browse.ts
+function kind(info) {
+	if (info.symlinkTarget !== void 0 || info.type === import_dist.FileType.SYMLINK) return "symlink";
+	if (info.type === import_dist.FileType.DIR) return "directory";
+	if (info.type === import_dist.FileType.FILE) return "file";
+	return "other";
+}
+function entry(path, info) {
+	return {
+		name: info.name,
+		path,
+		kind: kind(info),
+		size: info.size,
+		mode: info.mode,
+		permissions: info.permissions,
+		...info.modifiedTime ? { modifiedAt: info.modifiedTime.toISOString() } : {}
+	};
+}
+async function inspectSandboxPath(sandbox, relativePath, signal) {
+	const components = sandboxWorkspacePath(relativePath).split("/").filter(Boolean);
+	let path = "";
+	let info;
+	for (const [index, component] of components.entries()) {
+		signal.throwIfAborted();
+		path += "/" + component;
+		info = await sandbox.files.getInfo(path, { signal });
+		if (kind(info) === "symlink") throw new Error("symbolic links cannot be opened");
+		if (index < components.length - 1 && kind(info) !== "directory") throw new Error("sandbox path parent is not a directory");
+	}
+	return info;
+}
+async function listSandboxDirectory(sandbox, relativePath, signal) {
+	signal.throwIfAborted();
+	const path = sandboxWorkspacePath(relativePath);
+	if (kind(await inspectSandboxPath(sandbox, relativePath, signal)) !== "directory") throw new Error("path does not refer to a directory");
+	const entries = await sandbox.files.list(path, { signal });
+	if (kind(await inspectSandboxPath(sandbox, relativePath, signal)) !== "directory") throw new Error("sandbox directory changed; refresh the file list");
+	signal.throwIfAborted();
+	return entries.map((item) => entry(sandboxChildPath(relativePath, item.name), item)).sort((left, right) => left.name.localeCompare(right.name));
+}
+async function getSandboxEntry(sandbox, relativePath, signal) {
+	if (!relativePath) throw new Error("a file path is required");
+	return inspectSandboxPath(sandbox, relativePath, signal);
+}
+// src/files/archive.ts
+const BLOCK_BYTES = 512;
+function writeText(header, offset, width, value) {
+	header.write(value, offset, width, "utf8");
+}
+function writeOctal(header, offset, width, value) {
+	header.write(value.toString(8).padStart(width - 1, "0") + "\0", offset, width, "ascii");
+}
+function putPath(header, path) {
+	if (Buffer.byteLength(path, "utf8") <= 100) {
+		writeText(header, 0, 100, path);
+		return;
+	}
+	const separator = path.lastIndexOf("/", path.endsWith("/") ? path.length - 2 : path.length - 1);
+	const prefix = separator < 0 ? "" : path.slice(0, separator);
+	const name = separator < 0 ? path : path.slice(separator + 1);
+	if (Buffer.byteLength(prefix, "utf8") > 155 || Buffer.byteLength(name, "utf8") > 100) throw new Error(`archive path exceeds the supported TAR path length: ${path}`);
+	writeText(header, 0, 100, name);
+	writeText(header, 345, 155, prefix);
+}
+function makeHeader(entry) {
+	const path = entry.kind === "directory" ? `${entry.path.replace(/\/+$/u, "")}/` : entry.path;
+	const header = Buffer.alloc(BLOCK_BYTES);
+	putPath(header, path);
+	writeOctal(header, 100, 8, entry.mode & 4095);
+	writeOctal(header, 108, 8, 0);
+	writeOctal(header, 116, 8, 0);
+	writeOctal(header, 124, 12, entry.bytes?.byteLength ?? 0);
+	writeOctal(header, 136, 12, Math.floor((entry.modifiedAt?.getTime() ?? 0) / 1e3));
+	header.fill(32, 148, 156);
+	header[156] = entry.kind === "directory" ? 53 : 48;
+	writeText(header, 257, 6, "ustar\0");
+	writeText(header, 263, 2, "00");
+	writeText(header, 265, 32, entry.owner.slice(0, 32));
+	writeText(header, 297, 32, entry.group.slice(0, 32));
+	writeText(header, 148, 6, header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, "0"));
+	header[154] = 0;
+	header[155] = 32;
+	return header;
+}
+function createArchive(entries) {
+	const chunks = [];
+	for (const entry of entries) {
+		if (!entry.path || /[\x00\\]/u.test(entry.path) || /^[a-z]:/iu.test(entry.path) || entry.path.startsWith("/") || entry.path.split("/").some((part) => !part || part === "." || part === "..")) throw new Error("archive contains an unsafe relative path");
+		const header = makeHeader(entry);
+		chunks.push(header);
+		if (entry.bytes?.byteLength) {
+			const data = Buffer.from(entry.bytes.buffer, entry.bytes.byteOffset, entry.bytes.byteLength);
+			chunks.push(data);
+			const padding = (BLOCK_BYTES - data.byteLength % BLOCK_BYTES) % BLOCK_BYTES;
+			if (padding) chunks.push(Buffer.alloc(padding));
+		}
+	}
+	chunks.push(Buffer.alloc(BLOCK_BYTES * 2));
+	return gzipSync(Buffer.concat(chunks));
+}
+// src/files/download.ts
+const MAX_DOWNLOAD_BYTES = 268435456;
+async function readFile(sandbox, path, signal, remaining) {
+	const reader = (await sandbox.files.read(path, {
+		format: "stream",
+		signal,
+		streamIdleTimeoutMs: 15e3
+	})).getReader();
+	const chunks = [];
+	let size = 0;
+	let complete = false;
+	try {
+		while (true) {
+			signal.throwIfAborted();
+			const result = await reader.read();
+			if (result.done) {
+				complete = true;
+				break;
+			}
+			size += result.value.byteLength;
+			if (size > remaining) throw new Error(`download exceeds the ${MAX_DOWNLOAD_BYTES} byte safety limit`);
+			chunks.push(result.value);
+		}
+	} finally {
+		if (!complete) try {
+			await reader.cancel();
+		} catch {}
+		reader.releaseLock();
+	}
+	const bytes = new Uint8Array(size);
+	let offset = 0;
+	for (const chunk of chunks) {
+		bytes.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return bytes;
+}
+function makeArchiveEntry(path, info, bytes) {
+	return {
+		path,
+		kind: info.type === import_dist.FileType.DIR ? "directory" : "file",
+		bytes,
+		mode: info.mode,
+		modifiedAt: info.modifiedTime,
+		owner: info.owner,
+		group: info.group
+	};
+}
+async function collectDirectory(sandbox, relativePath, prefix, signal, remaining, entries) {
+	signal.throwIfAborted();
+	const sourcePath = sandboxWorkspacePath(relativePath);
+	const directory = await inspectSandboxPath(sandbox, relativePath, signal);
+	if (directory.type !== import_dist.FileType.DIR || directory.symlinkTarget !== void 0) throw new Error(`unsafe directory entry: ${relativePath}`);
+	const archivePath = sandboxChildPath(prefix, relativePath.split("/").at(-1));
+	entries.push(makeArchiveEntry(archivePath, directory));
+	const children = await sandbox.files.list(sourcePath, { signal });
+	for (const child of children) {
+		signal.throwIfAborted();
+		if (child.type === import_dist.FileType.SYMLINK || child.symlinkTarget !== void 0) throw new Error("symbolic link blocked: " + child.name);
+		const childRelative = sandboxChildPath(relativePath, child.name);
+		const childPath = sandboxWorkspacePath(childRelative);
+		const info = await getSandboxEntry(sandbox, childRelative, signal);
+		if (info.symlinkTarget !== void 0 || info.type === import_dist.FileType.SYMLINK) throw new Error(`symbolic link blocked: ${childRelative}`);
+		if (info.type === import_dist.FileType.DIR) {
+			await collectDirectory(sandbox, childRelative, archivePath, signal, remaining, entries);
+			continue;
+		}
+		if (info.type !== import_dist.FileType.FILE) throw new Error(`special file blocked: ${childRelative}`);
+		if (info.size > remaining.bytes) throw new Error(`download exceeds the ${MAX_DOWNLOAD_BYTES} byte safety limit`);
+		const bytes = await readFile(sandbox, childPath, signal, remaining.bytes);
+		const after = await getSandboxEntry(sandbox, childRelative, signal);
+		if (after.type !== import_dist.FileType.FILE || after.size !== info.size || after.size !== bytes.byteLength || after.modifiedTime?.getTime() !== info.modifiedTime?.getTime()) throw new Error(`sandbox file changed during download: ${childRelative}`);
+		remaining.bytes -= bytes.byteLength;
+		entries.push(makeArchiveEntry(`${archivePath}/${child.name}`, info, bytes));
+	}
+	const afterDirectory = await inspectSandboxPath(sandbox, relativePath, signal);
+	if (afterDirectory.type !== import_dist.FileType.DIR || afterDirectory.modifiedTime?.getTime() !== directory.modifiedTime?.getTime()) throw new Error(`sandbox directory changed during download: ${relativePath}`);
+}
+async function localDestination(ctx, agent, relativePath, signal) {
+	const cwd = await ctx.workingDirectory.ensure(agent, signal);
+	if (ctx.workingDirectory.host(agent.session) || ctx.workingDirectory.get(agent.session) !== cwd) throw new Error("select a local DSH workspace before downloading");
+	const root = await ctx.fs.resolve(cwd, { signal });
+	if ((await ctx.fs.stat(root, signal))?.type !== "directory") throw new Error("the current session workspace is unavailable");
+	const targetName = workspaceDestination(relativePath);
+	const rootPath = ctx.fs.processPath(root);
+	const targetPath = resolve(rootPath, targetName);
+	const relativeTarget = relative(rootPath, targetPath);
+	if (!relativeTarget || relativeTarget === ".." || relativeTarget.startsWith(`..${sep}`) || isAbsolute(relativeTarget)) throw new Error("download target escapes the current DSH workspace");
+	let parentPath = rootPath;
+	for (const part of relativeTarget.split(sep).slice(0, -1)) {
+		parentPath = resolve(parentPath, part);
+		const link = await ctx.fs.lstat(parentPath, void 0, signal);
+		if (link?.type === "symlink") throw new Error("download target contains a symbolic link");
+		if (link && link.type !== "directory") throw new Error("download target parent directory does not exist");
+	}
+	const target = await ctx.fs.resolve(targetPath, { signal });
+	if (!ctx.fs.contains(root, target) || root.targetKey === target.targetKey) throw new Error("download target escapes the current DSH workspace");
+	const link = await ctx.fs.lstat(targetPath, void 0, signal);
+	if (link?.type === "symlink" || link?.type === "other") throw new Error("download target is not a regular file");
+	const info = await ctx.fs.stat(target, signal);
+	if (info && info.type !== "file") throw new Error("download target is not a regular file");
+	return {
+		target,
+		targetPath: targetName,
+		info,
+		cwd,
+		rootKey: root.targetKey
+	};
+}
+async function downloadSandboxEntry(ctx, agent, sandbox, sourcePath, destinationPath, overwriteVersion, signal, isCurrent) {
+	const originalWorkspace = await ctx.workingDirectory.ensure(agent, signal);
+	const source = await getSandboxEntry(sandbox, sourcePath, signal);
+	if (source.symlinkTarget !== void 0 || source.type === import_dist.FileType.SYMLINK) throw new Error("symbolic links cannot be downloaded");
+	if (source.type !== import_dist.FileType.FILE && source.type !== import_dist.FileType.DIR) throw new Error("special files cannot be downloaded");
+	const base = sourcePath.split("/").filter(Boolean).at(-1) ?? "workspace";
+	if (source.type === import_dist.FileType.DIR && destinationPath === base) destinationPath = `${base}.tar.gz`;
+	const destination = await localDestination(ctx, agent, destinationPath, signal);
+	if (destination.cwd !== originalWorkspace) throw new Error("workspace changed before download");
+	if (destination.info && overwriteVersion === void 0) return {
+		status: "conflict",
+		sourcePath,
+		targetPath: destination.targetPath,
+		overwriteVersion: String(destination.info.version),
+		message: "destination exists; confirm replacing this exact version"
+	};
+	if (destination.info && String(destination.info.version) !== overwriteVersion) throw new Error("download destination changed; compare again before replacing");
+	if (!destination.info && overwriteVersion !== void 0) throw new Error("download destination changed; compare again before replacing");
+	const { bytes, files } = await readArtifact(sandbox, sourcePath, signal);
+	signal.throwIfAborted();
+	if (!await isCurrent()) return {
+		status: "stale",
+		sourcePath,
+		message: "sandbox selection changed; compare and retry"
+	};
+	const freshDestination = await localDestination(ctx, agent, destinationPath, signal);
+	if (freshDestination.cwd !== destination.cwd || freshDestination.rootKey !== destination.rootKey || freshDestination.target.targetKey !== destination.target.targetKey) throw new Error("download destination changed; compare again");
+	if (freshDestination.info?.type === "file" && overwriteVersion === void 0) return {
+		status: "conflict",
+		sourcePath,
+		targetPath: freshDestination.targetPath,
+		overwriteVersion: String(freshDestination.info.version),
+		message: "destination exists; confirm replacing this exact version"
+	};
+	if (freshDestination.info && String(freshDestination.info.version) !== overwriteVersion) throw new Error("download destination changed; compare again before replacing");
+	if (!freshDestination.info && overwriteVersion !== void 0) throw new Error("download destination changed; compare again before replacing");
+	const expected = freshDestination.info ? {
+		kind: "replaceIfVersion",
+		version: freshDestination.info.version
+	} : { kind: "createIfAbsent" };
+	if (!await isCurrent()) return {
+		status: "stale",
+		sourcePath,
+		message: "sandbox selection changed; compare and retry"
+	};
+	signal.throwIfAborted();
+	if (ctx.workingDirectory.host(agent.session) || ctx.workingDirectory.get(agent.session) !== destination.cwd) throw new Error("workspace changed before download");
+	await ctx.fs.writeBytes(freshDestination.target, bytes, expected, signal);
+	return {
+		status: "downloaded",
+		sourcePath,
+		targetPath: freshDestination.targetPath,
+		bytes: bytes.byteLength,
+		files
+	};
+}
+async function readArtifact(sandbox, path, signal, limit = MAX_DOWNLOAD_BYTES, allowArchive = true) {
+	const info = await getSandboxEntry(sandbox, path, signal);
+	if (info.type === import_dist.FileType.DIR && allowArchive) {
+		const entries = [];
+		await collectDirectory(sandbox, path, "", signal, { bytes: limit }, entries);
+		return {
+			bytes: createArchive(entries),
+			files: entries.filter((entry) => entry.kind === "file").length,
+			info
+		};
+	}
+	if (info.type !== import_dist.FileType.FILE) throw new Error("unsafe file type");
+	if (info.size > limit) throw new Error("file exceeds the " + limit + " byte safety limit");
+	const bytes = await readFile(sandbox, sandboxWorkspacePath(path), signal, limit);
+	const after = await getSandboxEntry(sandbox, path, signal);
+	if (after.type !== import_dist.FileType.FILE || after.size !== bytes.byteLength || info.size !== after.size || after.modifiedTime?.getTime() !== info.modifiedTime?.getTime()) throw new Error("sandbox file changed during download: " + path);
+	return {
+		bytes,
+		files: 1,
+		info
+	};
+}
+// src/files/errors.ts
+function fileError(error) {
+	const value = error;
+	const identity = String(value?.code ?? "") + " " + String(value?.name ?? "");
+	const message = typeof value?.message === "string" ? value.message : "";
+	if (/sandbox.*(?:not.?found|expired|paused|unavailable)|(?:expired|paused).*sandbox/iu.test(identity + " " + message)) return "sandbox is paused, expired, or unavailable";
+	if (/enoent|not_found|notfound/iu.test(identity)) return "path does not exist in the sandbox";
+	if (/eacces|eperm|permission|access_denied/iu.test(identity + " " + message)) return "permission denied while reading the path";
+	if (/timeout/iu.test(identity)) return "file operation timed out; check the sandbox and retry";
+	if (/abort/iu.test(identity)) return "cancellation requested; check the destination before retrying";
+	if (/preview|already exists|confirmation|upload|symbolic|symlink|unsafe|traversal|escape|workspace|destination|changed during download|safety limit|archive path/iu.test(message)) return message;
+	return "file operation failed; retry after checking the sandbox and workspace";
+}
+// src/files/preview.ts
+function plainText(bytes) {
+	try {
+		const value = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+		if (!/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(value)) return value;
+	} catch {}
+}
+async function previewFile(sandbox, path, signal) {
+	const { bytes } = await readArtifact(sandbox, path, signal, 4194304, false);
+	const data = Buffer.from(bytes);
+	const signature = data.subarray(0, 12).toString("hex");
+	let mime;
+	if (signature.startsWith("89504e470d0a1a0a")) mime = "png";
+	else if (signature.startsWith("ffd8ff")) mime = "jpeg";
+	else if (/^47494638(37|39)61/u.test(signature)) mime = "gif";
+	else if (/^52494646.{8}57454250/u.test(signature)) mime = "webp";
+	if (mime) return {
+		kind: "image",
+		content: "data:image/" + mime + ";base64," + data.toString("base64")
+	};
+	const content = plainText(bytes);
+	if (content === void 0) return {
+		kind: "error",
+		message: "Binary file. Download to view."
+	};
+	return {
+		kind: "text",
+		content: content.length > 65536 ? content.slice(0, 65536) + "\n…" : content
+	};
+}
+// src/files/transfer.ts
+const changed = "Source or destination changed. Compare again.";
+function difference(local, remote) {
+	if (local.length <= 8192 && remote.length <= 8192) {
+		const before = plainText(local);
+		const after = plainText(remote);
+		if (before !== void 0 && after !== void 0) return "− " + before.split("\n").join("\n− ") + "\n+ " + after.split("\n").join("\n+ ");
+	}
+	return local.length + " B → " + remote.length + " B · SHA-256 " + hashBytes(local) + " → " + hashBytes(remote);
+}
+async function localBytes(access, dest) {
+	if (!dest.info) return void 0;
+	const { ctx, signal } = access;
+	const bytes = await ctx.fs.readBytes(dest.target, signal, MAX_DOWNLOAD_BYTES);
+	if ((await ctx.fs.stat(dest.target, signal))?.version !== dest.info.version) throw new Error(changed);
+	return bytes;
+}
+var FileTransfers = class {
+	scans = /* @__PURE__ */ new Map();
+	remember(access, decisions) {
+		for (const [id, scan] of this.scans) if (scan.expires <= Date.now() || !scan.owner.deref()) this.scans.delete(id);
+		if (this.scans.size >= 32) this.scans.delete(this.scans.keys().next().value);
+		const id = randomUUID();
+		this.scans.set(id, {
+			owner: new WeakRef(access.agent),
+			sandbox: new WeakRef(access.sandbox),
+			selectionId: access.selectionId,
+			decisions,
+			expires: Date.now() + 3e5
+		});
+		return id;
+	}
+	async compare(access, paths) {
+		const { ctx, agent, sandbox, signal } = access;
+		const workspace = await ctx.workingDirectory.ensure(agent, signal);
+		const checkWorkspace = () => {
+			signal.throwIfAborted();
+			if (ctx.workingDirectory.host(agent.session) || ctx.workingDirectory.get(agent.session) !== workspace) throw new Error(changed);
+		};
+		checkWorkspace();
+		const root = await ctx.fs.resolve(workspace, { signal });
+		const items = [];
+		const decisions = /* @__PURE__ */ new Map();
+		const queue = new Set(paths);
+		let remaining = MAX_DOWNLOAD_BYTES;
+		let diffBudget = 131072;
+		for (const path of queue) {
+			checkWorkspace();
+			if (queue.size > 1e4) throw new Error("workspace selection exceeds file limit");
+			try {
+				if (path.split("/").some((part) => EXCLUDED_NAMES.test(part))) throw new Error("Protected workspace path");
+				if ((await getSandboxEntry(sandbox, path, signal)).type === import_dist.FileType.DIR) {
+					const children = await listSandboxDirectory(sandbox, path, signal);
+					if (!children.length) items.push({
+						path,
+						status: "blocked",
+						message: "Empty directory. Download as TAR."
+					});
+					for (const child of children) queue.add(child.path);
+					continue;
+				}
+				const destination = await localDestination(ctx, agent, path, signal);
+				if (destination.cwd !== workspace || destination.rootKey !== root.targetKey) throw new Error(changed);
+				const { bytes, info } = await readArtifact(sandbox, path, signal, remaining, false);
+				remaining -= bytes.byteLength;
+				const local = await localBytes(access, destination);
+				const localHash = local && hashBytes(local);
+				const sourceHash = hashBytes(bytes);
+				const status = !local ? "new" : sourceHash === localHash ? "same" : "conflict";
+				const item = {
+					path,
+					status
+				};
+				if (status === "conflict" && local && diffBudget > 0) {
+					item.difference = difference(local, bytes);
+					diffBudget -= item.difference.length;
+				}
+				items.push(item);
+				if (status !== "same") decisions.set(path, {
+					destination,
+					localHash,
+					sourceHash,
+					modified: info.modifiedTime?.getTime(),
+					archive: false
+				});
+			} catch (error) {
+				checkWorkspace();
+				items.push({
+					path,
+					status: "blocked",
+					message: fileError(error)
+				});
+			}
+		}
+		if (!await access.current() || (await ctx.fs.resolve(workspace, { signal })).targetKey !== root.targetKey) throw new Error(changed);
+		checkWorkspace();
+		return {
+			workspace,
+			scanId: this.remember(access, decisions),
+			items
+		};
+	}
+	async download(access, path, target, scanId) {
+		const { ctx, agent, sandbox, signal, current } = access;
+		if (!scanId) {
+			if (target.split("/").some((part) => EXCLUDED_NAMES.test(part))) throw new Error("Protected workspace path");
+			const workspace = await ctx.workingDirectory.ensure(agent, signal);
+			const result = await downloadSandboxEntry(ctx, agent, sandbox, path, target, void 0, signal, current);
+			if (result.status !== "conflict") return result;
+			const destination = await localDestination(ctx, agent, result.targetPath, signal);
+			if (destination.cwd !== workspace || !destination.info || destination.info.version !== result.overwriteVersion) throw new Error(changed);
+			const { bytes, info } = await readArtifact(sandbox, path, signal);
+			const local = await localBytes(access, destination);
+			if (!await current()) throw new Error(changed);
+			const token = this.remember(access, /* @__PURE__ */ new Map([[path, {
+				destination,
+				localHash: local && hashBytes(local),
+				sourceHash: hashBytes(bytes),
+				modified: info.modifiedTime?.getTime(),
+				archive: info.type === import_dist.FileType.DIR
+			}]]));
+			return {
+				...result,
+				overwriteVersion: token
+			};
+		}
+		const scan = this.scans.get(scanId);
+		const decision = scan?.decisions.get(path);
+		if (!scan || !decision || scan.owner.deref() !== agent || scan.sandbox.deref() !== sandbox || scan.selectionId !== access.selectionId || scan.expires <= Date.now() || decision.destination.targetPath !== target) throw new Error("Invalid or expired confirmation. Compare again.");
+		scan.decisions.delete(path);
+		if (!scan.decisions.size) this.scans.delete(scanId);
+		try {
+			const before = decision.destination;
+			const dest = await localDestination(ctx, agent, target, signal);
+			if (dest.rootKey !== before.rootKey || dest.cwd !== before.cwd || dest.target.targetKey !== before.target.targetKey || dest.info?.version !== before.info?.version) throw new Error(changed);
+			const local = await localBytes(access, dest);
+			if ((local && hashBytes(local)) !== decision.localHash) throw new Error(changed);
+			const { bytes, files, info } = await readArtifact(sandbox, path, signal, MAX_DOWNLOAD_BYTES, decision.archive);
+			if (info.modifiedTime?.getTime() !== decision.modified || hashBytes(bytes) !== decision.sourceHash) throw new Error(changed);
+			const fresh = await localDestination(ctx, agent, target, signal);
+			if (fresh.rootKey !== dest.rootKey || fresh.cwd !== dest.cwd || fresh.target.targetKey !== dest.target.targetKey || fresh.info?.version !== dest.info?.version || !await current()) throw new Error(changed);
+			signal.throwIfAborted();
+			if (ctx.workingDirectory.host(agent.session) || ctx.workingDirectory.get(agent.session) !== dest.cwd) throw new Error(changed);
+			await ctx.fs.writeBytes(fresh.target, bytes, fresh.info ? {
+				kind: "replaceIfVersion",
+				version: fresh.info.version
+			} : { kind: "createIfAbsent" }, signal);
+			return {
+				status: "downloaded",
+				sourcePath: path,
+				targetPath: target,
+				bytes: bytes.byteLength,
+				files
+			};
+		} catch (error) {
+			this.scans.delete(scanId);
+			throw error;
+		}
+	}
+};
+// src/files/actions.ts
+async function requireCurrent(access) {
+	if (!await access.current()) throw new Error("sandbox selection changed; refresh the workspace");
+	access.signal.throwIfAborted();
+}
+async function vacant(access, directory, name) {
+	const path = sandboxChildPath(directory, name);
+	const { sandbox, signal } = access;
+	if ((await inspectSandboxPath(sandbox, directory, signal)).type !== import_dist.FileType.DIR) throw new Error("unsafe directory");
+	if ((await sandbox.files.list(sandboxWorkspacePath(directory), { signal })).some((item) => item.name === name)) throw new Error("destination already exists");
+	return path;
+}
+async function writeSelectedFile(sandbox, path, bytes, signal) {
+	await sandbox.files.write(path, new Uint8Array(bytes).buffer, { signal });
+}
+async function uploadOne(access, directory, relative) {
+	const { ctx, agent, sandbox, signal } = access;
+	const parts = relative.split("/");
+	if (parts.some((part) => EXCLUDED_NAMES.test(part))) throw new Error("protected workspace file");
+	const name = parts.at(-1);
+	const source = await localDestination(ctx, agent, relative, signal);
+	if (!source.info) throw new Error("workspace file does not exist");
+	const bytes = await ctx.fs.readBytes(source.target, signal, MAX_WORKSPACE_FILE_BYTES);
+	if (bytes.length > 67108864) throw new Error("workspace upload limit exceeded");
+	async function checkSource() {
+		const fresh = await localDestination(ctx, agent, relative, signal);
+		if (fresh.cwd !== source.cwd || fresh.rootKey !== source.rootKey || fresh.target.targetKey !== source.target.targetKey || fresh.info?.version !== source.info?.version) throw new Error("workspace file changed; select it again");
+		await requireCurrent(access);
+	}
+	await checkSource();
+	if (!directory) await ensureWorkspaceDirectory(sandbox, signal);
+	const target = await vacant(access, directory, name);
+	const temporary = await vacant(access, directory, ".dsh-upload-" + randomUUID());
+	const stage = sandboxWorkspacePath(temporary);
+	await checkSource();
+	try {
+		await writeSelectedFile(sandbox, stage, bytes, signal);
+		if (hashBytes((await readArtifact(sandbox, temporary, signal, MAX_WORKSPACE_FILE_BYTES, false)).bytes) !== hashBytes(bytes)) throw new Error("upload content changed");
+		await vacant(access, directory, name);
+		await checkSource();
+		await sandbox.files.rename(stage, sandboxWorkspacePath(target), { signal });
+	} catch (error) {
+		const cleanup = AbortSignal.timeout(5e3);
+		try {
+			await inspectSandboxPath(sandbox, directory, cleanup);
+			if (await sandbox.files.exists(stage, { signal: cleanup })) await sandbox.files.remove(stage, { signal: cleanup });
+		} catch {
+			throw new Error("Upload interrupted. Check temporary file " + temporary + " and destination " + target);
+		}
+		throw error;
+	}
+	return target;
+}
+async function changeFile(access, change) {
+	const { sandbox, signal } = access;
+	const { path, action, value } = change;
+	await requireCurrent(access);
+	if (action === "upload") return uploadOne(access, path, value);
+	if (action === "mkdir") {
+		const target = sandboxChildPath(path, value);
+		if (!path) await ensureWorkspaceDirectory(sandbox, signal);
+		await vacant(access, path, value);
+		await requireCurrent(access);
+		if (!await sandbox.files.makeDir(sandboxWorkspacePath(target), { signal })) throw new Error("destination already exists");
+		return target;
+	}
+	const source = await getSandboxEntry(sandbox, path, signal);
+	if (source.type !== import_dist.FileType.FILE && source.type !== import_dist.FileType.DIR) throw new Error("unsafe file type");
+	const fullPath = sandboxWorkspacePath(path);
+	if (action === "delete") {
+		if (value !== fullPath) throw new Error("deletion confirmation must match the full path");
+		await requireCurrent(access);
+		await sandbox.files.remove(fullPath, { signal });
+		return path;
+	}
+	if (action !== "rename") throw new Error("invalid file action");
+	const target = await vacant(access, path.split("/").slice(0, -1).join("/"), value);
+	await requireCurrent(access);
+	await sandbox.files.rename(fullPath, sandboxWorkspacePath(target), { signal });
+	return target;
+}
+// src/files/watch.ts
+async function* watchDirectory(sandbox, path, signal) {
+	if ((await inspectSandboxPath(sandbox, path, signal)).type !== import_dist.FileType.DIR) throw new Error("expected a directory");
+	let timer;
+	let wake;
+	let dirty = false;
+	let closed = false;
+	function stop() {
+		closed = true;
+		clearTimeout(timer);
+		wake?.();
+	}
+	function changed() {
+		if (closed || timer || dirty) return;
+		timer = setTimeout(() => {
+			timer = void 0;
+			dirty = true;
+			wake?.();
+		}, 150);
+	}
+	signal.throwIfAborted();
+	signal.addEventListener("abort", stop, { once: true });
+	try {
+		const handle = await sandbox.files.watchDir(sandboxWorkspacePath(path), changed, {
+			signal,
+			recursive: false,
+			timeoutMs: 0,
+			onExit: stop
+		});
+		try {
+			if (!closed) yield "refresh";
+			while (!closed) {
+				if (!dirty) await new Promise((resolve) => {
+					wake = resolve;
+				});
+				wake = void 0;
+				if (closed) break;
+				dirty = false;
+				yield "refresh";
+			}
+		} finally {
+			await handle.stop();
+		}
+	} finally {
+		stop();
+		signal.removeEventListener("abort", stop);
+	}
+	if (!signal.aborted) yield "disconnected";
+}
 // src/panel-remote.ts
 var __runInitializers = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
@@ -29139,6 +29933,12 @@ let PanelController = (() => {
 	let _instanceExtraInitializers = [];
 	let _watch_decorators;
 	let _manage_decorators;
+	let _browseFiles_decorators;
+	let _downloadFile_decorators;
+	let _previewFile_decorators;
+	let _changeFile_decorators;
+	let _compareFiles_decorators;
+	let _watchFiles_decorators;
 	return class PanelController extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
@@ -29147,6 +29947,15 @@ let PanelController = (() => {
 				resources: { session: (sessionId) => sessionId }
 			})];
 			_manage_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_browseFiles_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_downloadFile_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_previewFile_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_changeFile_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_compareFiles_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_watchFiles_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (sessionId) => sessionId }
+			})];
 			__esDecorate(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
@@ -29169,6 +29978,72 @@ let PanelController = (() => {
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _browseFiles_decorators, {
+				kind: "method",
+				name: "browseFiles",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "browseFiles" in obj,
+					get: (obj) => obj.browseFiles
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _downloadFile_decorators, {
+				kind: "method",
+				name: "downloadFile",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "downloadFile" in obj,
+					get: (obj) => obj.downloadFile
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _previewFile_decorators, {
+				kind: "method",
+				name: "previewFile",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "previewFile" in obj,
+					get: (obj) => obj.previewFile
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _changeFile_decorators, {
+				kind: "method",
+				name: "changeFile",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "changeFile" in obj,
+					get: (obj) => obj.changeFile
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _compareFiles_decorators, {
+				kind: "method",
+				name: "compareFiles",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "compareFiles" in obj,
+					get: (obj) => obj.compareFiles
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _watchFiles_decorators, {
+				kind: "method",
+				name: "watchFiles",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "watchFiles" in obj,
+					get: (obj) => obj.watchFiles
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
 			if (_metadata) Object.defineProperty(this, Symbol.metadata, {
 				enumerable: true,
 				configurable: true,
@@ -29177,10 +30052,13 @@ let PanelController = (() => {
 			});
 		}
 		runtime = __runInitializers(this, _instanceExtraInitializers);
+		locks;
 		lifetime = new AbortController();
-		constructor(ctx, runtime) {
+		transfers = new FileTransfers();
+		constructor(ctx, runtime, locks) {
 			super(ctx, panelService);
 			this.runtime = runtime;
+			this.locks = locks;
 			ctx.effect(() => () => this.lifetime.abort(), "E2B panel streams");
 		}
 		async *watch(sessionId, signal) {
@@ -29205,11 +30083,201 @@ let PanelController = (() => {
 			]);
 			return this.runtime.manage(sessionId, sandboxId, selectionId, action, timeoutMs ?? 0, lifetime, allowed);
 		}
+		async browseFiles(sessionId, sandboxId, selectionId, path, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(3e4)
+			]);
+			const started = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime);
+			if ("error" in started) return {
+				status: "error",
+				path,
+				entries: [],
+				error: started.error
+			};
+			try {
+				const entries = await listSandboxDirectory(started.sandbox, path, lifetime);
+				if (!await this.fileSelectionIsCurrent(sessionId, sandboxId, selectionId, started.sandbox, started.agent, lifetime)) return {
+					status: "stale",
+					path,
+					entries: [],
+					error: "sandbox selection changed; refresh the file list"
+				};
+				return {
+					status: "ok",
+					path,
+					entries
+				};
+			} catch (error) {
+				return {
+					status: "error",
+					path,
+					entries: [],
+					error: fileError(error)
+				};
+			}
+		}
+		async downloadFile(sessionId, sandboxId, selectionId, path, destinationPath, overwriteVersion, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(18e4)
+			]);
+			const started = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime);
+			if ("error" in started) return {
+				status: "failed",
+				sourcePath: path,
+				message: started.error
+			};
+			try {
+				return await this.transfers.download(started, path, destinationPath, overwriteVersion);
+			} catch (error) {
+				return {
+					status: lifetime.aborted ? "cancelled" : "failed",
+					sourcePath: path,
+					message: fileError(error)
+				};
+			}
+		}
+		async previewFile(sessionId, sandboxId, selectionId, path, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(3e4)
+			]);
+			const access = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime);
+			if ("error" in access) return {
+				kind: "error",
+				message: access.error
+			};
+			try {
+				const result = await previewFile(access.sandbox, path, lifetime);
+				if (!await access.current()) return {
+					kind: "error",
+					message: "sandbox selection changed"
+				};
+				return result;
+			} catch (error) {
+				return {
+					kind: "error",
+					message: fileError(error)
+				};
+			}
+		}
+		async changeFile(sessionId, sandboxId, selectionId, change, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(18e4)
+			]);
+			const access = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime);
+			if ("error" in access) return {
+				status: "error",
+				message: access.error
+			};
+			try {
+				return {
+					status: "ok",
+					message: await withUploadLock(this.locks, sandboxId, () => changeFile(access, change))
+				};
+			} catch (error) {
+				return {
+					status: "error",
+					message: fileError(error)
+				};
+			}
+		}
+		async compareFiles(sessionId, sandboxId, selectionId, paths, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(18e4)
+			]);
+			const access = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime);
+			const empty = {
+				workspace: "",
+				scanId: "",
+				items: []
+			};
+			if ("error" in access) return {
+				...empty,
+				error: access.error
+			};
+			try {
+				return await this.transfers.compare(access, paths);
+			} catch (error) {
+				return {
+					...empty,
+					error: fileError(error)
+				};
+			}
+		}
+		async *watchFiles(sessionId, sandboxId, selectionId, path, signal) {
+			const lifetime = AbortSignal.any([signal, this.lifetime.signal]);
+			const access = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime);
+			if ("error" in access) return;
+			try {
+				for await (const notice of watchDirectory(access.sandbox, path, lifetime)) {
+					if (!await access.current()) return;
+					yield notice;
+				}
+			} catch {
+				if (!lifetime.aborted) yield "disconnected";
+			}
+		}
+		async fileSelection(sessionId, sandboxId, selectionId, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return { error: "session access denied" };
+			const agent = this.ctx.agents.get(sessionId);
+			const sessionKey = String(sessionId);
+			const snapshot = this.runtime.panel.snapshot(sessionKey).sandbox;
+			if (!agent || !snapshot || snapshot.sandboxId !== sandboxId || snapshot.selectionId !== selectionId) return { error: "sandbox selection changed; refresh the file panel" };
+			if (snapshot.state !== "running") return { error: snapshot.state === "paused" ? "sandbox is paused" : "sandbox is unavailable" };
+			if (!this.runtime.withSelected) return { error: "sandbox file service is unavailable" };
+			try {
+				const sandbox = await this.runtime.withSelected(agent, signal, async (selected) => selected);
+				if (!this.ctx.remoteAccess.allows({
+					kind: "session",
+					id: sessionId
+				}) || this.runtime.panel.snapshot(sessionKey).sandbox?.selectionId !== selectionId) return { error: "sandbox selection changed; refresh the file panel" };
+				return {
+					ctx: this.ctx,
+					agent,
+					sandbox,
+					selectionId,
+					signal,
+					current: () => this.fileSelectionIsCurrent(sessionId, sandboxId, selectionId, sandbox, agent, signal)
+				};
+			} catch (error) {
+				return { error: fileError(error) };
+			}
+		}
+		async fileSelectionIsCurrent(sessionId, sandboxId, selectionId, sandbox, agent, signal) {
+			if (!this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			})) return false;
+			const current = this.runtime.panel.snapshot(sessionId).sandbox;
+			if (!current || current.sandboxId !== sandboxId || current.selectionId !== selectionId || current.state !== "running") return false;
+			if (signal.aborted || this.ctx.agents.get(sessionId) !== agent || !this.runtime.selected) return false;
+			try {
+				return await this.runtime.selected(agent, signal) === sandbox;
+			} catch {
+				return false;
+			}
+		}
 	};
 })();
-function servePanel(ctx, runtime) {
-	ctx.inject(["typert", "remoteAccess"], (scope) => {
-		new PanelController(scope, runtime);
+function servePanel(ctx, runtime, locks = /* @__PURE__ */ new Map()) {
+	ctx.inject([
+		"typert",
+		"remoteAccess",
+		"agents"
+	], (scope) => {
+		new PanelController(scope, runtime, locks);
 		scope.typert.register({
 			package: PLUGIN_ID,
 			face: "host",
@@ -29230,15 +30298,17 @@ const inject = [
 	"settings",
 	"credentials",
 	"workingDirectory",
-	"fs"
+	"fs",
+	"agents"
 ];
 function apply(ctx, config) {
 	const runtime = new SandboxRuntime(ctx, () => readConfig(config));
 	ctx.effect(() => async () => {
 		await runtime.dispose();
 	}, `${PLUGIN_ID}: runtime`);
-	registerTools(ctx, runtime);
-	servePanel(ctx, runtime);
+	const uploads = createWorkspaceUploadState();
+	registerTools(ctx, runtime, uploads);
+	servePanel(ctx, runtime, uploads.uploadLocks);
 	ctx.inject(["settings"], (child) => {
 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
 	});
