@@ -1,7 +1,7 @@
 /** Shared Remote descriptor. Both bundles use the same endpoint and cancellation contract. */
 import type { InvocationDescriptor, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { PanelSnapshot } from './panel.js'
-import type { FileBrowseResult, FileDownloadResult } from './files/types.js'
+import type { ChangeResult, Comparison, FileBrowseResult, FileChange, FileDownloadResult, FileNotice, FilePreview } from './files/types.js'
 import { PLUGIN_ID } from './plugin-id.js'
 
 export const panelService = 'e2bSandboxPanel'
@@ -10,6 +10,10 @@ export type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejec
 export interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
+  watchFiles(sessionId: string, sandboxId: string, selectionId: string, path: string, signal: AbortSignal): AsyncIterable<FileNotice>
+  previewFile(sessionId: string, sandboxId: string, selectionId: string, path: string, signal: AbortSignal): Promise<RemoteResult<FilePreview>>
+  changeFile(sessionId: string, sandboxId: string, selectionId: string, change: FileChange, signal: AbortSignal): Promise<RemoteResult<ChangeResult>>
+  compareFiles(sessionId: string, sandboxId: string, selectionId: string, paths: string[], signal: AbortSignal): Promise<RemoteResult<Comparison>>
   browseFiles(sessionId: string, sandboxId: string, selectionId: string, path: string, signal: AbortSignal): Promise<RemoteResult<FileBrowseResult>>
   downloadFile(sessionId: string, sandboxId: string, selectionId: string, path: string, destinationPath: string, overwriteVersion: string | undefined, signal: AbortSignal): Promise<RemoteResult<FileDownloadResult>>
 }
@@ -152,4 +156,70 @@ export const downloadFileDescriptor: InvocationDescriptor = {
   result: { mode: 'strict', typeSymbol: 'FileDownloadResult', create: () => ({ parse: fileDownloadResult }), decode: fileDownloadResult },
 }
 
-export const panelDescriptors = [panelDescriptor, manageDescriptor, browseFilesDescriptor, downloadFileDescriptor]
+function changeRequest(value: unknown): FileChange {
+  const request = value as FileChange
+  if (!request || !['mkdir', 'rename', 'delete', 'upload'].includes(request.action)
+    || typeof request.value !== 'string' || !request.value) throw new TypeError('Invalid file change')
+  relativePath(request.path)
+  if (request.action === 'upload') relativePath(request.value)
+  if (request.action === 'delete' && (!request.path || request.value !== '/home/user/workspace/' + request.path)) {
+    throw new TypeError('Invalid deletion confirmation')
+  }
+  return request
+}
+
+function selectedPaths(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.length || value.length > 10000 || new Set(value).size !== value.length
+    || value.some(item => !relativePath(item))) throw new TypeError('Invalid file selection')
+  return value
+}
+
+function comparison(value: unknown): Comparison {
+  const result = value as Comparison
+  if (!result || typeof result.scanId !== 'string' || typeof result.workspace !== 'string' || !Array.isArray(result.items)
+    || result.error !== undefined && typeof result.error !== 'string') throw new TypeError('Invalid file comparison')
+  for (const item of result.items) {
+    if (!item || !relativePath(item.path) || !['new', 'conflict', 'same', 'blocked'].includes(item.status)
+      || item.message !== undefined && typeof item.message !== 'string'
+      || item.difference !== undefined && typeof item.difference !== 'string') throw new TypeError('Invalid comparison item')
+  }
+  return result
+}
+
+function preview(value: unknown): FilePreview {
+  const result = value as FilePreview
+  if (result?.kind === 'error' && typeof result.message === 'string') return result
+  if (result?.kind === 'text' && typeof result.content === 'string') return result
+  if (result?.kind === 'image' && typeof result.content === 'string'
+    && /^data:image\/(?:png|jpeg|gif|webp);base64,[a-zA-Z0-9+/]+=*$/u.test(result.content)) return result
+  throw new TypeError('Invalid file preview')
+}
+
+function changeResult(value: unknown): ChangeResult {
+  const result = value as ChangeResult
+  if (!result || !['ok', 'error'].includes(result.status) || typeof result.message !== 'string') throw new TypeError('Invalid file result')
+  return result
+}
+
+function notice(value: unknown): FileNotice {
+  if (value !== 'refresh' && value !== 'disconnected') throw new TypeError('Invalid file event')
+  return value
+}
+
+function fileDescriptor(method: keyof PanelRemote, input: InvocationDescriptor['parameters'][number],
+  typeSymbol: string, parse: (value: unknown) => unknown): InvocationDescriptor {
+  return {
+    id: PLUGIN_ID + '#' + panelService + '/' + method, service: panelService, namespace: panelService,
+    method, invocation: { kind: 'direct' }, ...(method === 'watchFiles' ? { mode: 'stream' as const } : {}),
+    parameters: [...browseFilesDescriptor.parameters.slice(0, 3), input], cancellation: { parameter: 'signal' },
+    result: { mode: 'strict', typeSymbol, create: () => ({ parse }), decode: parse },
+  }
+}
+
+export const panelDescriptors = [
+  panelDescriptor, manageDescriptor, browseFilesDescriptor, downloadFileDescriptor,
+  fileDescriptor('watchFiles', parameter('path', 'string', relativePath), 'FileNotice', notice),
+  fileDescriptor('previewFile', parameter('path', 'string', relativePath), 'FilePreview', preview),
+  fileDescriptor('changeFile', parameter('change', 'FileChange', changeRequest), 'ChangeResult', changeResult),
+  fileDescriptor('compareFiles', parameter('paths', 'string[]', selectedPaths), 'Comparison', comparison),
+]

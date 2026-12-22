@@ -6,7 +6,7 @@ import { MAX_WORKSPACE_BYTES, MAX_WORKSPACE_FILE_BYTES, MAX_WORKSPACE_FILES, typ
 import { hashBytes } from './manifest.js'
 
 /** Exclude common credential files before resolving or reading any file contents. */
-const EXCLUDED_NAMES = /^(?:[.]git|node_modules|[.]ssh|[.]aws|[.]npmrc|[.]netrc|[.]env(?:[.].*)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*[.](?:key|pem|p12|pfx|ppk))$/iu
+export const EXCLUDED_NAMES = /^(?:[.]git|node_modules|[.]ssh|[.]aws|[.]npmrc|[.]netrc|[.]env(?:[.].*)?|id_(?:rsa|dsa|ecdsa|ed25519)(?:_sk)?|.*[.](?:key|pem|p12|pfx|ppk))$/iu
 
 export async function collectFiles(ctx: Context, root: FsTarget, directory: FsTarget, files: LocalFile[], sizeBudget: WorkspaceSize, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted()

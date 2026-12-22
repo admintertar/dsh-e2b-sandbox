@@ -17,7 +17,7 @@ export function sandboxWorkspacePath(relativePath: string): string {
 
 /** Reject absolute, empty, traversal and separator-confused destination names. */
 export function workspaceDestination(relativePath: string): string {
-  if (!relativePath || relativePath.includes('\0') || relativePath.includes('\\') || posix.isAbsolute(relativePath) || /^[a-z]:/iu.test(relativePath)) {
+  if (!relativePath || relativePath.includes('\0') || relativePath.includes('\\') || posix.isAbsolute(relativePath) || relativePath.includes(':')) {
     throw new ToolArgsError(['download target must be a relative workspace path'])
   }
   const parts = relativePath.split('/')

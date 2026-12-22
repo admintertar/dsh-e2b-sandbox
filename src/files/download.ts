@@ -7,7 +7,7 @@ import { getSandboxEntry, inspectSandboxPath } from './browse.js'
 import { sandboxChildPath, sandboxWorkspacePath, workspaceDestination } from './paths.js'
 import type { ArchiveEntry, FileDownloadResult } from './types.js'
 
-const MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
+export const MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024
 
 async function readFile(sandbox: Sandbox, path: string, signal: AbortSignal, remaining: number): Promise<Uint8Array> {
   const stream = await sandbox.files.read(path, { format: 'stream', signal, streamIdleTimeoutMs: 15_000 })
@@ -50,11 +50,12 @@ async function collectDirectory(
   const sourcePath = sandboxWorkspacePath(relativePath)
   const directory = await inspectSandboxPath(sandbox, relativePath, signal)
   if (directory.type !== FileType.DIR || directory.symlinkTarget !== undefined) throw new Error(`unsafe directory entry: ${relativePath}`)
-  const archivePath = prefix ? `${prefix}/${directory.name}` : directory.name
+  const archivePath = sandboxChildPath(prefix, relativePath.split('/').at(-1)!)
   entries.push(makeArchiveEntry(archivePath, directory))
   const children = await sandbox.files.list(sourcePath, { signal })
   for (const child of children) {
     signal.throwIfAborted()
+    if (child.type === FileType.SYMLINK || child.symlinkTarget !== undefined) throw new Error('symbolic link blocked: ' + child.name)
     const childRelative = sandboxChildPath(relativePath, child.name)
     const childPath = sandboxWorkspacePath(childRelative)
     const info = await getSandboxEntry(sandbox, childRelative, signal)
@@ -67,7 +68,7 @@ async function collectDirectory(
     if (info.size > remaining.bytes) throw new Error(`download exceeds the ${MAX_DOWNLOAD_BYTES} byte safety limit`)
     const bytes = await readFile(sandbox, childPath, signal, remaining.bytes)
     const after = await getSandboxEntry(sandbox, childRelative, signal)
-    if (after.type !== FileType.FILE || after.size !== bytes.byteLength || after.modifiedTime?.getTime() !== info.modifiedTime?.getTime()) {
+    if (after.type !== FileType.FILE || after.size !== info.size || after.size !== bytes.byteLength || after.modifiedTime?.getTime() !== info.modifiedTime?.getTime()) {
       throw new Error(`sandbox file changed during download: ${childRelative}`)
     }
     remaining.bytes -= bytes.byteLength
@@ -79,7 +80,7 @@ async function collectDirectory(
   }
 }
 
-async function localDestination(ctx: Context, agent: Agent, relativePath: string, signal: AbortSignal) {
+export async function localDestination(ctx: Context, agent: Agent, relativePath: string, signal: AbortSignal) {
   const cwd = await ctx.workingDirectory.ensure(agent, signal)
   if (ctx.workingDirectory.host(agent.session) || ctx.workingDirectory.get(agent.session) !== cwd) {
     throw new Error('select a local DSH workspace before downloading')
@@ -101,10 +102,10 @@ async function localDestination(ctx: Context, agent: Agent, relativePath: string
     parentPath = resolve(parentPath, part)
     const link = await ctx.fs.lstat(parentPath, undefined, signal)
     if (link?.type === 'symlink') throw new Error('download target contains a symbolic link')
-    if (link?.type !== 'directory') throw new Error('download target parent directory does not exist')
+    if (link && link.type !== 'directory') throw new Error('download target parent directory does not exist')
   }
   const target = await ctx.fs.resolve(targetPath, { signal })
-  if (!ctx.fs.contains(root, target)) throw new Error('download target escapes the current DSH workspace')
+  if (!ctx.fs.contains(root, target) || root.targetKey === target.targetKey) throw new Error('download target escapes the current DSH workspace')
   const link = await ctx.fs.lstat(targetPath, undefined, signal)
   if (link?.type === 'symlink' || link?.type === 'other') throw new Error('download target is not a regular file')
   const info = await ctx.fs.stat(target, signal)
@@ -122,6 +123,7 @@ export async function downloadSandboxEntry(
   signal: AbortSignal,
   isCurrent: () => Promise<boolean>,
 ): Promise<FileDownloadResult> {
+  const originalWorkspace = await ctx.workingDirectory.ensure(agent, signal)
   const source = await getSandboxEntry(sandbox, sourcePath, signal)
   if (source.symlinkTarget !== undefined || source.type === FileType.SYMLINK) throw new Error('symbolic links cannot be downloaded')
   if (source.type !== FileType.FILE && source.type !== FileType.DIR) throw new Error('special files cannot be downloaded')
@@ -129,6 +131,7 @@ export async function downloadSandboxEntry(
   const base = sourcePath.split('/').filter(Boolean).at(-1) ?? 'workspace'
   if (source.type === FileType.DIR && destinationPath === base) destinationPath = `${base}.tar.gz`
   const destination = await localDestination(ctx, agent, destinationPath, signal)
+  if (destination.cwd !== originalWorkspace) throw new Error('workspace changed before download')
   if (destination.info && overwriteVersion === undefined) {
     return { status: 'conflict', sourcePath, targetPath: destination.targetPath, overwriteVersion: String(destination.info.version), message: 'destination exists; confirm replacing this exact version' }
   }
@@ -137,21 +140,7 @@ export async function downloadSandboxEntry(
   }
   if (!destination.info && overwriteVersion !== undefined) throw new Error('download destination changed; compare again before replacing')
 
-  let bytes: Uint8Array
-  let files = 1
-  if (source.type === FileType.FILE) {
-    if (source.size > MAX_DOWNLOAD_BYTES) throw new Error(`file exceeds the ${MAX_DOWNLOAD_BYTES} byte download safety limit`)
-    bytes = await readFile(sandbox, sandboxWorkspacePath(sourcePath), signal, MAX_DOWNLOAD_BYTES)
-    const after = await getSandboxEntry(sandbox, sourcePath, signal)
-    if (after.type !== FileType.FILE || after.size !== bytes.byteLength || after.modifiedTime?.getTime() !== source.modifiedTime?.getTime()) {
-      throw new Error(`sandbox file changed during download: ${sourcePath}`)
-    }
-  } else {
-    const entries: ArchiveEntry[] = []
-    await collectDirectory(sandbox, sourcePath, '', signal, { bytes: MAX_DOWNLOAD_BYTES }, entries)
-    files = entries.filter(entry => entry.kind === 'file').length
-    bytes = createArchive(entries)
-  }
+  const { bytes, files } = await readArtifact(sandbox, sourcePath, signal)
 
   signal.throwIfAborted()
   if (!await isCurrent()) return { status: 'stale', sourcePath, message: 'sandbox selection changed; compare and retry' }
@@ -169,6 +158,28 @@ export async function downloadSandboxEntry(
     ? { kind: 'replaceIfVersion' as const, version: freshDestination.info.version }
     : { kind: 'createIfAbsent' as const }
   if (!await isCurrent()) return { status: 'stale', sourcePath, message: 'sandbox selection changed; compare and retry' }
+  signal.throwIfAborted()
+  if (ctx.workingDirectory.host(agent.session) || ctx.workingDirectory.get(agent.session) !== destination.cwd) {
+    throw new Error('workspace changed before download')
+  }
   await ctx.fs.writeBytes(freshDestination.target, bytes, expected, signal)
   return { status: 'downloaded', sourcePath, targetPath: freshDestination.targetPath, bytes: bytes.byteLength, files }
+}
+
+export async function readArtifact(sandbox: Sandbox, path: string, signal: AbortSignal, limit = MAX_DOWNLOAD_BYTES, allowArchive = true) {
+  const info = await getSandboxEntry(sandbox, path, signal)
+  if (info.type === FileType.DIR && allowArchive) {
+    const entries: ArchiveEntry[] = []
+    await collectDirectory(sandbox, path, '', signal, { bytes: limit }, entries)
+    return { bytes: createArchive(entries), files: entries.filter(entry => entry.kind === 'file').length, info }
+  }
+  if (info.type !== FileType.FILE) throw new Error('unsafe file type')
+  if (info.size > limit) throw new Error('file exceeds the ' + limit + ' byte safety limit')
+  const bytes = await readFile(sandbox, sandboxWorkspacePath(path), signal, limit)
+  const after = await getSandboxEntry(sandbox, path, signal)
+  if (after.type !== FileType.FILE || after.size !== bytes.byteLength || info.size !== after.size
+    || after.modifiedTime?.getTime() !== info.modifiedTime?.getTime()) {
+    throw new Error('sandbox file changed during download: ' + path)
+  }
+  return { bytes, files: 1, info }
 }

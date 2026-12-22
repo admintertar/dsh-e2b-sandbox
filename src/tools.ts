@@ -9,8 +9,7 @@ import { registerFileTools } from './tools/files.js'
 import { createWorkspaceUploadState, registerWorkspaceUploadTools } from './tools/workspace-upload.js'
 import { trackTool } from './tools/tracking.js'
 
-export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
-  const state = createWorkspaceUploadState()
+export function registerTools(ctx: Context, runtime: SandboxRuntime, state = createWorkspaceUploadState()): void {
   const registrations: Array<() => void> = []
   const register: ToolRegistrar = tool => {
     registrations.push(ctx.tools.register({

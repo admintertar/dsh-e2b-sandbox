@@ -10,6 +10,6 @@ export function fileError(error: unknown): string {
   if (/eacces|eperm|permission|access_denied/iu.test(identity + ' ' + message)) return 'permission denied while reading the path'
   if (/timeout/iu.test(identity)) return 'file operation timed out; check the sandbox and retry'
   if (/abort/iu.test(identity)) return 'cancellation requested; check the destination before retrying'
-  if (/symbolic|symlink|unsafe|traversal|escape|workspace|destination|changed during download|safety limit|archive path/iu.test(message)) return message
+  if (/preview|already exists|confirmation|upload|symbolic|symlink|unsafe|traversal|escape|workspace|destination|changed during download|safety limit|archive path/iu.test(message)) return message
   return 'file operation failed; retry after checking the sandbox and workspace'
 }

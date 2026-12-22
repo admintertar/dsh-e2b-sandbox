@@ -26,6 +26,10 @@ export function registerPanel(
     keyedHooks: { panel: key => sources.get(key) },
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+    watchFiles: (...args) => ctx.remote.e2bSandboxPanel.watchFiles(...args),
+    previewFile: (...args) => ctx.remote.e2bSandboxPanel.previewFile(...args),
+    changeFile: (...args) => ctx.remote.e2bSandboxPanel.changeFile(...args),
+    compareFiles: (...args) => ctx.remote.e2bSandboxPanel.compareFiles(...args),
     browseFiles: (...args) => ctx.remote.e2bSandboxPanel.browseFiles(...args),
     downloadFile: (...args) => ctx.remote.e2bSandboxPanel.downloadFile(...args),
   })

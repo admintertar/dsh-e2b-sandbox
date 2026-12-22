@@ -43,7 +43,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
 }))
 
 /** Execute the actual component event handlers while keeping hook state without a browser renderer. */
-function renderDetails(read: () => PanelSnapshot, manage: Function) {
+function renderDetails(read: () => PanelSnapshot, manage: Function, files = {}) {
   type Element = ReactElement<Record<string, unknown>>
   type Frame = Parameters<typeof componentHooks.begin>[0] & { type: unknown, key: unknown }
   const frames = new Map<string, Frame>()
@@ -75,7 +75,7 @@ function renderDetails(read: () => PanelSnapshot, manage: Function) {
     render() {
       elements = []
       visit(createElement(SandboxDetails, {
-        panelSessionId: 's1', usePanel: read, manage, t,
+        panelSessionId: 's1', usePanel: read, manage, t, ...files,
       } as never), 'root')
       frames.forEach(frame => frame.effects.forEach(effect => {
         if (!effect.run) return
@@ -92,6 +92,13 @@ function renderDetails(read: () => PanelSnapshot, manage: Function) {
       expect(button!.props.disabled).not.toBe(true)
       const onClick = button!.props.onClick as () => unknown
       onClick()
+      view.render()
+    },
+    selectPath(path: string) {
+      const field = elements.find(element => element.props['aria-label'] === path)
+      expect(field, path).toBeDefined()
+      const change = field!.props.onChange as (event: { target: { checked: boolean } }) => void
+      change({ target: { checked: true } })
       view.render()
     },
     change(id: string, value: string) {
@@ -376,5 +383,71 @@ describe('E2B session activity', () => {
     expect(source.getSnapshot()[0].text).toContain('Running')
     off()
     expect(unsubscribe).toHaveBeenCalledTimes(2)
+  })
+})
+
+
+describe('file operations from sandbox activity details', () => {
+  const frame = { ...snapshot, sandbox: { ...snapshot.sandbox!, selectionId: 'selection' } }
+  function panel() {
+    const entries = ['a', 'b', 'c'].map(name => ({ name, path: name, size: 1, permissions: 'rw', kind: 'file' }))
+    const api = {
+      browseFiles: vi.fn().mockResolvedValue({ ok: true, value: { status: 'ok', path: '', entries } }),
+      watchFiles: vi.fn(async function* () { yield 'disconnected' }),
+      changeFile: vi.fn().mockResolvedValue({ ok: true, value: { status: 'ok', message: 'a' } }),
+      previewFile: vi.fn().mockResolvedValue({ ok: true, value: { kind: 'text', content: 'report sample' } }),
+      compareFiles: vi.fn().mockResolvedValue({ ok: true, value: {
+        workspace: '/my-project', scanId: 'scan', items: entries.map(entry => ({ path: entry.path, status: 'new' })),
+      } }),
+      downloadFile: vi.fn().mockResolvedValueOnce({ ok: true, value: { status: 'downloaded', targetPath: 'a', bytes: 1 } }),
+    }
+    const view = renderDetails(() => frame, vi.fn(), api)
+    view.click(t('panel.files'))
+    return { view, api }
+  }
+
+  it('recovers from watch loss and confirms the full path before deleting', async () => {
+    const { view, api } = panel()
+    try {
+      await vi.waitFor(() => expect(view.render().content()).toContain(t('file.disconnected')))
+      view.click(t('panel.fileRefresh'))
+      await vi.waitFor(() => expect(view.render().hasButton('a')).toBe(true))
+      expect(api.browseFiles).toHaveBeenCalledTimes(2)
+      view.click('a')
+      view.click(t('file.preview'))
+      await vi.waitFor(() => expect(view.render().content()).toContain('report sample'))
+      view.click(t('file.delete'))
+      expect(view.content()).toContain('/home/user/workspace/a')
+      expect(api.changeFile).not.toHaveBeenCalled()
+      view.click(t('file.confirmDelete'))
+      expect(api.changeFile).toHaveBeenCalledWith('s1', 'sbx-A', 'selection', {
+        action: 'delete', path: 'a', value: '/home/user/workspace/a',
+      }, expect.any(AbortSignal))
+    } finally { view.dispose() }
+  })
+
+  it.each(['failure', 'cancel'])('shows completed and unfinished selections on %s', async reason => {
+    const { view, api } = panel()
+    try {
+      await vi.waitFor(() => expect(view.render().hasButton('a')).toBe(true))
+      for (const path of ['a', 'b', 'c']) view.selectPath(path)
+      expect(view.disabled(t('file.rename'))).toBe(true)
+      view.click(t('file.return'))
+      await vi.waitFor(() => expect(view.render().content()).toContain('/my-project'))
+      expect(api.downloadFile).not.toHaveBeenCalled()
+      if (reason === 'cancel') {
+        api.downloadFile.mockImplementationOnce((...args) => new Promise((_resolve, reject) => {
+          args.at(-1).addEventListener('abort', () => reject(new Error('cancelled')))
+        }))
+      } else api.downloadFile.mockResolvedValueOnce({ ok: true, value: { status: 'failed', message: 'compare again' } })
+      view.click(t('file.confirm') + ' (3)')
+      await vi.waitFor(() => expect(api.downloadFile).toHaveBeenCalledTimes(2))
+      if (reason === 'cancel') view.render().click(t('panel.cancel'))
+      await vi.waitFor(() => expect(view.render().content()).toContain(t('file.unfinished') + ' · b'))
+      expect(view.content()).toContain(t('panel.done') + ' · a')
+      expect(view.content()).toContain(t('file.unfinished') + ' · c')
+      expect(api.downloadFile).toHaveBeenCalledWith('s1', 'sbx-A', 'selection', 'a', 'a', 'scan', expect.any(AbortSignal))
+      expect(api.downloadFile).toHaveBeenCalledTimes(2)
+    } finally { view.dispose() }
   })
 })

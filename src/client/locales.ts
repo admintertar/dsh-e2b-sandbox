@@ -1,6 +1,40 @@
 /** English and Chinese E2B settings copy. */
 
+const fileEnglish = {
+  'file.close': 'Close',
+  'file.upload': 'Upload file',
+  'file.mkdir': 'New directory',
+  'file.rename': 'Rename',
+  'file.delete': 'Delete',
+  'file.preview': 'Preview',
+  'file.confirmDelete': 'Confirm deletion',
+  'file.deleteWarning': 'Delete this path and its contents?',
+  'file.selectPath': 'File path in the current workspace',
+  'file.name': 'New name',
+  'file.disconnected': 'Watcher disconnected. Refresh to reconnect.',
+  'file.selected': 'Selected',
+  'file.return': 'Return to workspace',
+  'file.compare': 'Compare again',
+  'file.confirm': 'Confirm selected files',
+  'file.skip': 'Skip',
+  'file.overwrite': 'Replace local file with sandbox version',
+  'file.new': 'New',
+  'file.same': 'Identical',
+  'file.conflict': 'Conflict',
+  'file.blocked': 'Blocked',
+  'file.diff': 'View differences',
+  'file.working': 'Processing…',
+  'file.unfinished': 'Incomplete',
+  'file.interrupted': 'Interrupted. Check the target before retrying.',
+  'file.empty': 'Empty file',
+  'file.unknown': 'Result unknown. Check destination.',
+  'file.write': 'Save',
+  'file.download': 'Download',
+  'file.unavailable': 'Preview unavailable',
+}
+
 export type E2bSettingsKey =
+  | keyof typeof fileEnglish
   | 'invalidRegion'
   | 'provider' | 'aliyun' | 'custom' | 'invalidOther' | 'customUrlHint' | 'customDomainHint' | 'customTemplateHint' | 'title' | 'apiUrl' | 'apiUrlHint' | 'domain' | 'domainHint' | 'template' | 'templateHint'
   | 'timeoutMs' | 'timeoutHint' | 'timeoutAction' | 'timeoutActionHint' | 'timeoutKill' | 'timeoutPause' | 'autoResume' | 'autoResumeHint' | 'invalidLifecyclePolicy'
@@ -20,6 +54,7 @@ export type E2bSettingsKey =
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
 
 export const en: Record<E2bSettingsKey, string> = {
+  ...fileEnglish,
   invalidRegion: 'Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.',
   title: 'E2B Sandbox', provider: 'Sandbox service', aliyun: 'Alibaba Cloud', custom: 'Custom E2B',
   invalidOther: 'Check the fields in the other service profile before saving.',
@@ -72,6 +107,36 @@ export const en: Record<E2bSettingsKey, string> = {
 }
 
 export const zh: Record<E2bSettingsKey, string> = {
+  'file.close': '关闭',
+  'file.upload': '上传文件',
+  'file.mkdir': '新建目录',
+  'file.rename': '重命名',
+  'file.delete': '删除',
+  'file.preview': '预览',
+  'file.confirmDelete': '确认删除',
+  'file.deleteWarning': '确认删除以下路径及其内容？',
+  'file.selectPath': '当前工作区内的文件相对路径',
+  'file.name': '新名称',
+  'file.disconnected': '目录监听已断开，请刷新重连。',
+  'file.selected': '已选',
+  'file.return': '回传工作区',
+  'file.compare': '重新比较',
+  'file.confirm': '确认回传已选文件',
+  'file.skip': '跳过',
+  'file.overwrite': '使用沙箱版本覆盖本地',
+  'file.new': '新增',
+  'file.same': '相同',
+  'file.conflict': '冲突',
+  'file.blocked': '受阻',
+  'file.diff': '查看差异',
+  'file.working': '处理中…',
+  'file.unfinished': '未完成',
+  'file.interrupted': '操作中断，请核对目标后重试。',
+  'file.empty': '空文件',
+  'file.unknown': '结果未知，请核对目标。',
+  'file.write': '保存',
+  'file.download': '下载',
+  'file.unavailable': '无法预览',
   invalidRegion: '请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。',
   title: 'E2B 沙箱', provider: '沙箱服务', aliyun: '阿里云极速版', custom: '自定义 E2B',
   invalidOther: '请检查另一组服务配置中的无效字段后再保存。',

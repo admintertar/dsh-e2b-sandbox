@@ -36,3 +36,26 @@ export interface ArchiveEntry {
   readonly owner: string
   readonly group: string
 }
+
+export type FilePreview =
+  | { kind: 'text' | 'image'; content: string }
+  | { kind: 'error'; message: string }
+
+export type FileAction = 'mkdir' | 'rename' | 'delete' | 'upload'
+export type FileChange = { action: FileAction; path: string; value: string }
+export type ChangeResult = { status: 'ok' | 'error'; message: string }
+export type FileNotice = 'refresh' | 'disconnected'
+
+export interface ComparisonItem {
+  path: string
+  status: 'new' | 'same' | 'conflict' | 'blocked'
+  message?: string
+  difference?: string
+}
+
+export interface Comparison {
+  workspace: string
+  scanId: string
+  items: ComparisonItem[]
+  error?: string
+}

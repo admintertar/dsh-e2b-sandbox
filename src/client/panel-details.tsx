@@ -14,6 +14,10 @@ export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
+  watchFiles: PanelRemote['watchFiles']
+  previewFile: PanelRemote['previewFile']
+  changeFile: PanelRemote['changeFile']
+  compareFiles: PanelRemote['compareFiles']
   browseFiles: PanelRemote['browseFiles']
   downloadFile: PanelRemote['downloadFile']
 }
@@ -28,7 +32,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, browseFiles, downloadFile, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, browseFiles, downloadFile, watchFiles, previewFile, changeFile, compareFiles, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -89,8 +93,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, browseFiles, 
         <Controls key={selectionId} t={t} state={sandbox.state} endAt={sandbox.endAt} id={sandbox.sandboxId}
           run={(action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)} />
       )}
-      {selectionId && <FilesPanel key={selectionId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
-        selectionId={selectionId} state={sandbox.state} t={t} browse={browseFiles} download={downloadFile} />}
+      {selectionId && <FilesPanel key={frame.sessionId + selectionId} ids={[frame.sessionId, sandbox.sandboxId, selectionId]}
+        state={sandbox.state} t={t} api={{ browseFiles, downloadFile, watchFiles, previewFile, changeFile, compareFiles }} />}
     </div>
   )
 }

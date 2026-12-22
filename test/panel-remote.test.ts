@@ -13,7 +13,16 @@ import { panelDescriptor, panelDescriptors, type PanelRemote } from '../src/pane
 describe('session-authorized E2B panel stream', () => {
   it('registers a stream with a session reader and disposes it with the service', async () => {
     const ctx = new Context()
-    ctx.provide('agents', { get: () => undefined } as never)
+    const agent = { session: { id: 'one' } }
+    ctx.provide('agents', { get: () => agent } as never)
+    const sandbox = { sandboxId: 'A', files: {
+      getInfo: vi.fn(async (path: string) => ({ type: path.endsWith('/report') ? 'file' : 'dir', size: 2 })),
+      list: vi.fn(async () => []),
+      read: vi.fn(async () => new ReadableStream({ start(controller) {
+        controller.enqueue(new TextEncoder().encode('ok'))
+        controller.close()
+      } })),
+    } }
     const panel = new PanelState()
     const registry = ctx.plugin(TypertRegistry)
     await registry
@@ -24,7 +33,10 @@ describe('session-authorized E2B panel stream', () => {
     const manage = vi.fn(async (_session, _sandbox, _selection, _action, _timeoutMs, _signal, allowed) => {
       return allowed() ? 'ok' as const : 'stale' as const
     })
-    const owner = ctx.plugin(scope => { servePanel(scope, { panel, manage }) })
+    const owner = ctx.plugin(scope => { servePanel(scope, { panel, manage,
+      selected: async () => sandbox as never,
+      withSelected: async (_agent, _signal, call) => call(sandbox as never),
+    }) })
     await owner
     await vi.waitFor(() => expect(ctx.typert.local.get('e2bSandboxPanel/watch')).toBeDefined())
     const remote = ctx.get('e2bSandboxPanel') as PanelRemote
@@ -73,6 +85,20 @@ describe('session-authorized E2B panel stream', () => {
     const unmount = await client.remote.$mount({ package: 'dsh-e2b-sandbox', descriptors: panelDescriptors })
     await expect(client.remote.e2bSandboxPanel.manage('one', 'A', 'choice', 'pause', 0, signal)).resolves.toEqual({ ok: true, value: 'ok' })
     expect(manage).toHaveBeenCalledWith('one', 'A', 'choice', 'pause', 0, expect.any(AbortSignal), expect.any(Function))
+    const files = client.remote.e2bSandboxPanel
+    const selected = { sandboxId: 'A', selectionId: 'choice', templateId: 'base', endAt: '2030-01-01', provider: 'custom' as const }
+    panel.select('one', { ...selected, state: 'paused' })
+    await expect(files.browseFiles('one', 'A', 'choice', '', signal)).resolves.toMatchObject({
+      ok: true, value: { status: 'error', error: 'sandbox is paused' },
+    })
+    panel.select('one', { ...selected, state: 'running' })
+    await expect(files.previewFile('one', 'A', 'old', 'report', signal)).resolves.toMatchObject({ ok: true, value: { kind: 'error' } })
+    await expect(ctx.typertGateway.invoke({ ...request, method: 'previewFile', args: {
+      sessionId: 'one', sandboxId: 'A', selectionId: 'choice', path: 'report',
+    }, peer: { principal: { kind: 'guest' }, signal } })).rejects.toMatchObject({ code: 'remote-access/denied' })
+    expect(sandbox.files.getInfo).not.toHaveBeenCalled()
+    await expect(files.previewFile('one', 'A', 'choice', 'report', signal)).resolves.toEqual({ ok: true, value: { kind: 'text', content: 'ok' } })
+    await expect(files.browseFiles('one', 'A', 'choice', '', signal)).resolves.toMatchObject({ ok: true, value: { status: 'ok', entries: [] } })
     const stream = client.remote.e2bSandboxPanel.watch('one', signal)
     const frames = stream[Symbol.asyncIterator]()
     expect((await frames.next()).value).toEqual(panel.snapshot('one'))

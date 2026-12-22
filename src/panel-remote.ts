@@ -10,9 +10,13 @@ import { panelDescriptors, panelService, type PanelAction, type PanelResult } fr
 import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
 import { listSandboxDirectory } from './files/browse.js'
-import { downloadSandboxEntry } from './files/download.js'
+import { FileTransfers, type FileAccess } from './files/transfer.js'
+import { previewFile } from './files/preview.js'
+import { changeFile } from './files/actions.js'
+import { watchDirectory } from './files/watch.js'
+import { withUploadLock, type UploadLocks } from './tools/locks.js'
 import { fileError } from './files/errors.js'
-import type { FileBrowseResult, FileDownloadResult } from './files/types.js'
+import type { ChangeResult, Comparison, FileBrowseResult, FileChange, FileDownloadResult, FileNotice, FilePreview } from './files/types.js'
 
 type PanelRuntime = Pick<SandboxRuntime, 'panel' | 'manage'>
   & Partial<Pick<SandboxRuntime, 'withSelected' | 'selected'>>
@@ -46,7 +50,9 @@ export async function* panelStream(panel: PanelState, sessionId: string, signal:
 class PanelController extends TypertRemoteService {
   private readonly lifetime = new AbortController()
 
-  constructor(ctx: Context, private readonly runtime: PanelRuntime) {
+  private readonly transfers = new FileTransfers()
+
+  constructor(ctx: Context, private readonly runtime: PanelRuntime, private readonly locks: UploadLocks) {
     super(ctx, panelService)
     ctx.effect(() => () => this.lifetime.abort(), 'E2B panel streams')
   }
@@ -75,7 +81,7 @@ class PanelController extends TypertRemoteService {
     if ('error' in started) return { status: 'error', path, entries: [], error: started.error }
     try {
       const entries = await listSandboxDirectory(started.sandbox, path, lifetime)
-      if (!await this.fileSelectionIsCurrent(String(sessionId), sandboxId, selectionId, started.sandbox, started.agent, lifetime)) {
+      if (!await this.fileSelectionIsCurrent(sessionId, sandboxId, selectionId, started.sandbox, started.agent, lifetime)) {
         return { status: 'stale', path, entries: [], error: 'sandbox selection changed; refresh the file list' }
       }
       return { status: 'ok', path, entries }
@@ -93,14 +99,61 @@ class PanelController extends TypertRemoteService {
     const started = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime)
     if ('error' in started) return { status: 'failed', sourcePath: path, message: started.error }
     try {
-      return await downloadSandboxEntry(this.ctx, started.agent, started.sandbox, path, destinationPath, overwriteVersion, lifetime,
-        () => this.fileSelectionIsCurrent(String(sessionId), sandboxId, selectionId, started.sandbox, started.agent, lifetime))
+      return await this.transfers.download(started, path, destinationPath, overwriteVersion)
     } catch (error) {
       return { status: lifetime.aborted ? 'cancelled' : 'failed', sourcePath: path, message: fileError(error) }
     }
   }
 
-  private async fileSelection(sessionId: SessionId, sandboxId: string, selectionId: string, signal: AbortSignal) {
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async previewFile(sessionId: SessionId, sandboxId: string, selectionId: string, path: string, signal: AbortSignal): Promise<FilePreview> {
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(30_000)])
+    const access = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime)
+    if ('error' in access) return { kind: 'error', message: access.error }
+    try {
+      const result = await previewFile(access.sandbox, path, lifetime)
+      if (!await access.current()) return { kind: 'error', message: 'sandbox selection changed' }
+      return result
+    } catch (error) { return { kind: 'error', message: fileError(error) } }
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async changeFile(sessionId: SessionId, sandboxId: string, selectionId: string, change: FileChange, signal: AbortSignal): Promise<ChangeResult> {
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(180_000)])
+    const access = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime)
+    if ('error' in access) return { status: 'error', message: access.error }
+    try {
+      const path = await withUploadLock(this.locks, sandboxId, () => changeFile(access, change))
+      return { status: 'ok', message: path }
+    } catch (error) { return { status: 'error', message: fileError(error) } }
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async compareFiles(sessionId: SessionId, sandboxId: string, selectionId: string, paths: string[], signal: AbortSignal): Promise<Comparison> {
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(180_000)])
+    const access = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime)
+    const empty = { workspace: '', scanId: '', items: [] }
+    if ('error' in access) return { ...empty, error: access.error }
+    try { return await this.transfers.compare(access, paths) }
+    catch (error) { return { ...empty, error: fileError(error) } }
+  }
+
+  @Remote({ mode: 'stream', resources: { session: sessionId => sessionId } })
+  async *watchFiles(sessionId: SessionId, sandboxId: string, selectionId: string, path: string, signal: AbortSignal): AsyncIterable<FileNotice> {
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal])
+    const access = await this.fileSelection(sessionId, sandboxId, selectionId, lifetime)
+    if ('error' in access) return
+    try {
+      for await (const notice of watchDirectory(access.sandbox, path, lifetime)) {
+        if (!await access.current()) return
+        yield notice
+      }
+    } catch {
+      if (!lifetime.aborted) yield 'disconnected'
+    }
+  }
+
+  private async fileSelection(sessionId: SessionId, sandboxId: string, selectionId: string, signal: AbortSignal): Promise<FileAccess | { error: string }> {
     if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return { error: 'session access denied' } as const
     const agent = this.ctx.agents.get(sessionId)
     const sessionKey = String(sessionId)
@@ -118,29 +171,32 @@ class PanelController extends TypertRemoteService {
         || this.runtime.panel.snapshot(sessionKey).sandbox?.selectionId !== selectionId) {
         return { error: 'sandbox selection changed; refresh the file panel' } as const
       }
-      return { agent, sandbox } as const
+      return {
+        ctx: this.ctx, agent, sandbox, selectionId, signal,
+        current: () => this.fileSelectionIsCurrent(sessionId, sandboxId, selectionId, sandbox, agent, signal),
+      }
     } catch (error) {
       return { error: fileError(error) } as const
     }
   }
 
   private async fileSelectionIsCurrent(
-    sessionId: string, sandboxId: string, selectionId: string,
+    sessionId: SessionId, sandboxId: string, selectionId: string,
     sandbox: Awaited<ReturnType<SandboxRuntime['selected']>>, agent: Agent, signal: AbortSignal,
   ): Promise<boolean> {
     if (!this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })) return false
     const current = this.runtime.panel.snapshot(sessionId).sandbox
     if (!current || current.sandboxId !== sandboxId || current.selectionId !== selectionId || current.state !== 'running') return false
-    if (!this.runtime.selected) return false
+    if (signal.aborted || this.ctx.agents.get(sessionId) !== agent || !this.runtime.selected) return false
     try { return await this.runtime.selected(agent, signal) === sandbox }
     catch { return false }
   }
 }
 
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */
-export function servePanel(ctx: Context, runtime: PanelRuntime): void {
+export function servePanel(ctx: Context, runtime: PanelRuntime, locks: UploadLocks = new Map()): void {
   ctx.inject(['typert', 'remoteAccess', 'agents'], scope => {
-    new PanelController(scope, runtime)
+    new PanelController(scope, runtime, locks)
     scope.typert.register({
       package: PLUGIN_ID, face: 'host', schemas: [], invocations: panelDescriptors,
       model: { services: [], events: [], objects: [] },

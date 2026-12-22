@@ -8,6 +8,7 @@ import type { WorkingDirectoryService } from '@deepseek-ai/dsh-working-directory
 import type { AgentRegistry } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-settings'
 import { SandboxRuntime } from './runtime.js'
+import { createWorkspaceUploadState } from './tools/workspace-upload.js'
 import { registerTools } from './tools.js'
 import { servePanel } from './panel-remote.js'
 import { PLUGIN_ID } from './plugin-id.js'
@@ -28,8 +29,9 @@ export const inject = ['tools', 'settings', 'credentials', 'workingDirectory', '
 export function apply(ctx: Context, config: Config): void {
   const runtime = new SandboxRuntime(ctx, () => readConfig(config))
   ctx.effect(() => async () => { await runtime.dispose() }, `${PLUGIN_ID}: runtime`)
-  registerTools(ctx, runtime)
-  servePanel(ctx, runtime)
+  const uploads = createWorkspaceUploadState()
+  registerTools(ctx, runtime, uploads)
+  servePanel(ctx, runtime, uploads.uploadLocks)
   ctx.inject(['settings'], child => {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber))
   })

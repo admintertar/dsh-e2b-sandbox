@@ -1,172 +1,234 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { PanelRemote } from '../panel-wire.js'
-import type { FileBrowseResult, SandboxFileEntry } from '../files/types.js'
+import type { Comparison, FileAction, FilePreview, SandboxFileEntry } from '../files/types.js'
 import type { PanelTranslate } from './panel-projection.js'
+import { ComparisonView } from './file-compare.js'
+import { useDirectory, type FileApi, type FileIds } from './file-directory.js'
 
-type BrowseFiles = PanelRemote['browseFiles']
-type DownloadFile = PanelRemote['downloadFile']
+interface BrowserProps { ids: FileIds; api: FileApi; t: PanelTranslate }
+const row = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 } as const
+const grid = { display: 'grid', gap: 8, minWidth: 0 } as const
+const root = '/home/user/workspace/'
 
-export function FilesPanel({ sessionId, sandboxId, selectionId, state, t, browse, download }: {
-  sessionId: string
-  sandboxId: string
-  selectionId: string
-  state: string
-  t: PanelTranslate
-  browse: BrowseFiles
-  download: DownloadFile
-}) {
+export function FilesPanel({ state, ...props }: BrowserProps & { state: string }) {
   const [open, setOpen] = useState(false)
-  const [path, setPath] = useState('')
-  const [listing, setListing] = useState<FileBrowseResult>()
-  const [selected, setSelected] = useState<SandboxFileEntry>()
-  const [target, setTarget] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [downloading, setDownloading] = useState(false)
-  const [message, setMessage] = useState('')
-  const [overwriteVersion, setOverwriteVersion] = useState<string>()
-  const controller = useRef<AbortController | undefined>(undefined)
-
-  useEffect(() => {
-    controller.current?.abort()
-    controller.current = undefined
-    setPath('')
-    setOpen(false)
-    setListing(undefined)
-    setSelected(undefined)
-    setTarget('')
-    setMessage('')
-    setOverwriteVersion(undefined)
-    setBusy(false)
-    setDownloading(false)
-    return () => { controller.current?.abort() }
-  }, [sessionId, sandboxId, selectionId])
-
-  useEffect(() => {
-    if (state !== 'running') {
-      controller.current?.abort()
-      controller.current = undefined
-      setBusy(false)
-      setOverwriteVersion(undefined)
-    }
-  }, [state])
-
-  async function refresh(nextPath = path) {
-    controller.current?.abort()
-    const request = new AbortController()
-    controller.current = request
-    setBusy(true)
-    setDownloading(false)
-    setMessage('')
-    setListing(undefined)
-    setSelected(undefined)
-    try {
-      const response = await browse(sessionId, sandboxId, selectionId, nextPath, request.signal)
-      if (request.signal.aborted) return
-      if (!response.ok) throw new Error('File panel is offline or no longer authorized.')
-      setListing(response.value)
-      setPath(nextPath)
-      setSelected(undefined)
-      setTarget('')
-      setOverwriteVersion(undefined)
-      setMessage(response.value.status === 'ok' ? '' : response.value.error ?? 'File list is stale.')
-    } catch (error) {
-      if (!request.signal.aborted) setMessage(error instanceof Error ? error.message : 'File list failed.')
-    } finally {
-      if (controller.current === request) setBusy(false)
-    }
-  }
-
-  function choose(entry: SandboxFileEntry) {
-    setSelected(entry)
-    setOverwriteVersion(undefined)
-    setMessage('')
-    setTarget(entry.kind === 'directory' ? entry.name + '.tar.gz' : entry.path)
-  }
-
-  async function downloadSelected() {
-    if (!selected || !target || selected.kind === 'symlink' || selected.kind === 'other') return
-    controller.current?.abort()
-    const request = new AbortController()
-    controller.current = request
-    setBusy(true)
-    setDownloading(true)
-    setMessage(t('panel.fileDownloading'))
-    try {
-      const result = await download(sessionId, sandboxId, selectionId, selected.path, target, overwriteVersion, request.signal)
-      if (controller.current !== request || request.signal.aborted) return
-      if (!result.ok) throw new Error('File download is offline or no longer authorized.')
-      const value = result.value
-      if (value.status === 'conflict') {
-        setOverwriteVersion(value.overwriteVersion)
-        setMessage(t('panel.fileConflict') + ' ' + (value.targetPath ?? target))
-      } else if (value.status === 'downloaded') {
-        setOverwriteVersion(undefined)
-        setMessage(t('panel.fileDownloaded') + ': ' + (value.targetPath ?? target) + ' (' + (value.bytes ?? 0) + ' bytes)')
-      } else {
-        setOverwriteVersion(undefined)
-        setMessage(value.message ?? t(value.status === 'cancelled' ? 'panel.fileCancelled' : 'panel.failed'))
-      }
-    } catch (error) {
-      if (!request.signal.aborted) setMessage(error instanceof Error ? error.message : t('panel.failed'))
-    } finally {
-      if (controller.current === request) setBusy(false)
-    }
-  }
-
-  const parent = path.split('/').slice(0, -1).join('/')
-  return <div style={{ display: 'grid', gap: 7, borderTop: '1px solid var(--dsw-alias-line-secondary)', paddingTop: 7 }}>
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-      <Button variant="outline" size="sm" disabled={state !== 'running'} onClick={() => {
-        if (open) {
-          controller.current?.abort()
-          controller.current = undefined
-          setBusy(false)
-          setMessage(t('panel.fileCancelled'))
-        }
-        setOpen(value => !value)
-        if (!open && listing === undefined) void refresh('')
-      }}>{t('panel.files')}</Button>
-      {open && <>
-        <code>/{path}</code>
-        {path && <Button variant="outline" size="sm" disabled={busy || state !== 'running'} onClick={() => void refresh(parent)}>{t('panel.fileBack')}</Button>}
-        <Button variant="outline" size="sm" disabled={busy || state !== 'running'} onClick={() => void refresh()}>{t('panel.fileRefresh')}</Button>
-      </>}
+  const { t } = props
+  return <div style={{ ...grid, borderTop: '1px solid var(--dsw-alias-line-secondary)', paddingTop: 8 }}>
+    <div style={row}>
+      <Button variant="outline" size="sm" disabled={!open && state !== 'running'} onClick={() => setOpen(!open)}>
+        {open ? t('file.close') : t('panel.files')}
+      </Button>
+      {open && <strong>{t('panel.files')} · {props.ids[1]}</strong>}
     </div>
     {state !== 'running' && <div role="status">{t('panel.fileUnavailable')}</div>}
-    {open && <>
-      {busy && <div role="status"><progress aria-label={t(downloading ? 'panel.fileDownloading' : 'panel.fileLoading')} /> {t(downloading ? 'panel.fileDownloading' : 'panel.fileLoading')}</div>}
-      {listing?.status === 'ok' && listing.entries.length === 0 && <div>{t('panel.fileEmpty')}</div>}
-      {listing?.status === 'ok' && listing.entries.map(entry => <div key={entry.path} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', alignItems: 'center', gap: 8 }}>
-        <button type="button" disabled={busy || state !== 'running'} onClick={() => entry.kind === 'directory' ? void refresh(entry.path) : choose(entry)}
-          style={{ textAlign: 'left', border: 0, background: 'transparent', color: 'inherit', padding: '3px 0', cursor: 'pointer' }}>
-          {entry.kind === 'directory' ? '▸ ' : entry.kind === 'symlink' ? '↪ ' : '  '}{entry.name}
+    {open && <FileBrowser {...props} enabled={state === 'running'} />}
+  </div>
+}
+
+function FileBrowser({ ids, api, t, enabled }: BrowserProps & { enabled: boolean }) {
+  const [path, setPath] = useState('')
+  const { listing, refresh, disconnected } = useDirectory(api, ids, path, t, enabled)
+  const [selected, setSelected] = useState<string[]>([])
+  const [action, setAction] = useState<FileAction>()
+  const [input, setInput] = useState('')
+  const [target, setTarget] = useState('')
+  const [version, setVersion] = useState<string>()
+  const [preview, setPreview] = useState<FilePreview>()
+  const [scan, setScan] = useState<Comparison>()
+  const [message, setMessage] = useState('')
+  const [results, setResults] = useState<string[]>([])
+  const [progress, setProgress] = useState<{ done: number; total: number }>()
+  const request = useRef<AbortController | undefined>(undefined)
+  const entries = listing?.status === 'ok' ? listing.entries : []
+  const single = selected.length === 1 ? entries.find(item => item.path === selected[0]) : undefined
+  const regular = single?.kind === 'file' || single?.kind === 'directory'
+  const busy = !!progress
+  const parent = path.split('/').slice(0, -1).join('/')
+  useEffect(() => {
+    if (!enabled) {
+      setScan(undefined)
+      setVersion(undefined)
+      setPreview(undefined)
+      setAction(undefined)
+    }
+    return () => request.current?.abort()
+  }, [enabled])
+
+  function reset() {
+    setVersion(undefined)
+    setMessage('')
+    setResults([])
+    setAction(undefined)
+    setPreview(undefined)
+    setScan(undefined)
+  }
+
+  function navigate(directory: string) {
+    reset()
+    setSelected([])
+    setPath(directory)
+    if (path === directory) refresh()
+  }
+
+  function choose(paths: string[]) {
+    reset()
+    setSelected(paths)
+    const item = paths.length === 1 ? entries.find(entry => entry.path === paths[0]) : undefined
+    setTarget(item?.kind === 'directory' ? item.name + '.tar.gz' : item?.path ?? '')
+  }
+
+  async function run(task: (signal: AbortSignal) => Promise<void>) {
+    if (!enabled || request.current) return
+    const controller = new AbortController()
+    request.current = controller
+    setMessage('')
+    setResults([])
+    setProgress({ done: 0, total: 1 })
+    try { await task(controller.signal) }
+    catch (error) {
+      setMessage(controller.signal.aborted ? t('file.interrupted') : error instanceof Error ? error.message : t('panel.failed'))
+    } finally {
+      request.current = undefined
+      setProgress(undefined)
+    }
+  }
+
+  function begin(next: FileAction) {
+    reset()
+    setInput(next === 'rename' ? single?.name ?? '' : '')
+    setAction(next)
+  }
+
+  async function applyChange(signal: AbortSignal) {
+    if (!action) return
+    const source = action === 'delete' || action === 'rename' ? single?.path : path
+    if (source === undefined) throw new Error(t('panel.stale'))
+    const result = await api.changeFile(...ids, { action, path: source, value: action === 'delete' ? root + source : input }, signal)
+    if (!result.ok) throw new Error(t('file.interrupted'))
+    if (result.value.status === 'error') throw new Error(result.value.message)
+    navigate(path)
+    setMessage(t('panel.done') + ' · ' + result.value.message)
+  }
+
+  async function showPreview(signal: AbortSignal) {
+    if (!single) return
+    reset()
+    const result = await api.previewFile(...ids, single.path, signal)
+    if (!result.ok) throw new Error(t('file.unavailable'))
+    signal.throwIfAborted()
+    setPreview(result.value)
+  }
+
+  async function compare(signal: AbortSignal) {
+    reset()
+    const result = await api.compareFiles(...ids, selected, signal)
+    if (!result.ok) throw new Error(t('file.interrupted'))
+    if (result.value.error) throw new Error(result.value.error)
+    signal.throwIfAborted()
+    setScan(result.value)
+  }
+
+  async function transfer(paths: string[], signal: AbortSignal, comparison?: Comparison) {
+    const completed: string[] = []
+    setScan(undefined)
+    setVersion(undefined)
+    setProgress({ done: 0, total: paths.length })
+    for (const [index, source] of paths.entries()) {
+      const item = entries.find(entry => entry.path === source)
+      const destination = comparison ? source : paths.length === 1 ? target : downloadTarget(item, source)
+      try {
+        signal.throwIfAborted()
+        const response = await api.downloadFile(...ids, source, destination, comparison?.scanId ?? version, signal)
+        if (!response.ok) throw new Error(t('file.unknown'))
+        const value = response.value
+        if (value.status === 'conflict' && !comparison && paths.length === 1) {
+          signal.throwIfAborted()
+          setTarget(value.targetPath ?? destination)
+          setVersion(value.overwriteVersion)
+          setMessage(t('panel.fileConflict') + ' ' + destination)
+          return
+        }
+        if (value.status !== 'downloaded') throw new Error(value.message ?? t('panel.failed'))
+        completed.push(t('panel.done') + ' · ' + source + ' → ' + value.targetPath + ' (' + value.bytes + ' B)')
+        setProgress({ done: index + 1, total: paths.length })
+        setResults([...completed])
+      } catch (error) {
+        setResults([...completed, ...paths.slice(index).map(name => t('file.unfinished') + ' · ' + name)])
+        setMessage(signal.aborted ? t('panel.fileCancelled') : error instanceof Error ? error.message : t('file.unknown'))
+        return
+      }
+    }
+  }
+
+  return <section style={grid}>
+    {enabled && <>
+    <code>{root}{path}</code>
+    <div style={row}>
+      {path && <Button size="sm" variant="outline" disabled={busy} onClick={() => navigate(parent)}>{t('panel.fileBack')}</Button>}
+      {(['upload', 'mkdir'] as const).map(name => <Button key={name} size="sm" variant="outline" disabled={busy}
+        onClick={() => begin(name)}>{t(name === 'upload' ? 'file.upload' : 'file.mkdir')}</Button>)}
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => navigate(path)}>{t('panel.fileRefresh')}</Button>
+    </div>
+    {disconnected && <div role="status">{t('file.disconnected')}</div>}
+    {!listing && <div role="status">{t('panel.fileLoading')}</div>}
+    {listing && listing.status !== 'ok' && <div role="alert">{listing.error ?? t('panel.stale')}</div>}
+    {listing?.status === 'ok' && !entries.length && <div>{t('panel.fileEmpty')}</div>}
+    <div style={{ maxHeight: 270, overflowY: 'auto' }}>
+      {entries.map(entry => <div key={entry.path} style={{ ...row, paddingBlock: 4 }}>
+        <input type="checkbox" aria-label={entry.path} checked={selected.includes(entry.path)} disabled={busy}
+          onChange={event => choose(event.target.checked ? [...selected, entry.path] : selected.filter(key => key !== entry.path))} />
+        <button type="button" disabled={busy} onClick={() => entry.kind === 'directory' ? navigate(entry.path) : choose([entry.path])}
+          style={{ flex: 1, minWidth: 80, textAlign: 'left', border: 0, background: 'transparent', color: 'inherit', cursor: 'pointer', overflowWrap: 'anywhere' }}>
+          {entry.kind === 'directory' ? '▸ ' : entry.kind === 'symlink' ? '↪ ' : ''}{entry.name}
         </button>
         <span>{entry.kind === 'file' ? entry.size + ' B' : entry.kind === 'symlink' ? t('panel.fileSymlink') : '—'}</span>
-        <span>{entry.modifiedAt ? new Date(entry.modifiedAt).toLocaleString() : ''}</span>
-        {entry.kind === 'directory' && <Button variant="outline" size="sm" disabled={busy || state !== 'running'} onClick={() => choose(entry)}>{t('panel.fileDownload')}</Button>}
+        <small>{entry.modifiedAt && new Date(entry.modifiedAt).toLocaleString()}</small>
       </div>)}
-      {selected && <div style={{ display: 'grid', gap: 5, borderTop: '1px solid var(--dsw-alias-line-secondary)', paddingTop: 6 }}>
-        <strong>{selected.path}</strong>
-        <span>{selected.permissions} · {selected.size} B · {selected.modifiedAt ?? '—'}</span>
-        <label style={{ display: 'grid', gap: 3 }}>
-          {t('panel.fileTarget')}
-          <input value={target} disabled={busy || state !== 'running'} onChange={event => { setTarget(event.target.value); setOverwriteVersion(undefined) }} />
-        </label>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <Button size="sm" disabled={busy || state !== 'running' || selected.kind === 'symlink' || selected.kind === 'other' || !target}
-            onClick={() => void downloadSelected()}>
-            {overwriteVersion ? t('panel.fileConflict') : t('panel.fileDownload')}
-          </Button>
-          {busy && <Button variant="outline" size="sm" onClick={() => {
-            controller.current?.abort()
-            controller.current = undefined
-            setBusy(false)
-            setMessage(t('panel.fileCancelled'))
-          }}>{t('panel.cancel')}</Button>}
+    </div>
+    {selected.length > 0 && <>
+      <strong>{t('file.selected')} {selected.length} · {selected.join(', ')}</strong>
+      {single && <span>{single.permissions} · {single.size} B · {single.modifiedAt ?? '—'}</span>}
+      {!action && !scan && <>
+        {regular && <label style={grid}>{t('panel.fileTarget')}
+          <input value={target} disabled={busy} onChange={event => { setTarget(event.target.value); setVersion(undefined); setMessage('') }} />
+        </label>}
+        <div style={row}>
+          <Button size="sm" variant="outline" disabled={busy || single?.kind !== 'file'} onClick={() => void run(showPreview)}>{t('file.preview')}</Button>
+          <Button size="sm" variant="outline" disabled={busy || selected.length === 1 && (!regular || !target)}
+            onClick={() => void run(signal => transfer(selected, signal))}>{version ? t('file.overwrite') : t('file.download')}</Button>
+          <Button size="sm" disabled={busy} onClick={() => void run(compare)}>{results.length ? t('file.compare') : t('file.return')}</Button>
+          <Button size="sm" variant="outline" disabled={busy || !regular} onClick={() => begin('rename')}>{t('file.rename')}</Button>
+          <Button size="sm" variant="outline" disabled={busy || !regular} onClick={() => begin('delete')}>{t('file.delete')}</Button>
         </div>
-      </div>}
-      {message && <div role="status">{message}</div>}
+      </>}
     </>}
-  </div>
+    {action && <div style={grid}>
+      {action === 'delete' ? <div role="alert">{t('file.deleteWarning')} <code>{root}{selected[0]}</code></div>
+        : <label style={grid}>{t(action === 'upload' ? 'file.selectPath' : 'file.name')}
+          <input id="e2b-file-action" disabled={busy} value={input} onChange={event => setInput(event.target.value)} />
+        </label>}
+      <div style={row}>
+        <Button size="sm" disabled={busy || (action === 'delete' ? !regular : !input)} onClick={() => void run(applyChange)}>
+          {action === 'delete' ? t('file.confirmDelete') : t('file.write')}
+        </Button>
+        {!busy && <Button size="sm" variant="outline" onClick={reset}>{t('panel.cancel')}</Button>}
+      </div>
+    </div>}
+    {preview?.kind === 'text' && <pre style={{ overflow: 'auto', maxHeight: 260, whiteSpace: 'pre-wrap' }}>{preview.content || t('file.empty')}</pre>}
+    {preview?.kind === 'image' && <img style={{ maxWidth: '100%', maxHeight: 320 }} src={preview.content} alt={selected[0]} />}
+    {preview?.kind === 'error' && <div role="alert">{preview.message}</div>}
+    {scan && <ComparisonView key={scan.scanId} scan={scan} sandboxId={ids[1]} t={t} cancel={reset}
+      confirm={paths => void run(signal => transfer(paths, signal, scan))} />}
+    </>}
+    {progress && <div style={row} role="status">
+      <progress max={progress.total} value={progress.done} /> {t('file.working')} {progress.done}/{progress.total}
+      <Button size="sm" variant="outline" onClick={() => request.current?.abort()}>{t('panel.cancel')}</Button>
+    </div>}
+    {message && <div role="status">{message}</div>}
+    {results.map(result => <div key={result}>{result}</div>)}
+  </section>
+}
+
+function downloadTarget(item: SandboxFileEntry | undefined, source: string) {
+  return item?.kind === 'directory' ? item.name + '.tar.gz' : source
 }
