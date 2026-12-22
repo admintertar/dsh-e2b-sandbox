@@ -483,6 +483,7 @@ declare class SandboxRuntime extends Service {
   private readonly config;
   readonly panel: PanelState;
   private taskAuthorization;
+  private readonly volumeStates;
   readonly tasks: BackgroundTaskManager;
   private readonly selections;
   /** Keep the disposal guard only while callers still hold this Session. */
@@ -490,7 +491,6 @@ declare class SandboxRuntime extends Service {
   private readonly lifecycle;
   private readonly provisioning;
   private readonly networkPolicy;
-  private readonly volumeStates;
   private disposed;
   constructor(ctx: Context, config: () => ResolvedConfig);
   private revalidate;

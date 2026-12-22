@@ -3,6 +3,523 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 let react = require("react");
 let _deepseek_ai_dsh_client_ui_primitives_client = require("@deepseek-ai/dsh-client-ui-primitives/client");
 let react_jsx_runtime = require("react/jsx-runtime");
+// src/client/locales.ts
+const en = {
+	"panel.background": "Manage background tasks",
+	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
+	title: "E2B Sandbox",
+	provider: "Sandbox service",
+	aliyun: "Alibaba Cloud",
+	custom: "Custom E2B",
+	invalidOther: "Check the fields in the other service profile before saving.",
+	customUrlHint: "Control API URL for your E2B service.",
+	customDomainHint: "Domain used for sandbox hosts, without a scheme.",
+	customTemplateHint: "Use a template available on this service.",
+	apiUrl: "API URL",
+	apiUrlHint: "Aliyun default: https://api.cn-hangzhou.sandbox.aliyuncs.com. The region is encoded in this URL.",
+	domain: "Sandbox domain",
+	domainHint: "Aliyun default: cn-hangzhou.sandbox.aliyuncs.com. Enter the domain without a scheme.",
+	template: "Template ID",
+	templateHint: "New sandboxes use this template. Aliyun default: code-interpreter-v1.",
+	projectId: "Project marker",
+	projectIdHint: "Non-secret metadata used to find this project’s sandboxes.",
+	invalidProjectId: "Use a project marker no longer than 256 characters.",
+	cpuCount: "CPU count",
+	memoryMB: "Memory (MiB)",
+	sizeHint: "Positive integer. The service validates availability and quota.",
+	invalidSize: "Enter a positive integer.",
+	environment: "Environment variables",
+	environmentHint: "One NAME=value per line. For secrets, use NAME=@credential:DSH_REFERENCE.",
+	volumeAppend: "Append existing volume",
+	volumeDirectories: "Mounted directories",
+	volumeFile: "Existing file to read (absolute path)",
+	volumeHint: "Access is set on the volume. Check the template storage client, RAM role and network before mounting.",
+	volumeConfirm: "Confirm and mount",
+	volumeRetry: "Retry verification",
+	volumeChecking: "Checking…",
+	volumeMounting: "Mounting…",
+	volumeRead: "Mounted · file read succeeded",
+	volumeVerified: "Mounted · write and read-back succeeded",
+	volumeSave: "Apply to preset",
+	volumeCreating: "Creating sandbox and checking preset mounts…",
+	volumePreset: "Persistent workspace",
+	volumeName: "Existing Team volume name",
+	volumeNameHint: "Use an existing Alibaba Team volume name, not its ID.",
+	volumePath: "Sandbox mount path",
+	volumePathHint: "Normalized absolute path under /home, /mnt, /data or /tmp.",
+	volumeAccessMode: "Expected access mode",
+	volumeReadOnly: "Read only",
+	volumeReadWrite: "Read and write",
+	volumeNonEmptyConfirm: "I understand mounting may temporarily hide files already in this directory. The volume must be configured to allow a non-empty target.",
+	invalidVolumeMount: "Enter a Team volume name and supported normalized absolute path, then review the mount conflict and access mode.",
+	allowInternetAccess: "Allow public internet access",
+	allowOut: "Allowed outbound targets",
+	denyOut: "Denied outbound targets",
+	networkTargetsHint: "Comma- or space-separated hostnames, IP addresses or CIDR ranges. The service validates the targets.",
+	customCapabilitiesUnknown: "Capabilities for this custom service are unverified. Template availability is checked when creating a sandbox. Size and network controls are hidden.",
+	timeoutMs: "Timeout (ms)",
+	timeoutHint: "Default sandbox lifetime. Use a positive integer of at least 1000.",
+	timeoutAction: "When the sandbox times out",
+	timeoutActionHint: "Timeout pause depends on service support and may still incur storage charges.",
+	timeoutKill: "Destroy",
+	timeoutPause: "Pause",
+	autoResume: "Resume when a request arrives",
+	autoResumeHint: "Available only with pause policy and service support.",
+	invalidLifecyclePolicy: "Automatic resume requires the pause timeout policy.",
+	apiKey: "API key",
+	apiKeyHint: "Stored by DSH credentials. This value is never returned to the browser after saving.",
+	apiKeySet: "Configured",
+	apiKeyUnset: "Not configured",
+	clearKey: "Clear API key",
+	overridden: "Overridden",
+	reset: "Reset to default",
+	"panel.paused": "Paused",
+	"panel.unknown": "Unable to verify",
+	"panel.operations": "operations",
+	"panel.status": "Status",
+	"panel.remaining": "Time left",
+	"panel.current": "Current operation",
+	"panel.lastState": "Last verified",
+	"panel.retrying": "Checking again automatically…",
+	"panel.day": "d",
+	"panel.hour": "h",
+	"panel.minute": "m",
+	"panel.second": "s",
+	"panel.pauseButton": "Pause",
+	"panel.resumeButton": "Resume sandbox",
+	"panel.renewButton": "Renew",
+	"panel.confirmDestroy": "Confirm destroy",
+	"panel.cancel": "Cancel",
+	"panel.destroyButton": "Destroy sandbox",
+	"panel.destroyWarning": "Permanently destroy this sandbox?",
+	"panel.resuming": "Resuming…",
+	"panel.renewTitle": "Renew sandbox",
+	"panel.renewForMinutes": "Keep for (minutes)",
+	"panel.renewCustomMinutes": "Custom minutes",
+	"panel.renewEstimated": "Estimated expiry",
+	"panel.renewShortens": "This shortens remaining time",
+	"panel.renewExpiryUnknown": "Current expiry cannot be confirmed. Confirm renewal to continue.",
+	"panel.confirmShorten": "Confirm shorten",
+	"panel.keepCurrent": "Keep current duration",
+	"panel.renewConfirm": "Confirm renewal",
+	"panel.renewing": "Renewing…",
+	"panel.renewed": "Renewed",
+	"panel.manageFailed": "The operation failed. Try again later.",
+	"panel.busy": "Another operation is in progress.",
+	"panel.manageDenied": "The service denied this operation. Check account permissions and whether pause/resume is enabled.",
+	"panel.manageRejected": "The service rejected this lifecycle setting. Check the allowed duration, policy and account limits.",
+	"panel.manageOffline": "The connection was interrupted. The last confirmed expiry is shown while the sandbox is checked again.",
+	"panel.pausedStorage": "Paused sandboxes may incur storage charges under the service provider’s rules.",
+	"panel.autoResumeHint": "With automatic resume enabled, a request can wake this sandbox.",
+	"panel.resumed": "The sandbox has resumed.",
+	"panel.stale": "Sandbox selection has changed.",
+	"panel.pausing": "Pausing…",
+	"panel.destroying": "Destroying…",
+	"panel.target": "Target",
+	"panel.region": "Region",
+	"panel.endAt": "Expires",
+	"panel.running": "Running",
+	"panel.done": "Completed",
+	"panel.failed": "Failed",
+	"panel.canceled": "Canceled",
+	"panel.duplicates": "Duplicate files found",
+	"panel.create": "Create sandbox",
+	"panel.connect": "Connect sandbox",
+	"panel.list": "List sandboxes",
+	"panel.info": "Check sandbox",
+	"panel.pause": "Pause sandbox",
+	"panel.resume": "Resume sandbox",
+	"panel.renew": "Renew sandbox",
+	"panel.destroy": "Destroy sandbox",
+	"panel.run": "Run command",
+	"panel.read": "Read file",
+	"panel.write": "Write file",
+	"panel.upload": "Upload workspace",
+	"panel.other": "E2B operation",
+	"panel.selectSandbox": "Choose sandbox",
+	"panel.allStates": "All states",
+	"panel.projectFilter": "Project marker",
+	"panel.search": "Search",
+	"panel.loadMore": "Load more",
+	"panel.createFromPreset": "Create from saved preset",
+	save: "Save",
+	saving: "Saving…",
+	saveFailed: "The settings were not accepted. Review them and retry.",
+	readOnly: "This deployment stores settings read-only.",
+	unavailable: "The Host plugin is not loaded.",
+	invalidEndpoint: "Enter an HTTP(S) API URL and a hostname-only sandbox domain.",
+	invalidTimeout: "Enter a positive integer of at least 1000."
+};
+const zh = {
+	"panel.background": "管理后台任务",
+	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
+	title: "E2B 沙箱",
+	provider: "沙箱服务",
+	aliyun: "阿里云极速版",
+	custom: "自定义 E2B",
+	invalidOther: "请检查另一组服务配置中的无效字段后再保存。",
+	customUrlHint: "填写兼容 E2B 的服务 API 地址。",
+	customDomainHint: "填写沙箱主机域名，省略协议头。",
+	customTemplateHint: "填写该服务提供的沙箱模板 ID。",
+	apiUrl: "API URL",
+	apiUrlHint: "阿里云默认值为 https://api.cn-hangzhou.sandbox.aliyuncs.com，地域编码在 URL 中。",
+	domain: "Sandbox 域名",
+	domainHint: "阿里云默认值为 cn-hangzhou.sandbox.aliyuncs.com，请勿填写协议头。",
+	template: "模板 ID",
+	templateHint: "创建新沙箱时使用此模板，阿里云默认值为 code-interpreter-v1。",
+	projectId: "项目标记",
+	projectIdHint: "仅用于查找项目沙箱的非敏感 metadata。",
+	invalidProjectId: "项目标记不能超过 256 个字符。",
+	cpuCount: "CPU 数量",
+	memoryMB: "内存（MiB）",
+	sizeHint: "填写正整数，可用规格和配额由服务校验。",
+	invalidSize: "请输入正整数。",
+	environment: "环境变量",
+	environmentHint: "每行一个 NAME=value。敏感值使用 NAME=@credential:DSH_REFERENCE 引用 DSH 凭据。",
+	volumeAppend: "追加已有卷",
+	volumeDirectories: "已挂载目录",
+	volumeFile: "只读验证文件（已有文件的绝对路径）",
+	volumeHint: "访问权限由卷配置决定。挂载前请核对模板存储客户端、RAM 角色和网络条件。",
+	volumeConfirm: "确认遮蔽并挂载",
+	volumeRetry: "重新验证",
+	volumeChecking: "检查中…",
+	volumeMounting: "挂载中…",
+	volumeRead: "已挂载 · 文件读取成功",
+	volumeVerified: "已挂载 · 写入和读回成功",
+	volumeSave: "应用到创建预设",
+	volumeCreating: "正在创建沙箱并复核预设挂载…",
+	volumePreset: "持久化工作区",
+	volumeName: "已有 Team 卷名称",
+	volumeNameHint: "填写阿里云同一 Team 的已有卷名称，不要填卷 ID。",
+	volumePath: "沙箱挂载路径",
+	volumePathHint: "填写 /home、/mnt、/data 或 /tmp 下规范的绝对路径。",
+	volumeAccessMode: "预期访问模式",
+	volumeReadOnly: "只读",
+	volumeReadWrite: "读写",
+	volumeNonEmptyConfirm: "我已了解挂载可能暂时遮蔽此目录中的现有文件。卷本身必须配置为允许挂载到非空目录。",
+	invalidVolumeMount: "请输入卷名称和受支持的规范绝对路径，并确认挂载冲突及访问模式。",
+	allowInternetAccess: "允许访问公网",
+	allowOut: "允许出站目标",
+	denyOut: "拒绝出站目标",
+	networkTargetsHint: "以逗号或空格分隔主机名、IP 地址或 CIDR 网段，服务将校验目标。",
+	customCapabilitiesUnknown: "自定义服务的能力尚未验证。创建时由服务检查模板可用性，暂不开放规格和网络配置。",
+	timeoutMs: "超时时间（毫秒）",
+	timeoutHint: "新建沙箱的默认生命周期，须为不小于 1000 的正整数。",
+	timeoutAction: "到期处理",
+	timeoutActionHint: "到期暂停取决于服务商支持，暂停期间可能仍产生存储费用。",
+	timeoutKill: "销毁",
+	timeoutPause: "暂停",
+	autoResume: "收到请求时自动恢复",
+	autoResumeHint: "需同时选择暂停策略，并由服务商支持。",
+	invalidLifecyclePolicy: "自动恢复必须与到期暂停策略同时启用。",
+	apiKey: "API Key",
+	apiKeyHint: "通过 DSH 凭据服务保存。保存后不会向浏览器返回密钥值。",
+	apiKeySet: "已配置",
+	apiKeyUnset: "未配置",
+	clearKey: "清除 API Key",
+	overridden: "已覆盖",
+	reset: "恢复默认",
+	"panel.paused": "已暂停",
+	"panel.unknown": "无法确认状态",
+	"panel.operations": "项操作",
+	"panel.status": "状态",
+	"panel.remaining": "剩余时间",
+	"panel.current": "当前操作",
+	"panel.lastState": "上次确认",
+	"panel.retrying": "正在自动重试…",
+	"panel.day": "天",
+	"panel.hour": "小时",
+	"panel.minute": "分",
+	"panel.second": "秒",
+	"panel.pauseButton": "暂停",
+	"panel.resumeButton": "恢复沙箱",
+	"panel.renewButton": "续期",
+	"panel.confirmDestroy": "确认销毁",
+	"panel.cancel": "取消",
+	"panel.destroyButton": "销毁沙箱",
+	"panel.destroyWarning": "确定永久销毁以下沙箱吗？",
+	"panel.resuming": "正在恢复…",
+	"panel.renewTitle": "续期沙箱",
+	"panel.renewForMinutes": "从现在起保留（分钟）",
+	"panel.renewCustomMinutes": "自定义分钟",
+	"panel.renewEstimated": "预计到期",
+	"panel.renewShortens": "当前剩余时间将缩短",
+	"panel.renewExpiryUnknown": "当前到期时间无法确认，请再次确认后续期。",
+	"panel.confirmShorten": "确认缩短",
+	"panel.keepCurrent": "保留当前时长",
+	"panel.renewConfirm": "确认续期",
+	"panel.renewing": "正在续期…",
+	"panel.renewed": "已续期",
+	"panel.manageFailed": "操作失败，请稍后重试。",
+	"panel.busy": "已有操作正在进行。",
+	"panel.manageDenied": "服务商拒绝此操作，请检查账号权限和暂停恢复功能的开通状态。",
+	"panel.manageRejected": "服务商拒绝此生命周期设置，请检查允许的时长、策略和账号配额。",
+	"panel.manageOffline": "连接已中断，当前保留最近确认的到期时间，并继续复查沙箱状态。",
+	"panel.pausedStorage": "暂停期间按服务商规则计收存储费用。",
+	"panel.autoResumeHint": "启用自动恢复后，收到请求会唤醒此沙箱。",
+	"panel.resumed": "沙箱已恢复运行。",
+	"panel.stale": "当前沙箱已变更。",
+	"panel.pausing": "正在暂停…",
+	"panel.destroying": "正在销毁…",
+	"panel.target": "操作目标",
+	"panel.region": "地域",
+	"panel.endAt": "到期时间",
+	"panel.running": "运行中",
+	"panel.done": "已完成",
+	"panel.failed": "失败",
+	"panel.canceled": "已取消",
+	"panel.duplicates": "发现重复文件",
+	"panel.create": "创建沙箱",
+	"panel.connect": "连接沙箱",
+	"panel.list": "列出沙箱",
+	"panel.info": "查询沙箱",
+	"panel.pause": "暂停沙箱",
+	"panel.resume": "恢复沙箱",
+	"panel.renew": "续期沙箱",
+	"panel.destroy": "销毁沙箱",
+	"panel.run": "执行命令",
+	"panel.read": "读取文件",
+	"panel.write": "写入文件",
+	"panel.upload": "上传工作区",
+	"panel.other": "E2B 操作",
+	"panel.selectSandbox": "选择沙箱",
+	"panel.allStates": "所有状态",
+	"panel.projectFilter": "项目标记",
+	"panel.search": "查询",
+	"panel.loadMore": "加载更多",
+	"panel.createFromPreset": "按已保存预设创建",
+	save: "保存",
+	saving: "保存中…",
+	saveFailed: "设置未被接受，请检查后重试。",
+	readOnly: "此部署的设置为只读。",
+	unavailable: "Host 插件尚未加载。",
+	invalidEndpoint: "请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。",
+	invalidTimeout: "请输入不小于 1000 的正整数。"
+};
+// src/volumes/validation.ts
+const blockedRoots = [
+	"/bin",
+	"/dev",
+	"/opt",
+	"/var"
+];
+function isPathOverlap(left, right) {
+	return left === right || left.startsWith(right + "/") || right.startsWith(left + "/");
+}
+function validateVolumeName(name) {
+	if (!name.trim()) return "volume name is required";
+	if (name !== name.trim()) return "volume name must not have leading or trailing spaces";
+	if (name.includes("/") || /[\u0000\r\n]/u.test(name)) return "volume name must be a Team volume name, not an ID or path";
+	if (name.length > 128) return "volume name is too long";
+}
+function validateVolumePath(path) {
+	if (!path || !path.startsWith("/") || path === "/") return "mount path must be a non-root absolute Unix path";
+	if (path !== path.trim() || /[\s\u0000-\u001f]/u.test(path) || path.includes("//")) return "mount path must be normalized without spaces or repeated separators";
+	if (path.slice(1).split("/").some((part) => !part || part === "." || part === ".." || part.startsWith("."))) return "mount path must not contain traversal or hidden directory segments";
+	if (blockedRoots.some((root) => path === root || path.startsWith(root + "/"))) return "mount path cannot be a system directory";
+	if (path.length > 128) return "mount path is limited to 128 characters";
+}
+function validateVolumeMount(mount, existing = [], targetNonEmpty = false, confirmed = false) {
+	if (mount.provider !== "aliyun") return {
+		kind: "unsupported",
+		message: "named volume mounts are supported only by Alibaba Cloud"
+	};
+	const nameError = validateVolumeName(mount.name);
+	if (nameError) return {
+		kind: "unsupported",
+		message: nameError
+	};
+	const pathError = validateVolumePath(mount.path);
+	if (pathError) return {
+		kind: "path",
+		path: mount.path,
+		message: pathError
+	};
+	if (mount.accessMode !== "readOnly" && mount.accessMode !== "readWrite") return {
+		kind: "unsupported",
+		message: "access mode must be readOnly or readWrite"
+	};
+	if (mount.accessMode === "readOnly" && (!mount.readProbePath || validateVolumePath(mount.readProbePath) || !mount.readProbePath.startsWith(mount.path + "/"))) return {
+		kind: "unsupported",
+		message: "read-only verification requires a known file path inside the mounted directory"
+	};
+	const overlap = existing.find((item) => isPathOverlap(item.path, mount.path));
+	if (overlap) {
+		const kind = overlap.name === mount.name && overlap.path === mount.path ? "duplicate" : "path";
+		return {
+			kind,
+			path: overlap.path,
+			message: kind === "duplicate" ? "the volume is already mounted at this path" : `mount path overlaps existing mount ${overlap.path}`
+		};
+	}
+	if (targetNonEmpty && !confirmed) return {
+		kind: "non-empty",
+		path: mount.path,
+		confirmationId: crypto.randomUUID(),
+		message: `mount path ${mount.path} is not empty; confirm that existing files may be hidden while mounted`
+	};
+}
+// src/client/volume-panel.tsx
+const mono = {
+	fontFamily: "var(--dsw-font-mono, ui-monospace, monospace)",
+	fontSize: 12
+};
+const field = {
+	...mono,
+	minWidth: 0,
+	width: "100%",
+	boxSizing: "border-box"
+};
+/** The settings card owns its staged fields. Running mounts belong to one selection. */
+function VolumeMountPanel({ mode, mount, state, mounts = [], progress, disabled, onEdit, onSubmit, t = (key) => zh[key] }) {
+	const preset = mode === "preset";
+	const initial = {
+		provider: "aliyun",
+		name: "",
+		path: "",
+		accessMode: "readWrite",
+		...mount
+	};
+	const [local, setLocal] = (0, react.useState)(initial);
+	const draft = onEdit ? initial : local;
+	const [result, setResult] = (0, react.useState)();
+	const [pending, setPending] = (0, react.useState)(false);
+	const lock = (0, react.useRef)(false);
+	const current = result ?? state;
+	const confirmation = current?.conflict?.confirmationId;
+	const retry = current?.status === "failed" && current.requestApplied;
+	const invalid = draft.name ? validateVolumeMount(draft) : void 0;
+	const busy = pending || !!progress;
+	const edit = (change) => {
+		setResult(void 0);
+		const next = {
+			...draft,
+			allowNonEmpty: false,
+			...change
+		};
+		if (next.accessMode !== "readOnly") next.readProbePath = "";
+		if (onEdit) onEdit(next);
+		else setLocal(next);
+	};
+	async function submit() {
+		if (!onSubmit || lock.current || invalid || disabled || busy) return;
+		lock.current = true;
+		setPending(true);
+		setResult(void 0);
+		try {
+			const next = await onSubmit(draft, !!confirmation, confirmation);
+			if (next) setResult(next);
+		} catch {
+			setResult({
+				status: "failed",
+				reason: t("panel.manageOffline"),
+				updatedAt: Date.now()
+			});
+		} finally {
+			lock.current = false;
+			setPending(false);
+		}
+	}
+	const title = t(preset ? "volumePreset" : "volumeDirectories");
+	const label = preset ? "volumeSave" : retry ? "volumeRetry" : confirmation ? "volumeConfirm" : "volumeAppend";
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("fieldset", {
+		disabled: disabled || busy,
+		style: {
+			minWidth: 0,
+			margin: 0,
+			border: 0,
+			padding: 0
+		},
+		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("legend", { children: title }), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+			style: {
+				display: "grid",
+				gap: 8,
+				minWidth: 0,
+				overflowWrap: "anywhere"
+			},
+			children: [
+				mounts.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					style: mono,
+					children: [
+						item.path,
+						" · ",
+						item.name
+					]
+				}, item.path)),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("volumeName"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+					style: field,
+					placeholder: t("volumeNameHint"),
+					value: draft.name,
+					onChange: (event) => edit({ name: event.currentTarget.value })
+				})] }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("volumePath"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+					style: field,
+					placeholder: "/mnt/workspace",
+					title: t("volumePathHint"),
+					value: draft.path,
+					onChange: (event) => edit({ path: event.currentTarget.value })
+				})] }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("volumeAccessMode"), /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+					style: field,
+					value: draft.accessMode,
+					onChange: (event) => edit({ accessMode: event.currentTarget.value === "readOnly" ? "readOnly" : "readWrite" }),
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+						value: "readOnly",
+						children: t("volumeReadOnly")
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+						value: "readWrite",
+						children: t("volumeReadWrite")
+					})]
+				})] }),
+				draft.accessMode === "readOnly" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [t("volumeFile"), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+					style: field,
+					value: draft.readProbePath ?? "",
+					onChange: (event) => edit({ readProbePath: event.currentTarget.value })
+				})] }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("small", { children: t("volumeHint") }),
+				preset && draft.name && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", { children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("input", {
+						type: "checkbox",
+						checked: draft.allowNonEmpty === true,
+						onChange: (event) => edit({ allowNonEmpty: event.currentTarget.checked })
+					}),
+					" ",
+					t("volumeNonEmptyConfirm")
+				] }),
+				invalid && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "alert",
+					children: invalid.message
+				}),
+				busy && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t(progress === "mounting" ? "volumeMounting" : "volumeChecking")
+				}),
+				!busy && current?.status === "mounted" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "status",
+					children: t(current.mount?.accessMode === "readOnly" ? "volumeRead" : "volumeVerified")
+				}),
+				!busy && current?.conflict && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					role: "alert",
+					children: [
+						current.conflict.message,
+						" ",
+						confirmation && t("volumeNonEmptyConfirm")
+					]
+				}),
+				!busy && current?.reason && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+					role: "alert",
+					children: current.reason
+				}),
+				onSubmit && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("button", {
+					type: "button",
+					disabled: !draft.name || !!invalid || preset && !draft.allowNonEmpty,
+					onClick: () => void submit(),
+					children: t(label)
+				})
+			]
+		})]
+	});
+}
 // src/client/settings-card.tsx
 /** E2B configuration card built from shared DSH settings primitives. */
 /** Render the E2B settings form for the active service profile. */
@@ -200,6 +717,30 @@ function E2bSettingsCard(props) {
 							...state.denyOut,
 							onEdit: (value) => props.edit("denyOut", value),
 							onReset: () => props.reset("denyOut")
+						}),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsx)(VolumeMountPanel, {
+							mode: "preset",
+							t: props.t,
+							disabled,
+							mount: {
+								provider: "aliyun",
+								name: state.volumeName.text,
+								path: state.volumePath.text,
+								accessMode: state.volumeAccessMode.text === "readOnly" ? "readOnly" : "readWrite",
+								allowNonEmpty: state.volumeAllowNonEmpty.text === "true",
+								readProbePath: state.volumeReadProbePath.text
+							},
+							onEdit: (mount) => {
+								props.edit("volumeName", mount.name);
+								props.edit("volumePath", mount.path);
+								props.edit("volumeAccessMode", mount.accessMode);
+								props.edit("volumeAllowNonEmpty", String(mount.allowNonEmpty === true));
+								props.edit("volumeReadProbePath", mount.readProbePath ?? "");
+							}
+						}),
+						state.invalidVolumeMount && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
+							role: "alert",
+							children: props.t("invalidVolumeMount")
 						})
 					] }),
 					custom && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("p", {
@@ -275,255 +816,6 @@ function E2bSettingsCard(props) {
 		]
 	});
 }
-// src/client/locales.ts
-const en = {
-	"panel.background": "Manage background tasks",
-	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
-	title: "E2B Sandbox",
-	provider: "Sandbox service",
-	aliyun: "Alibaba Cloud",
-	custom: "Custom E2B",
-	invalidOther: "Check the fields in the other service profile before saving.",
-	customUrlHint: "Control API URL for your E2B service.",
-	customDomainHint: "Domain used for sandbox hosts, without a scheme.",
-	customTemplateHint: "Use a template available on this service.",
-	apiUrl: "API URL",
-	apiUrlHint: "Aliyun default: https://api.cn-hangzhou.sandbox.aliyuncs.com. The region is encoded in this URL.",
-	domain: "Sandbox domain",
-	domainHint: "Aliyun default: cn-hangzhou.sandbox.aliyuncs.com. Enter the domain without a scheme.",
-	template: "Template ID",
-	templateHint: "New sandboxes use this template. Aliyun default: code-interpreter-v1.",
-	projectId: "Project marker",
-	projectIdHint: "Non-secret metadata used to find this project’s sandboxes.",
-	invalidProjectId: "Use a project marker no longer than 256 characters.",
-	cpuCount: "CPU count",
-	memoryMB: "Memory (MiB)",
-	sizeHint: "Positive integer. The service validates availability and quota.",
-	invalidSize: "Enter a positive integer.",
-	environment: "Environment variables",
-	environmentHint: "One NAME=value per line. For secrets, use NAME=@credential:DSH_REFERENCE.",
-	allowInternetAccess: "Allow public internet access",
-	allowOut: "Allowed outbound targets",
-	denyOut: "Denied outbound targets",
-	networkTargetsHint: "Comma- or space-separated hostnames, IP addresses or CIDR ranges. The service validates the targets.",
-	customCapabilitiesUnknown: "Capabilities for this custom service are unverified. Template availability is checked when creating a sandbox. Size and network controls are hidden.",
-	timeoutMs: "Timeout (ms)",
-	timeoutHint: "Default sandbox lifetime. Use a positive integer of at least 1000.",
-	timeoutAction: "When the sandbox times out",
-	timeoutActionHint: "Timeout pause depends on service support and may still incur storage charges.",
-	timeoutKill: "Destroy",
-	timeoutPause: "Pause",
-	autoResume: "Resume when a request arrives",
-	autoResumeHint: "Available only with pause policy and service support.",
-	invalidLifecyclePolicy: "Automatic resume requires the pause timeout policy.",
-	apiKey: "API key",
-	apiKeyHint: "Stored by DSH credentials. This value is never returned to the browser after saving.",
-	apiKeySet: "Configured",
-	apiKeyUnset: "Not configured",
-	clearKey: "Clear API key",
-	overridden: "Overridden",
-	reset: "Reset to default",
-	"panel.paused": "Paused",
-	"panel.unknown": "Unable to verify",
-	"panel.operations": "operations",
-	"panel.status": "Status",
-	"panel.remaining": "Time left",
-	"panel.current": "Current operation",
-	"panel.lastState": "Last verified",
-	"panel.retrying": "Checking again automatically…",
-	"panel.day": "d",
-	"panel.hour": "h",
-	"panel.minute": "m",
-	"panel.second": "s",
-	"panel.pauseButton": "Pause",
-	"panel.resumeButton": "Resume sandbox",
-	"panel.renewButton": "Renew",
-	"panel.confirmDestroy": "Confirm destroy",
-	"panel.cancel": "Cancel",
-	"panel.destroyButton": "Destroy sandbox",
-	"panel.destroyWarning": "Permanently destroy this sandbox?",
-	"panel.resuming": "Resuming…",
-	"panel.renewTitle": "Renew sandbox",
-	"panel.renewForMinutes": "Keep for (minutes)",
-	"panel.renewCustomMinutes": "Custom minutes",
-	"panel.renewEstimated": "Estimated expiry",
-	"panel.renewShortens": "This shortens remaining time",
-	"panel.renewExpiryUnknown": "Current expiry cannot be confirmed. Confirm renewal to continue.",
-	"panel.confirmShorten": "Confirm shorten",
-	"panel.keepCurrent": "Keep current duration",
-	"panel.renewConfirm": "Confirm renewal",
-	"panel.renewing": "Renewing…",
-	"panel.renewed": "Renewed",
-	"panel.manageFailed": "The operation failed. Try again later.",
-	"panel.busy": "Another operation is in progress.",
-	"panel.manageDenied": "The service denied this operation. Check account permissions and whether pause/resume is enabled.",
-	"panel.manageRejected": "The service rejected this lifecycle setting. Check the allowed duration, policy and account limits.",
-	"panel.manageOffline": "The connection was interrupted. The last confirmed expiry is shown while the sandbox is checked again.",
-	"panel.pausedStorage": "Paused sandboxes may incur storage charges under the service provider’s rules.",
-	"panel.autoResumeHint": "With automatic resume enabled, a request can wake this sandbox.",
-	"panel.resumed": "The sandbox has resumed.",
-	"panel.stale": "Sandbox selection has changed.",
-	"panel.pausing": "Pausing…",
-	"panel.destroying": "Destroying…",
-	"panel.target": "Target",
-	"panel.region": "Region",
-	"panel.endAt": "Expires",
-	"panel.running": "Running",
-	"panel.done": "Completed",
-	"panel.failed": "Failed",
-	"panel.canceled": "Canceled",
-	"panel.duplicates": "Duplicate files found",
-	"panel.create": "Create sandbox",
-	"panel.connect": "Connect sandbox",
-	"panel.list": "List sandboxes",
-	"panel.info": "Check sandbox",
-	"panel.pause": "Pause sandbox",
-	"panel.resume": "Resume sandbox",
-	"panel.renew": "Renew sandbox",
-	"panel.destroy": "Destroy sandbox",
-	"panel.run": "Run command",
-	"panel.read": "Read file",
-	"panel.write": "Write file",
-	"panel.upload": "Upload workspace",
-	"panel.other": "E2B operation",
-	"panel.selectSandbox": "Choose sandbox",
-	"panel.allStates": "All states",
-	"panel.projectFilter": "Project marker",
-	"panel.search": "Search",
-	"panel.loadMore": "Load more",
-	"panel.createFromPreset": "Create from saved preset",
-	save: "Save",
-	saving: "Saving…",
-	saveFailed: "The settings were not accepted. Review them and retry.",
-	readOnly: "This deployment stores settings read-only.",
-	unavailable: "The Host plugin is not loaded.",
-	invalidEndpoint: "Enter an HTTP(S) API URL and a hostname-only sandbox domain.",
-	invalidTimeout: "Enter a positive integer of at least 1000."
-};
-const zh = {
-	"panel.background": "管理后台任务",
-	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
-	title: "E2B 沙箱",
-	provider: "沙箱服务",
-	aliyun: "阿里云极速版",
-	custom: "自定义 E2B",
-	invalidOther: "请检查另一组服务配置中的无效字段后再保存。",
-	customUrlHint: "填写兼容 E2B 的服务 API 地址。",
-	customDomainHint: "填写沙箱主机域名，省略协议头。",
-	customTemplateHint: "填写该服务提供的沙箱模板 ID。",
-	apiUrl: "API URL",
-	apiUrlHint: "阿里云默认值为 https://api.cn-hangzhou.sandbox.aliyuncs.com，地域编码在 URL 中。",
-	domain: "Sandbox 域名",
-	domainHint: "阿里云默认值为 cn-hangzhou.sandbox.aliyuncs.com，请勿填写协议头。",
-	template: "模板 ID",
-	templateHint: "创建新沙箱时使用此模板，阿里云默认值为 code-interpreter-v1。",
-	projectId: "项目标记",
-	projectIdHint: "仅用于查找项目沙箱的非敏感 metadata。",
-	invalidProjectId: "项目标记不能超过 256 个字符。",
-	cpuCount: "CPU 数量",
-	memoryMB: "内存（MiB）",
-	sizeHint: "填写正整数，可用规格和配额由服务校验。",
-	invalidSize: "请输入正整数。",
-	environment: "环境变量",
-	environmentHint: "每行一个 NAME=value。敏感值使用 NAME=@credential:DSH_REFERENCE 引用 DSH 凭据。",
-	allowInternetAccess: "允许访问公网",
-	allowOut: "允许出站目标",
-	denyOut: "拒绝出站目标",
-	networkTargetsHint: "以逗号或空格分隔主机名、IP 地址或 CIDR 网段，服务将校验目标。",
-	customCapabilitiesUnknown: "自定义服务的能力尚未验证。创建时由服务检查模板可用性，暂不开放规格和网络配置。",
-	timeoutMs: "超时时间（毫秒）",
-	timeoutHint: "新建沙箱的默认生命周期，须为不小于 1000 的正整数。",
-	timeoutAction: "到期处理",
-	timeoutActionHint: "到期暂停取决于服务商支持，暂停期间可能仍产生存储费用。",
-	timeoutKill: "销毁",
-	timeoutPause: "暂停",
-	autoResume: "收到请求时自动恢复",
-	autoResumeHint: "需同时选择暂停策略，并由服务商支持。",
-	invalidLifecyclePolicy: "自动恢复必须与到期暂停策略同时启用。",
-	apiKey: "API Key",
-	apiKeyHint: "通过 DSH 凭据服务保存。保存后不会向浏览器返回密钥值。",
-	apiKeySet: "已配置",
-	apiKeyUnset: "未配置",
-	clearKey: "清除 API Key",
-	overridden: "已覆盖",
-	reset: "恢复默认",
-	"panel.paused": "已暂停",
-	"panel.unknown": "无法确认状态",
-	"panel.operations": "项操作",
-	"panel.status": "状态",
-	"panel.remaining": "剩余时间",
-	"panel.current": "当前操作",
-	"panel.lastState": "上次确认",
-	"panel.retrying": "正在自动重试…",
-	"panel.day": "天",
-	"panel.hour": "小时",
-	"panel.minute": "分",
-	"panel.second": "秒",
-	"panel.pauseButton": "暂停",
-	"panel.resumeButton": "恢复沙箱",
-	"panel.renewButton": "续期",
-	"panel.confirmDestroy": "确认销毁",
-	"panel.cancel": "取消",
-	"panel.destroyButton": "销毁沙箱",
-	"panel.destroyWarning": "确定永久销毁以下沙箱吗？",
-	"panel.resuming": "正在恢复…",
-	"panel.renewTitle": "续期沙箱",
-	"panel.renewForMinutes": "从现在起保留（分钟）",
-	"panel.renewCustomMinutes": "自定义分钟",
-	"panel.renewEstimated": "预计到期",
-	"panel.renewShortens": "当前剩余时间将缩短",
-	"panel.renewExpiryUnknown": "当前到期时间无法确认，请再次确认后续期。",
-	"panel.confirmShorten": "确认缩短",
-	"panel.keepCurrent": "保留当前时长",
-	"panel.renewConfirm": "确认续期",
-	"panel.renewing": "正在续期…",
-	"panel.renewed": "已续期",
-	"panel.manageFailed": "操作失败，请稍后重试。",
-	"panel.busy": "已有操作正在进行。",
-	"panel.manageDenied": "服务商拒绝此操作，请检查账号权限和暂停恢复功能的开通状态。",
-	"panel.manageRejected": "服务商拒绝此生命周期设置，请检查允许的时长、策略和账号配额。",
-	"panel.manageOffline": "连接已中断，当前保留最近确认的到期时间，并继续复查沙箱状态。",
-	"panel.pausedStorage": "暂停期间按服务商规则计收存储费用。",
-	"panel.autoResumeHint": "启用自动恢复后，收到请求会唤醒此沙箱。",
-	"panel.resumed": "沙箱已恢复运行。",
-	"panel.stale": "当前沙箱已变更。",
-	"panel.pausing": "正在暂停…",
-	"panel.destroying": "正在销毁…",
-	"panel.target": "操作目标",
-	"panel.region": "地域",
-	"panel.endAt": "到期时间",
-	"panel.running": "运行中",
-	"panel.done": "已完成",
-	"panel.failed": "失败",
-	"panel.canceled": "已取消",
-	"panel.duplicates": "发现重复文件",
-	"panel.create": "创建沙箱",
-	"panel.connect": "连接沙箱",
-	"panel.list": "列出沙箱",
-	"panel.info": "查询沙箱",
-	"panel.pause": "暂停沙箱",
-	"panel.resume": "恢复沙箱",
-	"panel.renew": "续期沙箱",
-	"panel.destroy": "销毁沙箱",
-	"panel.run": "执行命令",
-	"panel.read": "读取文件",
-	"panel.write": "写入文件",
-	"panel.upload": "上传工作区",
-	"panel.other": "E2B 操作",
-	"panel.selectSandbox": "选择沙箱",
-	"panel.allStates": "所有状态",
-	"panel.projectFilter": "项目标记",
-	"panel.search": "查询",
-	"panel.loadMore": "加载更多",
-	"panel.createFromPreset": "按已保存预设创建",
-	save: "保存",
-	saving: "保存中…",
-	saveFailed: "设置未被接受，请检查后重试。",
-	readOnly: "此部署的设置为只读。",
-	unavailable: "Host 插件尚未加载。",
-	invalidEndpoint: "请输入 HTTP(S) API URL 和只包含主机名的 Sandbox 域名。",
-	invalidTimeout: "请输入不小于 1000 的正整数。"
-};
 // src/plugin-id.ts
 /** Cordis entry ID and DSH settings namespace, matching cordis.patch.yml. */
 const PLUGIN_ID = "dsh-e2b-sandbox";
@@ -570,6 +862,11 @@ const fields = {
 		allowInternetAccess: "allowInternetAccess",
 		allowOut: "allowOut",
 		denyOut: "denyOut",
+		volumeName: "volumeName",
+		volumePath: "volumePath",
+		volumeAccessMode: "volumeAccessMode",
+		volumeAllowNonEmpty: "volumeAllowNonEmpty",
+		volumeReadProbePath: "volumeReadProbePath",
 		apiKey: "apiKey"
 	},
 	custom: {
@@ -586,6 +883,11 @@ const fields = {
 		allowInternetAccess: "customAllowInternetAccess",
 		allowOut: "customAllowOut",
 		denyOut: "customDenyOut",
+		volumeName: "volumeName",
+		volumePath: "volumePath",
+		volumeAccessMode: "volumeAccessMode",
+		volumeAllowNonEmpty: "volumeAllowNonEmpty",
+		volumeReadProbePath: "volumeReadProbePath",
 		apiKey: "customApiKey"
 	}
 };
@@ -618,6 +920,26 @@ function profileSpecs(provider) {
 		textField(names.domain, (domain) => domain.length <= 253 && domain.split(".").every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(label))),
 		textField(names.template, () => true),
 		textField(names.projectId, (value) => value.length <= 256),
+		...provider === "aliyun" ? [
+			(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.volumeName),
+			(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.volumePath),
+			(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.volumeReadProbePath),
+			{
+				...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.volumeAccessMode),
+				parse: (text) => text === "readOnly" || text === "readWrite" ? {
+					kind: "set",
+					value: text
+				} : void 0
+			},
+			{
+				field: names.volumeAllowNonEmpty,
+				format: (value) => typeof value === "boolean" ? String(value) : "",
+				parse: (text) => text === "true" || text === "false" ? {
+					kind: "set",
+					value: text === "true"
+				} : void 0
+			}
+		] : [],
 		(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsTextField)(names.environment),
 		{
 			...(0, _deepseek_ai_dsh_client_ui_primitives_client.settingsNumberField)(names.timeoutMs),
@@ -861,12 +1183,23 @@ var E2bSettingsController = class {
 		const timeoutAction = this.form.field(names.timeoutAction);
 		const autoResume = this.form.field(names.autoResume);
 		const invalidLifecyclePolicy = (timeoutAction.text || "kill") === "kill" && autoResume.text === "true";
+		const volumeName = this.form.field(fields.aliyun.volumeName).text;
+		const volumePath = this.form.field(fields.aliyun.volumePath).text;
+		const volumeMode = this.form.field(fields.aliyun.volumeAccessMode).text || "readWrite";
+		const invalidVolumeMount = provider === "aliyun" && volumeName !== "" && (this.form.field(fields.aliyun.volumeAllowNonEmpty).text !== "true" || volumeMode !== "readOnly" && volumeMode !== "readWrite" || !!validateVolumeMount({
+			provider,
+			name: volumeName,
+			path: volumePath,
+			accessMode: volumeMode,
+			readProbePath: this.form.field(fields.aliyun.volumeReadProbePath).text
+		}));
 		return {
 			...shell,
 			provider,
 			invalidOther,
 			invalidLifecyclePolicy,
-			invalid: shell.invalid || duplicateRef || invalidSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy,
+			invalidVolumeMount,
+			invalid: shell.invalid || duplicateRef || invalidSecret || mismatch || invalidLifecyclePolicy || invalidOtherPolicy || invalidVolumeMount,
 			failed: shell.failed || this.failed,
 			saving: shell.saving || this.clearing,
 			apiUrl: {
@@ -886,6 +1219,11 @@ var E2bSettingsController = class {
 			allowOut: this.form.field(names.allowOut),
 			denyOut: this.form.field(names.denyOut),
 			environment: this.form.field(names.environment),
+			volumeName: this.form.field(fields.aliyun.volumeName),
+			volumePath: this.form.field(fields.aliyun.volumePath),
+			volumeAccessMode: this.form.field(fields.aliyun.volumeAccessMode),
+			volumeAllowNonEmpty: this.form.field(fields.aliyun.volumeAllowNonEmpty),
+			volumeReadProbePath: this.form.field(fields.aliyun.volumeReadProbePath),
 			timeoutAction,
 			autoResume,
 			apiKey: this.form.field(names.apiKey).text,
@@ -913,6 +1251,49 @@ function timeout(value) {
 function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
+}
+function volumeMount(value) {
+	if (!value || typeof value !== "object") throw new TypeError("Invalid volume mount request");
+	const mount = value;
+	if (mount.provider !== "aliyun" || typeof mount.name !== "string" || typeof mount.path !== "string" || mount.accessMode !== "readOnly" && mount.accessMode !== "readWrite" || mount.readProbePath !== void 0 && typeof mount.readProbePath !== "string") throw new TypeError("Invalid volume mount request");
+	return {
+		provider: "aliyun",
+		name: mount.name,
+		path: mount.path,
+		accessMode: mount.accessMode,
+		...mount.readProbePath ? { readProbePath: mount.readProbePath } : {}
+	};
+}
+function volumeMountResult(value) {
+	if (!value || typeof value !== "object") throw new TypeError("Invalid volume mount result");
+	const result = value;
+	if (typeof result.ok !== "boolean" || result.error !== void 0 && typeof result.error !== "string") throw new TypeError("Invalid volume mount result");
+	if (result.state !== void 0) {
+		if (!result.state || typeof result.state !== "object") throw new TypeError("Invalid volume mount state");
+		const state = result.state;
+		if (![
+			"checking",
+			"conflict",
+			"mounting",
+			"mounted",
+			"failed"
+		].includes(String(state.status)) || typeof state.updatedAt !== "number" || !Number.isFinite(state.updatedAt) || state.reason !== void 0 && typeof state.reason !== "string") throw new TypeError("Invalid volume mount state");
+		if (state.conflict !== void 0) {
+			const conflict = state.conflict;
+			if (!conflict || typeof conflict.message !== "string" || ![
+				"path",
+				"duplicate",
+				"non-empty",
+				"unsupported"
+			].includes(String(conflict.kind)) || conflict.confirmationId !== void 0 && typeof conflict.confirmationId !== "string") throw new TypeError("Invalid volume conflict");
+		}
+		if (state.mount !== void 0) {
+			if (!state.mount || typeof state.mount !== "object") throw new TypeError("Invalid volume mount record");
+			const mount = state.mount;
+			if (typeof mount.name !== "string" || typeof mount.path !== "string" || mount.accessMode !== void 0 && mount.accessMode !== "readOnly" && mount.accessMode !== "readWrite") throw new TypeError("Invalid volume mount record");
+		}
+	}
+	return result;
 }
 function listFilter(value) {
 	if (!value || typeof value !== "object") throw new TypeError("Invalid E2B sandbox list filter");
@@ -1042,6 +1423,34 @@ const panelDescriptors = [
 			typeSymbol: "SandboxView",
 			create: () => ({ parse: sandboxView }),
 			decode: sandboxView
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/mountVolume",
+		service: panelService,
+		namespace: panelService,
+		method: "mountVolume",
+		invocation: { kind: "direct" },
+		parameters: [
+			parameter$1("sessionId", "SessionId"),
+			parameter$1("sandboxId", "string"),
+			parameter$1("selectionId", "string"),
+			parameter$1("mount", "VolumeMountPreset", volumeMount),
+			parameter$1("confirmNonEmpty", "boolean", (value) => {
+				if (typeof value !== "boolean") throw new TypeError("Invalid volume confirmation");
+				return value;
+			}),
+			parameter$1("confirmationId", "string", (value) => {
+				if (value !== void 0 && typeof value !== "string") throw new TypeError("Invalid volume confirmation ID");
+				return value;
+			}, true)
+		],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "VolumeMountRemoteResult",
+			create: () => ({ parse: volumeMountResult }),
+			decode: volumeMountResult
 		}
 	}
 ];
@@ -1206,6 +1615,7 @@ function renewalEstimate(minutesText, endAt, now = Date.now()) {
 	};
 }
 const TOOL_LABELS = {
+	e2b_mount_volume: "volumeAppend",
 	e2b_create_sandbox: "panel.create",
 	e2b_connect_sandbox: "panel.connect",
 	e2b_list_sandboxes: "panel.list",
@@ -1897,6 +2307,7 @@ function SandboxSelector({ sessionId, list, connect, create, t }) {
 	const [projectId, setProjectId] = (0, react.useState)("");
 	const [items, setItems] = (0, react.useState)([]);
 	const [nextToken, setNextToken] = (0, react.useState)();
+	const [creating, setCreating] = (0, react.useState)(false);
 	const [pending, setPending] = (0, react.useState)(false);
 	const [message, setMessage] = (0, react.useState)("");
 	async function load(append) {
@@ -1939,12 +2350,14 @@ function SandboxSelector({ sessionId, list, connect, create, t }) {
 		setPending(true);
 		setMessage("");
 		try {
+			setCreating(true);
 			const result = await create(sessionId, AbortSignal.timeout(18e4));
 			if (!result.ok) throw new Error(failureMessage(result.error, t("panel.manageOffline")));
 			setOpen(false);
 		} catch (error) {
 			setMessage(failureMessage(error, t("panel.manageOffline")));
 		} finally {
+			setCreating(false);
 			setPending(false);
 		}
 	}
@@ -2054,6 +2467,10 @@ function SandboxSelector({ sessionId, list, connect, create, t }) {
 					})
 				]
 			}),
+			creating && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: t("volumeCreating")
+			}),
 			message && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
 				role: "alert",
 				children: message
@@ -2072,7 +2489,7 @@ function SandboxStatus({ panelSessionId, usePanel, status }) {
 	if (state === "unknown") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: "warning" });
 	return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, { state: state === "done" ? "done" : state === "failed" ? "error" : "idle" });
 }
-function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }) {
+function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, mountVolume, taskRemote, taskLocale, t }) {
 	const frame = usePanel(panelSessionId);
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
@@ -2157,6 +2574,21 @@ function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, creat
 				id: sandbox.sandboxId,
 				run: (action, timeoutMs, signal) => manage(frame.sessionId, sandbox.sandboxId, selectionId, action, timeoutMs, signal)
 			}, selectionId),
+			sandbox.provider === "aliyun" && sandbox.state === "running" && selectionId && mountVolume && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(VolumeMountPanel, {
+				mode: "running",
+				t,
+				mounts: sandbox.volumeMounts,
+				progress: sandbox.volumeStatus,
+				onSubmit: async (mount, confirmed, confirmationId) => {
+					const response = await mountVolume(frame.sessionId, sandbox.sandboxId, selectionId, mount, confirmed, confirmationId, AbortSignal.timeout(125e3));
+					if (!response.ok) return {
+						status: "failed",
+						reason: response.error?.message ?? t("panel.manageOffline"),
+						updatedAt: Date.now()
+					};
+					return response.value.state;
+				}
+			}, "volume-" + selectionId),
 			selectionId && taskRemote && sandbox.state === "running" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(TaskMenu, {
 				sessionId: frame.sessionId,
 				sandboxId: sandbox.sandboxId,
@@ -2408,6 +2840,7 @@ function registerPanel(ctx, observe) {
 		list: (...args) => ctx.remote.e2bSandboxPanel.list(...args),
 		connect: (...args) => ctx.remote.e2bSandboxPanel.connect(...args),
 		create: (...args) => ctx.remote.e2bSandboxPanel.create(...args),
+		mountVolume: (...args) => ctx.remote.e2bSandboxPanel.mountVolume(...args),
 		taskRemote: {
 			list: (...args) => ctx.remote.e2bSandboxTasks.list(...args),
 			manage: (...args) => ctx.remote.e2bSandboxTasks.manage(...args),
@@ -2580,6 +3013,7 @@ function apply(ctx) {
 	}, E2bSettingsCard))), `${PLUGIN_ID}: settings page`);
 }
 exports.NS = NS;
+exports.VolumeMountPanel = VolumeMountPanel;
 exports.apply = apply;
 exports.inject = inject;
 

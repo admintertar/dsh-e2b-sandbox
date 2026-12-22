@@ -27551,6 +27551,11 @@ const Config = Schema.object({
 	allowOut: Schema.string().default("").volatile(),
 	denyOut: Schema.string().default("").volatile(),
 	environment: Schema.string().default("").volatile(),
+	volumeName: Schema.string().default("").volatile(),
+	volumePath: Schema.string().default("/home/user/workspace").volatile(),
+	volumeAccessMode: Schema.union(["readOnly", "readWrite"]).default("readWrite").volatile(),
+	volumeAllowNonEmpty: Schema.boolean().default(false).volatile(),
+	volumeReadProbePath: Schema.string().default("").volatile(),
 	apiKeyRef: Schema.string().role("credential-ref").volatile()
 });
 function readConfig(config) {
@@ -27594,6 +27599,11 @@ function readConfig(config) {
 		allowOut: config.allowOut?.get(),
 		denyOut: config.denyOut?.get(),
 		environment: config.environment?.get(),
+		volumeName: config.volumeName?.get(),
+		volumePath: config.volumePath?.get(),
+		volumeAccessMode: config.volumeAccessMode?.get(),
+		volumeAllowNonEmpty: config.volumeAllowNonEmpty?.get(),
+		volumeReadProbePath: config.volumeReadProbePath?.get(),
 		...credentialRefs("aliyun", refs)
 	};
 }
@@ -27660,11 +27670,99 @@ async function resolveDeployment(ctx, config, signal, assertActive) {
 			apiUrl,
 			domain
 		}),
+		volumeRequest: async (path, body, requestSignal) => {
+			if (settings.provider !== "aliyun") throw new Error("Named mounts require Alibaba Cloud");
+			const base = apiUrl.endsWith("/") ? apiUrl : apiUrl + "/";
+			const response = await fetch(new URL(path.replace(/^\//u, ""), base), {
+				method: "POST",
+				redirect: "error",
+				signal: requestSignal,
+				headers: {
+					"X-API-Key": key.value,
+					"Content-Type": "application/json"
+				},
+				body: JSON.stringify(body)
+			});
+			const text = (await response.text()).split(key.value).join("[redacted]");
+			return {
+				status: response.status,
+				body: text
+			};
+		},
 		redact: (error) => {
 			signal.throwIfAborted();
 			return sanitizeError(error, key.value);
 		}
 	};
+}
+// src/volumes/validation.ts
+const blockedRoots = [
+	"/bin",
+	"/dev",
+	"/opt",
+	"/var"
+];
+function isPathOverlap(left, right) {
+	return left === right || left.startsWith(right + "/") || right.startsWith(left + "/");
+}
+function validateVolumeName(name) {
+	if (!name.trim()) return "volume name is required";
+	if (name !== name.trim()) return "volume name must not have leading or trailing spaces";
+	if (name.includes("/") || /[\u0000\r\n]/u.test(name)) return "volume name must be a Team volume name, not an ID or path";
+	if (name.length > 128) return "volume name is too long";
+}
+function validateVolumePath(path) {
+	if (!path || !path.startsWith("/") || path === "/") return "mount path must be a non-root absolute Unix path";
+	if (path !== path.trim() || /[\s\u0000-\u001f]/u.test(path) || path.includes("//")) return "mount path must be normalized without spaces or repeated separators";
+	if (path.slice(1).split("/").some((part) => !part || part === "." || part === ".." || part.startsWith("."))) return "mount path must not contain traversal or hidden directory segments";
+	if (blockedRoots.some((root) => path === root || path.startsWith(root + "/"))) return "mount path cannot be a system directory";
+	if (path.length > 128) return "mount path is limited to 128 characters";
+}
+function validateVolumeMount(mount, existing = [], targetNonEmpty = false, confirmed = false) {
+	if (mount.provider !== "aliyun") return {
+		kind: "unsupported",
+		message: "named volume mounts are supported only by Alibaba Cloud"
+	};
+	const nameError = validateVolumeName(mount.name);
+	if (nameError) return {
+		kind: "unsupported",
+		message: nameError
+	};
+	const pathError = validateVolumePath(mount.path);
+	if (pathError) return {
+		kind: "path",
+		path: mount.path,
+		message: pathError
+	};
+	if (mount.accessMode !== "readOnly" && mount.accessMode !== "readWrite") return {
+		kind: "unsupported",
+		message: "access mode must be readOnly or readWrite"
+	};
+	if (mount.accessMode === "readOnly" && (!mount.readProbePath || validateVolumePath(mount.readProbePath) || !mount.readProbePath.startsWith(mount.path + "/"))) return {
+		kind: "unsupported",
+		message: "read-only verification requires a known file path inside the mounted directory"
+	};
+	const overlap = existing.find((item) => isPathOverlap(item.path, mount.path));
+	if (overlap) {
+		const kind = overlap.name === mount.name && overlap.path === mount.path ? "duplicate" : "path";
+		return {
+			kind,
+			path: overlap.path,
+			message: kind === "duplicate" ? "the volume is already mounted at this path" : `mount path overlaps existing mount ${overlap.path}`
+		};
+	}
+	if (targetNonEmpty && !confirmed) return {
+		kind: "non-empty",
+		path: mount.path,
+		confirmationId: crypto.randomUUID(),
+		message: `mount path ${mount.path} is not empty; confirm that existing files may be hidden while mounted`
+	};
+}
+function buildCreateVolumeMounts(mount, nonEmptyConfirmed = false) {
+	const conflict = validateVolumeMount(mount);
+	if (conflict) throw new Error(conflict.message);
+	if (!nonEmptyConfirmed) throw new Error("confirm that existing files at the mount path may be hidden before saving this preset");
+	return { [mount.path]: mount.name };
 }
 // src/runtime/configuration.ts
 function parseTargets(value, field) {
@@ -27678,7 +27776,18 @@ function parseTargets(value, field) {
 	}
 	return entries;
 }
+function volumePreset(settings) {
+	if (settings.provider !== "aliyun" || !settings.volumeName) return;
+	return {
+		provider: "aliyun",
+		name: settings.volumeName,
+		path: settings.volumePath ?? "",
+		accessMode: settings.volumeAccessMode ?? "readWrite",
+		readProbePath: settings.volumeReadProbePath
+	};
+}
 function createConfiguration(settings) {
+	const mount = volumePreset(settings);
 	const allowOut = parseTargets(settings.allowOut, "allowOut");
 	const denyOut = parseTargets(settings.denyOut, "denyOut");
 	if (settings.allowInternetAccess === false && allowOut.length) throw new Error(PLUGIN_ID + ": allowInternetAccess=false conflicts with a non-empty allowOut list");
@@ -27689,7 +27798,8 @@ function createConfiguration(settings) {
 		...settings.memoryMB === void 0 ? {} : { memoryMB: settings.memoryMB },
 		...settings.allowInternetAccess === void 0 ? {} : { allowInternetAccess: settings.allowInternetAccess },
 		...allowOut.length ? { allowOut } : {},
-		...denyOut.length ? { denyOut } : {}
+		...denyOut.length ? { denyOut } : {},
+		...mount ? { volumeMounts: buildCreateVolumeMounts(mount, settings.volumeAllowNonEmpty === true) } : {}
 	};
 }
 function createNetwork(config) {
@@ -27729,7 +27839,11 @@ function view(info) {
 		endAt: timestamp$1(info.endAt) ?? "",
 		...Number.isSafeInteger(info.cpuCount) ? { cpuCount: info.cpuCount } : {},
 		...Number.isSafeInteger(info.memoryMB) ? { memoryMB: info.memoryMB } : {},
-		...info.network || info.allowInternetAccess !== void 0 ? { network: networkSummary(info.network, info.allowInternetAccess) } : {}
+		...info.network || info.allowInternetAccess !== void 0 ? { network: networkSummary(info.network, info.allowInternetAccess) } : {},
+		...info.volumeMounts?.length ? { volumeMounts: info.volumeMounts.map((mount) => ({
+			name: mount.name,
+			path: mount.path
+		})) } : {}
 	};
 }
 function timestamp$1(date) {
@@ -28031,6 +28145,115 @@ function serviceFailure(error, redact, operation) {
 	result.name = kind;
 	return result;
 }
+// src/volumes/aliyun.ts
+var VolumeMountError = class extends Error {
+	code;
+	status;
+	constructor(code, message, status) {
+		super(message);
+		this.code = code;
+		this.status = status;
+		this.name = "VolumeMountError";
+	}
+};
+var AliyunVolumeAdapter = class {
+	options;
+	constructor(options) {
+		this.options = options;
+	}
+	createPayload(mount, nonEmptyConfirmed) {
+		return { volumeMounts: buildCreateVolumeMounts(mount, nonEmptyConfirmed) };
+	}
+	async append(sandboxId, mount, signal) {
+		const conflict = validateVolumeMount(mount);
+		if (conflict) throw new VolumeMountError(conflict.kind === "path" || conflict.kind === "duplicate" ? "path-conflict" : "unsupported", conflict.message);
+		let response;
+		try {
+			response = await this.options.request({
+				method: "POST",
+				signal,
+				path: `/sandboxes/${encodeURIComponent(sandboxId)}/fc-volume-mounts`,
+				body: { namedVolumeMounts: [{
+					name: mount.name,
+					path: mount.path
+				}] }
+			});
+		} catch (error) {
+			if (signal.aborted) throw error;
+			throw new VolumeMountError("network-unreachable", "the volume mount service could not be reached");
+		}
+		if (response.status !== 204) throw classifyVolumeResponse(response);
+		return {
+			status: 204,
+			mount: {
+				name: mount.name,
+				path: mount.path,
+				accessMode: mount.accessMode
+			}
+		};
+	}
+};
+function classifyVolumeFailure(error, safe) {
+	const status = error?.statusCode ?? error?.status;
+	if (status === void 0) return classifyVolumeResponse({
+		status: 0,
+		body: safe.message
+	});
+	return classifyVolumeResponse({
+		status,
+		body: safe.message
+	});
+}
+function classifyVolumeResponse(response) {
+	const text = String(response.body ?? "").toLowerCase();
+	const { status } = response;
+	if (/api key policy|invalid api key/u.test(text)) return new VolumeMountError("unauthorized", "check the API key policy for this storage type", status);
+	if (/function (execution )?role|ram role|role (is )?required|assumerole/u.test(text)) return new VolumeMountError("missing-role", "check the sandbox RAM role and its permissions for this volume", status);
+	if (/different team|other team|cross[- ]team|team mismatch|does not belong|another team/u.test(text)) return new VolumeMountError("cross-team", "the volume is not available to the current Team", status);
+	if (status === 401 || status === 403) return new VolumeMountError("unauthorized", "the service denied access to the volume mount", status);
+	if (/vpc|vswitch|security group|network|unreachable|timed out|timeout/u.test(text)) return new VolumeMountError("network-unreachable", "the volume network or access point is unreachable", status);
+	if (/ossfs|mount client|storage client|alinas|nfs-common|agenticfs client/u.test(text)) return new VolumeMountError("missing-client", "check the required storage client in the sandbox template", status);
+	if (/volume.*not found/u.test(text)) return new VolumeMountError("volume-not-found", "volume not found in the current Team; verify the volume name, Team and region", status);
+	if (/not empty|non[- ]?empty/u.test(text)) return new VolumeMountError("path-conflict", "the target is not empty; check whether the volume allows this", status);
+	if (/is not available/u.test(text)) return new VolumeMountError("service-error", "check that the volume is available before retrying", status);
+	if (/duplicate|already mounted|already exists/u.test(text)) return new VolumeMountError("duplicate", "the volume or mount path is already present on the sandbox", response.status);
+	if (/overlap|mount path|mount dir|directory/u.test(text)) return new VolumeMountError("path-conflict", "the mount path conflicts with an existing sandbox mount", response.status);
+	if (status === 405 || status === 501 || /unsupported|not supported/u.test(text)) return new VolumeMountError("unsupported", "the service does not support this volume mount request", response.status);
+	if (!status) return new VolumeMountError("service-error", "volume operation failed; check the service and sandbox state");
+	return new VolumeMountError("service-error", `volume mount failed with HTTP ${response.status}`, response.status);
+}
+// src/volumes/verification.ts
+function requireReportedMount(mounts, mount) {
+	if (!mounts?.some((item) => item.name === mount.name && item.path === mount.path)) throw new Error("service metadata does not confirm the requested volume and path");
+}
+async function verifyVolumeAccess(sandbox, path, mode, readProbePath, signal) {
+	if (mode === "readOnly") {
+		if (!readProbePath || !readProbePath.startsWith(path + "/")) throw new Error("read-only verification requires a known file inside the mounted directory");
+		await sandbox.files.read(readProbePath, {
+			format: "bytes",
+			signal
+		});
+		return {
+			expected: mode,
+			verified: "read"
+		};
+	}
+	const samplePath = path + "/.dsh-volume-check-" + randomUUID();
+	const expected = randomUUID();
+	await sandbox.files.write(samplePath, expected, { signal });
+	try {
+		if (await sandbox.files.read(samplePath, {
+			format: "text",
+			signal
+		}) !== expected) throw new Error("volume read-back did not match the written sample");
+	} finally {
+		await sandbox.files.remove(samplePath, { signal: AbortSignal.timeout(1e4) });
+	}
+	return {
+		expected: "readWrite",
+		verified: "readWrite"
+	};
+}
 // src/runtime/provisioning.ts
 var SandboxProvisioning = class {
 	hooks;
@@ -28046,10 +28269,11 @@ var SandboxProvisioning = class {
 		const owner = sessionId ?? (agent ? String(agent.session.id) : "unknown-session");
 		const fence = settings.apiUrl + "|" + settings.domain + "|" + owner;
 		const supportsMetadataLookup = settings.provider !== "custom";
-		if (this.uncertainCreates.has(fence)) {
-			const operationId = this.uncertainCreates.get(fence);
+		const pending = this.uncertainCreates.get(fence);
+		if (pending) {
+			const { operationId, mount } = pending;
 			if (operationId && supportsMetadataLookup) {
-				const recovered = await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed).catch(() => void 0);
+				const recovered = await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed, mount).catch(() => void 0);
 				if (recovered) {
 					this.uncertainCreates.delete(fence);
 					return recovered;
@@ -28060,6 +28284,7 @@ var SandboxProvisioning = class {
 		if (this.creating.has(fence)) throw new Error(PLUGIN_ID + ": a sandbox creation is already in progress for this session");
 		this.creating.add(fence);
 		const operationId = randomUUID();
+		const mount = volumePreset(settings);
 		const lifecycle = settings.timeoutAction === "pause" ? {
 			onTimeout: {
 				action: "pause",
@@ -28082,21 +28307,30 @@ var SandboxProvisioning = class {
 					...Object.keys(envs).length ? { envs } : {},
 					...configuration.allowInternetAccess === void 0 ? {} : { allowInternetAccess: configuration.allowInternetAccess },
 					...network ? { network } : {},
+					...configuration.volumeMounts ? { volumeMounts: configuration.volumeMounts } : {},
 					...lifecycle ? { lifecycle } : {},
 					signal
 				});
 			} catch (error) {
-				if (!this.uncertain(error)) throw serviceFailure(error, redact, "creating a sandbox");
-				this.uncertainCreates.set(fence, supportsMetadataLookup ? operationId : void 0);
-				const recovered = supportsMetadataLookup ? await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed).catch(() => void 0) : void 0;
+				if (!this.uncertain(error)) {
+					if (configuration.volumeMounts) throw classifyVolumeFailure(error, redact(error));
+					throw serviceFailure(error, redact, "creating a sandbox");
+				}
+				this.uncertainCreates.set(fence, {
+					operationId: supportsMetadataLookup ? operationId : void 0,
+					mount
+				});
+				const recovered = supportsMetadataLookup ? await this.findCreated(client, agent, connection, operationId, signal, sessionId, allowed, mount).catch(() => void 0) : void 0;
 				if (recovered) {
 					this.uncertainCreates.delete(fence);
 					return recovered;
 				}
 				const guidance = supportsMetadataLookup ? "Check operation " + operationId + " before retrying." : "Verify the result with the service before retrying.";
-				throw new Error(PLUGIN_ID + ": creation result is not confirmed. " + guidance + " " + redact(error).message);
+				const cause = mount ? classifyVolumeFailure(error, redact(error)) : redact(error);
+				throw new Error(PLUGIN_ID + ": creation result is not confirmed. " + guidance + " " + cause.message);
 			}
 			try {
+				if (mount) await this.verifyCreated(sandbox, mount, signal, allowed);
 				return await this.hooks.select(agent, sandbox, connection, signal, void 0, sessionId, allowed);
 			} catch (error) {
 				try {
@@ -28134,7 +28368,7 @@ var SandboxProvisioning = class {
 			throw serviceFailure(error, redact, "listing sandboxes");
 		}
 	}
-	async findCreated(client, agent, connection, operationId, signal, sessionId, allowed) {
+	async findCreated(client, agent, connection, operationId, signal, sessionId, allowed, mount) {
 		const checkSignal = AbortSignal.timeout(1e4);
 		const paginator = client.Sandbox.list({
 			limit: 2,
@@ -28143,7 +28377,14 @@ var SandboxProvisioning = class {
 		const matches = paginator.hasNext ? await paginator.nextItems({ signal: checkSignal }) : [];
 		if (matches.length !== 1 || signal.aborted) return void 0;
 		const sandbox = await client.Sandbox.connect(matches[0].sandboxId, { signal: checkSignal });
+		if (mount) await this.verifyCreated(sandbox, mount, AbortSignal.any([signal, checkSignal]), allowed);
 		return this.hooks.select(agent, sandbox, connection, checkSignal, void 0, sessionId, allowed);
+	}
+	async verifyCreated(sandbox, mount, signal, allowed) {
+		const info = await sandbox.getInfo({ signal });
+		if (info.sandboxId !== sandbox.sandboxId || info.state !== "running" || !allowed()) throw new Error("created sandbox unavailable");
+		requireReportedMount(info.volumeMounts, mount);
+		await verifyVolumeAccess(sandbox, mount.path, mount.accessMode, mount.readProbePath, signal);
 	}
 	uncertain(error) {
 		if (!(error instanceof Error)) return false;
@@ -28237,6 +28478,133 @@ async function resolvePresetEnvironment(provider, specification, signal) {
 	}
 	return environment;
 }
+// src/volumes/append.ts
+function mountFailure(reason) {
+	return {
+		status: "failed",
+		reason,
+		updatedAt: Date.now()
+	};
+}
+async function appendVolume(context, mount, confirmationId) {
+	const { sandbox, signal, states, authorize, info, progress } = context;
+	const { name, path, accessMode, readProbePath } = mount;
+	const invalid = validateVolumeMount(mount);
+	if (invalid) return mountFailure(invalid.message);
+	const key = JSON.stringify([name, path]);
+	const previous = states.get(key);
+	const confirmed = !!confirmationId && previous?.conflict?.confirmationId === confirmationId && previous.mount?.accessMode === accessMode && previous.mount.readProbePath === readProbePath;
+	let applied = previous?.status === "failed" && previous.requestApplied === true;
+	let phase = "checking the selected sandbox";
+	const record = {
+		name,
+		path,
+		accessMode
+	};
+	let redact = (_error) => /* @__PURE__ */ new Error("sandbox authorization is unavailable");
+	try {
+		progress("checking");
+		redact = (await authorize()).redact;
+		let current = await info();
+		if (current.state !== "running") throw new Error("sandbox is not running");
+		if (!applied) {
+			const conflict = validateVolumeMount(mount, current.volumeMounts);
+			if (conflict) return states.check(key, conflict);
+			phase = "inspecting the mount directory";
+			await authorize();
+			const warning = validateVolumeMount(mount, [], await sandbox.files.exists(path, { signal }) && (await sandbox.files.list(path, { signal })).length > 0, confirmed);
+			if (warning) return states.check(key, warning, {
+				...record,
+				readProbePath
+			});
+			const active = await authorize();
+			const adapter = new AliyunVolumeAdapter({ request: (input) => active.volumeRequest(input.path, input.body, input.signal) });
+			states.begin(key);
+			progress("mounting");
+			phase = "submitting the mount";
+			await adapter.append(sandbox.sandboxId, mount, signal);
+			applied = true;
+			phase = "checking mount metadata";
+			current = await info();
+			if (current.state !== "running") throw new Error("sandbox is not running");
+		}
+		phase = "checking mount metadata";
+		requireReportedMount(current.volumeMounts, mount);
+		await authorize();
+		phase = accessMode === "readOnly" ? "reading the specified file" : "verifying read/write access";
+		await verifyVolumeAccess(sandbox, path, accessMode, readProbePath, signal);
+		return states.mounted(key, record, true);
+	} catch (error) {
+		const message = signal.aborted ? "request canceled or timed out" : error instanceof VolumeMountError ? error.message : redact(error).message;
+		const prefix = applied ? "Mount accepted. Retry verification only. " : "";
+		return states.failed(key, prefix + phase + ": " + message, applied, record);
+	}
+}
+// src/volumes/state.ts
+var VolumeMountStateStore = class {
+	states = /* @__PURE__ */ new Map();
+	locks = /* @__PURE__ */ new Set();
+	get(key) {
+		return this.states.get(key);
+	}
+	check(key, conflict, mount) {
+		if (this.locks.has(key)) return this.states.get(key) ?? {
+			status: "mounting",
+			updatedAt: Date.now()
+		};
+		const state = conflict ? {
+			status: "conflict",
+			conflict,
+			...mount ? { mount } : {},
+			updatedAt: Date.now()
+		} : {
+			status: "checking",
+			updatedAt: Date.now()
+		};
+		this.states.set(key, state);
+		return state;
+	}
+	begin(key) {
+		if (this.locks.has(key)) return false;
+		this.locks.add(key);
+		this.states.set(key, {
+			status: "mounting",
+			updatedAt: Date.now()
+		});
+		return true;
+	}
+	mounted(key, mount, requestApplied = false) {
+		const state = {
+			status: "mounted",
+			mount,
+			requestApplied,
+			updatedAt: Date.now()
+		};
+		this.states.set(key, state);
+		this.locks.delete(key);
+		return state;
+	}
+	failed(key, reason, requestApplied = false, mount) {
+		const state = {
+			status: "failed",
+			reason,
+			requestApplied,
+			...mount ? { mount } : {},
+			updatedAt: Date.now()
+		};
+		this.states.set(key, state);
+		this.locks.delete(key);
+		return state;
+	}
+	clear(key) {
+		this.states.delete(key);
+		this.locks.delete(key);
+	}
+	dispose() {
+		this.states.clear();
+		this.locks.clear();
+	}
+};
 // src/tasks/identity.ts
 const UUID$1 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const DIGEST = /^[0-9a-f]{64}$/u;
@@ -30200,6 +30568,7 @@ var SandboxRuntime = class extends Service {
 	config;
 	panel = new PanelState();
 	taskAuthorization = 0;
+	volumeStates = /* @__PURE__ */ new WeakMap();
 	tasks = new BackgroundTaskManager(async (id, signal) => {
 		const authorization = this.taskAuthorization;
 		const selected = await this.resolveSelection(id, signal);
@@ -30322,6 +30691,42 @@ var SandboxRuntime = class extends Service {
 	}
 	applyNetworkUpdate(agent, confirmationId, confirmed, signal) {
 		return this.networkPolicy.apply(agent, confirmationId, confirmed, signal);
+	}
+	async mountVolume(agent, mount, signal, confirmed = false, confirmationId) {
+		const id = String(agent.session.id);
+		const selected = await this.selection(agent, signal);
+		return this.mountVolumeForSession(id, selected.sandbox.sandboxId, selected.info.selectionId ?? "", mount, signal, () => !this.disposedSessions.has(agent.session), confirmed, confirmationId);
+	}
+	async mountVolumeForSession(sessionId, sandboxId, selectionId, mount, signal, allowed, confirmed = false, confirmationId) {
+		const selected = this.selections.get(sessionId);
+		if (!selected || selected.sandbox.sandboxId !== sandboxId || selected.info.selectionId !== selectionId || !allowed()) return mountFailure("sandbox selection changed or session access was revoked");
+		if (selected.info.provider !== "aliyun" || selected.info.state !== "running") return mountFailure("select a running Alibaba sandbox to mount a Team volume");
+		const release = this.lifecycle.acquire(selected.connection, sandboxId);
+		if (!release) return mountFailure("another mount or lifecycle operation is already in progress");
+		const states = this.volumeStates.get(selected) ?? new VolumeMountStateStore();
+		this.volumeStates.set(selected, states);
+		const authorize = async () => {
+			const active = await this.deployment(signal);
+			if (!allowed() || selected !== this.selections.get(sessionId) || selected.info.state !== "running" || active.settings.provider !== "aliyun" || active.connection !== selected.connection) throw new Error("the sandbox selection or authorization changed");
+			return active;
+		};
+		try {
+			return await appendVolume({
+				sandbox: selected.sandbox,
+				states,
+				authorize,
+				signal,
+				info: () => this.getInfo(sandboxId, signal, selected.connection, true),
+				progress: (status) => {
+					if (selected === this.selections.get(sessionId) && allowed()) this.panel.select(sessionId, {
+						...selected.info,
+						volumeStatus: status
+					});
+				}
+			}, mount, confirmed ? confirmationId : void 0);
+		} finally {
+			release();
+		}
 	}
 	async connect(agent, sandboxId, signal) {
 		return this.connectForSession(String(agent.session.id), sandboxId, signal, agent);
@@ -30477,7 +30882,11 @@ function sandboxView$1(value) {
 		endAt: value.endAt,
 		...value.cpuCount === void 0 ? {} : { cpuCount: value.cpuCount },
 		...value.memoryMB === void 0 ? {} : { memoryMB: value.memoryMB },
-		...value.network === void 0 ? {} : { network: value.network }
+		...value.network === void 0 ? {} : { network: value.network },
+		...value.volumeMounts === void 0 ? {} : { volumeMounts: value.volumeMounts.map(({ name, path }) => ({
+			name,
+			path
+		})) }
 	};
 }
 // src/tools/sandbox.ts
@@ -31561,7 +31970,7 @@ async function trackTool(runtime, tool, args, exec, execute) {
 	try {
 		const value = await execute();
 		const result = value;
-		if (value === false || result.exitCode || result.status === "blocked" || result.status === "conflict") finish("failed");
+		if (value === false || result.exitCode || result.status === "blocked" || result.status === "conflict" || result.status === "failed") finish("failed");
 		else finish("done", result.status === "duplicates" ? "duplicates" : "ok");
 		return value;
 	} catch (error) {
@@ -31570,6 +31979,71 @@ async function trackTool(runtime, tool, args, exec, execute) {
 	} finally {
 		exec.signal.removeEventListener("abort", abort);
 	}
+}
+// src/tools/volumes.ts
+function registerVolumeTools(register, runtime) {
+	register(defineTool({
+		name: "e2b_mount_volume",
+		description: "Append one existing Alibaba Team volume to the selected running sandbox and verify read or read/write access.",
+		parameters: {
+			volume_name: {
+				type: "string",
+				required: true,
+				description: "Existing volume name in the current Alibaba Team."
+			},
+			mount_path: {
+				type: "string",
+				required: true,
+				description: "Normalized absolute path inside the sandbox."
+			},
+			access_mode: {
+				type: "string",
+				enum: ["readOnly", "readWrite"],
+				required: true,
+				description: "Expected mode from the volume configuration."
+			},
+			read_probe_path: {
+				type: "string",
+				description: "Required for readOnly. Existing file inside the mount to read for verification."
+			},
+			confirm_non_empty: {
+				type: "boolean",
+				description: "Confirm that existing files at the target path may be hidden while mounted."
+			},
+			confirmation_id: {
+				type: "string",
+				description: "Confirmation ID returned when the target directory is non-empty."
+			}
+		},
+		output: {
+			schema: RESULT_OBJECT,
+			render: (_args, value) => [{
+				type: "text",
+				text: JSON.stringify(value)
+			}]
+		},
+		host: "independent",
+		timeoutMs: 12e4,
+		async execute(args, exec) {
+			if (args.access_mode !== "readOnly" && args.access_mode !== "readWrite") throw new ToolArgsError(["access_mode must be readOnly or readWrite"]);
+			const mount = {
+				provider: "aliyun",
+				name: args.volume_name,
+				path: args.mount_path,
+				accessMode: args.access_mode,
+				...args.read_probe_path ? { readProbePath: args.read_probe_path } : {}
+			};
+			const state = await runtime.mountVolume(requireAgent(exec), mount, exec.signal, args.confirm_non_empty === true, args.confirmation_id);
+			return {
+				status: state.status,
+				updatedAt: state.updatedAt,
+				...state.mount ? { mount: { ...state.mount } } : {},
+				...state.conflict ? { conflict: { ...state.conflict } } : {},
+				...state.reason ? { reason: state.reason } : {},
+				...state.requestApplied ? { requestApplied: true } : {}
+			};
+		}
+	}));
 }
 // src/tools.ts
 function registerTools(ctx, runtime) {
@@ -31586,6 +32060,7 @@ function registerTools(ctx, runtime) {
 	registerBackgroundTools(register, runtime);
 	registerFileTools(register, runtime, state.uploadLocks);
 	registerWorkspaceUploadTools(register, runtime, state, ctx);
+	registerVolumeTools(register, runtime);
 	ctx.effect(() => () => {
 		for (const dispose of registrations.reverse()) dispose();
 		state.pendingScans.clear();
@@ -31609,6 +32084,49 @@ function timeout(value) {
 function panelResult(value) {
 	if (value === "ok" || value === "stale" || value === "failed" || value === "busy" || value === "denied" || value === "rejected" || value === "offline") return value;
 	throw new TypeError("Invalid E2B panel result");
+}
+function volumeMount(value) {
+	if (!value || typeof value !== "object") throw new TypeError("Invalid volume mount request");
+	const mount = value;
+	if (mount.provider !== "aliyun" || typeof mount.name !== "string" || typeof mount.path !== "string" || mount.accessMode !== "readOnly" && mount.accessMode !== "readWrite" || mount.readProbePath !== void 0 && typeof mount.readProbePath !== "string") throw new TypeError("Invalid volume mount request");
+	return {
+		provider: "aliyun",
+		name: mount.name,
+		path: mount.path,
+		accessMode: mount.accessMode,
+		...mount.readProbePath ? { readProbePath: mount.readProbePath } : {}
+	};
+}
+function volumeMountResult(value) {
+	if (!value || typeof value !== "object") throw new TypeError("Invalid volume mount result");
+	const result = value;
+	if (typeof result.ok !== "boolean" || result.error !== void 0 && typeof result.error !== "string") throw new TypeError("Invalid volume mount result");
+	if (result.state !== void 0) {
+		if (!result.state || typeof result.state !== "object") throw new TypeError("Invalid volume mount state");
+		const state = result.state;
+		if (![
+			"checking",
+			"conflict",
+			"mounting",
+			"mounted",
+			"failed"
+		].includes(String(state.status)) || typeof state.updatedAt !== "number" || !Number.isFinite(state.updatedAt) || state.reason !== void 0 && typeof state.reason !== "string") throw new TypeError("Invalid volume mount state");
+		if (state.conflict !== void 0) {
+			const conflict = state.conflict;
+			if (!conflict || typeof conflict.message !== "string" || ![
+				"path",
+				"duplicate",
+				"non-empty",
+				"unsupported"
+			].includes(String(conflict.kind)) || conflict.confirmationId !== void 0 && typeof conflict.confirmationId !== "string") throw new TypeError("Invalid volume conflict");
+		}
+		if (state.mount !== void 0) {
+			if (!state.mount || typeof state.mount !== "object") throw new TypeError("Invalid volume mount record");
+			const mount = state.mount;
+			if (typeof mount.name !== "string" || typeof mount.path !== "string" || mount.accessMode !== void 0 && mount.accessMode !== "readOnly" && mount.accessMode !== "readWrite") throw new TypeError("Invalid volume mount record");
+		}
+	}
+	return result;
 }
 function listFilter(value) {
 	if (!value || typeof value !== "object") throw new TypeError("Invalid E2B sandbox list filter");
@@ -31737,6 +32255,34 @@ const panelDescriptors = [
 			typeSymbol: "SandboxView",
 			create: () => ({ parse: sandboxView }),
 			decode: sandboxView
+		}
+	},
+	{
+		id: PLUGIN_ID + "#e2bSandboxPanel/mountVolume",
+		service: panelService,
+		namespace: panelService,
+		method: "mountVolume",
+		invocation: { kind: "direct" },
+		parameters: [
+			parameter$1("sessionId", "SessionId"),
+			parameter$1("sandboxId", "string"),
+			parameter$1("selectionId", "string"),
+			parameter$1("mount", "VolumeMountPreset", volumeMount),
+			parameter$1("confirmNonEmpty", "boolean", (value) => {
+				if (typeof value !== "boolean") throw new TypeError("Invalid volume confirmation");
+				return value;
+			}),
+			parameter$1("confirmationId", "string", (value) => {
+				if (value !== void 0 && typeof value !== "string") throw new TypeError("Invalid volume confirmation ID");
+				return value;
+			}, true)
+		],
+		cancellation: { parameter: "signal" },
+		result: {
+			mode: "strict",
+			typeSymbol: "VolumeMountRemoteResult",
+			create: () => ({ parse: volumeMountResult }),
+			decode: volumeMountResult
 		}
 	}
 ];
@@ -32107,6 +32653,7 @@ let PanelController = (() => {
 	let _list_decorators;
 	let _connect_decorators;
 	let _create_decorators;
+	let _mountVolume_decorators;
 	return class PanelController extends _classSuper {
 		static {
 			const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(_classSuper[Symbol.metadata] ?? null) : void 0;
@@ -32118,6 +32665,7 @@ let PanelController = (() => {
 			_list_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_connect_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_create_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_mountVolume_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			__esDecorate(this, null, _watch_decorators, {
 				kind: "method",
 				name: "watch",
@@ -32170,6 +32718,17 @@ let PanelController = (() => {
 				access: {
 					has: (obj) => "create" in obj,
 					get: (obj) => obj.create
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _mountVolume_decorators, {
+				kind: "method",
+				name: "mountVolume",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "mountVolume" in obj,
+					get: (obj) => obj.mountVolume
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
@@ -32252,6 +32811,26 @@ let PanelController = (() => {
 			if (!allowed()) throw new Error("Session access denied");
 			return this.runtime.createForSession(sessionId, lifetime, allowed);
 		}
+		async mountVolume(sessionId, sandboxId, selectionId, mount, confirmNonEmpty, confirmationId, signal) {
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				AbortSignal.timeout(12e4)
+			]);
+			const allowed = () => this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+			if (!allowed()) throw new Error("Session access denied");
+			if (!this.runtime.mountVolumeForSession) throw new Error("Volume mounting is unavailable on this Host");
+			const state = await this.runtime.mountVolumeForSession(sessionId, sandboxId, selectionId, mount, lifetime, allowed, confirmNonEmpty, confirmationId);
+			if (!allowed()) throw new Error("Session access denied");
+			return {
+				ok: state.status === "mounted",
+				state,
+				...state.reason ? { error: state.reason } : {}
+			};
+		}
 	};
 })();
 function servePanel(ctx, runtime) {
@@ -32294,6 +32873,6 @@ function apply(ctx, config) {
 		child.effect(() => child.settings.configure({ auto: false }, ctx.fiber));
 	});
 }
-export { Config, SandboxRuntime, apply, inject, name, readConfig, validateConfig };
+export { AliyunVolumeAdapter, Config, SandboxRuntime, VolumeMountError, apply, buildCreateVolumeMounts, classifyVolumeResponse, inject, isPathOverlap, name, readConfig, validateConfig, validateVolumeMount, validateVolumeName, validateVolumePath };
 
 //# sourceMappingURL=index.js.map
