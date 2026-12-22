@@ -6,7 +6,7 @@
 - 分支  `codex/issue-4-fe72c6c7`
 - Worktree  `/Volumes/DATA/work-space2/com.waitylyou/e2b-issue-4-fe72c6c7`
 - 执行会话  `执行会话 #4 · 续期与恢复 · fe72c6c7`
-- 文档状态  并发选择回归修复中，待本轮 Box 验证
+- 文档状态  并发选择与创建清理修复已通过 Box 回归，等待独立 Desktop 验收
 
 ## 需求目标
 
@@ -23,7 +23,7 @@
 | 3 | 暂停实例可从面板恢复，恢复刷新共享凭据/SDK handle | 面板详情恢复按钮、现有 Agent 恢复工具 | 调用连接恢复并复查元数据；同 endpoint/ID 的有效共享选择都切换到新 handle 和新状态 | 旧 handle 写入、切换目标/撤权后的迟到响应覆盖新状态 | Box wire/UI/runtime、双会话共享和迟到响应测试通过 | 通过 |
 | 4 | 创建时可设置到期暂停/销毁与自动恢复 | 两个服务配置 profile、设置面板、创建工具/runtime | 默认保持现有超时销毁和不自动恢复；配置按 profile 校验，暂停可配 `autoResume`，create 请求准确透传 SDK 选项 | 创建选项与设置不一致、kill 策略非法启用 autoResume、未支持情况静默成功 | Box controller/runtime 请求体与服务端错误分类测试通过。真实账号支持资格未验证 | 通过。真实账号资格未验证 |
 | 5 | Agent 与面板所有生命周期写操作共享互斥 | Agent pause/resume/destroy/renew 和 panel manage | 同一 connection+沙箱在任一生命周期写进行中时，后续写不得并发抵达服务端；锁释放后可重试 | 并发写交错或失败/取消后锁泄漏 | Box 并发双会话、Agent 与面板混合调用及异常释放测试通过 | 通过 |
-| 6 | 保留撤权、目标选择与迟到响应保护 | runtime、selection-store、panel wire/remote | 服务端写前重新验证活动凭据、选择身份、permission fence 和信号；目标切换时结果只刷新原资源，旧结果不得清除新定时器或状态。Agent 同一 session 并发 connect 时，仅最新有效请求能提交选择 | 撤权后写入、旧结果覆盖新选择、已开始的请求无视调用方取消；已被较新选择接管的 create 资源被旧请求清理删除 | Box 权限撤销、选择切换、续期到期检查、恢复/暂停竞态、connect(B/C) 迟到响应、create(A) 遇到 in-flight connect(A)、create(A) 经 connect(A) 后切至 B、未接管 create 失败清理及 session dispose 错误语义测试 | 修复后待验证 |
+| 6 | 保留撤权、目标选择与迟到响应保护 | runtime、selection-store、panel wire/remote | 服务端写前重新验证活动凭据、选择身份、permission fence 和信号；目标切换时结果只刷新原资源，旧结果不得清除新定时器或状态。Agent 同一 session 并发 connect 时，仅最新有效请求能提交选择 | 撤权后写入、旧结果覆盖新选择、已开始的请求无视调用方取消；已被较新选择接管的 create 资源被旧请求清理删除 | Box 权限撤销、选择切换、续期到期检查、恢复/暂停竞态、connect(B/C) 迟到响应、create(A) 遇到 in-flight connect(A)、create(A) 经 connect(A) 后切至 B、未接管 create 失败清理及 session dispose 错误语义测试 | Box 回归通过；Desktop 待验收 |
 | 7 | 默认、限制、网络错误和失败状态可解释 | 设置提示、面板控件反馈、工具错误 | 默认值保持兼容；设置说明服务端资格/暂停存储费用；未开通、期限限制、断网和失败可读且不泄露密钥 | 错误含凭据、失败后丢失最近确认期限或显示虚假期限 | Box 4xx、断网、取消、权限、限制响应和组件失败保留测试通过。真实服务商限制未验证 | 通过。真实服务商限制未验证 |
 | 8 | 既有到期复查 unknown、退避和计时器迟到保护保持有效 | selection-store expiry timer | 续期后旧 timer 不清除新状态；到期仍按服务端复查；请求失败仍显示 unknown 并退避，404/410/expired 仍清理 | 续期后旧 deadline 删除有效选择，或失败时错误地标记过期 | Box 到期复查、unknown/退避和续期竞态测试通过 | 通过 |
 
@@ -152,19 +152,18 @@
 
 | 层级 | 场景 | 命令或入口 | 通过标准 | 环境 |
 | --- | --- | --- | --- | --- |
-| 快速检查 | 差异格式、文件行数和 locale 键完整性；依赖现成时运行相关单测 | `git diff --check`、改动源码/测试行数及 locale 引用检查；当前工作树无 `node_modules`，相关单测交由 Box 执行 | 轻量静态检查无错误 | 本机 |
-| 专项测试 | renew HTTP payload 与权威 `endAt`、缩短确认、失败保留、到期复查 404 与续期竞态、命令/文件/上传 autoResume 后服务端状态、shared lock 跨 Agent/面板、恢复共享 handle、撤权/目标切换、同一 Agent 并发 `connect(B)`/`connect(C)`、`create(A)` 遇到 in-flight connect(A)、`create(A)` 经 connect(A) 后切至 B、未接管失败清理与 session dispose 错误语义 | `test/runtime.test.ts`、`test/panel-lifecycle.test.ts`、`test/settings-controller.test.ts`、`test/client-panel.test.ts`、`test/panel-remote.test.ts`、`test/tools.upload.test.ts` | 写请求串行；C 先提交后迟到 B 被拒绝；最新 B 失败后旧 C 被拒绝且保留 A；旧 create 不删除已接管的 A，也不与同资源连接 DELETE 竞态；未接管且 metadata 失败的 create 仍删除资源 | main2 此前 SHA 75/75 通过，6 个文件；本轮含 5 项新增回归，待复验 |
-| 全量测试 | 套件回归，包含新增 connect generation fence、create cleanup 与 session dispose 用例 | `npm ci && npm test` | 全量通过 | main2 此前 SHA 81/81 通过，8 个文件；本轮待复验 |
-| 类型/构建 | 声明及 bundle/dist 产物核对 | `npm run build`（含 typecheck） | 成功，dist 与最终 SHA 源码对应、重跑无漂移 | main2 此前 typecheck/build 通过且 dist 无差异；本轮待复验 |
+| 快速检查 | 差异格式、文件行数和 locale 键完整性；依赖现成时运行相关单测 | `git diff --check`、改动源码/测试行数及 locale 引用检查；本机 `npm ci` 与 build 用于复现并核对 Box 产物 SHA，Vitest 在 main2 执行 | 轻量静态检查无错误 | 本机与 Box |
+| 专项测试 | renew HTTP payload 与权威 `endAt`、缩短确认、失败保留、到期复查 404 与续期竞态、命令/文件/上传 autoResume 后服务端状态、shared lock 跨 Agent/面板、恢复共享 handle、撤权/目标切换、同一 Agent 并发 `connect(B)`/`connect(C)`、`create(A)` 遇到 in-flight connect(A)、`create(A)` 经 connect(A) 后切至 B、未接管失败清理与 session dispose 错误语义 | `test/runtime.test.ts`、`test/panel-lifecycle.test.ts`、`test/settings-controller.test.ts`、`test/client-panel.test.ts`、`test/panel-remote.test.ts`、`test/tools.upload.test.ts` | 写请求串行；C 先提交后迟到 B 被拒绝；最新 B 失败后旧 C 被拒绝且保留 A；旧 create 不删除已接管的 A，也不与同资源连接 DELETE 竞态；未接管且 metadata 失败的 create 仍删除资源 | main2 最终 SHA `465f80d64799a2da854ec296ff885632a10d316e` 上 80/80，6 个文件 |
+| 全量测试 | 套件回归，包含新增 connect generation fence、create cleanup 与 session dispose 用例 | `npm test` | 全量通过 | main2 最终 SHA `465f80d64799a2da854ec296ff885632a10d316e` 上 86/86，8 个文件 |
+| 类型/构建 | 声明及 bundle/dist 产物核对 | `npm run build`（含 typecheck） | 成功，dist 与最终 SHA 源码对应、重跑无漂移 | main2 最终 SHA 上 `tsc --noEmit`/tsdown 通过，`git diff --exit-code -- dist` 无差异，工作树干净 |
 | 云端能力 | 账号支持的续期、暂停、恢复、autoResume | 仅在已授权测试沙箱和可用凭据时运行对应 E2B/阿里 smoke | 记录服务端真实结果与未支持条件，不创建额外资源 | Box/服务端凭据 |
 | Desktop 验收 | 实际 Agent 消息与面板 UI | 独立本机验收会话 | 按 Issue 入口检查操作和状态 | 本轮不启动 |
 
 ## 云沙箱验证计划
 
-- 本轮申请用途为 `npm ci`、六个 lifecycle/settings/panel/upload 专项文件（含 connect(B/C) generation fence、create cleanup ownership/锁等待和 session dispose 回归）、`npm test`、`npm run build` 和 `dist/` 漂移核对，约 10 分钟。main2 分配已在 #15 回读确认，待按 start/check 流程开始。
-- 在申请前推送最终候选分支并固定完整 SHA。Box 从 GitHub fetch `codex/issue-4-fe72c6c7`，checkout 指定 SHA，按技能要求使用本任务独立目录。
-- 如果 build 更新受跟踪 `dist/`，取回 Box 生成产物，与源码及测试一起提交推送；Box 再 fetch 最终 SHA 重跑对应检查并核对产物无漂移。
-- 完成或失败后停止任务进程，取回日志/产物，按调度流程释放并回读 Box 空闲状态。
+- main2 从 GitHub 精确 checkout 最终 SHA `465f80d64799a2da854ec296ff885632a10d316e`，tree 为 `a0d34760d4416f9414251d53c0521516878703ef`，完成 `npm ci`、六文件专项、`npm test`、`npm run build` 和 `dist/` 无漂移检查。
+- 初次最终候选 `0396fb1a1344c7f0affa8d7d2868bb8bf9c4f5b5` 构建改变 `dist/index.d.ts` 与 `dist/index.js`。main2 生成 SHA-256 分别为 `80ab1990d695c34b0df9c7800b2e120f6b2a61cb5edaa64fb89922d720ea7010` 和 `20bf8940e9ef7e8c7158fad1c2330a9700878f24672e0c5dd74cccfedd08b70c`。Box CLI 只枚举 main3，无法复制 main2 文件；原 worktree 用同一 lockfile 重建得到完全相同摘要，提交产物后由 main2 在最终 SHA 上重跑全套检查。
+- main2 最终产物摘要与重建无差异，`dist/client.d.ts` 为 `4c6081e051b04813b04720564da9f5f9639e7c9b34b315673caee9b31291ee7a`，`dist/client.js` 为 `a55386ac821d58490fb5262509bf706ba1449ca3e98cf7581ee9ba72bf0ff6a2`，`dist/index.d.ts` 与 `dist/index.js` 摘要见上。验证完成后 main2 已释放并在 #15 回读为空闲。
 
 ## 风险和未验证项
 
@@ -192,13 +191,14 @@
 | 2026-12-22 | 并发选择及创建清理修复 | 为 Agent `create`/`connect` 增加 session generation fence，并补充五项回归。C 先成功后旧 B 被拒绝；最新 B 失败时旧 C 被拒绝且保留 A；旧 create 等待 in-flight connect(A) 后保留其选择；create(A) 经 connect(A) 接管后再切至 B 仍不发送 DELETE；未接管的 metadata 失败 create 仍清理资源。创建清理使用生命周期锁，并记录创建期间的资源接管以覆盖后续切换 | 第一轮已推送 `7c80d81ad0c4d5aa136667ef814537f923bf521d`；本轮补充了 create 资源接管记录与 cleanup lock 等待，并恢复 session disposed 的错误语义。测试尚未运行 | 完成本轮静态检查与提交推送，再申请 main2 运行专项、全量测试、build/typecheck 与 dist 漂移检查 |
 | 2026-12-22 | Box 分配映射受阻 | 暂停 Box 操作，等待调度核实 main2 映射或明确替代机器 | 调度只读核对显示 #15 登记 main2 空闲；Box by Simular 的实时 `box_list` 只显示 main3，main2 的 `box_status` 返回 `no box`。未改写分配，也未启动任何 Box | 映射确认前不调用 Box 工具；本地无 `node_modules`，本轮自动化测试待有归属的 Box 运行 |
 | 2026-12-22 | Box 分配重新核实 | 按调度更新恢复 main2 验证计划 | 调度回读 #15 确认 main2 已明确分配给 #4；名称 main2、apple connector 与 box_id 一致。状态 hibernated，image `sbxdesk:v45`，未升级镜像 | 按 sandbox.py start/check 后，以 apple link_id 和 main2 box_id 执行验证 |
+| 2026-12-22 | Box 最终 SHA 验证与释放 | main2 精确检出 `465f80d64799a2da854ec296ff885632a10d316e`，tree `a0d34760d4416f9414251d53c0521516878703ef`。`npm ci` 成功；专项 80/80、6 个文件通过；`npm test` 86/86、8 个文件通过；`npm run build` 含 `tsc --noEmit`/tsdown 通过；`git diff --exit-code -- dist` 无差异且工作树干净 | main2 `/tmp/issue-4-fe72c6c7-465f80d-npm-ci.log`、`/tmp/issue-4-fe72c6c7-465f80d-specialized.log`、`/tmp/issue-4-fe72c6c7-465f80d-npm-test.log`、`/tmp/issue-4-fe72c6c7-465f80d-build.log`。四个 dist 产物 SHA-256 与最终提交一致 | Box 已 release，#15 三台均回读空闲；等待调度安排后续 Desktop 验收，本轮未启动 Desktop |
 
 ## 交接结论
 
-- 最终提交 SHA  `并发选择与 create 清理修复候选待推送；以 Issue #4 新进度评论为准`
+- 最终提交 SHA  `465f80d64799a2da854ec296ff885632a10d316e`，tree `a0d34760d4416f9414251d53c0521516878703ef`
 - 远端分支  `codex/issue-4-fe72c6c7`
 - 后续 Draft PR  `PR #24 已合并。Box 与后续 Desktop 验收完成后，按调度要求从原分支创建并关联 #24/#4`
-- Box 机器和验证 SHA  `main2 已在 #15 回读分配；候选 SHA 待 Box 验证`
-- 测试和构建结果  `上一轮 75/75 专项、81/81 全量、typecheck/build 通过且 dist 无漂移；本轮待复验`
-- 需求矩阵结论  `需求 1–5、7–8 保留上一轮模拟验证结果；需求 6 的 generation fence 与 create 清理保护待本轮验证。需求 4、7 的真实服务账号资格/限制未验证`
-- 未验证项和下一步  `本轮 Box 专项、全量测试、typecheck/build 与 dist 无漂移检查待完成；真实服务商资格及独立本机 DSH Desktop 验收留给后续验收阶段`
+- Box 机器和验证 SHA  `main2，最终 SHA 与分支 tree 一致；验证结束后已释放，#15 回读空闲`
+- 测试和构建结果  `80/80 专项、86/86 全量、typecheck/build 通过；dist 重建无漂移`
+- 需求矩阵结论  `需求 1–8 的模拟回归通过。需求 4、7 的真实服务账号资格/限制未验证；新增迟到响应修复待 Desktop 真实 Agent/UI 验收`
+- 未验证项和下一步  `本轮未启动 Desktop。由调度按 FIFO 安排独立 Desktop 验收，通过后从原分支创建并关联 #24/#4 的后续 draft PR`
