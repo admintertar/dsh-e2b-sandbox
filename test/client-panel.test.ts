@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { PanelSnapshot, PanelActivity } from '../src/panel.js'
+import { CommandOutputStore } from '../src/commands/output-store.js'
 import { zh, en, type E2bSettingsKey } from '../src/client/locales.ts'
 import { panelItems, panelToolLabel, registerPanel } from '../src/client/session-panel.ts'
 import { renewalEstimate } from '../src/client/panel-projection.ts'
@@ -78,7 +79,10 @@ function renderDetails(read: () => PanelSnapshot, manage: Function, actions: Rec
       const connect = actions.connect ?? vi.fn(async () => ({ ok: true, value: {} }))
       const create = actions.create ?? vi.fn(async () => ({ ok: true, value: {} }))
       visit(createElement(SandboxDetails, {
-        panelSessionId: 's1', usePanel: read, manage, list, connect, create, t,
+        panelSessionId: 's1', usePanel: read, manage, list, connect, create,
+        commands: actions.watchCommand ?? vi.fn(async function* () {}),
+        stopCommand: actions.stopCommand ?? vi.fn(async () => ({ ok: true, value: 'ok' })),
+        taskRemote: { list: vi.fn(), manage: vi.fn(), watch: vi.fn() }, taskLocale: () => 'zh', t,
       } as never), 'root')
       frames.forEach(frame => frame.effects.forEach(effect => {
         if (!effect.run) return
@@ -108,6 +112,7 @@ function renderDetails(read: () => PanelSnapshot, manage: Function, actions: Rec
     disabled(label: string) { return elements.find(element => element.type === 'button' && text(element.props.children as ReactNode) === label)?.props.disabled === true },
     hasGroup() { return elements.some(element => element.props.role === 'group') },
     hasButton(label: string) { return elements.some(element => element.type === 'button' && text(element.props.children as ReactNode) === label) },
+    buttonCount(label: string) { return elements.filter(element => element.type === 'button' && text(element.props.children as ReactNode) === label).length },
     text() { return elements.filter(element => element.props.role === 'status').map(element => text(element.props.children as ReactNode)).join(' ') },
     content() { return elements.map(element => text(element.props.children as ReactNode)).join(' ') },
     dispose() { frames.forEach(frame => frame.effects.forEach(effect => effect.cleanup?.())) },
@@ -117,7 +122,7 @@ function renderDetails(read: () => PanelSnapshot, manage: Function, actions: Rec
 
 const t = (key: E2bSettingsKey) => zh[key]
 const snapshot: PanelSnapshot = {
-  version: 1, sessionId: 's1', activities: [],
+  version: 1, sessionId: 's1', activities: [], commands: [],
   sandbox: { sandboxId: 'sbx-A', provider: 'aliyun', state: 'running', region: 'cn-shenzhen', templateId: 'base', endAt: '2026-12-19T00:00:00Z' },
 }
 const run: PanelActivity = { id: 'cmd', tool: 'e2b_run_command', startedAt: 123, status: 'running', sandboxId: 'sbx-A' }
@@ -157,6 +162,68 @@ describe('E2B session activity', () => {
       await Promise.resolve()
       expect(create).toHaveBeenCalledWith('s1', expect.any(AbortSignal))
     } finally { view.dispose() }
+  })
+
+  it('shows foreground output controls only for a matching command, never for a background start', async () => {
+    const frame: PanelSnapshot = {
+      ...snapshot,
+      sandbox: { ...snapshot.sandbox!, selectionId: 'selection-A' },
+      activities: [
+        { ...run, id: 'foreground', commandPreview: 'npm run build' },
+        { ...run, id: 'background-start' },
+      ],
+      commands: [{ commandId: 'foreground', status: 'running', startedAt: run.startedAt, historyTruncated: false }],
+    }
+    const stopCommand = vi.fn(async () => ({ ok: true as const, value: 'ok' as const }))
+    const view = renderDetails(() => frame, vi.fn(), { stopCommand })
+    try {
+      expect(view.buttonCount(t('panel.stopCommand'))).toBe(1)
+      expect(view.buttonCount(t('panel.showOutput'))).toBe(1)
+      expect(view.content()).toContain('npm run build')
+      expect(view.hasButton(t('panel.selectSandbox'))).toBe(true)
+      view.click('更多 ⋯')
+      expect(view.hasButton('后台任务')).toBe(true)
+      view.click(t('panel.stopCommand'))
+      await Promise.resolve()
+      expect(stopCommand).toHaveBeenCalledWith('s1', 'sbx-A', 'selection-A', 'foreground', expect.any(AbortSignal))
+    } finally { view.dispose() }
+  })
+
+  it('keeps the same output detail open across exit and restores the bounded window on reopen', async () => {
+    const store = new CommandOutputStore()
+    const target = { sessionId: 's1', sandboxId: 'sbx-A', selectionId: 'choice', commandId: run.id }
+    store.begin(target)
+    store.append(target, 'stdout', 'live 中文半行')
+    let activities = [run]
+    const read = () => ({
+      ...snapshot, sandbox: { ...snapshot.sandbox!, selectionId: target.selectionId }, activities,
+      commands: store.summaries(target.sessionId, target.selectionId),
+    })
+    const watchCommand = vi.fn((sessionId, sandboxId, selectionId, commandId, signal) =>
+      store.watch({ sessionId, sandboxId, selectionId, commandId }, signal))
+    const stopCommand = vi.fn()
+    const view = renderDetails(read, vi.fn(), { watchCommand, stopCommand })
+    try {
+      view.click(t('panel.showOutput'))
+      await vi.waitFor(() => expect(view.render().content()).toContain('live 中文半行'))
+      view.click(t('panel.hideOutput'))
+      expect(watchCommand.mock.calls[0][4].aborted).toBe(true)
+      expect(stopCommand).not.toHaveBeenCalled()
+      store.append(target, 'stdout', 'x'.repeat(17_000))
+      store.append(target, 'stderr', '错误尾部')
+      view.click(t('panel.showOutput'))
+      await vi.waitFor(() => expect(view.render().content()).toContain('错误尾部'))
+      expect(view.text()).toContain(t('panel.outputMissing'))
+      store.status(target, 'failed', 7)
+      activities = []
+      expect(view.render().hasButton(t('panel.hideOutput'))).toBe(true)
+      await vi.waitFor(() => expect(view.render().content()).toContain(t('panel.exitCode') + ' 7'))
+      expect(view.hasButton(t('panel.stopCommand'))).toBe(false)
+      expect(watchCommand).toHaveBeenCalledTimes(2)
+    } finally {
+      view.dispose()
+      store.clearSession(target.sessionId)
+    }
   })
 
   it('requires confirmation when renewal shortens or the current expiry is unknown', () => {

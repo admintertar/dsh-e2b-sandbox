@@ -158,14 +158,18 @@ it.each(['AbortError', 'TimeoutError'])('propagates %s while a sandbox list requ
 it('keeps silent command failures visible in the command tool result', async () => {
   interface RegisteredTool {
     name: string
+    isConcurrencySafe(args: unknown): boolean
     execute(args: { command: string }, context: unknown): Promise<unknown>
     output: { render(args: unknown, value: unknown): { text: string }[] }
   }
   const register = vi.fn((_tool: RegisteredTool) => () => {})
-  const result = { exitCode: 1, stdout: '', stderr: '' }
+  const result = { exitCode: 1, stdout: '', stderr: '', truncated: false }
   const ctx = { tools: { register }, effect: vi.fn() }
   registerTools(ctx as never, { run: async () => result } as never)
   const [command] = register.mock.calls.find(([tool]) => tool.name === 'e2b_run_command')!
+  expect(command.isConcurrencySafe({ command: 'printf A' })).toBe(true)
+  expect(command.isConcurrencySafe({ command: 'printf B', background: false })).toBe(true)
+  expect(command.isConcurrencySafe({ command: 'make', background: true })).toBe(true)
   const output = await command.execute({ command: 'false' }, { agent: {}, signal: new AbortController().signal })
   expect(JSON.parse(command.output.render({}, output)[0].text)).toEqual({ ...result, truncated: false })
 })

@@ -4,6 +4,7 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { Button, StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
+import { hasCommandOutputGap, type CommandSnapshot, type CommandStatus } from '../commands/types.js'
 import type { TaskRemote } from '../tasks/wire.js'
 import { TaskMenu } from './task-menu.tsx'
 import type { E2bSettingsKey } from './locales.ts'
@@ -16,6 +17,8 @@ export interface PanelFace {
   keyedHooks: { panel: (id: string) => ObservableSnapshot<PanelSnapshot | undefined> | undefined }
   panelSessionId: string
   manage: PanelRemote['manage']
+  commands: PanelRemote['watchCommand']
+  stopCommand: PanelRemote['stopCommand']
   list: PanelRemote['list']
   connect: PanelRemote['connect']
   create: PanelRemote['create']
@@ -33,7 +36,9 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }: ContentProps) {
+export function SandboxDetails({
+  panelSessionId, usePanel, manage, commands, stopCommand, list, connect, create, taskRemote, taskLocale, t,
+}: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -50,7 +55,9 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
   </div>
   const now = Date.now()
   const selectionId = sandbox.selectionId
+  const commandFrames = frame.commands ?? []
   const current = frame.activities.filter(item => item.status === 'running' && item.sandboxId === sandbox.sandboxId)
+  const otherActivities = current.filter(item => !selectionId || !commandFrames.some(command => command.commandId === item.id))
   const expiry = Date.parse(sandbox.endAt)
   const rows = [
     ['ID', sandbox.sandboxId],
@@ -80,10 +87,17 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
       {sandbox.state === 'unknown' && <span>{t('panel.retrying')}</span>}
       {sandbox.state === 'paused' && <span>{t('panel.pausedStorage')}</span>}
       {sandbox.state === 'paused' && <span>{t('panel.autoResumeHint')}</span>}
-      {current.length > 0 && (
+      {(current.length > 0 || commandFrames.length > 0) && (
         <div>
           {t('panel.current')}
-          {current.map(item => (
+          {selectionId && commandFrames.map(command => {
+            const activity = current.find(item => item.id === command.commandId)
+            return <CommandDetails key={selectionId + ':' + command.commandId}
+              sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId}
+              commandId={command.commandId} command={activity?.commandPreview ?? t('panel.run')}
+              startedAt={command.startedAt} status={command.status} watch={commands} stop={stopCommand} t={t} />
+          })}
+          {otherActivities.map(item => (
             <div key={item.id}>
               {item.tool === 'e2b_run_command' && item.commandPreview
                 ? <code>$ {item.commandPreview}</code>
@@ -103,6 +117,84 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
       )}
     </div>
   )
+}
+
+function CommandDetails({ sessionId, sandboxId, selectionId, commandId, command, startedAt, status, watch, stop, t }: {
+  sessionId: string; sandboxId: string; selectionId: string; commandId: string; command: string; startedAt: number; status: CommandStatus
+  watch: PanelRemote['watchCommand']; stop: PanelRemote['stopCommand']; t: PanelTranslate
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const [frame, setFrame] = useState<CommandSnapshot>()
+  const [message, setMessage] = useState<E2bSettingsKey>()
+  const [stopping, setStopping] = useState(false)
+  const currentStatus = frame?.status ?? status
+  useEffect(() => {
+    if (!expanded) { setFrame(undefined); return }
+    setFrame(undefined)
+    setMessage(undefined)
+    const abort = new AbortController()
+    void (async () => {
+      try {
+        for await (const value of watch(sessionId, sandboxId, selectionId, commandId, abort.signal)) {
+          if (abort.signal.aborted) return
+          setFrame(value)
+        }
+        if (!abort.signal.aborted) {
+          setFrame(undefined)
+          setMessage('panel.outputDisconnected')
+        }
+      } catch {
+        if (!abort.signal.aborted) {
+          setFrame(undefined)
+          setMessage('panel.outputDisconnected')
+        }
+      }
+    })()
+    return () => abort.abort()
+  }, [expanded, sessionId, sandboxId, selectionId, commandId, watch])
+  async function stopCommand() {
+    setStopping(true)
+    setMessage(undefined)
+    try {
+      const result = await stop(sessionId, sandboxId, selectionId, commandId, AbortSignal.timeout(15_000))
+      if (!result.ok || result.value === 'failed') setMessage('panel.manageFailed')
+      else if (result.value === 'pending') setMessage('panel.stopPending')
+      else if (result.value === 'finished') setMessage('panel.commandFinished')
+      else if (result.value === 'stale') setMessage('panel.stale')
+    } catch { setMessage('panel.manageFailed') }
+    finally { setStopping(false) }
+  }
+  return <div style={{ marginLeft: 12, display: 'grid', gap: 4 }}>
+    <code>$ {command}</code>
+    <div style={{ display: 'flex', gap: 6 }}>
+      <Button variant="outline" size="sm" onClick={() => setExpanded(value => !value)}>{t(expanded ? 'panel.hideOutput' : 'panel.showOutput')}</Button>
+      {currentStatus === 'running' || currentStatus === 'stopping' ? <Button variant="outline" size="sm" disabled={stopping || currentStatus === 'stopping'} onClick={() => void stopCommand()}>{t(stopping || currentStatus === 'stopping' ? 'panel.stoppingCommand' : 'panel.stopCommand')}</Button> : null}
+    </div>
+    {expanded && <CommandOutput frame={frame} startedAt={startedAt} t={t} />}
+    {message && <div role="status">{t(message)}</div>}
+  </div>
+}
+
+export interface CommandOutputProps {
+  frame?: CommandSnapshot
+  startedAt: number
+  t: PanelTranslate
+}
+
+export function CommandOutput({ frame, startedAt, t }: CommandOutputProps) {
+  const output = frame?.chunks.map(chunk => '[' + chunk.stream + '] ' + chunk.text).join('') ?? ''
+  // Coalescing may retain the first sequence number after part of its text is evicted.
+  const hasMissingOutput = frame && (frame.historyTruncated || hasCommandOutputGap(frame))
+  return <div style={{ maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', fontFamily: 'var(--dsw-font-mono)', fontSize: 12 }}>
+    {!frame && <span>{t('panel.connectingOutput')}</span>}
+    {frame?.historyTruncated && <div role="status">{t('panel.outputTruncated')}</div>}
+    {hasMissingOutput && <div role="status">{t('panel.outputMissing')}</div>}
+    {frame && <div>{output}</div>}
+    {frame?.status === 'done' && <div>{t('panel.done')} · {t('panel.exitCode')} {frame.exitCode ?? 0}</div>}
+    {frame?.status === 'failed' && <div>{t('panel.failed')} · {t('panel.exitCode')} {frame.exitCode ?? '—'}</div>}
+    {(frame?.status === 'running' || frame?.status === 'stopping') && <div>{t(frame.status === 'stopping' ? 'panel.stoppingCommand' : 'panel.running')} · {duration(Date.now() - startedAt, t)}</div>}
+    {frame?.status === 'canceled' && <div>{t('panel.canceled')}</div>}
+  </div>
 }
 
 function Controls({ run, state, endAt, t, id }: {

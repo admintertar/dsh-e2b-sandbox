@@ -1,5 +1,6 @@
 /** Register feature-specific E2B tools and dispose their shared Host state. */
 import type { Context } from '@deepseek-ai/cordis'
+import { randomUUID } from 'node:crypto'
 import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
 import type { ToolRegistrar } from './tools/types.js'
@@ -16,7 +17,10 @@ export function registerTools(ctx: Context, runtime: SandboxRuntime): void {
   const register: ToolRegistrar = tool => {
     registrations.push(ctx.tools.register({
       ...tool,
-      execute: (args, exec) => trackTool(runtime, tool.name, args, exec, () => tool.execute(args, exec)),
+      execute: (args, exec) => {
+        const execution = { ...exec, callId: exec.callId ?? randomUUID() }
+        return trackTool(runtime, tool.name, args, execution, () => tool.execute(args, execution))
+      },
     }))
   }
   registerSandboxTools(register, runtime)

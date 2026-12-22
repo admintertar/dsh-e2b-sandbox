@@ -2,9 +2,31 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import { CommandExitError, type Sandbox } from 'e2b'
 import { expect, it, vi } from 'vitest'
 import { SandboxRuntime } from '../src/index.js'
 import { registerTools } from '../src/tools.js'
+
+interface TestCommandHandle {
+  _stdout: string
+  _stderr: string
+  kill(): Promise<boolean>
+  wait(): Promise<{ exitCode: number; stdout: string; stderr: string }>
+}
+
+function completedCommandHandle(): TestCommandHandle {
+  return {
+    _stdout: '', _stderr: '',
+    kill: async () => false,
+    wait: async () => ({ exitCode: 0, stdout: '', stderr: '' }),
+  }
+}
+
+function commandStarter(sandbox: Sandbox) {
+  return sandbox.commands as unknown as {
+    start(command: string, options: unknown): Promise<TestCommandHandle>
+  }
+}
 
 /** Exercise the real SDK and tool wrappers against two independent local sandboxes. */
 async function fixture() {
@@ -125,10 +147,10 @@ it('retains A through a failed B connection and tracks lifecycle changes in sess
     service.denyConnect = false
     await first.call('connect_sandbox', { sandbox_id: 'B' })
     const sandbox = await first.selected()
-    const run = vi.spyOn(sandbox.commands, 'run').mockResolvedValue({ exitCode: 0, stdout: '', stderr: '' })
+    const start = vi.spyOn(commandStarter(sandbox), 'start').mockResolvedValue(completedCommandHandle())
     await first.call('run_command', { command: 'echo test' })
     expect(sandbox.sandboxId).toBe('B')
-    expect(run).toHaveBeenCalledOnce()
+    expect(start).toHaveBeenCalledOnce()
     service.denyPause = true
     await expect(first.call('pause_sandbox')).rejects.toThrow(/rejected/)
     expect(first.snapshot()).toMatchObject({ sandbox: { sandboxId: 'B', state: 'running' }, activities: [{ status: 'failed' }] })
@@ -213,10 +235,20 @@ it('rechecks paused and unknown paused commands while preserving their output wh
     await first.call('pause_sandbox')
     const sandbox = await first.selected()
     let commandResult = { exitCode: 7, stdout: 'woke output', stderr: 'command warning' }
-    const run = vi.spyOn(sandbox.commands, 'run').mockImplementation(async () => {
+    const start = vi.spyOn(commandStarter(sandbox), 'start').mockImplementation(async (_command, options) => {
       states.set('A', 'running')
       service.endAt = new Date(Date.now() + 600_000).toISOString()
-      return commandResult
+      const callbacks = options as { onStdout(text: string): void; onStderr(text: string): void }
+      callbacks.onStdout(commandResult.stdout)
+      callbacks.onStderr(commandResult.stderr)
+      return {
+        _stdout: commandResult.stdout, _stderr: commandResult.stderr,
+        kill: async () => false,
+        wait: async () => {
+          if (commandResult.exitCode !== 0) throw new CommandExitError(commandResult)
+          return commandResult
+        },
+      }
     })
 
     expect(await first.call('run_command', { command: 'wake' })).toMatchObject(commandResult)
@@ -236,7 +268,7 @@ it('rechecks paused and unknown paused commands while preserving their output wh
     commandResult = { exitCode: 3, stdout: 'still returned', stderr: 'wake check failed' }
     expect(await first.call('run_command', { command: 'wake with offline service' })).toMatchObject(commandResult)
     expect(first.snapshot().sandbox).toMatchObject({ state: 'unknown', lastState: 'paused' })
-    expect(run).toHaveBeenCalledTimes(3)
+    expect(start).toHaveBeenCalledTimes(3)
   } finally { dispose() }
 })
 
@@ -403,7 +435,7 @@ it('omits a missing start time and publishes previews only for safe commands whi
     await first.call('create_sandbox')
     expect(first.snapshot().sandbox?.startedAt).toBeFalsy()
     const sandbox = await first.selected()
-    vi.spyOn(sandbox.commands, 'run').mockResolvedValue({ exitCode: 0, stdout: '', stderr: '' })
+    vi.spyOn(commandStarter(sandbox), 'start').mockResolvedValue(completedCommandHandle())
     for (const command of ['npm run build', 'npm run build --token=secret', 'cat /private/file', 'ls\necho secret']) {
       const pending = first.call('run_command', { command })
       const [activity] = first.snapshot().activities
@@ -463,10 +495,14 @@ it.each([404, 410])('removes the expired selection and pending activity on HTTP 
   try {
     await first.call('create_sandbox')
     const finish = runtime.panel.start('first', { id: 'in-flight', sandboxId: 'A', tool: 'e2b_run_command' })
+    const target = { sessionId: 'first', sandboxId: 'A', selectionId: first.snapshot().sandbox!.selectionId!, commandId: 'in-flight' }
+    runtime.commandOutput.begin(target)
+    runtime.commandOutput.append(target, 'stdout', 'in progress')
     service.infoFailure = status
     await advance(5000, 1)
     finish('failed')
-    expect(first.snapshot()).toMatchObject({ sandbox: null, activities: [] })
+    expect(first.snapshot()).toMatchObject({ sandbox: null, activities: [], commands: [] })
+    expect(runtime.commandOutput.snapshot(target)).toBeUndefined()
     await advance(60_000, 1)
   } finally { dispose() }
 })

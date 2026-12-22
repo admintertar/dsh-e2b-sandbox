@@ -47,6 +47,349 @@ var __copyProps$1 = (to, from, except, desc) => {
 };
 var __toCommonJS = (mod) => __hasOwnProp$1.call(mod, "module.exports") ? mod["module.exports"] : __copyProps$1(__defProp$1({}, "__esModule", { value: true }), mod);
 var __require = /* #__PURE__ */ (() => createRequire(import.meta.url))();
+// src/panel.ts
+var PanelState = class {
+	sessions = /* @__PURE__ */ new Map();
+	revision = 0;
+	commandSnapshots = () => [];
+	setCommandSnapshotProvider(provider) {
+		this.commandSnapshots = provider;
+	}
+	snapshot(sessionId) {
+		const state = this.sessions.get(sessionId);
+		return {
+			sessionId,
+			version: state?.version ?? 0,
+			sandbox: state?.sandbox ? { ...state.sandbox } : null,
+			activities: state ? Array.from(state.activities, (item) => ({ ...item })) : [],
+			commands: this.commandSnapshots(sessionId, state?.sandbox?.selectionId)
+		};
+	}
+	subscribe(id, listener) {
+		const state = this.session(id);
+		state.listeners.add(listener);
+		return () => {
+			state.listeners.delete(listener);
+			this.release(id, state);
+		};
+	}
+	select(id, sandbox) {
+		const state = this.session(id);
+		const old = state.sandbox;
+		if (old?.selectionId && sandbox?.selectionId && old.selectionId !== sandbox.selectionId) {
+			this.clearResult(state);
+			for (const item of state.activities) if (item.sandboxId === old.sandboxId) state.activities.delete(item);
+		}
+		state.sandbox = sandbox;
+		this.changed(id, state);
+	}
+	start(id, call) {
+		const state = this.session(id);
+		const item = {
+			...call,
+			startedAt: Date.now(),
+			status: "running"
+		};
+		this.clearResult(state);
+		state.activities.add(item);
+		this.changed(id, state);
+		return (status, outcome) => {
+			if (!state.activities.delete(item)) return;
+			this.clearResult(state);
+			const { commandPreview, ...operation } = item;
+			const result = {
+				...operation,
+				status,
+				endedAt: Date.now(),
+				...outcome ? { outcome } : {}
+			};
+			state.activities.add(result);
+			state.timer = setTimeout(() => {
+				if (state.activities.delete(result)) this.changed(id, state);
+			}, 4e3).unref();
+			this.changed(id, state);
+		};
+	}
+	clear(id) {
+		const state = this.sessions.get(id);
+		if (!state) return;
+		clearTimeout(state.timer);
+		state.activities.clear();
+		this.select(id, null);
+	}
+	refresh(id) {
+		const state = this.session(id);
+		this.changed(id, state);
+	}
+	dispose() {
+		for (const id of this.sessions.keys()) this.clear(id);
+		this.sessions.clear();
+	}
+	clearResult(state) {
+		clearTimeout(state.timer);
+		for (const item of state.activities) if (item.status !== "running") state.activities.delete(item);
+	}
+	session(id) {
+		let state = this.sessions.get(id);
+		if (!state) {
+			state = {
+				version: 0,
+				sandbox: null,
+				listeners: /* @__PURE__ */ new Set(),
+				activities: /* @__PURE__ */ new Set()
+			};
+			this.sessions.set(id, state);
+		}
+		return state;
+	}
+	changed(id, state) {
+		state.version = ++this.revision;
+		for (const listener of [...state.listeners]) try {
+			listener();
+		} catch {}
+		this.release(id, state);
+	}
+	release(id, state) {
+		if (!state.sandbox && !state.activities.size && !state.listeners.size && this.sessions.get(id) === state) this.sessions.delete(id);
+	}
+};
+// src/plugin-id.ts
+const PLUGIN_ID = "dsh-e2b-sandbox";
+// src/commands/output-store.ts
+const MAX_COMMAND_STDOUT_CHARS = 16e3;
+const MAX_COMMAND_STDERR_CHARS = 8e3;
+const COMPLETED_TTL_MS = 24e4;
+var CommandOutputStore = class {
+	entries = /* @__PURE__ */ new Map();
+	changeListener = () => {};
+	onChange(listener) {
+		this.changeListener = listener;
+	}
+	begin(target) {
+		while ((this.count(target.sessionId) >= 16 || this.entries.size >= 128) && this.removeOldestCompleted(this.count(target.sessionId) >= 16 ? target.sessionId : void 0));
+		if (this.count(target.sessionId) >= 16 || this.entries.size >= 128) throw new Error("Too many commands are still running in this session");
+		const entry = {
+			...target,
+			status: "running",
+			startedAt: Date.now(),
+			firstSequence: 0,
+			nextSequence: 0,
+			chunks: [],
+			listeners: /* @__PURE__ */ new Set(),
+			retainedStdoutChars: 0,
+			retainedStderrChars: 0,
+			historyTruncated: false
+		};
+		this.entries.set(this.key(target), entry);
+		this.notify(target.sessionId);
+		return this.snapshotEntry(entry);
+	}
+	append(target, stream, text) {
+		const entry = this.entries.get(this.key(target));
+		if (!entry || entry.status !== "running" && entry.status !== "stopping") return;
+		const value = stream === "stdout" ? text.slice(-16e3) : text.slice(-8e3);
+		if (value.length < text.length) entry.historyTruncated = true;
+		const sequence = entry.nextSequence++;
+		const last = entry.chunks.at(-1);
+		if (last?.stream === stream && last.text.length < 4096 && entry.lastOutputSequence === sequence - 1) {
+			const available = 4096 - last.text.length;
+			const appended = value.slice(0, available);
+			last.text += appended;
+			last.lastSequence = sequence;
+			this.addChars(entry, stream, appended.length);
+			if (appended.length < value.length) {
+				entry.chunks.push({
+					sequence,
+					lastSequence: sequence,
+					stream,
+					text: value.slice(appended.length)
+				});
+				this.addChars(entry, stream, value.length - appended.length);
+			}
+		} else {
+			entry.chunks.push({
+				sequence,
+				lastSequence: sequence,
+				stream,
+				text: value
+			});
+			this.addChars(entry, stream, value.length);
+		}
+		entry.lastOutputSequence = sequence;
+		this.trimStream(entry, stream);
+		while (entry.chunks.length > 256) {
+			const stdoutIndex = entry.chunks.findIndex((chunk) => chunk.stream === "stdout");
+			this.dropChunk(entry, stdoutIndex < 0 ? 0 : stdoutIndex);
+		}
+		entry.firstSequence = entry.chunks[0]?.sequence ?? entry.nextSequence;
+		this.changed(entry);
+	}
+	status(target, status, exitCode) {
+		const entry = this.entries.get(this.key(target));
+		if (!entry) return;
+		entry.status = status;
+		if (exitCode !== void 0) entry.exitCode = exitCode;
+		if (status === "done" || status === "failed" || status === "canceled") {
+			entry.endedAt = Date.now();
+			clearTimeout(entry.cleanup);
+			entry.cleanup = setTimeout(() => this.delete(target), COMPLETED_TTL_MS).unref();
+		}
+		this.changed(entry);
+	}
+	snapshot(target) {
+		const entry = this.entries.get(this.key(target));
+		return entry && this.snapshotEntry(entry);
+	}
+	list(sessionId, selectionId) {
+		return [...this.entries.values()].filter((entry) => entry.sessionId === sessionId && (!selectionId || entry.selectionId === selectionId)).sort((left, right) => right.startedAt - left.startedAt).map((entry) => this.snapshotEntry(entry));
+	}
+	summaries(sessionId, selectionId) {
+		return [...this.entries.values()].filter((entry) => entry.sessionId === sessionId && (!selectionId || entry.selectionId === selectionId)).sort((left, right) => right.startedAt - left.startedAt).map(({ commandId, status, startedAt, endedAt, exitCode, historyTruncated }) => ({
+			commandId,
+			status,
+			startedAt,
+			endedAt,
+			exitCode,
+			historyTruncated
+		}));
+	}
+	summary(sessionId, selectionId, commandId) {
+		const entry = this.entries.get(this.key({
+			sessionId,
+			selectionId,
+			commandId,
+			sandboxId: ""
+		}));
+		if (!entry) return void 0;
+		const { status, historyTruncated } = entry;
+		return {
+			status,
+			historyTruncated
+		};
+	}
+	async *watch(target, signal) {
+		if (signal.aborted) return;
+		const entry = this.entries.get(this.key(target));
+		if (!entry) return;
+		if (entry.listeners.size >= 4) throw new Error("Too many command output subscribers");
+		let dirty = true;
+		let wake;
+		let pending;
+		const notify = () => {
+			dirty = true;
+			if (!pending) pending = setTimeout(() => {
+				pending = void 0;
+				wake?.();
+			}, 40);
+		};
+		const abort = () => {
+			clearTimeout(pending);
+			pending = void 0;
+			wake?.();
+		};
+		entry.listeners.add(notify);
+		signal.addEventListener("abort", abort, { once: true });
+		try {
+			while (!signal.aborted && this.entries.get(this.key(target)) === entry) {
+				if (!dirty) await new Promise((resolve) => {
+					wake = resolve;
+				});
+				wake = void 0;
+				if (signal.aborted) return;
+				dirty = false;
+				yield this.snapshotEntry(entry);
+			}
+		} finally {
+			clearTimeout(pending);
+			signal.removeEventListener("abort", abort);
+			entry.listeners.delete(notify);
+		}
+	}
+	clearSession(sessionId) {
+		for (const entry of this.entries.values()) if (entry.sessionId === sessionId) this.remove(entry);
+	}
+	clearOtherSelections(sessionId, selectionId) {
+		for (const entry of this.entries.values()) if (entry.sessionId === sessionId && entry.selectionId !== selectionId) this.remove(entry);
+	}
+	removeCompleted(sessionId) {
+		const completed = [...this.entries.values()].filter((entry) => entry.sessionId === sessionId && entry.status !== "running" && entry.status !== "stopping").sort((left, right) => (left.endedAt ?? 0) - (right.endedAt ?? 0));
+		while (this.count(sessionId) >= 16 && completed.length) this.remove(completed.shift());
+	}
+	removeOldestCompleted(sessionId) {
+		const oldest = [...this.entries.values()].filter((entry) => (!sessionId || entry.sessionId === sessionId) && entry.status !== "running" && entry.status !== "stopping").sort((left, right) => (left.endedAt ?? 0) - (right.endedAt ?? 0))[0];
+		if (!oldest) return false;
+		this.remove(oldest);
+		return true;
+	}
+	count(sessionId) {
+		let count = 0;
+		for (const entry of this.entries.values()) if (entry.sessionId === sessionId) count++;
+		return count;
+	}
+	addChars(entry, stream, count) {
+		if (stream === "stdout") entry.retainedStdoutChars += count;
+		else entry.retainedStderrChars += count;
+	}
+	trimStream(entry, stream) {
+		const limit = stream === "stdout" ? MAX_COMMAND_STDOUT_CHARS : MAX_COMMAND_STDERR_CHARS;
+		const retained = () => stream === "stdout" ? entry.retainedStdoutChars : entry.retainedStderrChars;
+		while (retained() > limit) {
+			const index = entry.chunks.findIndex((chunk) => chunk.stream === stream);
+			const chunk = entry.chunks[index];
+			if (!chunk) return;
+			const excess = retained() - limit;
+			if (chunk.text.length <= excess) this.dropChunk(entry, index);
+			else {
+				chunk.text = chunk.text.slice(excess);
+				this.addChars(entry, stream, -excess);
+				entry.historyTruncated = true;
+			}
+		}
+	}
+	dropChunk(entry, index) {
+		const removed = entry.chunks.splice(index, 1)[0];
+		if (!removed) return;
+		this.addChars(entry, removed.stream, -removed.text.length);
+		entry.historyTruncated = true;
+	}
+	delete(target) {
+		const entry = this.entries.get(this.key(target));
+		if (entry) this.remove(entry);
+	}
+	remove(entry) {
+		clearTimeout(entry.cleanup);
+		this.entries.delete(this.key(entry));
+		for (const listener of [...entry.listeners]) listener();
+		entry.listeners.clear();
+		this.notify(entry.sessionId);
+	}
+	changed(entry) {
+		for (const listener of [...entry.listeners]) listener();
+		this.notify(entry.sessionId);
+	}
+	notify(sessionId) {
+		this.changeListener(sessionId);
+	}
+	snapshotEntry(entry) {
+		return {
+			sessionId: entry.sessionId,
+			sandboxId: entry.sandboxId,
+			selectionId: entry.selectionId,
+			commandId: entry.commandId,
+			status: entry.status,
+			startedAt: entry.startedAt,
+			...entry.endedAt !== void 0 ? { endedAt: entry.endedAt } : {},
+			...entry.exitCode !== void 0 ? { exitCode: entry.exitCode } : {},
+			firstSequence: entry.firstSequence,
+			nextSequence: entry.nextSequence,
+			chunks: entry.chunks.map((chunk) => ({ ...chunk })),
+			historyTruncated: entry.historyTruncated
+		};
+	}
+	key(target) {
+		return `${target.sessionId}\0${target.selectionId}\0${target.commandId}`;
+	}
+};
 // node_modules/openapi-fetch/dist/index.cjs
 var require_dist$1 = /* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperty(exports, "__esModule", { value: true });
@@ -21149,7 +21492,7 @@ var require_main = /* @__PURE__ */ __commonJSMin(((exports) => {
 		DockerfileParser.parse = parse;
 	})(DockerfileParser || (exports.DockerfileParser = DockerfileParser = {}));
 }));
-// src/panel.ts
+// src/commands/result-buffer.ts
 var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
 	Object.defineProperties(exports, {
 		__esModule: { value: true },
@@ -26543,104 +26886,323 @@ var import_dist = (/* @__PURE__ */ __commonJSMin(((exports) => {
 	exports.waitForTimeout = waitForTimeout;
 	exports.waitForURL = waitForURL;
 })))();
-var PanelState = class {
-	sessions = /* @__PURE__ */ new Map();
-	revision = 0;
-	snapshot(sessionId) {
-		const state = this.sessions.get(sessionId);
+const MAX_COMMAND_RESULT_CHARS = 1e5;
+const MIXED_COMMAND_STDERR_CHARS = 25e3;
+var CommandResultBuffer = class {
+	stdoutText = "";
+	stderrText = "";
+	wasTruncated = false;
+	appendStdout(text) {
+		if (this.stderrText.length > MIXED_COMMAND_STDERR_CHARS) {
+			this.stderrText = this.stderrText.slice(-25e3);
+			this.wasTruncated = true;
+		}
+		const remaining = MAX_COMMAND_RESULT_CHARS - this.stderrText.length - this.stdoutText.length;
+		if (remaining <= 0) {
+			if (text) this.wasTruncated = true;
+			return;
+		}
+		this.stdoutText += text.slice(0, remaining);
+		if (text.length > remaining) this.wasTruncated = true;
+	}
+	appendStderr(text) {
+		const stderrLimit = this.stdoutText ? MIXED_COMMAND_STDERR_CHARS : MAX_COMMAND_RESULT_CHARS;
+		const suffix = text.slice(-stderrLimit);
+		const combined = (this.stderrText + suffix).slice(-stderrLimit);
+		if (text.length > stderrLimit || combined.length < this.stderrText.length + text.length) this.wasTruncated = true;
+		this.stderrText = combined;
+		const stdoutLimit = MAX_COMMAND_RESULT_CHARS - this.stderrText.length;
+		if (this.stdoutText.length > stdoutLimit) {
+			this.stdoutText = this.stdoutText.slice(0, stdoutLimit);
+			this.wasTruncated = true;
+		}
+	}
+	truncateSdkOutput(handle) {
+		if (typeof handle._stdout !== "string" || typeof handle._stderr !== "string") throw new Error("Unsupported E2B 2.51 command output handle");
+		const stderrLimit = handle._stdout ? MIXED_COMMAND_STDERR_CHARS : MAX_COMMAND_RESULT_CHARS;
+		const stderr = handle._stderr.slice(-stderrLimit);
+		const stdoutLimit = MAX_COMMAND_RESULT_CHARS - stderr.length;
+		if (handle._stdout.length > stdoutLimit) {
+			handle._stdout = handle._stdout.slice(0, stdoutLimit);
+			this.wasTruncated = true;
+		}
+		if (handle._stderr.length > stderrLimit) {
+			handle._stderr = stderr;
+			this.wasTruncated = true;
+		}
+		if (handle.result) {
+			const resultStderr = handle.result.stderr.slice(-stderrLimit);
+			const resultStdoutLimit = MAX_COMMAND_RESULT_CHARS - resultStderr.length;
+			if (handle.result.stdout.length > resultStdoutLimit) {
+				handle.result.stdout = handle.result.stdout.slice(0, resultStdoutLimit);
+				this.wasTruncated = true;
+			}
+			if (handle.result.stderr.length > stderrLimit) {
+				handle.result.stderr = resultStderr;
+				this.wasTruncated = true;
+			}
+		}
+	}
+	result(exitCode) {
 		return {
-			sessionId,
-			version: state?.version ?? 0,
-			sandbox: state?.sandbox ? { ...state.sandbox } : null,
-			activities: state ? Array.from(state.activities, (item) => ({ ...item })) : []
+			exitCode,
+			stdout: this.stdoutText,
+			stderr: this.stderrText,
+			truncated: this.wasTruncated
 		};
-	}
-	subscribe(id, listener) {
-		const state = this.session(id);
-		state.listeners.add(listener);
-		return () => {
-			state.listeners.delete(listener);
-			this.release(id, state);
-		};
-	}
-	select(id, sandbox) {
-		const state = this.session(id);
-		const old = state.sandbox;
-		if (old?.selectionId && sandbox?.selectionId && old.selectionId !== sandbox.selectionId) {
-			this.clearResult(state);
-			for (const item of state.activities) if (item.sandboxId === old.sandboxId) state.activities.delete(item);
-		}
-		state.sandbox = sandbox;
-		this.changed(id, state);
-	}
-	start(id, call) {
-		const state = this.session(id);
-		const item = {
-			...call,
-			startedAt: Date.now(),
-			status: "running"
-		};
-		this.clearResult(state);
-		state.activities.add(item);
-		this.changed(id, state);
-		return (status, outcome) => {
-			if (!state.activities.delete(item)) return;
-			this.clearResult(state);
-			const { commandPreview, ...operation } = item;
-			const result = {
-				...operation,
-				status,
-				endedAt: Date.now(),
-				...outcome ? { outcome } : {}
-			};
-			state.activities.add(result);
-			state.timer = setTimeout(() => {
-				if (state.activities.delete(result)) this.changed(id, state);
-			}, 4e3).unref();
-			this.changed(id, state);
-		};
-	}
-	clear(id) {
-		const state = this.sessions.get(id);
-		if (!state) return;
-		clearTimeout(state.timer);
-		state.activities.clear();
-		this.select(id, null);
-	}
-	dispose() {
-		for (const id of this.sessions.keys()) this.clear(id);
-		this.sessions.clear();
-	}
-	clearResult(state) {
-		clearTimeout(state.timer);
-		for (const item of state.activities) if (item.status !== "running") state.activities.delete(item);
-	}
-	session(id) {
-		let state = this.sessions.get(id);
-		if (!state) {
-			state = {
-				version: 0,
-				sandbox: null,
-				listeners: /* @__PURE__ */ new Set(),
-				activities: /* @__PURE__ */ new Set()
-			};
-			this.sessions.set(id, state);
-		}
-		return state;
-	}
-	changed(id, state) {
-		state.version = ++this.revision;
-		for (const listener of [...state.listeners]) try {
-			listener();
-		} catch {}
-		this.release(id, state);
-	}
-	release(id, state) {
-		if (!state.sandbox && !state.activities.size && !state.listeners.size && this.sessions.get(id) === state) this.sessions.delete(id);
 	}
 };
-// src/plugin-id.ts
-const PLUGIN_ID = "dsh-e2b-sandbox";
+// src/runtime/commands.ts
+var CommandManager = class {
+	output;
+	commands = /* @__PURE__ */ new Set();
+	constructor(output) {
+		this.output = output;
+	}
+	async run(sandbox, target, command, cwd, signal, isSelected, redact) {
+		signal.throwIfAborted();
+		if ([...this.commands].filter((entry) => entry.target.sessionId === target.sessionId).length >= 16 || this.commands.size >= 128) throw new Error("Too many commands are already running");
+		const result = new CommandResultBuffer();
+		this.output.begin(target);
+		const entry = {
+			target,
+			stopping: false
+		};
+		this.commands.add(entry);
+		const abort = () => {
+			if (entry.stopReason === "selection" || entry.stopReason === "dispose") return;
+			entry.stopping = true;
+			entry.stopReason = "agent";
+			entry.stopAllowed = void 0;
+			entry.stopSelectionValid = void 0;
+			this.output.status(target, "stopping");
+			if (entry.handle) this.kill(entry).catch(() => this.resetFailedStop(entry));
+		};
+		signal.addEventListener("abort", abort, { once: true });
+		if (signal.aborted) abort();
+		let handle;
+		try {
+			const selectedSandbox = await sandbox;
+			if (signal.aborted) throw signal.reason ?? /* @__PURE__ */ new Error("Command canceled before start");
+			if (entry.stopping) {
+				this.output.status(target, "canceled", 130);
+				return result.result(130);
+			}
+			if (!isSelected()) throw new Error(PLUGIN_ID + ": command selection changed");
+			entry.startPromise = selectedSandbox.commands.start(command, {
+				cwd,
+				timeoutMs: 115e3,
+				onStdout: (text) => {
+					if (handle) result.truncateSdkOutput(handle);
+					if (!isSelected()) return;
+					if (!entry.stopping && this.output.snapshot(target)?.status === "stopping") this.output.status(target, "running");
+					result.appendStdout(text);
+					this.output.append(target, "stdout", text);
+				},
+				onStderr: (text) => {
+					if (handle) result.truncateSdkOutput(handle);
+					if (!isSelected()) return;
+					if (!entry.stopping && this.output.snapshot(target)?.status === "stopping") this.output.status(target, "running");
+					result.appendStderr(text);
+					this.output.append(target, "stderr", text);
+				}
+			});
+			handle = await entry.startPromise;
+			entry.handle = handle;
+			result.truncateSdkOutput(handle);
+			if (entry.stopping && entry.stopReason !== "user") await this.kill(entry);
+			if (entry.stopping && entry.stopReason === "user" && !entry.killPromise) {
+				if (entry.stopAllowed?.() && entry.stopSelectionValid?.()) await this.kill(entry);
+				else this.clearUserStop(entry, false);
+			}
+			if (!isSelected() || signal.aborted) {
+				if (!entry.killPromise) await this.kill(entry);
+				throw new Error("Command selection changed before the process was ready");
+			}
+			const completed = await handle.wait();
+			if (entry.stopAttempt) await entry.stopAttempt;
+			if (!isSelected() || signal.aborted && !entry.stopping) throw new Error(PLUGIN_ID + ": command selection changed");
+			if (entry.stopping) {
+				this.output.status(target, "canceled", completed.exitCode);
+				return result.result(completed.exitCode);
+			}
+			this.output.status(target, "done", completed.exitCode);
+			return result.result(completed.exitCode);
+		} catch (error) {
+			if (entry.stopAttempt) await entry.stopAttempt;
+			if (signal.aborted) {
+				this.output.status(target, "canceled", error instanceof import_dist.CommandExitError ? error.exitCode : void 0);
+				throw error;
+			}
+			if (entry.stopping && entry.stopReason !== "user") {
+				const code = error instanceof import_dist.CommandExitError ? error.exitCode : 130;
+				this.output.status(target, "canceled", code);
+				return result.result(code);
+			}
+			if (entry.stopping && error instanceof import_dist.CommandExitError) {
+				this.output.status(target, "canceled", error.exitCode);
+				return result.result(error.exitCode);
+			}
+			if (entry.stopping) {
+				this.resetFailedStop(entry);
+				throw redact(error);
+			}
+			if (error instanceof import_dist.CommandExitError) {
+				if (!isSelected()) throw error;
+				this.output.status(target, "failed", error.exitCode);
+				return result.result(error.exitCode);
+			}
+			if (isSelected()) this.output.status(target, "failed");
+			throw redact(error);
+		} finally {
+			signal.removeEventListener("abort", abort);
+			this.commands.delete(entry);
+			const snapshot = this.output.snapshot(target);
+			if (snapshot?.status === "running" || snapshot?.status === "stopping") this.output.status(target, entry.stopping || signal.aborted ? "canceled" : "failed");
+		}
+	}
+	async stop(target, signal, allowed, isSelected) {
+		if (signal.aborted || !allowed()) return "stale";
+		const entry = [...this.commands].find((command) => this.same(command.target, target));
+		if (!entry || !isSelected() || !allowed()) return "stale";
+		if (entry.stopAttempt) {
+			const result = await entry.stopAttempt;
+			return signal.aborted || !allowed() || !isSelected() ? "stale" : result;
+		}
+		if (entry.stopping) return entry.stopReason === "user" && !entry.handle && entry.startPromise ? "pending" : "ok";
+		entry.stopping = true;
+		entry.stopReason = "user";
+		entry.stopAllowed = allowed;
+		entry.stopSelectionValid = isSelected;
+		this.output.status(target, "stopping");
+		const attempt = this.stopEntry(entry, signal, allowed, isSelected);
+		entry.stopAttempt = attempt;
+		try {
+			return await attempt;
+		} finally {
+			if (entry.stopAttempt === attempt) entry.stopAttempt = void 0;
+		}
+	}
+	async stopEntry(entry, signal, allowed, isSelected) {
+		if (!entry.handle && !entry.startPromise) {
+			this.output.status(entry.target, "canceled", 130);
+			return "ok";
+		}
+		try {
+			const handle = entry.handle ?? await this.waitForHandle(entry, signal);
+			if (!handle) {
+				if (!allowed() || !isSelected()) {
+					this.clearUserStop(entry, false);
+					return "stale";
+				}
+				return "pending";
+			}
+			if (!allowed() || !isSelected()) {
+				this.clearUserStop(entry, false);
+				return "stale";
+			}
+			entry.handle = handle;
+			const killed = await this.kill(entry);
+			if (!allowed() || !isSelected()) {
+				if (!killed) this.clearUserStop(entry, false);
+				return "stale";
+			}
+			if (!killed) this.clearUserStop(entry);
+			if (signal.aborted) return "stale";
+			return killed ? "ok" : "finished";
+		} catch {
+			if (entry.stopReason === "user") {
+				if (!allowed() || !isSelected()) {
+					this.clearUserStop(entry, false);
+					return "stale";
+				}
+				if (!entry.handle) {
+					entry.killPromise = void 0;
+					entry.stopping = false;
+					entry.stopReason = void 0;
+					entry.stopAllowed = void 0;
+					entry.stopSelectionValid = void 0;
+					return "failed";
+				}
+				this.resetFailedStop(entry);
+				return "failed";
+			}
+			return "stale";
+		}
+	}
+	async *watch(target, signal, allowed, isSelected) {
+		if (signal.aborted || !isSelected() || !allowed()) return;
+		const entry = [...this.commands].find((command) => this.same(command.target, target));
+		if (entry && !entry.stopping && this.output.snapshot(target)?.status === "stopping") this.output.status(target, "running");
+		for await (const snapshot of this.output.watch(target, signal)) {
+			if (!allowed() || !isSelected()) return;
+			yield snapshot;
+		}
+	}
+	stopSession(sessionId) {
+		for (const entry of this.commands) {
+			if (entry.target.sessionId !== sessionId) continue;
+			entry.stopping = true;
+			entry.stopReason = "selection";
+			entry.stopAllowed = void 0;
+			entry.stopSelectionValid = void 0;
+			this.output.status(entry.target, "stopping");
+			if (entry.handle) this.kill(entry).catch(() => this.resetFailedStop(entry));
+		}
+	}
+	dispose() {
+		for (const entry of this.commands) {
+			entry.stopping = true;
+			entry.stopReason = "dispose";
+			entry.stopAllowed = void 0;
+			entry.stopSelectionValid = void 0;
+			this.output.status(entry.target, "stopping");
+			if (entry.handle) this.kill(entry).catch(() => this.resetFailedStop(entry));
+		}
+		this.commands.clear();
+	}
+	async waitForHandle(entry, signal) {
+		if (signal.aborted) return void 0;
+		const pending = entry.startPromise;
+		if (!pending) return void 0;
+		let onAbort;
+		const aborted = new Promise((resolve) => {
+			onAbort = () => resolve(void 0);
+			signal.addEventListener("abort", onAbort, { once: true });
+		});
+		try {
+			return await Promise.race([pending, aborted]);
+		} finally {
+			if (onAbort) signal.removeEventListener("abort", onAbort);
+		}
+	}
+	kill(entry) {
+		if (!entry.handle) return Promise.reject(/* @__PURE__ */ new Error("Command handle is not ready"));
+		const pending = entry.killPromise ?? entry.handle.kill();
+		entry.killPromise = pending;
+		return pending;
+	}
+	resetFailedStop(entry) {
+		entry.killPromise = void 0;
+		entry.stopping = false;
+		entry.stopReason = void 0;
+		entry.stopAllowed = void 0;
+		entry.stopSelectionValid = void 0;
+		this.output.status(entry.target, "running");
+	}
+	clearUserStop(entry, updateOutput = true) {
+		if (entry.stopReason !== "user") return;
+		entry.killPromise = void 0;
+		entry.stopping = false;
+		entry.stopReason = void 0;
+		entry.stopAllowed = void 0;
+		entry.stopSelectionValid = void 0;
+		if (updateOutput) this.output.status(entry.target, "running");
+	}
+	same(left, right) {
+		return left.sessionId === right.sessionId && left.sandboxId === right.sandboxId && left.selectionId === right.selectionId && left.commandId === right.commandId;
+	}
+};
 // node_modules/@deepseek-ai/cosmokit/lib/index.js
 function isNullable(value) {
 	return value === null || value === void 0;
@@ -29534,241 +30096,6 @@ var TaskProcess = class {
 function createProcess(sandbox) {
 	return new TaskProcess(sandbox);
 }
-// src/commands/output-store.ts
-const MAX_COMMAND_STDOUT_CHARS = 16e3;
-const MAX_COMMAND_STDERR_CHARS = 8e3;
-const COMPLETED_TTL_MS = 24e4;
-var CommandOutputStore = class {
-	entries = /* @__PURE__ */ new Map();
-	changeListener = () => {};
-	onChange(listener) {
-		this.changeListener = listener;
-	}
-	begin(target) {
-		while ((this.count(target.sessionId) >= 16 || this.entries.size >= 128) && this.removeOldestCompleted(this.count(target.sessionId) >= 16 ? target.sessionId : void 0));
-		if (this.count(target.sessionId) >= 16 || this.entries.size >= 128) throw new Error("Too many commands are still running in this session");
-		const entry = {
-			...target,
-			status: "running",
-			startedAt: Date.now(),
-			firstSequence: 0,
-			nextSequence: 0,
-			chunks: [],
-			listeners: /* @__PURE__ */ new Set(),
-			retainedStdoutChars: 0,
-			retainedStderrChars: 0,
-			historyTruncated: false
-		};
-		this.entries.set(this.key(target), entry);
-		this.notify(target.sessionId);
-		return this.snapshotEntry(entry);
-	}
-	append(target, stream, text) {
-		const entry = this.entries.get(this.key(target));
-		if (!entry || entry.status !== "running" && entry.status !== "stopping") return;
-		const value = stream === "stdout" ? text.slice(-16e3) : text.slice(-8e3);
-		if (value.length < text.length) entry.historyTruncated = true;
-		const sequence = entry.nextSequence++;
-		const last = entry.chunks.at(-1);
-		if (last?.stream === stream && last.text.length < 4096 && entry.lastOutputSequence === sequence - 1) {
-			const available = 4096 - last.text.length;
-			const appended = value.slice(0, available);
-			last.text += appended;
-			last.lastSequence = sequence;
-			this.addChars(entry, stream, appended.length);
-			if (appended.length < value.length) {
-				entry.chunks.push({
-					sequence,
-					lastSequence: sequence,
-					stream,
-					text: value.slice(appended.length)
-				});
-				this.addChars(entry, stream, value.length - appended.length);
-			}
-		} else {
-			entry.chunks.push({
-				sequence,
-				lastSequence: sequence,
-				stream,
-				text: value
-			});
-			this.addChars(entry, stream, value.length);
-		}
-		entry.lastOutputSequence = sequence;
-		this.trimStream(entry, stream);
-		while (entry.chunks.length > 256) {
-			const stdoutIndex = entry.chunks.findIndex((chunk) => chunk.stream === "stdout");
-			this.dropChunk(entry, stdoutIndex < 0 ? 0 : stdoutIndex);
-		}
-		entry.firstSequence = entry.chunks[0]?.sequence ?? entry.nextSequence;
-		this.changed(entry);
-	}
-	status(target, status, exitCode) {
-		const entry = this.entries.get(this.key(target));
-		if (!entry) return;
-		entry.status = status;
-		if (exitCode !== void 0) entry.exitCode = exitCode;
-		if (status === "done" || status === "failed" || status === "canceled") {
-			entry.endedAt = Date.now();
-			clearTimeout(entry.cleanup);
-			entry.cleanup = setTimeout(() => this.delete(target), COMPLETED_TTL_MS).unref();
-		}
-		this.changed(entry);
-	}
-	snapshot(target) {
-		const entry = this.entries.get(this.key(target));
-		return entry && this.snapshotEntry(entry);
-	}
-	list(sessionId, selectionId) {
-		return [...this.entries.values()].filter((entry) => entry.sessionId === sessionId && (!selectionId || entry.selectionId === selectionId)).sort((left, right) => right.startedAt - left.startedAt).map((entry) => this.snapshotEntry(entry));
-	}
-	summaries(sessionId, selectionId) {
-		return [...this.entries.values()].filter((entry) => entry.sessionId === sessionId && (!selectionId || entry.selectionId === selectionId)).sort((left, right) => right.startedAt - left.startedAt).map(({ commandId, status, startedAt, endedAt, exitCode, historyTruncated }) => ({
-			commandId,
-			status,
-			startedAt,
-			endedAt,
-			exitCode,
-			historyTruncated
-		}));
-	}
-	summary(sessionId, selectionId, commandId) {
-		const entry = this.entries.get(this.key({
-			sessionId,
-			selectionId,
-			commandId,
-			sandboxId: ""
-		}));
-		if (!entry) return void 0;
-		const { status, historyTruncated } = entry;
-		return {
-			status,
-			historyTruncated
-		};
-	}
-	async *watch(target, signal) {
-		if (signal.aborted) return;
-		const entry = this.entries.get(this.key(target));
-		if (!entry) return;
-		if (entry.listeners.size >= 4) throw new Error("Too many command output subscribers");
-		let dirty = true;
-		let wake;
-		let pending;
-		const notify = () => {
-			dirty = true;
-			if (!pending) pending = setTimeout(() => {
-				pending = void 0;
-				wake?.();
-			}, 40);
-		};
-		const abort = () => {
-			clearTimeout(pending);
-			pending = void 0;
-			wake?.();
-		};
-		entry.listeners.add(notify);
-		signal.addEventListener("abort", abort, { once: true });
-		try {
-			while (!signal.aborted && this.entries.get(this.key(target)) === entry) {
-				if (!dirty) await new Promise((resolve) => {
-					wake = resolve;
-				});
-				wake = void 0;
-				if (signal.aborted) return;
-				dirty = false;
-				yield this.snapshotEntry(entry);
-			}
-		} finally {
-			clearTimeout(pending);
-			signal.removeEventListener("abort", abort);
-			entry.listeners.delete(notify);
-		}
-	}
-	clearSession(sessionId) {
-		for (const entry of this.entries.values()) if (entry.sessionId === sessionId) this.remove(entry);
-	}
-	clearOtherSelections(sessionId, selectionId) {
-		for (const entry of this.entries.values()) if (entry.sessionId === sessionId && entry.selectionId !== selectionId) this.remove(entry);
-	}
-	removeCompleted(sessionId) {
-		const completed = [...this.entries.values()].filter((entry) => entry.sessionId === sessionId && entry.status !== "running" && entry.status !== "stopping").sort((left, right) => (left.endedAt ?? 0) - (right.endedAt ?? 0));
-		while (this.count(sessionId) >= 16 && completed.length) this.remove(completed.shift());
-	}
-	removeOldestCompleted(sessionId) {
-		const oldest = [...this.entries.values()].filter((entry) => (!sessionId || entry.sessionId === sessionId) && entry.status !== "running" && entry.status !== "stopping").sort((left, right) => (left.endedAt ?? 0) - (right.endedAt ?? 0))[0];
-		if (!oldest) return false;
-		this.remove(oldest);
-		return true;
-	}
-	count(sessionId) {
-		let count = 0;
-		for (const entry of this.entries.values()) if (entry.sessionId === sessionId) count++;
-		return count;
-	}
-	addChars(entry, stream, count) {
-		if (stream === "stdout") entry.retainedStdoutChars += count;
-		else entry.retainedStderrChars += count;
-	}
-	trimStream(entry, stream) {
-		const limit = stream === "stdout" ? MAX_COMMAND_STDOUT_CHARS : MAX_COMMAND_STDERR_CHARS;
-		const retained = () => stream === "stdout" ? entry.retainedStdoutChars : entry.retainedStderrChars;
-		while (retained() > limit) {
-			const index = entry.chunks.findIndex((chunk) => chunk.stream === stream);
-			const chunk = entry.chunks[index];
-			if (!chunk) return;
-			const excess = retained() - limit;
-			if (chunk.text.length <= excess) this.dropChunk(entry, index);
-			else {
-				chunk.text = chunk.text.slice(excess);
-				this.addChars(entry, stream, -excess);
-				entry.historyTruncated = true;
-			}
-		}
-	}
-	dropChunk(entry, index) {
-		const removed = entry.chunks.splice(index, 1)[0];
-		if (!removed) return;
-		this.addChars(entry, removed.stream, -removed.text.length);
-		entry.historyTruncated = true;
-	}
-	delete(target) {
-		const entry = this.entries.get(this.key(target));
-		if (entry) this.remove(entry);
-	}
-	remove(entry) {
-		clearTimeout(entry.cleanup);
-		this.entries.delete(this.key(entry));
-		for (const listener of [...entry.listeners]) listener();
-		entry.listeners.clear();
-		this.notify(entry.sessionId);
-	}
-	changed(entry) {
-		for (const listener of [...entry.listeners]) listener();
-		this.notify(entry.sessionId);
-	}
-	notify(sessionId) {
-		this.changeListener(sessionId);
-	}
-	snapshotEntry(entry) {
-		return {
-			sessionId: entry.sessionId,
-			sandboxId: entry.sandboxId,
-			selectionId: entry.selectionId,
-			commandId: entry.commandId,
-			status: entry.status,
-			startedAt: entry.startedAt,
-			...entry.endedAt !== void 0 ? { endedAt: entry.endedAt } : {},
-			...entry.exitCode !== void 0 ? { exitCode: entry.exitCode } : {},
-			firstSequence: entry.firstSequence,
-			nextSequence: entry.nextSequence,
-			chunks: entry.chunks.map((chunk) => ({ ...chunk })),
-			historyTruncated: entry.historyTruncated
-		};
-	}
-	key(target) {
-		return `${target.sessionId}\0${target.selectionId}\0${target.commandId}`;
-	}
-};
 // src/commands/types.ts
 function hasCommandOutputGap(frame) {
 	if (frame.firstSequence > 0) return true;
@@ -30199,6 +30526,8 @@ var BackgroundTaskManager = class {
 var SandboxRuntime = class extends Service {
 	config;
 	panel = new PanelState();
+	commandOutput = new CommandOutputStore();
+	commands = new CommandManager(this.commandOutput);
 	taskAuthorization = 0;
 	tasks = new BackgroundTaskManager(async (id, signal) => {
 		const authorization = this.taskAuthorization;
@@ -30214,7 +30543,11 @@ var SandboxRuntime = class extends Service {
 			isCurrent: () => !this.disposed && authorization === this.taskAuthorization && this.selections.get(id) === selected.selection && selected.selection.info.state === "running" && selected.selection.sandbox === selected.sandbox && !this.selections.isLifecycleActive(selected.connection, selected.sandbox.sandboxId)
 		};
 	});
-	selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args), (id) => this.tasks.releaseSession(id));
+	selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args), (id) => {
+		this.tasks.releaseSession(id);
+		this.commands.stopSession(id);
+		this.commandOutput.clearSession(id);
+	});
 	disposedSessions = /* @__PURE__ */ new WeakSet();
 	lifecycle = new SandboxLifecycle(this.selections, {
 		resolve: (id, signal) => this.resolveSelection(id, signal),
@@ -30233,6 +30566,8 @@ var SandboxRuntime = class extends Service {
 	constructor(ctx, config) {
 		super(ctx, "e2bSandbox");
 		this.config = config;
+		this.panel.setCommandSnapshotProvider((id, selectionId) => this.commandOutput.summaries(id, selectionId));
+		this.commandOutput.onChange((id) => this.panel.refresh(id));
 		ctx.on("session/disposed", (session) => {
 			const id = String(session.id);
 			this.selections.forget(id);
@@ -30429,24 +30764,56 @@ var SandboxRuntime = class extends Service {
 		const allowed = typeof timeoutOrSignal === "number" ? maybeAllowed : signalOrAllowed;
 		return this.lifecycle.manage(sessionId, sandboxId, selectionId, action, timeoutMs, signal, allowed);
 	}
-	async run(agent, command, cwd, signal) {
-		const selected = await this.selection(agent, signal);
-		const { sandbox, redact } = selected;
-		return this.afterRequest(String(agent.session.id), selected, signal, async () => {
-			try {
-				return await sandbox.commands.run(command, {
-					cwd,
-					signal,
-					timeoutMs: 115e3
-				});
-			} catch (error) {
-				if (error instanceof import_dist.CommandExitError) return error;
-				throw redact(error);
-			}
+	async run(agent, command, cwd, signal, commandId = randomUUID()) {
+		const sessionId = String(agent.session.id);
+		const current = this.selections.get(sessionId);
+		if (!current) {
+			const selected = await this.selection(agent, signal);
+			const target = {
+				sessionId,
+				sandboxId: selected.sandbox.sandboxId,
+				selectionId: selected.info.selectionId,
+				commandId
+			};
+			return this.afterRequest(sessionId, selected, signal, () => this.commands.run(selected.sandbox, target, command, cwd, signal, () => this.isTargetSelected(target), selected.redact));
+		}
+		const target = {
+			sessionId,
+			sandboxId: current.sandbox.sandboxId,
+			selectionId: current.info.selectionId,
+			commandId
+		};
+		let resolved;
+		let redact = (error) => error instanceof Error ? error : new Error(String(error));
+		const sandbox = this.selection(agent, signal).then((selected) => {
+			resolved = selected;
+			redact = selected.redact;
+			return selected.sandbox;
 		});
+		return this.commands.run(sandbox, target, command, cwd, signal, () => this.isTargetSelected(target), (error) => redact(error)).finally(async () => {
+			if (resolved && (resolved.info.state === "paused" || resolved.info.state === "unknown" && resolved.info.lastState === "paused")) await this.lifecycle.checkWake(sessionId, resolved, signal);
+		});
+	}
+	async stopCommand(sessionId, sandboxId, selectionId, commandId, signal, allowed) {
+		const target = {
+			sessionId,
+			sandboxId,
+			selectionId,
+			commandId
+		};
+		return this.commands.stop(target, signal, allowed, () => this.isTargetSelected(target));
+	}
+	watchCommand(target, signal, allowed) {
+		return this.commands.watch(target, signal, allowed, () => this.isTargetSelected(target));
+	}
+	isTargetSelected(target) {
+		const selected = this.selections.get(target.sessionId);
+		return !!selected && selected.sandbox.sandboxId === target.sandboxId && selected.info.selectionId === target.selectionId;
 	}
 	dispose() {
 		this.disposed = true;
+		this.commands.dispose();
+		for (const sessionId of this.selections.snapshot().keys()) this.commandOutput.clearSession(sessionId);
 		this.networkPolicy.clear();
 		this.tasks.dispose();
 		this.selections.dispose();
@@ -30458,7 +30825,6 @@ var SandboxRuntime = class extends Service {
 const RESULT_OBJECT = { type: "json" };
 const EMPTY_RESULT = { type: "json" };
 const MAX_TEXT_FILE_BYTES = 2097152;
-const MAX_COMMAND_OUTPUT_CHARS = 1e5;
 function requireAgent(exec) {
 	if (exec.agent === void 0) throw new ToolContextUnavailableError("E2B tools require a calling Agent");
 	return exec.agent;
@@ -30975,6 +31341,7 @@ function registerCommandTools(register, runtime) {
 			}]
 		},
 		host: "independent",
+		isConcurrencySafe: () => true,
 		timeoutMs: 12e4,
 		async execute(args, exec) {
 			if (args.cwd !== void 0 && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(["cwd must be an absolute path inside the sandbox"]);
@@ -30985,16 +31352,7 @@ function registerCommandTools(register, runtime) {
 				taskTimeoutMs: args.task_timeout_ms
 			}, exec.signal)).task;
 			if (args.stdin !== void 0 || args.task_timeout_ms !== void 0) throw new ToolArgsError(["stdin and task_timeout_ms require background=true"]);
-			const result = await runtime.run(requireAgent(exec), args.command, args.cwd, exec.signal);
-			const stdout = result.stdout.slice(0, MAX_COMMAND_OUTPUT_CHARS);
-			const remaining = Math.max(0, MAX_COMMAND_OUTPUT_CHARS - stdout.length);
-			const stderr = result.stderr.slice(0, remaining);
-			return {
-				exitCode: result.exitCode,
-				stdout,
-				stderr,
-				truncated: stdout.length < result.stdout.length || stderr.length < result.stderr.length
-			};
+			return runtime.run(requireAgent(exec), args.command, args.cwd, exec.signal, exec.callId);
 		}
 	}));
 }
@@ -31543,15 +31901,18 @@ async function trackTool(runtime, tool, args, exec, execute) {
 	const session = exec.agent?.session;
 	if (!session) return execute();
 	const sessionId = String(session.id);
+	const selected = runtime.panel.snapshot(sessionId).sandbox;
+	const foreground = tool === "e2b_run_command" && args?.background !== true;
 	let sandboxId;
 	if (tool === "e2b_connect_sandbox" || tool === "e2b_get_sandbox_info") {
 		const target = args?.sandbox_id;
 		if (typeof target === "string" && /^[a-z0-9_-]{1,256}$/iu.test(target)) sandboxId = target;
-	} else if (tool !== "e2b_create_sandbox" && tool !== "e2b_list_sandboxes") sandboxId = runtime.panel.snapshot(sessionId).sandbox?.sandboxId;
+	} else if (tool !== "e2b_create_sandbox" && tool !== "e2b_list_sandboxes") sandboxId = selected?.sandboxId;
 	exec.signal.throwIfAborted();
-	const commandPreview = sandboxId && tool === "e2b_run_command" ? safeCommandPreview(args) : void 0;
+	const commandPreview = sandboxId && foreground ? safeCommandPreview(args) : void 0;
+	const callId = exec.callId ?? randomUUID();
 	const finish = runtime.panel.start(sessionId, {
-		id: exec.callId ?? randomUUID(),
+		id: callId,
 		tool,
 		...sandboxId ? { sandboxId } : {},
 		...commandPreview ? { commandPreview } : {}
@@ -31561,7 +31922,8 @@ async function trackTool(runtime, tool, args, exec, execute) {
 	try {
 		const value = await execute();
 		const result = value;
-		if (value === false || result.exitCode || result.status === "blocked" || result.status === "conflict") finish("failed");
+		if ((foreground && selected?.selectionId ? runtime.commandOutput.summary(sessionId, selected.selectionId, callId) : void 0)?.status === "canceled") finish("canceled");
+		else if (value === false || result.exitCode || result.status === "blocked" || result.status === "conflict") finish("failed");
 		else finish("done", result.status === "duplicates" ? "duplicates" : "ok");
 		return value;
 	} catch (error) {
@@ -31578,7 +31940,13 @@ function registerTools(ctx, runtime) {
 	const register = (tool) => {
 		registrations.push(ctx.tools.register({
 			...tool,
-			execute: (args, exec) => trackTool(runtime, tool.name, args, exec, () => tool.execute(args, exec))
+			execute: (args, exec) => {
+				const execution = {
+					...exec,
+					callId: exec.callId ?? randomUUID()
+				};
+				return trackTool(runtime, tool.name, args, execution, () => tool.execute(args, execution));
+			}
 		}));
 	};
 	registerSandboxTools(register, runtime);
@@ -31653,47 +32021,104 @@ function parameter$1(name, typeSymbol, parse = identifier$1, acceptsUndefined = 
 }
 function parseSnapshot(value) {
 	const frame = value;
-	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
+	const commands = frame?.commands ?? [];
+	if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || !Array.isArray(commands) || frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== "string") throw new TypeError("Invalid E2B panel snapshot");
 	identifier$1(frame.sessionId);
+	return frame.commands === void 0 ? {
+		...frame,
+		commands
+	} : frame;
+}
+const panelDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/watch",
+	service: panelService,
+	namespace: panelService,
+	method: "watch",
+	mode: "stream",
+	invocation: { kind: "direct" },
+	parameters: [parameter$1("sessionId", "SessionId")],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "PanelSnapshot",
+		create: () => ({ parse: parseSnapshot })
+	}
+};
+const manageDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/manage",
+	service: panelService,
+	namespace: panelService,
+	method: "manage",
+	invocation: { kind: "direct" },
+	parameters: [
+		parameter$1("sessionId", "SessionId"),
+		parameter$1("sandboxId", "string"),
+		parameter$1("selectionId", "string"),
+		parameter$1("action", "PanelAction", action),
+		parameter$1("timeoutMs", "number", timeout, true)
+	],
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "PanelResult",
+		create: () => ({ parse: panelResult }),
+		decode: panelResult
+	}
+};
+function commandStopResult(value) {
+	if (value === "ok" || value === "pending" || value === "finished" || value === "stale" || value === "failed") return value;
+	throw new TypeError("Invalid E2B command result");
+}
+function parseCommandSnapshot(value) {
+	const frame = value;
+	if (!frame || !Number.isSafeInteger(frame.firstSequence) || frame.firstSequence < 0 || !Number.isSafeInteger(frame.nextSequence) || frame.nextSequence < frame.firstSequence || !Array.isArray(frame.chunks) || frame.chunks.some((chunk) => !Number.isSafeInteger(chunk.sequence) || !Number.isSafeInteger(chunk.lastSequence) || chunk.lastSequence < chunk.sequence || chunk.stream !== "stdout" && chunk.stream !== "stderr" || typeof chunk.text !== "string")) throw new TypeError("Invalid E2B command snapshot");
+	identifier$1(frame.sessionId);
+	identifier$1(frame.sandboxId);
+	identifier$1(frame.selectionId);
+	identifier$1(frame.commandId);
 	return frame;
 }
+function commandParameters() {
+	return [
+		parameter$1("sessionId", "SessionId"),
+		parameter$1("sandboxId", "string"),
+		parameter$1("selectionId", "string"),
+		parameter$1("commandId", "string")
+	];
+}
+const watchCommandDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/watchCommand",
+	service: panelService,
+	namespace: panelService,
+	method: "watchCommand",
+	mode: "stream",
+	invocation: { kind: "direct" },
+	parameters: commandParameters(),
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "CommandSnapshot",
+		create: () => ({ parse: parseCommandSnapshot })
+	}
+};
+const stopCommandDescriptor = {
+	id: PLUGIN_ID + "#e2bSandboxPanel/stopCommand",
+	service: panelService,
+	namespace: panelService,
+	method: "stopCommand",
+	invocation: { kind: "direct" },
+	parameters: commandParameters(),
+	cancellation: { parameter: "signal" },
+	result: {
+		mode: "strict",
+		typeSymbol: "CommandStopResult",
+		create: () => ({ parse: commandStopResult }),
+		decode: commandStopResult
+	}
+};
 const panelDescriptors = [
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/watch",
-		service: panelService,
-		namespace: panelService,
-		method: "watch",
-		mode: "stream",
-		invocation: { kind: "direct" },
-		parameters: [parameter$1("sessionId", "SessionId")],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "PanelSnapshot",
-			create: () => ({ parse: parseSnapshot })
-		}
-	},
-	{
-		id: PLUGIN_ID + "#e2bSandboxPanel/manage",
-		service: panelService,
-		namespace: panelService,
-		method: "manage",
-		invocation: { kind: "direct" },
-		parameters: [
-			parameter$1("sessionId", "SessionId"),
-			parameter$1("sandboxId", "string"),
-			parameter$1("selectionId", "string"),
-			parameter$1("action", "PanelAction", action),
-			parameter$1("timeoutMs", "number", timeout, true)
-		],
-		cancellation: { parameter: "signal" },
-		result: {
-			mode: "strict",
-			typeSymbol: "PanelResult",
-			create: () => ({ parse: panelResult }),
-			decode: panelResult
-		}
-	},
+	panelDescriptor,
+	manageDescriptor,
 	{
 		id: PLUGIN_ID + "#e2bSandboxPanel/list",
 		service: panelService,
@@ -31738,7 +32163,9 @@ const panelDescriptors = [
 			create: () => ({ parse: sandboxView }),
 			decode: sandboxView
 		}
-	}
+	},
+	watchCommandDescriptor,
+	stopCommandDescriptor
 ];
 // src/tasks/wire.ts
 const taskService = "e2bSandboxTasks";
@@ -32104,6 +32531,8 @@ let PanelController = (() => {
 	let _instanceExtraInitializers = [];
 	let _watch_decorators;
 	let _manage_decorators;
+	let _watchCommand_decorators;
+	let _stopCommand_decorators;
 	let _list_decorators;
 	let _connect_decorators;
 	let _create_decorators;
@@ -32115,6 +32544,11 @@ let PanelController = (() => {
 				resources: { session: (sessionId) => sessionId }
 			})];
 			_manage_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
+			_watchCommand_decorators = [Remote({
+				mode: "stream",
+				resources: { session: (sessionId) => sessionId }
+			})];
+			_stopCommand_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_list_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_connect_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
 			_create_decorators = [Remote({ resources: { session: (sessionId) => sessionId } })];
@@ -32137,6 +32571,28 @@ let PanelController = (() => {
 				access: {
 					has: (obj) => "manage" in obj,
 					get: (obj) => obj.manage
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _watchCommand_decorators, {
+				kind: "method",
+				name: "watchCommand",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "watchCommand" in obj,
+					get: (obj) => obj.watchCommand
+				},
+				metadata: _metadata
+			}, null, _instanceExtraInitializers);
+			__esDecorate(this, null, _stopCommand_decorators, {
+				kind: "method",
+				name: "stopCommand",
+				static: false,
+				private: false,
+				access: {
+					has: (obj) => "stopCommand" in obj,
+					get: (obj) => obj.stopCommand
 				},
 				metadata: _metadata
 			}, null, _instanceExtraInitializers);
@@ -32208,6 +32664,56 @@ let PanelController = (() => {
 				AbortSignal.timeout(3e4)
 			]);
 			return this.runtime.manage(sessionId, sandboxId, selectionId, action, timeoutMs ?? 0, lifetime, allowed);
+		}
+		async *watchCommand(sessionId, sandboxId, selectionId, commandId, signal) {
+			const allowed = () => this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+			const authorization = new AbortController();
+			const timer = setInterval(() => {
+				if (!allowed()) authorization.abort();
+			}, 250).unref();
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				authorization.signal
+			]);
+			try {
+				for await (const frame of this.runtime.watchCommand({
+					sessionId,
+					sandboxId,
+					selectionId,
+					commandId
+				}, lifetime, allowed)) {
+					if (!allowed()) return;
+					yield frame;
+				}
+			} finally {
+				clearInterval(timer);
+			}
+		}
+		async stopCommand(sessionId, sandboxId, selectionId, commandId, signal) {
+			const allowed = () => this.ctx.remoteAccess.allows({
+				kind: "session",
+				id: sessionId
+			});
+			if (!allowed()) return "stale";
+			const authorization = new AbortController();
+			const timer = setInterval(() => {
+				if (!allowed()) authorization.abort();
+			}, 250).unref();
+			const lifetime = AbortSignal.any([
+				signal,
+				this.lifetime.signal,
+				authorization.signal,
+				AbortSignal.timeout(15e3)
+			]);
+			try {
+				return await this.runtime.stopCommand(sessionId, sandboxId, selectionId, commandId, lifetime, allowed);
+			} finally {
+				clearInterval(timer);
+			}
 		}
 		async list(sessionId, filter, signal) {
 			const lifetime = AbortSignal.any([

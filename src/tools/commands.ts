@@ -2,8 +2,9 @@ import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { posix } from 'node:path'
 import type { SandboxRuntime } from '../runtime.js'
 import type { ToolRegistrar } from './types.js'
-import { MAX_COMMAND_OUTPUT_CHARS, requireAgent } from './shared.js'
+import { requireAgent } from './shared.js'
 import { taskSchema } from './background-tasks.js'
+
 export function registerCommandTools(register: ToolRegistrar, runtime: SandboxRuntime): void {
   register(defineTool({
     name: 'e2b_run_command',
@@ -28,6 +29,7 @@ export function registerCommandTools(register: ToolRegistrar, runtime: SandboxRu
       render: (_args, value) => [{ type: 'text', text: JSON.stringify(value) }],
     },
     host: 'independent',
+    isConcurrencySafe: () => true,
     timeoutMs: 120_000,
     async execute(args, exec) {
       if (args.cwd !== undefined && !posix.isAbsolute(args.cwd)) throw new ToolArgsError(['cwd must be an absolute path inside the sandbox'])
@@ -40,11 +42,7 @@ export function registerCommandTools(register: ToolRegistrar, runtime: SandboxRu
       if (args.stdin !== undefined || args.task_timeout_ms !== undefined) {
         throw new ToolArgsError(['stdin and task_timeout_ms require background=true'])
       }
-      const result = await runtime.run(requireAgent(exec), args.command, args.cwd, exec.signal)
-      const stdout = result.stdout.slice(0, MAX_COMMAND_OUTPUT_CHARS)
-      const remaining = Math.max(0, MAX_COMMAND_OUTPUT_CHARS - stdout.length)
-      const stderr = result.stderr.slice(0, remaining)
-      return { exitCode: result.exitCode, stdout, stderr, truncated: stdout.length < result.stdout.length || stderr.length < result.stderr.length }
+      return runtime.run(requireAgent(exec), args.command, args.cwd, exec.signal, exec.callId)
     },
   }))
 }

@@ -17,17 +17,20 @@ export async function trackTool(
   const session = exec.agent?.session
   if (!session) return execute()
   const sessionId = String(session.id)
+  const selected = runtime.panel.snapshot(sessionId).sandbox
+  const foreground = tool === 'e2b_run_command' && (args as { background?: unknown } | null)?.background !== true
   let sandboxId: string | undefined
   if (tool === 'e2b_connect_sandbox' || tool === 'e2b_get_sandbox_info') {
     const target = (args as { sandbox_id?: unknown } | null)?.sandbox_id
     if (typeof target === 'string' && /^[a-z0-9_-]{1,256}$/iu.test(target)) sandboxId = target
   } else if (tool !== 'e2b_create_sandbox' && tool !== 'e2b_list_sandboxes') {
-    sandboxId = runtime.panel.snapshot(sessionId).sandbox?.sandboxId
+    sandboxId = selected?.sandboxId
   }
   exec.signal.throwIfAborted()
-  const commandPreview = sandboxId && tool === 'e2b_run_command' ? safeCommandPreview(args) : undefined
+  const commandPreview = sandboxId && foreground ? safeCommandPreview(args) : undefined
+  const callId = exec.callId ?? randomUUID()
   const finish = runtime.panel.start(sessionId, {
-    id: exec.callId ?? randomUUID(), tool, ...(sandboxId ? { sandboxId } : {}),
+    id: callId, tool, ...(sandboxId ? { sandboxId } : {}),
     ...(commandPreview ? { commandPreview } : {}),
   })
   const abort = () => finish('canceled')
@@ -35,7 +38,11 @@ export async function trackTool(
   try {
     const value = await execute()
     const result = value as { exitCode?: number, status?: string }
-    if (value === false || result.exitCode || result.status === 'blocked' || result.status === 'conflict') {
+    const command = foreground && selected?.selectionId
+      ? runtime.commandOutput.summary(sessionId, selected.selectionId, callId)
+      : undefined
+    if (command?.status === 'canceled') finish('canceled')
+    else if (value === false || result.exitCode || result.status === 'blocked' || result.status === 'conflict') {
       finish('failed')
     } else {
       finish('done', result.status === 'duplicates' ? 'duplicates' : 'ok')

@@ -6,7 +6,6 @@ import type { SandboxView } from '../runtime.js'
 export const RESULT_OBJECT = { type: 'json' as const }
 export const EMPTY_RESULT = { type: 'json' as const }
 export const MAX_TEXT_FILE_BYTES = 2 * 1024 * 1024
-export const MAX_COMMAND_OUTPUT_CHARS = 100_000
 
 export function requireAgent(exec: ToolRunContext) {
   if (exec.agent === undefined) throw new ToolContextUnavailableError('E2B tools require a calling Agent')

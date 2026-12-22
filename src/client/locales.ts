@@ -17,6 +17,7 @@ export type E2bSettingsKey =
   | 'panel.manageFailed' | 'panel.manageDenied' | 'panel.manageRejected' | 'panel.manageOffline' | 'panel.busy' | 'panel.stale' | 'panel.pausing' | 'panel.destroying'
   | 'panel.pausedStorage' | 'panel.autoResumeHint' | 'panel.resumed'
   | 'panel.running' | 'panel.done' | 'panel.failed' | 'panel.canceled' | 'panel.duplicates'
+  | 'panel.showOutput' | 'panel.hideOutput' | 'panel.stopCommand' | 'panel.stoppingCommand' | 'panel.stopPending' | 'panel.commandFinished' | 'panel.outputTruncated' | 'panel.outputMissing' | 'panel.outputDisconnected' | 'panel.connectingOutput' | 'panel.exitCode'
   | 'panel.create' | 'panel.connect' | 'panel.list' | 'panel.info' | 'panel.pause' | 'panel.resume' | 'panel.renew' | 'panel.destroy' | 'panel.run' | 'panel.read' | 'panel.write' | 'panel.upload' | 'panel.other'
   | 'panel.selectSandbox' | 'panel.allStates' | 'panel.projectFilter' | 'panel.search' | 'panel.loadMore' | 'panel.createFromPreset'
   | 'overridden' | 'reset' | 'save' | 'saving' | 'saveFailed' | 'readOnly' | 'unavailable' | 'invalidEndpoint' | 'invalidTimeout'
@@ -64,6 +65,8 @@ export const en: Record<E2bSettingsKey, string> = {
   'panel.stale': 'Sandbox selection has changed.', 'panel.pausing': 'Pausing…', 'panel.destroying': 'Destroying…',
   'panel.target': 'Target', 'panel.region': 'Region', 'panel.endAt': 'Expires',
   'panel.running': 'Running', 'panel.done': 'Completed', 'panel.failed': 'Failed', 'panel.canceled': 'Canceled',
+  'panel.showOutput': 'View full output', 'panel.hideOutput': 'Hide output', 'panel.stopCommand': 'Stop command', 'panel.stoppingCommand': 'Stopping command…',
+  'panel.stopPending': 'Stop is queued until the command handle is ready.', 'panel.commandFinished': 'The command had already finished.', 'panel.outputTruncated': 'Some output was discarded to keep recent history bounded.', 'panel.outputMissing': 'Some output fragments are missing and cannot be restored.', 'panel.outputDisconnected': 'Output connection interrupted. Reopen to reconnect.', 'panel.connectingOutput': 'Connecting to command output…', 'panel.exitCode': 'Exit code',
   'panel.duplicates': 'Duplicate files found', 'panel.create': 'Create sandbox',
   'panel.connect': 'Connect sandbox', 'panel.list': 'List sandboxes', 'panel.info': 'Check sandbox',
   'panel.pause': 'Pause sandbox', 'panel.resume': 'Resume sandbox', 'panel.renew': 'Renew sandbox', 'panel.destroy': 'Destroy sandbox',
@@ -118,6 +121,8 @@ export const zh: Record<E2bSettingsKey, string> = {
   'panel.stale': '当前沙箱已变更。', 'panel.pausing': '正在暂停…', 'panel.destroying': '正在销毁…',
   'panel.target': '操作目标', 'panel.region': '地域', 'panel.endAt': '到期时间',
   'panel.running': '运行中', 'panel.done': '已完成', 'panel.failed': '失败', 'panel.canceled': '已取消',
+  'panel.showOutput': '查看完整输出', 'panel.hideOutput': '收起输出', 'panel.stopCommand': '停止命令', 'panel.stoppingCommand': '正在停止命令…',
+  'panel.stopPending': '停止请求已排队，等待命令句柄就绪。', 'panel.commandFinished': '命令已在停止请求前结束。', 'panel.outputTruncated': '部分输出已被回收，当前只保留最近内容。', 'panel.outputMissing': '部分输出片段已无法恢复。', 'panel.outputDisconnected': '输出连接已中断，请重新展开以连接。', 'panel.connectingOutput': '正在连接命令输出…', 'panel.exitCode': '退出码',
   'panel.duplicates': '发现重复文件', 'panel.create': '创建沙箱',
   'panel.connect': '连接沙箱', 'panel.list': '列出沙箱', 'panel.info': '查询沙箱',
   'panel.pause': '暂停沙箱', 'panel.resume': '恢复沙箱', 'panel.renew': '续期沙箱', 'panel.destroy': '销毁沙箱',

@@ -1,6 +1,7 @@
 /** Shared Remote descriptor. Both bundles use the same endpoint and cancellation contract. */
 import type { InvocationDescriptor, RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { PanelSnapshot } from './panel.js'
+import type { CommandSnapshot } from './commands/types.js'
 import type { SandboxView } from './runtime/metadata.js'
 import type { SandboxListFilter, SandboxListPage } from './runtime/provisioning.js'
 import { PLUGIN_ID } from './plugin-id.js'
@@ -8,9 +9,12 @@ import { PLUGIN_ID } from './plugin-id.js'
 export const panelService = 'e2bSandboxPanel'
 export type PanelAction = 'pause' | 'resume' | 'renew' | 'destroy'
 export type PanelResult = 'ok' | 'stale' | 'failed' | 'busy' | 'denied' | 'rejected' | 'offline'
+export type CommandStopResult = 'ok' | 'pending' | 'finished' | 'stale' | 'failed'
 export interface PanelRemote {
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<PanelSnapshot>
   manage(sessionId: string, sandboxId: string, selectionId: string, action: PanelAction, timeoutMs: number, signal: AbortSignal): Promise<RemoteResult<PanelResult>>
+  watchCommand(sessionId: string, sandboxId: string, selectionId: string, commandId: string, signal: AbortSignal): AsyncIterable<CommandSnapshot>
+  stopCommand(sessionId: string, sandboxId: string, selectionId: string, commandId: string, signal: AbortSignal): Promise<RemoteResult<CommandStopResult>>
   list(sessionId: string, filter: SandboxListFilter, signal: AbortSignal): Promise<RemoteResult<SandboxListPage>>
   connect(sessionId: string, sandboxId: string, signal: AbortSignal): Promise<RemoteResult<SandboxView>>
   create(sessionId: string, signal: AbortSignal): Promise<RemoteResult<SandboxView>>
@@ -93,12 +97,13 @@ function parameter(
 /** Reject incomplete frames before they reach the panel observer. */
 export function parseSnapshot(value: unknown): PanelSnapshot {
   const frame = value as PanelSnapshot
-  if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities)
+  const commands = frame?.commands ?? []
+  if (!frame || !Number.isSafeInteger(frame.version) || !Array.isArray(frame.activities) || !Array.isArray(commands)
     || (frame.sandbox !== null && typeof frame.sandbox?.sandboxId !== 'string')) {
     throw new TypeError('Invalid E2B panel snapshot')
   }
   identifier(frame.sessionId)
-  return frame
+  return frame.commands === undefined ? { ...frame, commands } : frame
 }
 
 export const panelDescriptor: InvocationDescriptor = {
@@ -118,6 +123,46 @@ export const manageDescriptor: InvocationDescriptor = {
   ],
   cancellation: { parameter: 'signal' },
   result: { mode: 'strict', typeSymbol: 'PanelResult', create: () => ({ parse: panelResult }), decode: panelResult },
+}
+
+function commandStopResult(value: unknown): CommandStopResult {
+  if (value === 'ok' || value === 'pending' || value === 'finished' || value === 'stale' || value === 'failed') return value
+  throw new TypeError('Invalid E2B command result')
+}
+
+function parseCommandSnapshot(value: unknown): CommandSnapshot {
+  const frame = value as CommandSnapshot
+  if (!frame || !Number.isSafeInteger(frame.firstSequence) || frame.firstSequence < 0
+    || !Number.isSafeInteger(frame.nextSequence) || frame.nextSequence < frame.firstSequence
+    || !Array.isArray(frame.chunks) || frame.chunks.some(chunk => !Number.isSafeInteger(chunk.sequence)
+      || !Number.isSafeInteger(chunk.lastSequence) || chunk.lastSequence < chunk.sequence
+      || (chunk.stream !== 'stdout' && chunk.stream !== 'stderr') || typeof chunk.text !== 'string')) {
+    throw new TypeError('Invalid E2B command snapshot')
+  }
+  identifier(frame.sessionId)
+  identifier(frame.sandboxId)
+  identifier(frame.selectionId)
+  identifier(frame.commandId)
+  return frame
+}
+
+function commandParameters() {
+  return [parameter('sessionId', 'SessionId'), parameter('sandboxId', 'string'),
+    parameter('selectionId', 'string'), parameter('commandId', 'string')]
+}
+
+export const watchCommandDescriptor: InvocationDescriptor = {
+  id: PLUGIN_ID + '#e2bSandboxPanel/watchCommand', service: panelService, namespace: panelService,
+  method: 'watchCommand', mode: 'stream', invocation: { kind: 'direct' },
+  parameters: commandParameters(), cancellation: { parameter: 'signal' },
+  result: { mode: 'strict', typeSymbol: 'CommandSnapshot', create: () => ({ parse: parseCommandSnapshot }) },
+}
+
+export const stopCommandDescriptor: InvocationDescriptor = {
+  id: PLUGIN_ID + '#e2bSandboxPanel/stopCommand', service: panelService, namespace: panelService,
+  method: 'stopCommand', invocation: { kind: 'direct' }, parameters: commandParameters(),
+  cancellation: { parameter: 'signal' },
+  result: { mode: 'strict', typeSymbol: 'CommandStopResult', create: () => ({ parse: commandStopResult }), decode: commandStopResult },
 }
 
 export const listDescriptor: InvocationDescriptor = {
@@ -144,4 +189,7 @@ export const createDescriptor: InvocationDescriptor = {
   result: { mode: 'strict', typeSymbol: 'SandboxView', create: () => ({ parse: sandboxView }), decode: sandboxView },
 }
 
-export const panelDescriptors = [panelDescriptor, manageDescriptor, listDescriptor, connectDescriptor, createDescriptor]
+export const panelDescriptors = [
+  panelDescriptor, manageDescriptor, listDescriptor, connectDescriptor, createDescriptor,
+  watchCommandDescriptor, stopCommandDescriptor,
+]

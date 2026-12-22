@@ -1,4 +1,4 @@
-import type { PanelActivity, PanelSandbox, PanelSnapshot } from './panel-types.js'
+import type { PanelActivity, PanelCommandRef, PanelSandbox, PanelSnapshot } from './panel-types.js'
 
 export type { PanelActivity, PanelSandbox, PanelSnapshot } from './panel-types.js'
 
@@ -14,6 +14,11 @@ interface SessionState {
 export class PanelState {
   private readonly sessions = new Map<string, SessionState>()
   private revision = 0
+  private commandSnapshots: (id: string, selectionId?: string) => readonly PanelCommandRef[] = () => []
+
+  setCommandSnapshotProvider(provider: (id: string, selectionId?: string) => readonly PanelCommandRef[]): void {
+    this.commandSnapshots = provider
+  }
 
   snapshot(sessionId: string): PanelSnapshot {
     const state = this.sessions.get(sessionId)
@@ -21,6 +26,7 @@ export class PanelState {
       sessionId, version: state?.version ?? 0,
       sandbox: state?.sandbox ? { ...state.sandbox } : null,
       activities: state ? Array.from(state.activities, item => ({ ...item })) : [],
+      commands: this.commandSnapshots(sessionId, state?.sandbox?.selectionId),
     }
   }
 
@@ -73,6 +79,11 @@ export class PanelState {
     clearTimeout(state.timer)
     state.activities.clear()
     this.select(id, null)
+  }
+
+  refresh(id: string): void {
+    const state = this.session(id)
+    this.changed(id, state)
   }
 
   dispose(): void {

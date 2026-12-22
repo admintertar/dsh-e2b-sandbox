@@ -6,6 +6,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-typert-registry'
 import type { PanelSnapshot, PanelState } from './panel.js'
 import { panelDescriptors, panelService, type PanelAction, type PanelResult } from './panel-wire.js'
+import type { CommandSnapshot } from './commands/types.js'
 import type { SandboxListFilter } from './runtime/provisioning.js'
 import type { SandboxView } from './runtime/metadata.js'
 import type { SandboxRuntime } from './runtime.js'
@@ -38,11 +39,14 @@ export async function* panelStream(panel: PanelState, sessionId: string, signal:
   }
 }
 
+type PanelRuntime = Pick<SandboxRuntime,
+  'panel' | 'manage' | 'watchCommand' | 'stopCommand' | 'listPage' | 'connectForSession' | 'createForSession'>
+
 /** The Gateway checks session access for each method before dispatch. */
 class PanelController extends TypertRemoteService {
   private readonly lifetime = new AbortController()
 
-  constructor(ctx: Context, private readonly runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>) {
+  constructor(ctx: Context, private readonly runtime: PanelRuntime) {
     super(ctx, panelService)
     ctx.effect(() => () => this.lifetime.abort(), 'E2B panel streams')
   }
@@ -62,6 +66,42 @@ class PanelController extends TypertRemoteService {
     const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
     const lifetime = AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(30_000)])
     return this.runtime.manage(sessionId, sandboxId, selectionId, action, timeoutMs ?? 0, lifetime, allowed)
+  }
+
+  @Remote({ mode: 'stream', resources: { session: sessionId => sessionId } })
+  async *watchCommand(
+    sessionId: SessionId, sandboxId: string, selectionId: string, commandId: string, signal: AbortSignal,
+  ): AsyncIterable<CommandSnapshot> {
+    const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
+    const authorization = new AbortController()
+    const timer = setInterval(() => { if (!allowed()) authorization.abort() }, 250).unref()
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, authorization.signal])
+    try {
+      for await (const frame of this.runtime.watchCommand(
+        { sessionId, sandboxId, selectionId, commandId }, lifetime, allowed,
+      )) {
+        if (!allowed()) return
+        yield frame
+      }
+    } finally {
+      clearInterval(timer)
+    }
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async stopCommand(
+    sessionId: SessionId, sandboxId: string, selectionId: string, commandId: string, signal: AbortSignal,
+  ) {
+    const allowed = () => this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
+    if (!allowed()) return 'stale' as const
+    const authorization = new AbortController()
+    const timer = setInterval(() => { if (!allowed()) authorization.abort() }, 250).unref()
+    const lifetime = AbortSignal.any([signal, this.lifetime.signal, authorization.signal, AbortSignal.timeout(15_000)])
+    try {
+      return await this.runtime.stopCommand(sessionId, sandboxId, selectionId, commandId, lifetime, allowed)
+    } finally {
+      clearInterval(timer)
+    }
   }
 
   @Remote({ resources: { session: sessionId => sessionId } })
@@ -93,8 +133,7 @@ class PanelController extends TypertRemoteService {
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */
 export function servePanel(
   ctx: Context,
-  runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>
-    & Partial<Pick<SandboxRuntime, 'tasks'>>,
+  runtime: PanelRuntime & Partial<Pick<SandboxRuntime, 'tasks'>>,
 ): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PanelController(scope, runtime)

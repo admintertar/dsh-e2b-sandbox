@@ -2,11 +2,14 @@
 import { randomUUID } from 'node:crypto'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { CommandExitError, type Sandbox } from 'e2b'
+import type { Sandbox } from 'e2b'
 import type { ResolvedConfig } from './config.js'
 import { PanelState, type PanelSandbox } from './panel.js'
 import type { PanelAction, PanelResult } from './panel-wire.js'
 import { PLUGIN_ID } from './plugin-id.js'
+import { CommandOutputStore } from './commands/output-store.js'
+import type { CommandSnapshot, CommandTarget } from './commands/types.js'
+import { CommandManager } from './runtime/commands.js'
 import { resolveDeployment } from './runtime/deployment.js'
 import { isMissingSandbox, timestamp, view, type SandboxView } from './runtime/metadata.js'
 import { SandboxSelections } from './runtime/selection-store.js'
@@ -22,6 +25,8 @@ export type { SandboxView } from './runtime/metadata.js'
 /** Keep selection per DSH Session. Authorization is provided by the active Host credential. */
 export class SandboxRuntime extends Service {
   readonly panel = new PanelState()
+  readonly commandOutput = new CommandOutputStore()
+  private readonly commands = new CommandManager(this.commandOutput)
   private taskAuthorization = 0
   readonly tasks = new BackgroundTaskManager(async (id, signal) => {
     const authorization = this.taskAuthorization
@@ -35,7 +40,11 @@ export class SandboxRuntime extends Service {
         && !this.selections.isLifecycleActive(selected.connection, selected.sandbox.sandboxId),
     }
   })
-  private readonly selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args), id => this.tasks.releaseSession(id))
+  private readonly selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args), id => {
+    this.tasks.releaseSession(id)
+    this.commands.stopSession(id)
+    this.commandOutput.clearSession(id)
+  })
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions = new WeakSet<Agent['session']>()
   private readonly lifecycle = new SandboxLifecycle(this.selections, {
@@ -55,6 +64,8 @@ export class SandboxRuntime extends Service {
 
   constructor(ctx: Context, private readonly config: () => ResolvedConfig) {
     super(ctx, 'e2bSandbox')
+    this.panel.setCommandSnapshotProvider((id, selectionId) => this.commandOutput.summaries(id, selectionId))
+    this.commandOutput.onChange(id => this.panel.refresh(id))
     ctx.on('session/disposed', session => {
       const id = String(session.id)
       this.selections.forget(id)
@@ -289,23 +300,64 @@ export class SandboxRuntime extends Service {
     return this.lifecycle.manage(sessionId, sandboxId, selectionId, action, timeoutMs, signal, allowed)
   }
 
-  /** The SDK throws on non-zero process exits. Preserve exit status and both output streams. */
-  async run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal) {
-    const selected = await this.selection(agent, signal)
-    const { sandbox, redact } = selected
-    return this.afterRequest(String(agent.session.id), selected, signal, async () => {
-      try {
-        return await sandbox.commands.run(command, { cwd, signal, timeoutMs: 115_000 })
-      } catch (error) {
-        if (error instanceof CommandExitError) return error
-        throw redact(error)
+  /** Run one independently stoppable process and publish bounded output while it runs. */
+  async run(agent: Agent, command: string, cwd: string | undefined, signal: AbortSignal, commandId: string = randomUUID()) {
+    const sessionId = String(agent.session.id)
+    const current = this.selections.get(sessionId)
+    if (!current) {
+      const selected = await this.selection(agent, signal)
+      const target: CommandTarget = {
+        sessionId, sandboxId: selected.sandbox.sandboxId, selectionId: selected.info.selectionId!, commandId,
+      }
+      return this.afterRequest(sessionId, selected, signal, () => this.commands.run(
+        selected.sandbox, target, command, cwd, signal,
+        () => this.isTargetSelected(target), selected.redact,
+      ))
+    }
+    const target: CommandTarget = {
+      sessionId, sandboxId: current.sandbox.sandboxId, selectionId: current.info.selectionId!, commandId,
+    }
+    let resolved: AuthorizedSelection | undefined
+    let redact = (error: unknown) => error instanceof Error ? error : new Error(String(error))
+    const sandbox = this.selection(agent, signal).then(selected => {
+      resolved = selected
+      redact = selected.redact
+      return selected.sandbox
+    })
+    const commandResult = this.commands.run(
+      sandbox, target, command, cwd, signal,
+      () => this.isTargetSelected(target), error => redact(error),
+    )
+    return commandResult.finally(async () => {
+      if (resolved && (resolved.info.state === 'paused'
+        || (resolved.info.state === 'unknown' && resolved.info.lastState === 'paused'))) {
+        await this.lifecycle.checkWake(sessionId, resolved, signal)
       }
     })
+  }
+
+  async stopCommand(
+    sessionId: string, sandboxId: string, selectionId: string, commandId: string, signal: AbortSignal, allowed: () => boolean,
+  ): Promise<'ok' | 'pending' | 'finished' | 'stale' | 'failed'> {
+    const target: CommandTarget = { sessionId, sandboxId, selectionId, commandId }
+    return this.commands.stop(target, signal, allowed, () => this.isTargetSelected(target))
+  }
+
+  watchCommand(target: CommandTarget, signal: AbortSignal, allowed: () => boolean): AsyncIterable<CommandSnapshot> {
+    return this.commands.watch(target, signal, allowed, () => this.isTargetSelected(target))
+  }
+
+  isTargetSelected(target: CommandTarget): boolean {
+    const selected = this.selections.get(target.sessionId)
+    return !!selected && selected.sandbox.sandboxId === target.sandboxId
+      && selected.info.selectionId === target.selectionId
   }
 
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
   dispose(): void {
     this.disposed = true
+    this.commands.dispose()
+    for (const sessionId of this.selections.snapshot().keys()) this.commandOutput.clearSession(sessionId)
     this.networkPolicy.clear()
     this.tasks.dispose()
     this.selections.dispose()

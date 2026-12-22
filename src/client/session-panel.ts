@@ -26,6 +26,8 @@ export function registerPanel(
     keyedHooks: { panel: key => sources.get(key) },
     panelSessionId: id,
     manage: (...args) => ctx.remote.e2bSandboxPanel.manage(...args),
+    commands: (...args) => ctx.remote.e2bSandboxPanel.watchCommand(...args),
+    stopCommand: (...args) => ctx.remote.e2bSandboxPanel.stopCommand(...args),
     list: (...args) => ctx.remote.e2bSandboxPanel.list(...args),
     connect: (...args) => ctx.remote.e2bSandboxPanel.connect(...args),
     create: (...args) => ctx.remote.e2bSandboxPanel.create(...args),
