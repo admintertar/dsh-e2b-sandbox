@@ -30205,6 +30205,9 @@ async function readSnapshots(pages, signal) {
 	signal.throwIfAborted();
 	return items;
 }
+async function findSnapshotById(sandbox, snapshotId, signal) {
+	return (await readSnapshots(sandbox.listSnapshots({ limit: 100 }), signal)).find((snapshot) => snapshot.snapshotId === snapshotId);
+}
 function matchesName(fullName, requested) {
 	const name = requested.includes("/") ? fullName : fullName.slice(fullName.lastIndexOf("/") + 1);
 	if (name === requested) return true;
@@ -30458,10 +30461,7 @@ var SandboxRuntime = class extends Service {
 	}
 	async deleteSnapshot(sessionId, sandboxId, selectionId, snapshotId, name, signal, allowed = () => true) {
 		return this.snapshotSelection(sessionId, sandboxId, selectionId, signal, async (selected) => {
-			const item = (await readSnapshots(selected.sandbox.listSnapshots({
-				name: snapshotId,
-				limit: 100
-			}), signal)).find((snapshot) => snapshot.snapshotId === snapshotId);
+			const item = await findSnapshotById(selected.sandbox, snapshotId, signal);
 			if (!item) return false;
 			if (!(item.names.length ? item.names.includes(name) : name === snapshotId)) throw new Error("Snapshot name changed");
 			if (this.selections.get(sessionId) !== selected.selection || !allowed()) throw new Error("Sandbox selection changed");
