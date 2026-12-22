@@ -18,7 +18,7 @@ interface LifecycleHooks {
   info(id: string, signal: AbortSignal, connection: string, allowDuringLifecycle?: boolean): Promise<SandboxView>
   select(
     agent: Agent | undefined, sandbox: Sandbox, connection: string, signal: AbortSignal,
-    previous?: Map<string, PanelSandbox>, sessionId?: string,
+    previous?: Map<string, PanelSandbox>, sessionId?: string, generation?: number,
   ): Promise<SandboxView>
 }
 

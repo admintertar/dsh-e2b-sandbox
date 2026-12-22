@@ -18,6 +18,8 @@ export type { SandboxView } from './runtime/metadata.js'
 export class SandboxRuntime extends Service {
   readonly panel = new PanelState()
   private readonly selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args))
+  /** Reject late connect/create responses after a newer request for the same session starts. */
+  private readonly selectionGenerations = new Map<string, number>()
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions = new WeakSet<Agent['session']>()
   private readonly lifecycle = new SandboxLifecycle(this.selections, {
@@ -32,6 +34,7 @@ export class SandboxRuntime extends Service {
     ctx.on('session/disposed', session => {
       const id = String(session.id)
       this.selections.forget(id)
+      this.selectionGenerations.delete(id)
       this.disposedSessions.add(session)
     })
     ctx.on('credentials/reference-updated', () => { void this.revalidate() })
@@ -60,10 +63,22 @@ export class SandboxRuntime extends Service {
     return resolveDeployment(this.ctx, this.config, signal, () => this.assertActive(signal))
   }
 
+  private beginSelection(id: string): number {
+    const generation = (this.selectionGenerations.get(id) ?? 0) + 1
+    this.selectionGenerations.set(id, generation)
+    return generation
+  }
+
+  private assertCurrentSelection(id: string, generation: number): void {
+    if (this.selectionGenerations.get(id) !== generation) {
+      throw new Error(`${PLUGIN_ID}: sandbox selection superseded by a newer request`)
+    }
+  }
+
   /** Commit the new selection only after the service confirms its public metadata. */
   private async select(
     agent: Agent | undefined, sandbox: Sandbox, connection: string, signal: AbortSignal,
-    previousInfo?: Map<string, PanelSandbox>, sessionId?: string,
+    previousInfo?: Map<string, PanelSandbox>, sessionId?: string, generation?: number,
   ) {
     this.assertActive(signal)
     const raw = await sandbox.getInfo({ signal })
@@ -72,6 +87,7 @@ export class SandboxRuntime extends Service {
     this.assertActive(signal)
     const id = sessionId ?? (agent && String(agent.session.id))
     if (!id) throw new Error(`${PLUGIN_ID}: missing session while selecting a sandbox`)
+    if (generation !== undefined) this.assertCurrentSelection(id, generation)
     if (agent && this.disposedSessions.has(agent.session)) {
       throw new Error(`${PLUGIN_ID}: session was disposed while connecting to the sandbox`)
     }
@@ -84,9 +100,11 @@ export class SandboxRuntime extends Service {
       throw new Error(PLUGIN_ID + ': connection changed or session was disposed')
     }
     if (previousInfo) {
+      if (generation !== undefined) this.assertCurrentSelection(id, generation)
       this.selections.refresh(connection, result.sandboxId, metadata, previousInfo)
       return result
     }
+    if (generation !== undefined) this.assertCurrentSelection(id, generation)
     const { provider = 'custom', domain } = active.settings
     const info: PanelSandbox = {
       ...metadata, provider, selectionId: randomUUID(),
@@ -99,6 +117,8 @@ export class SandboxRuntime extends Service {
 
   /** Clean up a partially initialized sandbox using an independent timeout after cancellation. */
   async create(agent: Agent, template: string | undefined, signal: AbortSignal): Promise<SandboxView> {
+    const id = String(agent.session.id)
+    const generation = this.beginSelection(id)
     const { client, settings, connection, redact } = await this.deployment(signal)
     let sandbox: Sandbox
     try {
@@ -112,7 +132,7 @@ export class SandboxRuntime extends Service {
       throw redact(error)
     }
     try {
-      return await this.select(agent, sandbox, connection, signal)
+      return await this.select(agent, sandbox, connection, signal, undefined, id, generation)
     } catch (error) {
       try {
         await sandbox.kill({ requestTimeoutMs: 10_000 })
@@ -137,6 +157,8 @@ export class SandboxRuntime extends Service {
   }
 
   async connect(agent: Agent, sandboxId: string, signal: AbortSignal): Promise<SandboxView> {
+    const id = String(agent.session.id)
+    const generation = this.beginSelection(id)
     const initial = await this.deployment(signal)
     const { connection } = initial
     const release = this.lifecycle.acquire(connection, sandboxId)
@@ -150,7 +172,7 @@ export class SandboxRuntime extends Service {
       }
       const before = this.selections.snapshot()
       const sandbox = await active.client.Sandbox.connect(sandboxId, { signal })
-      const result = await this.select(agent, sandbox, connection, signal)
+      const result = await this.select(agent, sandbox, connection, signal, undefined, id, generation)
       this.selections.replaceHandles(connection, sandboxId, before, sandbox)
       return result
     } catch (error) {
@@ -281,6 +303,7 @@ export class SandboxRuntime extends Service {
   /** Remote resources remain available for explicit reuse until destroyed or timed out. */
   dispose(): void {
     this.disposed = true
+    this.selectionGenerations.clear()
     this.selections.dispose()
     this.lifecycle.dispose()
     this.panel.dispose()

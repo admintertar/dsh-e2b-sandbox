@@ -8,11 +8,12 @@ import { registerTools } from '../src/tools.js'
 
 /** Exercise the real SDK and tool wrappers against two independent local sandboxes. */
 async function fixture() {
-  const states = new Map([['A', 'running'], ['B', 'running']])
+  const states = new Map([['A', 'running'], ['B', 'running'], ['C', 'running']])
   const service = {
     denyConnect: false, denyPause: false, pauseStatus: undefined as number | undefined,
     pauseDisconnect: false,
     delayNextInfo: undefined as Promise<void> | undefined,
+    delayInfoId: 'A',
     key: 'test-only',
     delayInfo: undefined as Promise<void> | undefined,
     delayPause: undefined as Promise<void> | undefined,
@@ -26,7 +27,7 @@ async function fixture() {
   const api = createServer(async (req, res) => {
     const path = req.url!.split('?')[0]
     routes.push(req.method + ' ' + path)
-    const id = path.match(/sandboxes\/([AB])/)?.[1] ?? 'A'
+    const id = path.match(/sandboxes\/([ABC])/)?.[1] ?? 'A'
     res.setHeader('content-type', 'application/json')
     const infoFailure = req.method === 'GET' ? service.infoFailure : undefined
     const pauseStatus = service.pauseStatus ?? (service.denyPause ? 403 : undefined)
@@ -57,7 +58,7 @@ async function fixture() {
       startedAt: service.startedAt, endAt: service.endAt,
     }
     if (req.method === 'GET') {
-      if (id === 'A') {
+      if (id === service.delayInfoId) {
         const delay = service.delayNextInfo ?? service.delayInfo
         service.delayNextInfo = undefined
         await delay
@@ -145,6 +146,49 @@ it('retains A through a failed B connection and tracks lifecycle changes in sess
     await first.call('connect_sandbox', { sandbox_id: 'A' })
     expect(first.snapshot().sandbox?.sandboxId).toBe('A')
   } finally { dispose() }
+})
+
+it('rejects a late connect response after a newer sandbox selection commits', async () => {
+  const { first, service, routes, dispose } = await fixture()
+  const delayed = Promise.withResolvers<void>()
+  try {
+    service.delayInfoId = 'B'
+    service.delayInfo = delayed.promise
+    const older = first.call('connect_sandbox', { sandbox_id: 'B' })
+    await vi.waitFor(() => expect(routes.filter(path => path === 'GET /sandboxes/B')).toHaveLength(1))
+
+    await first.call('connect_sandbox', { sandbox_id: 'C' })
+    const currentSelectionId = first.snapshot().sandbox?.selectionId
+    expect(first.snapshot().sandbox).toMatchObject({ sandboxId: 'C', selectionId: currentSelectionId })
+    expect(currentSelectionId).toEqual(expect.any(String))
+
+    delayed.resolve()
+    await expect(older).rejects.toThrow(/superseded/)
+    expect((await first.selected()).sandboxId).toBe('C')
+    expect(first.snapshot().sandbox).toMatchObject({ sandboxId: 'C', selectionId: currentSelectionId })
+  } finally { delayed.resolve(); dispose() }
+})
+
+it('preserves the existing selection when the latest B connect fails while an older C response is pending', async () => {
+  const { first, service, routes, dispose } = await fixture()
+  const delayed = Promise.withResolvers<void>()
+  try {
+    await first.call('create_sandbox')
+    const originalSelectionId = first.snapshot().sandbox?.selectionId
+    service.delayInfoId = 'C'
+    service.delayInfo = delayed.promise
+    const older = first.call('connect_sandbox', { sandbox_id: 'C' })
+    await vi.waitFor(() => expect(routes.filter(path => path === 'GET /sandboxes/C')).toHaveLength(1))
+
+    service.denyConnect = true
+    await expect(first.call('connect_sandbox', { sandbox_id: 'B' })).rejects.toThrow(/rejected/)
+    service.denyConnect = false
+    delayed.resolve()
+
+    await expect(older).rejects.toThrow(/superseded/)
+    expect((await first.selected()).sandboxId).toBe('A')
+    expect(first.snapshot().sandbox).toMatchObject({ sandboxId: 'A', selectionId: originalSelectionId })
+  } finally { delayed.resolve(); dispose() }
 })
 
 it('renews a selected sandbox through the lifecycle lock and adopts the service deadline', async () => {
