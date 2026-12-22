@@ -11,12 +11,19 @@ export interface SessionSandbox {
   connection: string
 }
 
+export interface PendingSandboxCreation {
+  readonly connection: string
+  readonly sandboxId: string
+  adopted: boolean
+}
+
 type CheckSandbox = (sandboxId: string, signal: AbortSignal, expectedConnection: string) => Promise<unknown>
 
 /** Keep each selection, its timer and stale-response identity checks together. */
 export class SandboxSelections {
   private readonly sessions = new Map<string, SessionSandbox>()
   private readonly lifecycle = new Set<string>()
+  private readonly pendingCreations = new Set<PendingSandboxCreation>()
 
   constructor(private readonly panel: PanelState, private readonly check: CheckSandbox) {}
 
@@ -26,6 +33,27 @@ export class SandboxSelections {
 
   get(id: string): SessionSandbox | undefined {
     return this.sessions.get(id)
+  }
+
+  isSelected(connection: string, sandboxId: string): boolean {
+    for (const selected of this.sessions.values()) {
+      if (selected.connection === connection && selected.sandbox.sandboxId === sandboxId) return true
+    }
+    return false
+  }
+
+  trackCreation(connection: string, sandboxId: string): PendingSandboxCreation {
+    const creation = { connection, sandboxId, adopted: false }
+    this.pendingCreations.add(creation)
+    return creation
+  }
+
+  wasAdopted(creation: PendingSandboxCreation): boolean {
+    return creation.adopted
+  }
+
+  finishCreation(creation: PendingSandboxCreation): void {
+    this.pendingCreations.delete(creation)
   }
 
   snapshot(): Map<string, SessionSandbox> {
@@ -61,6 +89,7 @@ export class SandboxSelections {
   select(id: string, selected: SessionSandbox): void {
     clearTimeout(this.sessions.get(id)?.timer)
     this.sessions.set(id, selected)
+    this.markCreationAdopted(selected.connection, selected.sandbox.sandboxId)
   }
 
   /** Replace a resumed SDK handle for every unchanged selection of the resource. */
@@ -86,10 +115,13 @@ export class SandboxSelections {
       if (selected.connection !== connection || selected.sandbox.sandboxId !== sandboxId) continue
       if (previous && previous.get(id) !== selected.info) continue
       if (!update) this.forget(id)
-      else this.publish(id, selected, {
-        ...selected.info, ...update, lastState: undefined,
-        pausedAt: update.state === 'running' ? undefined : update.pausedAt ?? selected.info.pausedAt,
-      })
+      else {
+        this.markCreationAdopted(connection, sandboxId)
+        this.publish(id, selected, {
+          ...selected.info, ...update, lastState: undefined,
+          pausedAt: update.state === 'running' ? undefined : update.pausedAt ?? selected.info.pausedAt,
+        })
+      }
     }
   }
 
@@ -97,6 +129,13 @@ export class SandboxSelections {
     for (const selected of this.sessions.values()) clearTimeout(selected.timer)
     this.sessions.clear()
     this.lifecycle.clear()
+    this.pendingCreations.clear()
+  }
+
+  private markCreationAdopted(connection: string, sandboxId: string): void {
+    for (const creation of this.pendingCreations) {
+      if (creation.connection === connection && creation.sandboxId === sandboxId) creation.adopted = true
+    }
   }
 
   /** Use the lease deadline for the first check and back off on failures or stale deadlines. */

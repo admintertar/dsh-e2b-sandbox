@@ -191,6 +191,60 @@ it('preserves the existing selection when the latest B connect fails while an ol
   } finally { delayed.resolve(); dispose() }
 })
 
+it('waits for an in-flight connection before cleaning up a superseded creation', async () => {
+  const { first, service, routes, dispose } = await fixture()
+  const delayedCreateInfo = Promise.withResolvers<void>()
+  const delayedConnectInfo = Promise.withResolvers<void>()
+  try {
+    service.delayNextInfo = delayedCreateInfo.promise
+    const olderCreate = first.call('create_sandbox')
+    await vi.waitFor(() => expect(routes.filter(path => path === 'GET /sandboxes/A')).toHaveLength(1))
+
+    service.delayInfo = delayedConnectInfo.promise
+    const newerConnect = first.call('connect_sandbox', { sandbox_id: 'A' })
+    await vi.waitFor(() => expect(routes.filter(path => path === 'GET /sandboxes/A')).toHaveLength(2))
+
+    delayedCreateInfo.resolve()
+    await new Promise<void>(resolve => setTimeout(resolve, 20))
+    expect(routes.filter(path => path === 'DELETE /sandboxes/A')).toEqual([])
+    delayedConnectInfo.resolve()
+    await newerConnect
+    await expect(olderCreate).rejects.toThrow(/superseded/)
+    expect(routes.filter(path => path === 'DELETE /sandboxes/A')).toEqual([])
+    expect((await first.selected()).sandboxId).toBe('A')
+    expect(first.snapshot().sandbox).toMatchObject({ sandboxId: 'A', selectionId: expect.any(String) })
+  } finally { delayedCreateInfo.resolve(); delayedConnectInfo.resolve(); dispose() }
+})
+
+it('preserves an adopted sandbox after the current session switches to another target', async () => {
+  const { first, service, routes, dispose } = await fixture()
+  const delayed = Promise.withResolvers<void>()
+  try {
+    service.delayNextInfo = delayed.promise
+    const olderCreate = first.call('create_sandbox')
+    await vi.waitFor(() => expect(routes.filter(path => path === 'GET /sandboxes/A')).toHaveLength(1))
+
+    await first.call('connect_sandbox', { sandbox_id: 'A' })
+    await first.call('connect_sandbox', { sandbox_id: 'B' })
+    expect(first.snapshot().sandbox?.sandboxId).toBe('B')
+    delayed.resolve()
+
+    await expect(olderCreate).rejects.toThrow(/superseded/)
+    expect(routes.filter(path => path === 'DELETE /sandboxes/A')).toEqual([])
+    expect((await first.selected()).sandboxId).toBe('B')
+  } finally { delayed.resolve(); dispose() }
+})
+
+it('cleans up a created sandbox when metadata validation fails and it was not adopted', async () => {
+  const { first, service, routes, dispose } = await fixture()
+  try {
+    service.infoFailure = 500
+    await expect(first.call('create_sandbox')).rejects.toThrow(/unavailable/)
+    expect(routes.filter(path => path === 'DELETE /sandboxes/A')).toHaveLength(1)
+    expect(first.snapshot().sandbox).toBeNull()
+  } finally { dispose() }
+})
+
 it('renews a selected sandbox through the lifecycle lock and adopts the service deadline', async () => {
   const { first, service, routes, dispose } = await fixture()
   try {

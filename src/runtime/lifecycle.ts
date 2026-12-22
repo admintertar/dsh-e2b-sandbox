@@ -34,18 +34,40 @@ export function lifecycleResult(error: unknown, signal: AbortSignal): 'denied' |
 }
 
 export class SandboxLifecycle {
-  private readonly locks = new Set<string>()
+  private readonly locks = new Map<string, symbol>()
+  private readonly releaseWaiters = new Map<string, Set<() => void>>()
+  private disposed = false
 
   constructor(private readonly selections: SandboxSelections, private readonly hooks: LifecycleHooks) {}
 
   acquire(connection: string, sandboxId: string): (() => void) | undefined {
+    if (this.disposed) return
     const key = connection + ':' + sandboxId
     if (this.locks.has(key)) return
-    this.locks.add(key)
+    const token = Symbol(key)
+    this.locks.set(key, token)
     this.selections.beginLifecycle(connection, sandboxId)
     return () => {
+      if (this.locks.get(key) !== token) return
       this.selections.endLifecycle(connection, sandboxId)
       this.locks.delete(key)
+      const waiters = this.releaseWaiters.get(key)
+      this.releaseWaiters.delete(key)
+      for (const wake of waiters ?? []) wake()
+    }
+  }
+
+  async acquireWhenAvailable(connection: string, sandboxId: string): Promise<() => void> {
+    const key = connection + ':' + sandboxId
+    while (true) {
+      if (this.disposed) return () => {}
+      const release = this.acquire(connection, sandboxId)
+      if (release) return release
+      await new Promise<void>(resolve => {
+        const waiters = this.releaseWaiters.get(key) ?? new Set<() => void>()
+        waiters.add(resolve)
+        this.releaseWaiters.set(key, waiters)
+      })
     }
   }
 
@@ -190,5 +212,12 @@ export class SandboxLifecycle {
     }
   }
 
-  dispose(): void { this.locks.clear() }
+  dispose(): void {
+    this.disposed = true
+    for (const [key, waiters] of this.releaseWaiters) {
+      if (this.locks.has(key)) continue
+      this.releaseWaiters.delete(key)
+      for (const wake of waiters) wake()
+    }
+  }
 }

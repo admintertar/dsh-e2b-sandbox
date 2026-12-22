@@ -87,10 +87,10 @@ export class SandboxRuntime extends Service {
     this.assertActive(signal)
     const id = sessionId ?? (agent && String(agent.session.id))
     if (!id) throw new Error(`${PLUGIN_ID}: missing session while selecting a sandbox`)
-    if (generation !== undefined) this.assertCurrentSelection(id, generation)
     if (agent && this.disposedSessions.has(agent.session)) {
       throw new Error(`${PLUGIN_ID}: session was disposed while connecting to the sandbox`)
     }
+    if (generation !== undefined) this.assertCurrentSelection(id, generation)
     if (result.sandboxId !== sandbox.sandboxId) throw new Error(`${PLUGIN_ID}: unexpected sandbox ID`)
     if (result.state !== 'running' && result.state !== 'paused') {
       throw new Error(PLUGIN_ID + ': sandbox is unavailable')
@@ -131,15 +131,23 @@ export class SandboxRuntime extends Service {
     } catch (error) {
       throw redact(error)
     }
+    const creation = this.selections.trackCreation(connection, sandbox.sandboxId)
     try {
       return await this.select(agent, sandbox, connection, signal, undefined, id, generation)
     } catch (error) {
+      const release = await this.lifecycle.acquireWhenAvailable(connection, sandbox.sandboxId)
       try {
-        await sandbox.kill({ requestTimeoutMs: 10_000 })
+        if (!this.selections.isSelected(connection, sandbox.sandboxId) && !this.selections.wasAdopted(creation)) {
+          await sandbox.kill({ requestTimeoutMs: 10_000 })
+        }
       } catch {
         this.ctx.logger.warn(`${PLUGIN_ID}: check cleanup of %s after incomplete creation`, sandbox.sandboxId)
+      } finally {
+        release()
       }
       throw redact(error)
+    } finally {
+      this.selections.finishCreation(creation)
     }
   }
 
