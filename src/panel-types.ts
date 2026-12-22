@@ -10,6 +10,9 @@ export interface PanelSandbox {
   readonly pausedAt?: string
   readonly endAt: string
   readonly provider: string
+  /** Public endpoints from the connection that selected this sandbox. */
+  readonly apiUrl?: string
+  readonly domain?: string
   readonly region?: string
 }
 

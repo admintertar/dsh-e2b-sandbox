@@ -9,6 +9,7 @@ import { TaskMenu } from './task-menu.tsx'
 import type { E2bSettingsKey } from './locales.ts'
 import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
 import { SandboxSelector } from './sandbox-selector.js'
+import { SandboxCli } from './panel-cli.js'
 
 export { duration } from './panel-projection.js'
 
@@ -101,6 +102,7 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
         <TaskMenu key={'tasks-' + selectionId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
           selectionId={selectionId} endAt={sandbox.endAt} remote={taskRemote} locale={taskLocale()} />
       )}
+      <SandboxCli sandbox={sandbox} t={t} />
     </div>
   )
 }

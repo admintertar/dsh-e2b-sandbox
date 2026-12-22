@@ -277,6 +277,20 @@ function E2bSettingsCard(props) {
 }
 // src/client/locales.ts
 const en = {
+	"cli.title": "Local command-line connection",
+	"cli.command": "Sandbox connection command",
+	"cli.copy": "Copy connection command",
+	"cli.copying": "Copying…",
+	"cli.copied": "Connection command copied.",
+	"cli.copyFailed": "Clipboard unavailable. Select the entire command and copy it manually.",
+	"cli.select": "Select all",
+	"cli.paused": "This sandbox is paused. Resume it before connecting.",
+	"cli.expired": "This sandbox has expired or been deleted and cannot be connected.",
+	"cli.deadline": "The expected expiry time has passed. Wait for the sandbox state to be verified.",
+	"cli.unknown": "Wait for the sandbox state and expiry time to be verified.",
+	"cli.missing": "Connection information is incomplete. Reconnect the sandbox.",
+	"cli.keyHint": "Configure E2B_API_KEY for the same Team in your local terminal first. After connecting, exit closes the local session and the sandbox keeps running.",
+	"cli.aliyunHint": "Alibaba Cloud CLI example version. Install with npm install -g @e2b/cli@2.20.0.",
 	"panel.background": "Manage background tasks",
 	invalidRegion: "Use an Alibaba Cloud HTTPS API URL and sandbox domain in the same region. For other services, use Custom E2B.",
 	title: "E2B Sandbox",
@@ -401,6 +415,20 @@ const en = {
 	invalidTimeout: "Enter a positive integer of at least 1000."
 };
 const zh = {
+	"cli.title": "本机命令行连接",
+	"cli.command": "沙箱连接命令",
+	"cli.copy": "复制连接命令",
+	"cli.copying": "复制中…",
+	"cli.copied": "已复制连接命令。",
+	"cli.copyFailed": "剪贴板不可用，请全选命令并手动复制。",
+	"cli.select": "全选",
+	"cli.paused": "沙箱已暂停，请先恢复沙箱再连接。",
+	"cli.expired": "沙箱已过期或被删除，无法连接。",
+	"cli.deadline": "已达预计到期时间，正在等待确认沙箱状态。",
+	"cli.unknown": "请等待确认沙箱状态和到期时间。",
+	"cli.missing": "连接信息不完整，请重新连接沙箱。",
+	"cli.keyHint": "请先在本机终端配置同 Team 的 E2B_API_KEY。连接后输入 exit 退出本地会话，沙箱继续运行。",
+	"cli.aliyunHint": "阿里云 CLI 示例版本，可运行 npm install -g @e2b/cli@2.20.0 安装。",
 	"panel.background": "管理后台任务",
 	invalidRegion: "请填写同一地域的阿里云 HTTPS API 地址和沙箱域名。其他服务请选择「自定义 E2B」。",
 	title: "E2B 沙箱",
@@ -2061,6 +2089,182 @@ function SandboxSelector({ sessionId, list, connect, create, t }) {
 		]
 	});
 }
+// src/client/cli-command.ts
+/** POSIX single quotes preserve every character except NUL, which argv cannot contain. */
+function quoteShell(value) {
+	if (value.includes("\0")) throw new TypeError("NUL cannot be represented in a shell argument");
+	return "'" + value.replaceAll("'", "'\"'\"'") + "'";
+}
+/** Read only the public fields, keeping older snapshots without endpoints non-executable. */
+function cliCommand(sandbox, shell, now = Date.now()) {
+	if (sandbox.state === "paused") return { reason: "paused" };
+	if (sandbox.state === "expired" || sandbox.state === "deleted") return { reason: "expired" };
+	if (sandbox.state !== "running") return { reason: "unknown" };
+	const expiry = Date.parse(sandbox.endAt);
+	if (!Number.isFinite(expiry) || !Number.isFinite(now)) return { reason: "unknown" };
+	if (expiry <= now) return { reason: "deadline" };
+	const { sandboxId, apiUrl, domain } = sandbox;
+	if (![
+		sandboxId,
+		apiUrl,
+		domain
+	].every((value) => typeof value === "string" && value.trim() && !value.includes("\0"))) return { reason: "missing" };
+	if (shell !== "sh" && shell !== "zsh") return { reason: "missing" };
+	return { command: [
+		"export E2B_API_URL=" + quoteShell(apiUrl),
+		"export E2B_DOMAIN=" + quoteShell(domain),
+		"e2b sandbox connect -- " + quoteShell(sandboxId)
+	].join("\n") };
+}
+// src/client/panel-cli.tsx
+/** A fresh selection or endpoint starts with fresh clipboard feedback. */
+function SandboxCli({ sandbox, t }) {
+	const result = cliCommand(sandbox, "sh");
+	const identity = JSON.stringify([
+		sandbox.selectionId,
+		sandbox.sandboxId,
+		sandbox.apiUrl,
+		sandbox.domain,
+		result.reason
+	]);
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("details", { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("summary", {
+		style: { cursor: "pointer" },
+		children: t("cli.title")
+	}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(CliContents, {
+		sandbox,
+		t
+	}, identity)] });
+}
+function CliContents({ sandbox, t }) {
+	const [shell, setShell] = (0, react.useState)("sh");
+	const [status, setStatus] = (0, react.useState)();
+	const [expired, setExpired] = (0, react.useState)(false);
+	const text = (0, react.useRef)(null);
+	const result = cliCommand(sandbox, shell);
+	const reason = expired ? "deadline" : result.reason;
+	const command = reason ? void 0 : result.command;
+	async function copy() {
+		const latest = cliCommand(sandbox, shell);
+		if (!latest.command) {
+			setExpired(true);
+			return;
+		}
+		setStatus("copying");
+		try {
+			await navigator.clipboard.writeText(latest.command);
+			setStatus("copied");
+		} catch {
+			setStatus("failed");
+		}
+	}
+	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+		style: {
+			display: "grid",
+			gap: 8,
+			paddingTop: 8,
+			minWidth: 0
+		},
+		children: [
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("dl", {
+				style: {
+					display: "grid",
+					gridTemplateColumns: "auto minmax(0,1fr)",
+					gap: "4px 10px",
+					margin: 0
+				},
+				children: [
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: "API URL" }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+						style: { margin: 0 },
+						children: sandbox.apiUrl || "—"
+					}),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dt", { children: "Domain" }),
+					/* @__PURE__ */ (0, react_jsx_runtime.jsx)("dd", {
+						style: { margin: 0 },
+						children: sandbox.domain || "—"
+					})
+				]
+			}),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("label", {
+				style: {
+					display: "flex",
+					gap: 8,
+					alignItems: "center",
+					flexWrap: "wrap"
+				},
+				children: ["Shell", /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("select", {
+					value: shell,
+					onChange: (event) => {
+						setShell(event.target.value);
+						setStatus(void 0);
+					},
+					children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+						value: "sh",
+						children: "POSIX sh"
+					}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)("option", {
+						value: "zsh",
+						children: "zsh"
+					})]
+				})]
+			}),
+			reason && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: t("cli." + reason)
+			}),
+			command && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("textarea", {
+					ref: text,
+					readOnly: true,
+					"aria-label": t("cli.command"),
+					value: command,
+					rows: 6,
+					spellCheck: false,
+					style: {
+						width: "100%",
+						minWidth: 0,
+						boxSizing: "border-box",
+						resize: "vertical",
+						fontFamily: "monospace",
+						whiteSpace: "pre-wrap",
+						overflowWrap: "anywhere"
+					}
+				}),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("cli.keyHint") }),
+				sandbox.provider === "aliyun" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: t("cli.aliyunHint") })
+			] }),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				style: {
+					display: "flex",
+					gap: 6,
+					flexWrap: "wrap"
+				},
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					disabled: !command || status === "copying",
+					onClick: () => void copy(),
+					children: t(status === "copying" ? "cli.copying" : "cli.copy")
+				}), command && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					onClick: () => {
+						text.current?.focus();
+						text.current?.select();
+					},
+					children: t("cli.select")
+				})]
+			}),
+			command && status === "copied" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "status",
+				children: t("cli.copied")
+			}),
+			command && status === "failed" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
+				role: "alert",
+				children: t("cli.copyFailed")
+			})
+		]
+	});
+}
 // src/client/panel-details.tsx
 function SandboxStatus({ panelSessionId, usePanel, status }) {
 	const state = usePanel(panelSessionId, (frame) => frame?.sandbox?.state) ?? status;
@@ -2164,7 +2368,11 @@ function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, creat
 				endAt: sandbox.endAt,
 				remote: taskRemote,
 				locale: taskLocale()
-			}, "tasks-" + selectionId)
+			}, "tasks-" + selectionId),
+			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SandboxCli, {
+				sandbox,
+				t
+			})
 		]
 	});
 }
