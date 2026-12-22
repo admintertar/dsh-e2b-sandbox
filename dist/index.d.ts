@@ -472,6 +472,7 @@ declare class PreviewService {
   register(sessionId: string, sandboxId: string, selectionId: string, taskRef: string, port: number, signal: AbortSignal, allowed: () => boolean): Promise<PreviewSnapshot>;
   current(routeId: string, expected: PreviewBinding, signal: AbortSignal, allowed: () => boolean): Promise<PreviewBinding | undefined>;
   ports(binding: PreviewBinding, signal: AbortSignal, allowed: () => boolean): Promise<PreviewTaskState>;
+  sandbox(binding: PreviewBinding, signal: AbortSignal, allowed: () => boolean): Promise<Sandbox>;
   http(routeId: string, request: Request, path: string, search: string, signal: AbortSignal, allowed: () => boolean): Promise<Response>;
   binding(routeId: string): PreviewBinding | undefined;
   close(routeId: string, sessionId: string, selectionId: string): boolean;

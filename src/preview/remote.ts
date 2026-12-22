@@ -96,6 +96,12 @@ export class PreviewService {
     return task
   }
 
+  async sandbox(binding: PreviewBinding, signal: AbortSignal, allowed: () => boolean): Promise<Sandbox> {
+    const context = await this.context(binding.sessionId, binding.sandboxId, binding.selectionId, signal, allowed)
+    if (context.connection !== binding.connection) throw new Error('Preview connection changed')
+    return context.sandbox
+  }
+
   async http(routeId: string, request: Request, path: string, search: string, signal: AbortSignal, allowed: () => boolean): Promise<Response> {
     const binding = this.registry.get(routeId)
     if (!binding) return Response.json({ error: 'preview_closed' }, { status: 404 })

@@ -12,6 +12,7 @@ import { setTimeout as setTimeout$1 } from "node:timers/promises";
 import { chmod, link, lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { ToolArgsError, ToolContextUnavailableError, defineTool } from "@deepseek-ai/dsh-tools";
 import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
+import { WebSocket as WebSocket$1, WebSocketServer } from "ws";
 // \0rolldown/runtime.js
 var __defProp$1 = Object.defineProperty;
 var __getOwnPropDesc$1 = Object.getOwnPropertyDescriptor;
@@ -30474,6 +30475,11 @@ var PreviewService = class {
 		this.assertCurrent(context, signal, allowed);
 		return task;
 	}
+	async sandbox(binding, signal, allowed) {
+		const context = await this.context(binding.sessionId, binding.sandboxId, binding.selectionId, signal, allowed);
+		if (context.connection !== binding.connection) throw new Error("Preview connection changed");
+		return context.sandbox;
+	}
 	async http(routeId, request, path, search, signal, allowed) {
 		const binding = this.registry.get(routeId);
 		if (!binding) return Response.json({ error: "preview_closed" }, { status: 404 });
@@ -32513,6 +32519,63 @@ const previewDescriptors = [
 		}
 	}
 ];
+// src/preview/websocket.ts
+function proxyPreviewWebSocket(options) {
+	const { request, socket, head, sandbox, binding, routePath, preview, signal, allowed } = options;
+	const server = new WebSocketServer({
+		noServer: true,
+		maxPayload: 2097152
+	});
+	server.handleUpgrade(request, socket, head, (client) => {
+		let upstream;
+		let closed = false;
+		const close = (code = 1001, reason = "preview closed") => {
+			if (closed) return;
+			closed = true;
+			try {
+				upstream?.close(code, reason);
+			} catch {}
+			try {
+				client.close(code, reason);
+			} catch {}
+			server.close();
+		};
+		const validate = async () => {
+			try {
+				if (signal.aborted || !allowed()) return close(1008, "preview denied");
+				const state = await preview.ports(binding, signal, allowed);
+				if (state.status !== "running" || !state.portsVerified || !state.ports.some((item) => item.port === binding.port && item.state === "listening")) return close(1013, "service unavailable");
+				const host = sandbox.getHost(binding.port);
+				const target = new URL(host.includes("://") ? host : "https://" + host);
+				target.pathname = routePath || "/";
+				const headers = {};
+				if (!binding.publicTraffic && sandbox.trafficAccessToken) headers["e2b-traffic-access-token"] = sandbox.trafficAccessToken;
+				upstream = new WebSocket$1(target, {
+					headers,
+					maxPayload: 2097152
+				});
+				upstream.binaryType = "arraybuffer";
+				upstream.on("open", () => {
+					if (closed) return close();
+					client.on("message", (data) => {
+						if (!closed && upstream?.readyState === WebSocket$1.OPEN) upstream.send(data);
+					});
+				});
+				upstream.on("message", (data) => {
+					if (!closed && client.readyState === WebSocket$1.OPEN) client.send(data);
+				});
+				upstream.on("close", (code, reason) => close(code, reason.toString()));
+				upstream.on("error", () => close(1011, "upstream error"));
+			} catch {
+				close(1011, "preview unavailable");
+			}
+		};
+		client.on("close", () => close());
+		client.on("error", () => close(1011, "client error"));
+		signal.addEventListener("abort", () => close(), { once: true });
+		validate();
+	});
+}
 // src/panel-remote.ts
 var __runInitializers = function(thisArg, initializers, value) {
 	var useValue = arguments.length > 2;
@@ -32789,12 +32852,15 @@ let PreviewController = (() => {
 		runtime = __runInitializers(this, _instanceExtraInitializers);
 		lifetime = new AbortController();
 		disposeRoute;
+		upgradeRoutes = /* @__PURE__ */ new Map();
 		constructor(ctx, runtime) {
 			super(ctx, "e2bSandboxPreview");
 			this.runtime = runtime;
 			ctx.effect(() => () => {
 				this.lifetime.abort();
 				this.disposeRoute?.();
+				for (const dispose of this.upgradeRoutes.values()) dispose();
+				this.upgradeRoutes.clear();
 			}, "E2B preview routes");
 			const webServer = ctx.webServer;
 			if (webServer) this.disposeRoute = webServer.register({
@@ -32821,7 +32887,41 @@ let PreviewController = (() => {
 		}
 		async open(sessionId, sandboxId, selectionId, taskRef, port, signal) {
 			const allowed = this.access(sessionId, sandboxId, selectionId, signal);
-			return this.runtime.preview.register(sessionId, sandboxId, selectionId, taskRef, port, signal, allowed);
+			const snapshot = await this.runtime.preview.register(sessionId, sandboxId, selectionId, taskRef, port, signal, allowed);
+			const webServer = this.ctx.webServer;
+			if (webServer && snapshot.routeId && !this.upgradeRoutes.has(snapshot.routeId)) {
+				const register = (path, upstreamPath) => webServer.registerUpgrade({
+					path,
+					auth: "required",
+					handler: (request, socket, head) => {
+						const binding = this.runtime.preview.binding(snapshot.routeId);
+						if (!binding) {
+							socket.destroy();
+							return;
+						}
+						this.runtime.preview.current(snapshot.routeId, binding, signal, allowed).then(async (current) => {
+							if (!current) {
+								socket.destroy();
+								return;
+							}
+							proxyPreviewWebSocket({
+								request,
+								socket,
+								head,
+								sandbox: await this.runtime.preview.sandbox(current, signal, allowed),
+								binding: current,
+								routePath: upstreamPath,
+								preview: this.runtime.preview,
+								signal,
+								allowed
+							});
+						}).catch(() => socket.destroy());
+					}
+				});
+				const disposers = [register("/e2b/preview/" + snapshot.routeId, "/"), register("/e2b/preview/" + snapshot.routeId + "/ws", "/ws")];
+				this.upgradeRoutes.set(snapshot.routeId, () => disposers.forEach((dispose) => dispose()));
+			}
+			return snapshot;
 		}
 		async close(sessionId, sandboxId, selectionId, routeId, signal) {
 			if (!this.access(sessionId, sandboxId, selectionId, signal)()) throw new Error("Preview access denied");

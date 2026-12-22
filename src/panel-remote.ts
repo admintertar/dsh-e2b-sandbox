@@ -17,6 +17,8 @@ import { PreviewAuthorizationError } from './preview/registry.js'
 import { previewDescriptors } from './preview/wire.js'
 import type { PreviewService } from './preview/remote.js'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Duplex } from 'node:stream'
+import { proxyPreviewWebSocket } from './preview/websocket.js'
 
 /** Keep only the latest full snapshot when a slow subscriber falls behind. */
 export async function* panelStream(panel: PanelState, sessionId: string, signal: AbortSignal): AsyncGenerator<PanelSnapshot> {
@@ -99,11 +101,12 @@ class PanelController extends TypertRemoteService {
 class PreviewController extends TypertRemoteService {
   private readonly lifetime = new AbortController()
   private readonly disposeRoute?: () => void
+  private readonly upgradeRoutes = new Map<string, () => void>()
 
   constructor(ctx: Context, private readonly runtime: Pick<SandboxRuntime, 'panel' | 'preview'>) {
     super(ctx, 'e2bSandboxPreview')
-    ctx.effect(() => () => { this.lifetime.abort(); this.disposeRoute?.() }, 'E2B preview routes')
-    const webServer = (ctx as Context & { webServer?: { register: (route: unknown) => () => void } }).webServer
+    ctx.effect(() => () => { this.lifetime.abort(); this.disposeRoute?.(); for (const dispose of this.upgradeRoutes.values()) dispose(); this.upgradeRoutes.clear() }, 'E2B preview routes')
+    const webServer = (ctx as Context & { webServer?: { register: (route: unknown) => () => void, registerUpgrade: (route: unknown) => () => void } }).webServer
     if (webServer) this.disposeRoute = webServer.register({
       kind: 'prefix', path: previewBasePath, auth: 'required',
       handler: (request: IncomingMessage, response: ServerResponse) => this.handle(request, response),
@@ -129,7 +132,25 @@ class PreviewController extends TypertRemoteService {
   @Remote({ resources: { session: sessionId => sessionId } })
   async open(sessionId: SessionId, sandboxId: string, selectionId: string, taskRef: string, port: number, signal: AbortSignal) {
     const allowed = this.access(sessionId, sandboxId, selectionId, signal)
-    return this.runtime.preview.register(sessionId, sandboxId, selectionId, taskRef, port, signal, allowed)
+    const snapshot = await this.runtime.preview.register(sessionId, sandboxId, selectionId, taskRef, port, signal, allowed)
+    const webServer = (this.ctx as Context & { webServer?: { registerUpgrade: (route: unknown) => () => void } }).webServer
+    if (webServer && snapshot.routeId && !this.upgradeRoutes.has(snapshot.routeId)) {
+      const register = (path: string, upstreamPath: string) => webServer.registerUpgrade({
+        path, auth: 'required', handler: (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+          const binding = this.runtime.preview.binding(snapshot.routeId)
+          if (!binding) { socket.destroy(); return }
+          void this.runtime.preview.current(snapshot.routeId, binding, signal, allowed).then(async current => {
+            if (!current) { socket.destroy(); return }
+            const sandbox = await this.runtime.preview.sandbox(current, signal, allowed)
+            proxyPreviewWebSocket({ request, socket, head, sandbox, binding: current,
+              routePath: upstreamPath, preview: this.runtime.preview, signal, allowed })
+          }).catch(() => socket.destroy())
+        },
+      })
+      const disposers = [register(previewBasePath + '/' + snapshot.routeId, '/'), register(previewBasePath + '/' + snapshot.routeId + '/ws', '/ws')]
+      this.upgradeRoutes.set(snapshot.routeId, () => disposers.forEach(dispose => dispose()))
+    }
+    return snapshot
   }
 
   @Remote({ resources: { session: sessionId => sessionId } })
