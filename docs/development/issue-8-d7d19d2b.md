@@ -60,10 +60,11 @@
 
 ## Box 验证结果
 
-- 最终源码分支 SHA `5d55a86a303fc47abf66fba62ab552411178a5f9`，从 GitHub 分支检出。`npm ci` 通过，Box 报告 5 项依赖审计告警（2 moderate、3 high）。
+- 第一轮 Box 复验检出候选 SHA `4434500b84fb59faa67bab671f72d2c4ebb2f944`。`npm ci`、文件专项、完整测试、typecheck 和 build 均通过，build 产生 4 个受控 dist 文件变更。
+- 取回 dist 并推送后，第二轮 Box 复验检出产物 SHA `5d55a86a303fc47abf66fba62ab552411178a5f9`。`npm ci`、文件专项 78/78、完整测试 162/162、typecheck、build 和 dist 无漂移均通过。Box 报告 5 项依赖审计告警（2 moderate、3 high）。
 - 文件专项 7 个测试文件 78/78 通过；全量 `npm test` 15 个测试文件 162/162 通过；`npm run typecheck` 通过；`npm run build` 通过。
 - 同一最终 SHA 上重新 build 后 `git diff --exit-code -- dist` 通过。受控 dist 文件 SHA-256 为 `client.d.ts=e7a7d7e02001b7c54093da741773ff8ac0c597e47b69f0cb1aa3cbd62d3b1346`、`client.js=595198ce2f470f3e0c8c1a8db6d97a3afa7b750407e1c003c5f6d7e1146192a6`、`index.d.ts=7b565bba9d5a4c9e84c1ffa122ce09a1c71551c8b519d6aaf3d0c4930e6fc1b5`、`index.js=5ffa4206bcb1f63b28c197e54a0a84c8117595c9a1fff3fa573a77b8cae25cb2`。
-- Box build 产生的 4 个 dist 文件已取回、提交并推送。最终分支头包含更新的 dist。真实 DSH Desktop 入口和 UI 检查尚未进行。
+- Box build 产生的 4 个 dist 文件已取回、提交并推送。之后的远端头 `d8be9939e766cab55a436153fda6451084fcf9d3` 只增加本开发文档，四份 dist 与 `5d55a86` 完全相同。真实 DSH Desktop 入口和 UI 检查尚未进行。
 
 ## 开发记录
 
@@ -79,3 +80,4 @@
 | 2026-12-22 | 恢复 | 纠正旧方向和排除项，解除 #9 等待，原执行会话负责分支验收 | Issue #8 正文、调度派单、原分支审计 | 推送本版矩阵和示意后实施 |
 | 2026-12-22 | 文件模块实现 | 接入目录管理和监听、图片与文本预览、单文件上传、四态比较和逐项确认。沙箱目录回传展开至文件，空目录可通过 TAR 取回。每个可写路径仅消费一次，令牌 5 分钟有效 | 复用相同锁文件对应的已有依赖，10 个相关测试文件 118/118 通过，含 SandboxDetails 事件、Remote 授权、双端变化、部分失败与取消。临时依赖链接已移除 | Box 复验并回收 dist，随后申请 FIFO |
 | 2026-12-22 | Box 验证与产物 | main1 从 GitHub 检出候选 `4434500b84fb59faa67bab671f72d2c4ebb2f944`，npm ci、专项 78/78、全量 162/162、typecheck 和 build 通过；受控 dist 已取回并提交，最终 SHA `5d55a86a303fc47abf66fba62ab552411178a5f9` 复验通过，dist 无漂移 | 最终 SHA 的专项 78/78、全量 162/162、`npm run typecheck`、`npm run build`、`git diff --exit-code -- dist`；4 个 dist SHA-256 见 Box 验证结果。CLI 仅映射 main3，未切换；用 main1 MCP 分段取回补丁 | 更新进度和 #15 后释放 main1，申请 Desktop FIFO |
+| 2026-12-22 | Box 复验时序校正 | 第一轮验证 `4434500`，取回并提交 dist 后第二轮验证 `5d55a86`。远端 `d8be993` 只增加本开发文档，四份 dist 与 `5d55a86` 一致 | 两轮 Box 记录均为 npm ci、专项 78/78、全量 162/162、typecheck、build；第二轮另通过 dist 无漂移。`d8be993` 仅文档差异 | 同步 Issue/#15 为待验收，dispatch 回 ready，等待 Desktop 唤醒 |
