@@ -58,8 +58,8 @@ export class PreviewRegistry {
   }
 
   get(routeId: string): PreviewBinding | undefined {
-    const route = this.routes.get(routeId)
-    return route ? { ...route.binding } : undefined
+    const binding = this.routes.get(routeId)
+    return binding ? { ...binding } : undefined
   }
 
   close(routeId: string, owner: Pick<PreviewSelection, 'sessionId' | 'selectionId'>): boolean {

@@ -148,7 +148,7 @@ export class SandboxRuntime extends Service {
       ...metadata, provider, selectionId: randomUUID(),
       ...(provider === 'aliyun' ? { region: domain.split('.')[0] } : {}),
     }
-    if (this.selections.get(id)?.info.selectionId !== info.selectionId) this.preview.invalidateSelection(id, info.selectionId)
+    if (this.selections.get(id)?.info.selectionId !== info.selectionId) this.preview.invalidateSelection(id!, info.selectionId)
     this.selections.select(id, { sandbox, connection, info })
     this.selections.refresh(connection, result.sandboxId, metadata)
     return result

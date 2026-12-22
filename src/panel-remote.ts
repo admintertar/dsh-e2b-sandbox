@@ -149,7 +149,7 @@ class PreviewController extends TypertRemoteService {
     const path = slash < 0 ? '/' : rest.slice(slash)
     const url = new URL(raw, 'http://preview.invalid')
     const binding = this.runtime.preview.binding(routeId)
-    if (!binding || !this.ctx.remoteAccess.allows({ kind: 'session', id: binding.sessionId })) {
+    if (!binding || !this.ctx.remoteAccess.allows({ kind: 'session', id: binding.sessionId as SessionId })) {
       response.writeHead(404, { 'cache-control': 'no-store' }).end(); return
     }
     const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(30_000)])
@@ -160,7 +160,7 @@ class PreviewController extends TypertRemoteService {
         else if (Array.isArray(value)) requestHeaders.set(name, value.join(', '))
       }
       const result = await this.runtime.preview.http(routeId, new Request(url, { method: request.method, headers: requestHeaders }), path, url.search, signal,
-        () => this.ctx.remoteAccess.allows({ kind: 'session', id: binding.sessionId }))
+        () => this.ctx.remoteAccess.allows({ kind: 'session', id: binding.sessionId as SessionId }))
       response.writeHead(result.status, Object.fromEntries(result.headers))
       response.end(Buffer.from(await result.arrayBuffer()))
     } catch (error) {
