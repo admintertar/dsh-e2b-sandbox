@@ -13,46 +13,14 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dispatch
-
-
 from verification_state import (
-    CODE, DEFAULT_MAX_MINUTES, FINISHED, GOAL_RESULTS, HELD, METADATA, RUN, SHA,
-    active_item, deadline_state, goal_results, load, save, stamp,
+    CODE, DEFAULT_MAX_MINUTES, FINISHED, GOAL_RESULTS, HELD, METADATA, RUN,
+    active_item, deadline_state, goal_results, load, save, stamp, validate_tested_branch,
 )
 
 
 def ledger_path():
     return dispatch.ledger_path().with_name("issue-verification.json")
-
-
-def merged_commit(value):
-    subprocess.run(["git", "fetch", "origin", "main"], check=True, capture_output=True, text=True)
-    commit = subprocess.check_output(
-        ["git", "rev-parse", "--verify", "--end-of-options", value + "^{commit}"], text=True
-    ).strip()
-    main = subprocess.check_output(["git", "rev-parse", "origin/main"], text=True).strip()
-    local_main = subprocess.check_output(["git", "rev-parse", "main"], text=True).strip()
-    if local_main != main:
-        raise ValueError("本地 main 与 origin/main 不一致，请同步并验证最新主线后再登记验收")
-    try:
-        subprocess.run(["git", "merge-base", "--is-ancestor", commit, main],
-                       check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as error:
-        raise ValueError("待验收提交必须已集成到本地 main") from error
-    return commit, main
-
-
-def branch_commit(branch):
-    """Resolve the current remote task branch without requiring a caller SHA."""
-    if not branch or not isinstance(branch, str):
-        raise ValueError("验收需要远端专属分支")
-    subprocess.run(["git", "fetch", "origin", branch], check=True, capture_output=True, text=True)
-    ref = branch if branch.startswith("origin/") else "origin/" + branch
-    commit = subprocess.check_output(
-        ["git", "rev-parse", "--verify", "--end-of-options", ref + "^{commit}"], text=True
-    ).strip()
-    main = subprocess.check_output(["git", "rev-parse", "origin/main"], text=True).strip()
-    return commit, main
 
 
 def enqueue(state, dispatch_state, args):
@@ -63,34 +31,41 @@ def enqueue(state, dispatch_state, args):
     original = next((run for run in reversed(dispatch_state["runs"])
                      if run["number"] == args.issue), None)
     if (not original or original["run"] != args.run or not original.get("thread")
-            or original["phase"] == "canceled"):
+            or original["phase"] in dispatch.FINISHED):
         raise ValueError("请先核对原开发任务码和执行线程登记")
-    branch = getattr(args, "branch", None) or original.get("branch")
-    if branch:
-        commit, main = branch_commit(branch)
-    else:
-        commit, main = merged_commit(args.commit)
-        if commit != main:
-            raise ValueError("验收入队必须使用已通过主线检查的最新 main 完整 SHA，旧提交不能刷新入队主线")
+    branch = dispatch.task_branch(original.get("branch"), args.branch)
     previous = next((item for item in reversed(state["items"])
                      if item["issue"] == args.issue and item["run"] == args.run), None)
+    commit = args.commit
+    if (not commit and previous and previous.get("branch") == branch
+            and previous["status"] in {"queued", "active", "blocked"}):
+        # Retrying an enqueue must never silently adopt an untested push.
+        commit = previous["commit"]
+    if not commit:
+        raise ValueError("请用 --commit 提供本次执行分支的 Box 自测提交")
+    dispatch.verify_branch(branch, commit)
+    # Keep main_at_enqueue as informational metadata for v1 readers only.
+    main = subprocess.check_output(["git", "rev-parse", "origin/main"], text=True).strip()
     if previous and previous["status"] in {"queued", "active", "blocked"}:
-        if previous["commit"] == commit:
-            if args.code and args.code != previous["code"]:
-                raise ValueError("更新排队验收主线时必须沿用原验证码")
+        if args.code and args.code != previous["code"]:
+            raise ValueError("更新排队验收提交时必须沿用原验证码")
+        if previous["execution_thread"] != original["thread"]:
+            raise ValueError("验收项与原执行会话不一致")
+        dispatch.task_branch(branch, previous.get("branch"))
+        if previous.get("branch") == branch and previous["commit"] == commit:
             return previous
-        if previous["status"] == "queued" and previous["run"] == args.run:
-            if args.code and args.code != previous["code"]:
-                raise ValueError("更新排队验收提交时必须沿用原验证码")
+        if previous["status"] == "queued":
+            # Rebind legacy main-only queue entries without changing FIFO position.
             previous.setdefault("commit_history", []).append(
                 {"commit": previous["commit"], "main_at_enqueue": previous["main_at_enqueue"],
                  "updated_at": stamp()})
-            previous.update(commit=commit, main_at_enqueue=main, updated_at=stamp())
+            previous.update(branch=branch, commit=commit, main_at_enqueue=main, updated_at=stamp())
             return previous
         raise ValueError("该任务已有活动或阻塞验收项，不能覆盖提交或重复排队")
     if previous and previous["status"] == "repair_required" and previous["commit"] == commit:
-        raise ValueError("返修复验必须使用修复合并并通过主线检查后的新提交 SHA")
-    if (previous and previous["status"] == "passed" and previous["commit"] == commit
+        raise ValueError("返修复验请先在原执行分支推送修复并完成 Box 自测")
+    if (previous and previous["status"] == "passed" and previous.get("branch") == branch
+            and previous["commit"] == commit
             and (not args.code or args.code == previous["code"])):
         return previous
     code = args.code or "v" + secrets.token_hex(4)
@@ -106,28 +81,26 @@ def enqueue(state, dispatch_state, args):
     if previous:
         item["previous_item"] = previous["id"]
         if previous["status"] == "repair_required":
-            item["preferred_thread"] = previous.get("thread") or previous.get("preferred_thread")
             previous.update(status="superseded", superseded_by=item["id"], updated_at=stamp())
     state["items"].append(item)
     return item
 
 
 def activate(state, item, args):
-    tested_branch = getattr(args, "tested_branch", None) or item.get("branch")
-    if tested_branch:
-        tested_main, current_main = branch_commit(tested_branch)
-    else:
-        tested_main, current_main = merged_commit(args.tested_main)
+    branch = dispatch.task_branch(item.get("branch"), args.tested_branch)
+    if args.thread != item["execution_thread"]:
+        raise ValueError("本机验收须由原执行会话完成")
     held = active_item(state)
     if held:
         if (held["id"] == item["id"]
                 and all(held[field] == getattr(args, field) for field in METADATA)
-                and tested_main == held["tested_main"]
+                and branch == held["tested_branch"]
                 and args.max_minutes == held["max_minutes"]
                 and [goal.strip() for goal in args.goals.splitlines() if goal.strip()]
                 == held["tested_goals"]):
             if args.command == "adopt":
                 return record_loaded(item, args)
+            dispatch.verify_branch(branch, item["commit"])
             return held
         raise ValueError("本机 Desktop 已被占用，必须先核对并安全收尾")
     if item["status"] != "queued":
@@ -135,58 +108,37 @@ def activate(state, item, args):
     first = next((candidate for candidate in state["items"] if candidate["status"] == "queued"), None)
     if first is not item:
         raise ValueError("请先验收队首任务")
-    if tested_branch:
-        if tested_main != item["commit"]:
-            raise ValueError("执行分支在入队后发生变化，请先重新运行 Box 自测再入队")
-    else:
-        if item["main_at_enqueue"] != current_main:
-            raise ValueError("该验收项排队后 main 已前进；先同步执行分支、Box 复验并更新队列提交")
-        if tested_main != current_main:
-            raise ValueError("验收计划必须基于当前最新 main；先同步待验收分支、解决冲突并完成 Box 复验与 PR 合并")
-    try:
-        subprocess.run(["git", "merge-base", "--is-ancestor", item["commit"], tested_main],
-                       check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as error:
-        raise ValueError("实际安装的测试版本必须包含待验收提交") from error
-    if item.get("preferred_thread") and args.thread != item["preferred_thread"]:
-        raise ValueError("修复复验请恢复该 Issue 原验收线程")
     if args.max_minutes < 1:
         raise ValueError("单轮验收时限须为正整数分钟")
     goals = [goal.strip() for goal in args.goals.splitlines() if goal.strip()]
     if not goals:
         raise ValueError("至少登记一个来自原 Issue 的验收目标")
-    item.update(status="active", stage="preparing", tested_main=tested_main,
-                tested_branch=tested_branch, max_minutes=args.max_minutes,
-                tested_goals=goals,
-                goal_results=[{"goal": goal, "result": "pending", "evidence": ""}
-                              for goal in goals],
-                main_at_start=current_main,
-                started_at=stamp(), updated_at=stamp())
-    item.update({field: getattr(args, field) for field in METADATA})
+    active = dict(item, status="active", stage="preparing", tested_main=item["commit"],
+                  tested_branch=branch, max_minutes=args.max_minutes, tested_goals=goals,
+                  goal_results=[{"goal": goal, "result": "pending", "evidence": ""}
+                                for goal in goals],
+                  started_at=stamp(), updated_at=stamp())
+    active.update({field: getattr(args, field) for field in METADATA})
     if args.command == "adopt":
-        item["adoption_reason"] = args.reason
-        record_loaded(item, args)
+        active["adoption_reason"] = args.reason
+        record_loaded(active, args)
+    else:
+        dispatch.verify_branch(branch, item["commit"])
+    item.update(active)
     state["validator"] = {"item_id": item["id"], "thread": item["thread"], "updated_at": stamp()}
     return item
 
 
 def record_loaded(item, args):
-    if item.get("tested_branch"):
-        current, _ = branch_commit(item["tested_branch"])
-        if item["tested_main"] != current:
-            raise ValueError("本轮验收期间执行分支已前进，请先安全收尾并重新入队")
-    else:
-        _, main = merged_commit(item["tested_main"])
-        if item["tested_main"] != main:
-            raise ValueError("本轮验收期间 main 已前进，请交调度核实并按现有证据收尾")
-    loaded = args.loaded_plugin or item.get("tested_branch") or item["tested_main"]
+    loaded = args.loaded_plugin
+    evidence = {"loaded_plugin": loaded, "installed_artifact": args.installed_artifact}
+    commit = validate_tested_branch({**item, **evidence})
+    dispatch.verify_branch(item["branch"], commit)
     if item["stage"] == "testing" and (
-        item["loaded_plugin"] != loaded
+            item["loaded_plugin"] != loaded
             or item["installed_artifact"] != args.installed_artifact):
         raise ValueError("本轮已有加载证据，变更安装版本前请安全结束并重新排队")
-    item.update(stage="testing", tested_branch=item.get("tested_branch") or getattr(args, "tested_branch", None),
-                loaded_plugin=loaded,
-                installed_artifact=args.installed_artifact, updated_at=stamp())
+    item.update(stage="testing", **evidence, updated_at=stamp())
     return item
 
 
@@ -223,14 +175,8 @@ def transition(state, args):
     if args.command == "pass" and item["stage"] != "testing":
         raise ValueError("请先核对并登记本轮实际加载的插件版本")
     if args.command == "pass":
-        if item.get("tested_branch"):
-            current, _ = branch_commit(item["tested_branch"])
-            if item["tested_main"] != current:
-                raise ValueError("本轮验收期间执行分支已前进，请安全收尾并重新入队")
-        else:
-            _, main = merged_commit(item["tested_main"])
-            if item["tested_main"] != main:
-                raise ValueError("本轮验收期间 main 已前进，请交调度核实并按现有证据收尾")
+        tested = validate_tested_branch(item)
+        dispatch.verify_branch(item["branch"], tested)
     if args.command in {"block", "resume"}:
         deadline = deadline_state(item)
         if deadline["needs_reconciliation"]:
@@ -278,7 +224,7 @@ def main():
     add = commands.add_parser("enqueue")
     add.add_argument("issue", type=int)
     add.add_argument("--run", required=True)
-    add.add_argument("--commit")
+    add.add_argument("--commit", help="分支 Box 自测通过的完整 SHA，重试同轮时可沿用登记版本")
     add.add_argument("--branch", help="执行会话的远端专属分支，缺省从 dispatch 记录读取")
     add.add_argument("--code", help="公开验证码，缺省随机生成，与真实线程 ID 分离")
     add.add_argument("--owner", required=True, help="登记本项的当前调度会话")
@@ -292,7 +238,6 @@ def main():
         if name in {"start", "adopt"}:
             for field in METADATA[1:]:
                 command.add_argument("--" + field, required=True)
-            command.add_argument("--tested-main", help="兼容旧流程的 main SHA")
             command.add_argument("--tested-branch", help="本轮计划安装的远端专属分支")
             command.add_argument("--goals", required=True, help="原 Issue 中逐项验收目标，一行一项，不可扩展")
             command.add_argument("--max-minutes", type=int, default=DEFAULT_MAX_MINUTES,
@@ -301,8 +246,8 @@ def main():
             command.add_argument("--goal-result", action="append", required=True,
                                  help="逐项结果，格式为通过|未通过|未验证:证据，每项目标一次")
         if name in {"loaded", "adopt"}:
-            command.add_argument("--loaded-plugin",
-                                 help="实际加载插件的分支或可选版本标识")
+            command.add_argument("--loaded-plugin", required=True,
+                                 help="实际安装的完整 SHA 或 分支@完整 SHA")
             command.add_argument("--installed-artifact", required=True,
                                  help="实际安装包 SHA-256 或不可变包标识")
         if name not in {"start", "adopt", "loaded"}:
@@ -327,7 +272,7 @@ def main():
     if getattr(args, "code", None) and not CODE.fullmatch(args.code):
         parser.error("公开验证码须为4至32位小写字母、数字或连字符，且以字母开头")
     for field in (*METADATA, "goals", "report", "reason", "installed_artifact", "loaded_plugin"):
-        if hasattr(args, field) and not getattr(args, field).strip():
+        if getattr(args, field, None) is not None and not getattr(args, field).strip():
             parser.error(field + " 不可为空")
     if hasattr(args, "goal_result") and any(not value.strip() for value in args.goal_result):
         parser.error("目标结论不可为空")

@@ -11,6 +11,8 @@ import type { SandboxView } from './runtime/metadata.js'
 import type { VolumeMountPreset } from './volumes/types.js'
 import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
+import { TaskController } from './tasks/panel-remote.js'
+import { taskDescriptors } from './tasks/wire.js'
 
 /** Keep only the latest full snapshot when a slow subscriber falls behind. */
 export async function* panelStream(panel: PanelState, sessionId: string, signal: AbortSignal): AsyncGenerator<PanelSnapshot> {
@@ -88,7 +90,6 @@ class PanelController extends TypertRemoteService {
     if (!allowed()) throw new Error('Session access denied')
     return this.runtime.createForSession(sessionId, lifetime, allowed)
   }
-
   @Remote({ resources: { session: sessionId => sessionId } })
   async mountVolume(sessionId: SessionId, sandboxId: string, selectionId: string, mount: VolumeMountPreset,
     confirmNonEmpty: boolean, confirmationId: string | undefined, signal: AbortSignal) {
@@ -103,12 +104,16 @@ class PanelController extends TypertRemoteService {
 }
 
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */
-export function servePanel(ctx: Context, runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>
-  & Partial<Pick<SandboxRuntime, 'mountVolumeForSession'>>): void {
+export function servePanel(
+  ctx: Context,
+  runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>
+    & Partial<Pick<SandboxRuntime, 'mountVolumeForSession' | 'tasks'>>,
+): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PanelController(scope, runtime)
+    if (runtime.tasks) new TaskController(scope, { panel: runtime.panel, tasks: runtime.tasks })
     scope.typert.register({
-      package: PLUGIN_ID, face: 'host', schemas: [], invocations: panelDescriptors,
+      package: PLUGIN_ID, face: 'host', schemas: [], invocations: runtime.tasks ? [...panelDescriptors, ...taskDescriptors] : panelDescriptors,
       model: { services: [], events: [], objects: [] },
     })
   })

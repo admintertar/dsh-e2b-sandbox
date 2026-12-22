@@ -75,6 +75,21 @@ def active_item(state):
     return next((item for item in state["items"] if item["status"] in HELD), None)
 
 
+def validate_tested_branch(item):
+    """Check new evidence at the point of use, keeping historical rows readable."""
+    branch = item.get("branch")
+    commit = item["commit"]
+    # The v1 ledger stores the tested SHA in tested_main even for branch tests.
+    if (not branch or item.get("tested_branch") != branch or item.get("tested_main") != commit
+            or item.get("thread") != item["execution_thread"]):
+        raise ValueError("验收必须使用原执行会话和入队分支版本")
+    if item.get("loaded_plugin") not in {commit, branch + "@" + commit}:
+        raise ValueError("Desktop 实际加载版本须匹配入队的 Box 完整提交 SHA")
+    if not item.get("installed_artifact"):
+        raise ValueError("请核对实际安装包摘要")
+    return commit
+
+
 def load(path):
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
@@ -131,13 +146,8 @@ def load(path):
                 or any(not isinstance(goal, str) or not goal.strip() for goal in item["tested_goals"])):
             raise ValueError("Desktop 验收缺少有效的逐项目标")
         if item.get("stage") == "testing" and (
-                (item.get("tested_branch")
-                 and item.get("loaded_plugin") != item.get("tested_branch")
-                 and item.get("loaded_plugin") != item.get("tested_main")
-                 and not item.get("loaded_plugin"))
-                or (not item.get("tested_branch")
-                    and item.get("loaded_plugin") != item.get("tested_main"))
-                or not item.get("installed_artifact")):
+                not item.get("loaded_plugin") or not item.get("installed_artifact")
+                or (not item.get("tested_branch") and item["loaded_plugin"] != item.get("tested_main"))):
             raise ValueError("Desktop 实际加载版本与测试版本不一致")
     held = [item for item in state["items"] if item["status"] in HELD]
     validator = state["validator"]

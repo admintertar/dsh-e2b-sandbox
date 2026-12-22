@@ -18,7 +18,10 @@ export class SandboxSelections {
   private readonly sessions = new Map<string, SessionSandbox>()
   private readonly lifecycle = new Set<string>()
 
-  constructor(private readonly panel: PanelState, private readonly check: CheckSandbox) {}
+  constructor(
+    private readonly panel: PanelState, private readonly check: CheckSandbox,
+    private readonly releaseSession?: (sessionId: string) => void,
+  ) {}
 
   get size(): number {
     return this.sessions.size
@@ -60,6 +63,7 @@ export class SandboxSelections {
 
   select(id: string, selected: SessionSandbox): void {
     clearTimeout(this.sessions.get(id)?.timer)
+    if (this.sessions.has(id)) this.releaseSession?.(id)
     this.sessions.set(id, selected)
   }
 
@@ -74,6 +78,7 @@ export class SandboxSelections {
 
   forget(id: string): void {
     clearTimeout(this.sessions.get(id)?.timer)
+    this.releaseSession?.(id)
     this.sessions.delete(id)
     this.panel.clear(id)
   }
