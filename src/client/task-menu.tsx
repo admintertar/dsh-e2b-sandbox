@@ -11,6 +11,7 @@ interface MenuProps {
   endAt: string
   remote: TaskRemote
   locale: 'en' | 'zh'
+  onPreview?: () => void
 }
 
 export function TaskMenu(props: MenuProps) {
@@ -22,9 +23,14 @@ export function TaskMenu(props: MenuProps) {
     <Button variant="outline" size="sm" onClick={() => setView(view === 'closed' ? 'more' : 'closed')}>
       {chinese ? '更多 ⋯' : 'More ⋯'}
     </Button>
-    {view === 'more' && <Button variant="outline" size="sm" onClick={() => setView('tasks')}>
-      {chinese ? '后台任务' : 'Background tasks'}
-    </Button>}
+    {view === 'more' && <>
+      <Button variant="outline" size="sm" onClick={() => setView('tasks')}>
+        {chinese ? '后台任务' : 'Background tasks'}
+      </Button>
+      {props.onPreview && <Button variant="outline" size="sm" onClick={props.onPreview}>
+        {chinese ? '应用预览' : 'Application preview'}
+      </Button>}
+    </>}
   </div>
 }
 

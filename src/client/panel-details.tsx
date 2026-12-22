@@ -41,6 +41,7 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
   // Row labels may update only once a minute. The drawer counts down to the second.
   const ticking = sandbox?.state === 'running' || frame?.activities.some(item => item.status === 'running')
   const [, tick] = useState(0)
+  const [previewOpen, setPreviewOpen] = useState(false)
   useEffect(() => {
     if (!ticking) return
     const timer = setInterval(() => tick(value => value + 1), 1000)
@@ -101,20 +102,18 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
       )}
       {selectionId && taskRemote && sandbox.state === 'running' && (
         <TaskMenu key={'tasks-' + selectionId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
-          selectionId={selectionId} endAt={sandbox.endAt} remote={taskRemote} locale={taskLocale()} />
+          selectionId={selectionId} endAt={sandbox.endAt} remote={taskRemote} locale={taskLocale()}
+          onPreview={previewRemote ? () => setPreviewOpen(true) : undefined} />
       )}
-      {selectionId && previewRemote && sandbox.state === 'running' && (
-        <PreviewMenu sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId}
-          preview={previewRemote} tasks={taskRemote} locale={taskLocale()} />
+      {previewOpen && selectionId && previewRemote && taskRemote && sandbox.state === 'running' && (
+        <div role="region" aria-label={taskLocale() === 'zh' ? '应用预览' : 'Application preview'}>
+          <Button variant="outline" size="sm" onClick={() => setPreviewOpen(false)}>{taskLocale() === 'zh' ? '关闭' : 'Close'}</Button>
+          <PreviewList sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId}
+            preview={previewRemote} tasks={taskRemote} locale={taskLocale()} />
+        </div>
       )}
     </div>
   )
-}
-
-function PreviewMenu(props: { sessionId: string, sandboxId: string, selectionId: string, preview: PreviewRemote, tasks: TaskRemote, locale: 'en' | 'zh' }) {
-  const [open, setOpen] = useState(false)
-  if (!open) return <Button variant="outline" size="sm" onClick={() => setOpen(true)}>{props.locale === 'zh' ? '应用预览' : 'Application preview'}</Button>
-  return <div role="region" aria-label={props.locale === 'zh' ? '应用预览' : 'Application preview'}><Button variant="outline" size="sm" onClick={() => setOpen(false)}>{props.locale === 'zh' ? '关闭' : 'Close'}</Button><PreviewList {...props} /></div>
 }
 
 function PreviewList(props: { sessionId: string, sandboxId: string, selectionId: string, preview: PreviewRemote, tasks: TaskRemote, locale: 'en' | 'zh' }) {

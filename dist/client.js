@@ -1905,12 +1905,17 @@ function TaskMenu(props) {
 			size: "sm",
 			onClick: () => setView(view === "closed" ? "more" : "closed"),
 			children: chinese ? "更多 ⋯" : "More ⋯"
-		}), view === "more" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+		}), view === "more" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
 			variant: "outline",
 			size: "sm",
 			onClick: () => setView("tasks"),
 			children: chinese ? "后台任务" : "Background tasks"
-		})]
+		}), props.onPreview && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+			variant: "outline",
+			size: "sm",
+			onClick: props.onPreview,
+			children: chinese ? "应用预览" : "Application preview"
+		})] })]
 	});
 }
 /** Resubscribe to bounded snapshots after the stream deadline. Closing the panel only aborts that stream. */
@@ -2182,6 +2187,7 @@ function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, creat
 	const sandbox = frame?.sandbox;
 	const ticking = sandbox?.state === "running" || frame?.activities.some((item) => item.status === "running");
 	const [, tick] = (0, react.useState)(0);
+	const [previewOpen, setPreviewOpen] = (0, react.useState)(false);
 	(0, react.useEffect)(() => {
 		if (!ticking) return;
 		const timer = setInterval(() => tick((value) => value + 1), 1e3);
@@ -2268,36 +2274,27 @@ function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, creat
 				selectionId,
 				endAt: sandbox.endAt,
 				remote: taskRemote,
-				locale: taskLocale()
+				locale: taskLocale(),
+				onPreview: previewRemote ? () => setPreviewOpen(true) : void 0
 			}, "tasks-" + selectionId),
-			selectionId && previewRemote && sandbox.state === "running" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PreviewMenu, {
-				sessionId: frame.sessionId,
-				sandboxId: sandbox.sandboxId,
-				selectionId,
-				preview: previewRemote,
-				tasks: taskRemote,
-				locale: taskLocale()
+			previewOpen && selectionId && previewRemote && taskRemote && sandbox.state === "running" && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+				role: "region",
+				"aria-label": taskLocale() === "zh" ? "应用预览" : "Application preview",
+				children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
+					variant: "outline",
+					size: "sm",
+					onClick: () => setPreviewOpen(false),
+					children: taskLocale() === "zh" ? "关闭" : "Close"
+				}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PreviewList, {
+					sessionId: frame.sessionId,
+					sandboxId: sandbox.sandboxId,
+					selectionId,
+					preview: previewRemote,
+					tasks: taskRemote,
+					locale: taskLocale()
+				})]
 			})
 		]
-	});
-}
-function PreviewMenu(props) {
-	const [open, setOpen] = (0, react.useState)(false);
-	if (!open) return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-		variant: "outline",
-		size: "sm",
-		onClick: () => setOpen(true),
-		children: props.locale === "zh" ? "应用预览" : "Application preview"
-	});
-	return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
-		role: "region",
-		"aria-label": props.locale === "zh" ? "应用预览" : "Application preview",
-		children: [/* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, {
-			variant: "outline",
-			size: "sm",
-			onClick: () => setOpen(false),
-			children: props.locale === "zh" ? "关闭" : "Close"
-		}), /* @__PURE__ */ (0, react_jsx_runtime.jsx)(PreviewList, { ...props })]
 	});
 }
 function PreviewList(props) {
