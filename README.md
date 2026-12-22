@@ -64,9 +64,9 @@ The source is the current local DSH workspace. Select a local workspace before u
 {"overwrite_scan_id":"<scan_id>","overwrite_paths":["src/main.ts"]}
 ```
 
-Confirmation is valid once for 10 minutes in the same session and sandbox connection. The Host rechecks the workspace manifest, contents and corresponding remote state. Rescan with `{}` if confirmation expires or fails. An interrupted upload can leave some files written. The plugin serializes uploads and text writes per sandbox. SDK checks and writes are separate operations, so avoid concurrent changes by commands or external processes during upload.
+Confirmation is valid once for 10 minutes in the same session and sandbox connection. The Host rechecks the workspace manifest, contents and corresponding remote state. Rescan with `{}` if confirmation expires or fails. Each request sends at most 8 MiB of file data, leaving margin under Alibaba Cloud's documented 32 MiB request-body limit. This request-body cap is separate from the plugin's 64 MiB per-file and 256 MiB workspace limits. A file is staged, assembled and checked for length and SHA-256 before replacing its target. Results report acknowledged bytes, completed files and temporary cleanup failures. The plugin serializes uploads and text writes per sandbox. Avoid concurrent changes by commands or external processes during upload.
 
-Each upload allows 10,000 files, 64 MiB per file and 256 MiB total. It skips symbolic links, `.git`, `node_modules`, `.ssh`, `.aws`, `.npmrc`, `.netrc`, `.env`, `.env.*` and common private key filenames. Other files, including those covered by `.gitignore`, may be uploaded. Review the workspace for sensitive data first.
+Each upload allows 10,000 files, 64 MiB per file and 256 MiB total. Each individual request sends at most 8 MiB of file data to fit below Alibaba Cloud's 32 MiB request-body limit with margin. That request limit controls chunk size and does not reduce the per-file or workspace limit. The tool skips symbolic links, `.git`, `node_modules`, `.ssh`, `.aws`, `.npmrc`, `.netrc`, `.env`, `.env.*` and common private key filenames. Other files, including those covered by `.gitignore`, may be uploaded. Review the workspace for sensitive data first.
 
 ## Scope and compatibility
 

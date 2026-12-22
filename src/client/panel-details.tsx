@@ -4,11 +4,25 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import { Button, StateDot, IconPauseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PanelAction, PanelRemote } from '../panel-wire.js'
 import type { PanelSnapshot } from '../panel.js'
+import type { UploadStage } from '../panel-types.js'
 import type { TaskRemote } from '../tasks/wire.js'
 import { TaskMenu } from './task-menu.tsx'
 import type { E2bSettingsKey } from './locales.ts'
 import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
 import { SandboxSelector } from './sandbox-selector.js'
+
+const UPLOAD_STAGES: Record<UploadStage, E2bSettingsKey> = {
+  scan: 'panel.uploadStage.scan', recheck: 'panel.uploadStage.recheck', chunks: 'panel.uploadStage.chunks',
+  assemble: 'panel.uploadStage.assemble', verify: 'panel.uploadStage.verify', replace: 'panel.uploadStage.replace',
+  cleanup: 'panel.uploadStage.cleanup',
+}
+
+function formatBytes(bytes: number, locale?: string): string {
+  const value = Math.max(0, Math.floor(bytes))
+  const mebibyte = 1024 * 1024
+  if (value > 0 && value % mebibyte === 0) return (value / mebibyte).toLocaleString(locale) + ' MiB'
+  return value.toLocaleString(locale) + ' B'
+}
 
 export { duration } from './panel-projection.js'
 
@@ -50,7 +64,8 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
   </div>
   const now = Date.now()
   const selectionId = sandbox.selectionId
-  const current = frame.activities.filter(item => item.status === 'running' && item.sandboxId === sandbox.sandboxId)
+  const current = frame.activities.filter(item => (item.status === 'running'
+    || (item.tool === 'e2b_upload_workspace' && item.upload !== undefined)) && item.sandboxId === sandbox.sandboxId)
   const expiry = Date.parse(sandbox.endAt)
   const rows = [
     ['ID', sandbox.sandboxId],
@@ -82,12 +97,29 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
       {sandbox.state === 'paused' && <span>{t('panel.autoResumeHint')}</span>}
       {current.length > 0 && (
         <div>
-          {t('panel.current')}
           {current.map(item => (
             <div key={item.id}>
-              {item.tool === 'e2b_run_command' && item.commandPreview
+              <strong>{item.tool === 'e2b_upload_workspace' && item.upload && item.status !== 'running'
+                ? t('panel.uploadResult') : t('panel.current')}</strong>
+              <div>{item.tool === 'e2b_run_command' && item.commandPreview
                 ? <code>$ {item.commandPreview}</code>
-                : panelToolLabel(item.tool, t)} · {duration(now - item.startedAt, t)}
+                : panelToolLabel(item.tool, t)} · {duration((item.endedAt ?? now) - item.startedAt, t)}</div>
+              {item.upload && <div role="status" aria-live="polite" style={{ display: 'grid', gap: 3, margin: '4px 0 8px 10px' }}>
+                {item.status === 'running' && <span>{t(UPLOAD_STAGES[item.upload.stage])}</span>}
+                {item.status === 'failed' && <strong>{t('panel.uploadIncomplete')}</strong>}
+                {item.status === 'canceled' && <strong>{t('panel.uploadCanceled')}</strong>}
+                {item.status === 'done' && item.outcome === 'duplicates' && <span>{t('panel.duplicates')}</span>}
+                {item.status === 'done' && item.outcome !== 'duplicates' && item.upload.cancelRequested && <span>{t('panel.uploadDoneAfterStop')}</span>}
+                {item.status === 'done' && item.outcome !== 'duplicates' && !item.upload.cancelRequested && <span>{t('panel.done')}</span>}
+                {item.upload.fileIndex > 0 && <span>{t('panel.uploadFile')} {item.upload.fileIndex} / {item.upload.fileCount} · {t('panel.uploadConfirmed')} {formatBytes(item.upload.fileConfirmedBytes)} / {formatBytes(item.upload.fileBytes)}</span>}
+                <span>{t('panel.uploadTotalConfirmed')}: {formatBytes(item.upload.confirmedBytes)}</span>
+                <span>{t('panel.uploadCompleted')}: {item.upload.uploaded} / {item.upload.fileCount}</span>
+                {(item.status !== 'running' || item.upload.failed > 0) && <span>{t('panel.uploadFailedCount')}: {item.upload.failed}</span>}
+                {(item.status !== 'running' || item.upload.canceled > 0) && <span>{t('panel.uploadCanceledCount')}: {item.upload.canceled}</span>}
+                {(item.status !== 'running' || item.upload.cleanupFailed > 0) && <span>{t('panel.uploadCleanupFailed')}: {item.upload.cleanupFailed}</span>}
+                {(item.status === 'failed' || item.status === 'canceled') && <span>{t('panel.uploadStoppedStage')}: {t(UPLOAD_STAGES[item.upload.failureStage ?? item.upload.stage])}</span>}
+                {item.upload.cancelRequested && (item.status !== 'done' || item.outcome === 'duplicates') && <span>{t('panel.uploadStopRequested')}</span>}
+              </div>}
             </div>
           ))}
         </div>

@@ -374,6 +374,26 @@ const en = {
 	"panel.canceled": "Canceled",
 	"panel.duplicates": "Duplicate files found",
 	"panel.create": "Create sandbox",
+	"panel.uploadResult": "Upload result",
+	"panel.uploadIncomplete": "Upload incomplete",
+	"panel.uploadCanceled": "Upload canceled",
+	"panel.uploadDoneAfterStop": "Upload completed before the stop request took effect",
+	"panel.uploadStage.scan": "Scanning workspace",
+	"panel.uploadStage.recheck": "Rechecking source and remote files",
+	"panel.uploadStage.chunks": "Transferring file chunks",
+	"panel.uploadStage.assemble": "Assembling temporary file",
+	"panel.uploadStage.verify": "Verifying file size and checksum",
+	"panel.uploadStage.replace": "Replacing target file",
+	"panel.uploadStage.cleanup": "Cleaning temporary files",
+	"panel.uploadFile": "File",
+	"panel.uploadConfirmed": "confirmed",
+	"panel.uploadTotalConfirmed": "Total confirmed",
+	"panel.uploadCompleted": "Completed files",
+	"panel.uploadFailedCount": "Failed files",
+	"panel.uploadCanceledCount": "Canceled files",
+	"panel.uploadCleanupFailed": "Cleanup failures",
+	"panel.uploadStopRequested": "Stop requested",
+	"panel.uploadStoppedStage": "Stopped during",
 	"panel.connect": "Connect sandbox",
 	"panel.list": "List sandboxes",
 	"panel.info": "Check sandbox",
@@ -498,6 +518,26 @@ const zh = {
 	"panel.canceled": "已取消",
 	"panel.duplicates": "发现重复文件",
 	"panel.create": "创建沙箱",
+	"panel.uploadResult": "上传结果",
+	"panel.uploadIncomplete": "上传未完成",
+	"panel.uploadCanceled": "上传已取消",
+	"panel.uploadDoneAfterStop": "停止请求生效前上传已完成",
+	"panel.uploadStage.scan": "正在扫描工作区",
+	"panel.uploadStage.recheck": "正在复核源文件和远端文件",
+	"panel.uploadStage.chunks": "正在传输文件分块",
+	"panel.uploadStage.assemble": "正在组装临时文件",
+	"panel.uploadStage.verify": "正在校验文件大小和校验和",
+	"panel.uploadStage.replace": "正在替换目标文件",
+	"panel.uploadStage.cleanup": "正在清理临时文件",
+	"panel.uploadFile": "文件",
+	"panel.uploadConfirmed": "已确认",
+	"panel.uploadTotalConfirmed": "累计已确认",
+	"panel.uploadCompleted": "已完成文件",
+	"panel.uploadFailedCount": "失败文件",
+	"panel.uploadCanceledCount": "已取消文件",
+	"panel.uploadCleanupFailed": "清理失败项",
+	"panel.uploadStopRequested": "已收到停止请求",
+	"panel.uploadStoppedStage": "中止阶段",
 	"panel.connect": "连接沙箱",
 	"panel.list": "列出沙箱",
 	"panel.info": "查询沙箱",
@@ -1264,7 +1304,11 @@ function panelItems(snapshot, t, locale) {
 	let label = state;
 	if (activity) {
 		label = panelToolLabel(activity.tool, t);
-		if (activity.outcome === "duplicates") label = t("panel.duplicates");
+		const upload = activity.tool === "e2b_upload_workspace" ? activity.upload : void 0;
+		if (upload && activity.status === "failed") label = t("panel.uploadIncomplete");
+		else if (upload && activity.status === "canceled") label = t("panel.uploadCanceled");
+		else if (activity.outcome === "duplicates") label = t("panel.duplicates");
+		else if (upload?.cancelRequested && activity.status === "done") label = t("panel.uploadDoneAfterStop");
 		else if (running.length > 1) label += " · " + running.length + " " + t("panel.operations");
 		else if (!active) label += " · " + statusText;
 		if (activity.sandboxId && activity.sandboxId !== sandbox?.sandboxId) description.push(t("panel.target") + ": " + activity.sandboxId);
@@ -2062,6 +2106,21 @@ function SandboxSelector({ sessionId, list, connect, create, t }) {
 	});
 }
 // src/client/panel-details.tsx
+const UPLOAD_STAGES = {
+	scan: "panel.uploadStage.scan",
+	recheck: "panel.uploadStage.recheck",
+	chunks: "panel.uploadStage.chunks",
+	assemble: "panel.uploadStage.assemble",
+	verify: "panel.uploadStage.verify",
+	replace: "panel.uploadStage.replace",
+	cleanup: "panel.uploadStage.cleanup"
+};
+function formatBytes(bytes, locale) {
+	const value = Math.max(0, Math.floor(bytes));
+	const mebibyte = 1048576;
+	if (value > 0 && value % mebibyte === 0) return (value / mebibyte).toLocaleString(locale) + " MiB";
+	return value.toLocaleString(locale) + " B";
+}
 function SandboxStatus({ panelSessionId, usePanel, status }) {
 	const state = usePanel(panelSessionId, (frame) => frame?.sandbox?.state) ?? status;
 	if (state === "running") return /* @__PURE__ */ (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.StateDot, {
@@ -2095,7 +2154,7 @@ function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, creat
 	});
 	const now = Date.now();
 	const selectionId = sandbox.selectionId;
-	const current = frame.activities.filter((item) => item.status === "running" && item.sandboxId === sandbox.sandboxId);
+	const current = frame.activities.filter((item) => (item.status === "running" || item.tool === "e2b_upload_workspace" && item.upload !== void 0) && item.sandboxId === sandbox.sandboxId);
 	const expiry = Date.parse(sandbox.endAt);
 	const rows = [
 		["ID", sandbox.sandboxId],
@@ -2138,11 +2197,77 @@ function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, creat
 			sandbox.state === "unknown" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.retrying") }),
 			sandbox.state === "paused" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.pausedStorage") }),
 			sandbox.state === "paused" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.autoResumeHint") }),
-			current.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [t("panel.current"), current.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
-				item.tool === "e2b_run_command" && item.commandPreview ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: ["$ ", item.commandPreview] }) : panelToolLabel(item.tool, t),
-				" · ",
-				duration(now - item.startedAt, t)
-			] }, item.id))] }),
+			current.length > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", { children: current.map((item) => /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+				/* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: item.tool === "e2b_upload_workspace" && item.upload && item.status !== "running" ? t("panel.uploadResult") : t("panel.current") }),
+				/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", { children: [
+					item.tool === "e2b_run_command" && item.commandPreview ? /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("code", { children: ["$ ", item.commandPreview] }) : panelToolLabel(item.tool, t),
+					" · ",
+					duration((item.endedAt ?? now) - item.startedAt, t)
+				] }),
+				item.upload && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("div", {
+					role: "status",
+					"aria-live": "polite",
+					style: {
+						display: "grid",
+						gap: 3,
+						margin: "4px 0 8px 10px"
+					},
+					children: [
+						item.status === "running" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t(UPLOAD_STAGES[item.upload.stage]) }),
+						item.status === "failed" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("panel.uploadIncomplete") }),
+						item.status === "canceled" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("strong", { children: t("panel.uploadCanceled") }),
+						item.status === "done" && item.outcome === "duplicates" && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.duplicates") }),
+						item.status === "done" && item.outcome !== "duplicates" && item.upload.cancelRequested && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.uploadDoneAfterStop") }),
+						item.status === "done" && item.outcome !== "duplicates" && !item.upload.cancelRequested && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.done") }),
+						item.upload.fileIndex > 0 && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+							t("panel.uploadFile"),
+							" ",
+							item.upload.fileIndex,
+							" / ",
+							item.upload.fileCount,
+							" · ",
+							t("panel.uploadConfirmed"),
+							" ",
+							formatBytes(item.upload.fileConfirmedBytes),
+							" / ",
+							formatBytes(item.upload.fileBytes)
+						] }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+							t("panel.uploadTotalConfirmed"),
+							": ",
+							formatBytes(item.upload.confirmedBytes)
+						] }),
+						/* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+							t("panel.uploadCompleted"),
+							": ",
+							item.upload.uploaded,
+							" / ",
+							item.upload.fileCount
+						] }),
+						(item.status !== "running" || item.upload.failed > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+							t("panel.uploadFailedCount"),
+							": ",
+							item.upload.failed
+						] }),
+						(item.status !== "running" || item.upload.canceled > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+							t("panel.uploadCanceledCount"),
+							": ",
+							item.upload.canceled
+						] }),
+						(item.status !== "running" || item.upload.cleanupFailed > 0) && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+							t("panel.uploadCleanupFailed"),
+							": ",
+							item.upload.cleanupFailed
+						] }),
+						(item.status === "failed" || item.status === "canceled") && /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("span", { children: [
+							t("panel.uploadStoppedStage"),
+							": ",
+							t(UPLOAD_STAGES[item.upload.failureStage ?? item.upload.stage])
+						] }),
+						item.upload.cancelRequested && (item.status !== "done" || item.outcome === "duplicates") && /* @__PURE__ */ (0, react_jsx_runtime.jsx)("span", { children: t("panel.uploadStopRequested") })
+					]
+				})
+			] }, item.id)) }),
 			/* @__PURE__ */ (0, react_jsx_runtime.jsx)(SandboxSelector, {
 				sessionId: frame.sessionId,
 				list,

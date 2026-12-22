@@ -2,6 +2,42 @@ import { expect, it, vi } from 'vitest'
 import { PanelState } from '../src/panel.js'
 import { registerTools } from '../src/tools.js'
 
+it('isolates upload progress by session and call, drops late updates and expires the stopped summary', () => {
+  vi.useFakeTimers()
+  const panel = new PanelState()
+  const sandbox = { sandboxId: 'A', selectionId: 'first', templateId: 'base', state: 'running', provider: 'custom', endAt: '' }
+  const call = {
+    id: 'upload', tool: 'e2b_upload_workspace', sandboxId: 'A',
+    upload: {
+      stage: 'scan' as const, confirmedBytes: 0, uploaded: 0, failed: 0, canceled: 0, cleanupFailed: 0,
+      fileIndex: 0, fileCount: 0, fileBytes: 0, fileConfirmedBytes: 0,
+    },
+  }
+  try {
+    panel.select('first', sandbox)
+    const finish = panel.start('first', call)
+    panel.start('other', call)
+    panel.start('first', { ...call, id: 'next' })
+    const before = panel.snapshot('first')
+    panel.updateUpload('first', 'upload', { stage: 'chunks', confirmedBytes: 23, cancelRequested: true })
+    expect(before.activities[0].upload?.confirmedBytes).toBe(0)
+    expect(panel.snapshot('other').activities[0].upload?.confirmedBytes).toBe(0)
+    expect(panel.snapshot('first').activities[1].upload?.confirmedBytes).toBe(0)
+    finish('canceled')
+    panel.updateUpload('first', 'upload', { confirmedBytes: 99 })
+    vi.advanceTimersByTime(29_999)
+    expect(panel.snapshot('first').activities[1]).toMatchObject({ status: 'canceled', upload: { confirmedBytes: 23 } })
+    vi.advanceTimersByTime(1)
+    expect(panel.snapshot('first').activities).toMatchObject([{ id: 'next' }])
+    panel.select('first', { ...sandbox, selectionId: 'second' })
+    panel.updateUpload('first', 'next', { confirmedBytes: 99 })
+    expect(panel.snapshot('first').activities).toEqual([])
+  } finally {
+    panel.dispose()
+    vi.useRealTimers()
+  }
+})
+
 it('tracks concurrent DSH calls independently and hides results after four seconds', async () => {
   vi.useFakeTimers()
   const panel = new PanelState()

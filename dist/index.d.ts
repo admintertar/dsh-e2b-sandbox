@@ -152,11 +152,28 @@ interface PanelSandbox {
   readonly provider: string;
   readonly region?: string;
 }
+type UploadStage = 'scan' | 'recheck' | 'chunks' | 'assemble' | 'verify' | 'replace' | 'cleanup';
+/** Only counters and phases cross the session boundary, never paths or scan IDs. */
+interface UploadProgress {
+  readonly stage: UploadStage;
+  readonly confirmedBytes: number;
+  readonly uploaded: number;
+  readonly failed: number;
+  readonly canceled: number;
+  readonly cleanupFailed: number;
+  readonly cancelRequested?: boolean;
+  readonly failureStage?: UploadStage;
+  readonly fileIndex: number;
+  readonly fileCount: number;
+  readonly fileBytes: number;
+  readonly fileConfirmedBytes: number;
+}
 interface PanelActivity {
   readonly id: string;
   readonly tool: string;
   readonly sandboxId?: string;
   readonly commandPreview?: string;
+  readonly upload?: UploadProgress;
   readonly status: 'running' | 'done' | 'failed' | 'canceled';
   readonly startedAt: number;
   readonly endedAt?: number;
@@ -175,8 +192,9 @@ declare class PanelState {
   snapshot(sessionId: string): PanelSnapshot;
   subscribe(id: string, listener: () => void): () => void;
   select(id: string, sandbox: PanelSandbox | null): void;
+  updateUpload(id: string, callId: string, update: Partial<UploadProgress>): void;
   /** Keep all concurrent calls, and only the most recent short-lived result. */
-  start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId' | 'commandPreview'>): (status: Exclude<PanelActivity["status"], "running">, outcome?: PanelActivity["outcome"]) => void;
+  start(id: string, call: Pick<PanelActivity, 'id' | 'tool' | 'sandboxId' | 'commandPreview' | 'upload'>): (status: Exclude<PanelActivity["status"], "running">, outcome?: PanelActivity["outcome"]) => void;
   clear(id: string): void;
   dispose(): void;
   private clearResult;
