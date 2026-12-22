@@ -55,6 +55,7 @@
     "prepack": "npm run build >&2"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-host-webserver": "^0.3.0-rc.4",
     "@deepseek-ai/schemastery": "^3.20.1",
     "e2b": "2.51.0"
   },

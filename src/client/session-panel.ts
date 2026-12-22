@@ -34,6 +34,11 @@ export function registerPanel(
       manage: (...args) => ctx.remote.e2bSandboxTasks.manage(...args),
       watch: (...args) => ctx.remote.e2bSandboxTasks.watch(...args),
     },
+    previewRemote: {
+      list: (...args) => ctx.remote.e2bSandboxPreview.list(...args),
+      open: (...args) => ctx.remote.e2bSandboxPreview.open(...args),
+      close: (...args) => ctx.remote.e2bSandboxPreview.close(...args),
+    },
     taskLocale: () => ctx.locale.getSnapshot().active.startsWith('zh') ? 'zh' : 'en',
   })
   ctx.slots.inject('conversation.session.panel.activity.item.status', () => ctx.slots.register({

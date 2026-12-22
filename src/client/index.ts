@@ -14,6 +14,7 @@ import { E2bSettingsController } from './settings-controller.ts'
 import type { E2bConfigView } from './settings-controller.ts'
 import { panelDescriptors } from '../panel-wire.js'
 import { taskDescriptors } from '../tasks/wire.js'
+import { previewDescriptors } from '../preview/wire.js'
 import { registerPanel } from './session-panel.js'
 import { panelSource } from './panel-source.js'
 import { PLUGIN_ID } from '../plugin-id.js'
@@ -34,8 +35,8 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, { en, zh }), `${PLUGIN_ID}: dictionaries`)
   // Let the panel own its Remote mount and subscriptions in Web profiles.
   ctx.inject(['sessionPanelActivities'], async scope => {
-    await scope.remote.$mount({ package: PLUGIN_ID, descriptors: [...panelDescriptors, ...taskDescriptors] })
-    scope.inject(['remote.e2bSandboxPanel', 'remote.e2bSandboxTasks'], client => {
+    await scope.remote.$mount({ package: PLUGIN_ID, descriptors: [...panelDescriptors, ...taskDescriptors, ...previewDescriptors] })
+    scope.inject(['remote.e2bSandboxPanel', 'remote.e2bSandboxTasks', 'remote.e2bSandboxPreview'], client => {
       registerPanel(client, id => panelSource(client.remote.e2bSandboxPanel, id))
     })
   })

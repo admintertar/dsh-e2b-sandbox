@@ -16,6 +16,7 @@ import { SandboxNetworkPolicy, type NetworkPolicyDiff } from './runtime/network-
 import { serviceFailure } from './runtime/service-errors.js'
 import { resolvePresetEnvironment } from './runtime/environment.js'
 import { BackgroundTaskManager } from './tasks/manager.js'
+import { PreviewService } from './preview/remote.js'
 
 export type { SandboxView } from './runtime/metadata.js'
 
@@ -36,6 +37,21 @@ export class SandboxRuntime extends Service {
     }
   })
   private readonly selections = new SandboxSelections(this.panel, (...args) => this.getInfo(...args), id => this.tasks.releaseSession(id))
+  readonly preview = new PreviewService(
+    async (id, signal) => {
+      const selected = await this.resolveSelection(id, signal)
+      const { selectionId, endAt, state } = selected.info
+      if (!selectionId || state !== 'running') throw new Error('Select a running sandbox to preview services')
+      return {
+        sandbox: selected.sandbox, sessionId: id, sandboxId: selected.info.sandboxId, selectionId,
+        connection: selected.connection, allowPublicTraffic: true, endAt,
+        isCurrent: () => !this.disposed && this.selections.get(id) === selected.selection
+          && selected.selection.info.state === 'running' && selected.selection.sandbox === selected.sandbox,
+      }
+    },
+    (id, taskRef, selectionId, signal, allowed) => this.tasks.ports(id, taskRef, selectionId, signal, allowed),
+    (id, signal, allowed) => this.tasks.list(id, signal, allowed),
+  )
   /** Keep the disposal guard only while callers still hold this Session. */
   private readonly disposedSessions = new WeakSet<Agent['session']>()
   private readonly lifecycle = new SandboxLifecycle(this.selections, {
@@ -58,17 +74,20 @@ export class SandboxRuntime extends Service {
     ctx.on('session/disposed', session => {
       const id = String(session.id)
       this.selections.forget(id)
+      this.preview.invalidateSession(id)
       this.disposedSessions.add(session)
     })
     ctx.on('credentials/reference-updated', () => {
       this.taskAuthorization++
       this.tasks.releaseAll()
+      this.preview.dispose()
       void this.revalidate()
     })
     ctx.on('settings/document-updated', ns => {
       if (String(ns) === PLUGIN_ID) {
         this.taskAuthorization++
         this.tasks.releaseAll()
+        this.preview.dispose()
         void this.revalidate()
       }
     })
@@ -81,7 +100,10 @@ export class SandboxRuntime extends Service {
     try { connection = (await this.deployment(new AbortController().signal)).connection }
     catch { /* Missing credentials and invalid settings both invalidate the handle. */ }
     for (const [id, selected] of previous) {
-      if (selected === this.selections.get(id) && selected.connection !== connection) this.selections.forget(id)
+      if (selected === this.selections.get(id) && selected.connection !== connection) {
+        this.preview.invalidateConnection(selected.connection)
+        this.selections.forget(id)
+      }
     }
   }
 
@@ -126,6 +148,7 @@ export class SandboxRuntime extends Service {
       ...metadata, provider, selectionId: randomUUID(),
       ...(provider === 'aliyun' ? { region: domain.split('.')[0] } : {}),
     }
+    if (this.selections.get(id)?.info.selectionId !== info.selectionId) this.preview.invalidateSelection(id, info.selectionId)
     this.selections.select(id, { sandbox, connection, info })
     this.selections.refresh(connection, result.sandboxId, metadata)
     return result
@@ -308,6 +331,7 @@ export class SandboxRuntime extends Service {
     this.disposed = true
     this.networkPolicy.clear()
     this.tasks.dispose()
+    this.preview.dispose()
     this.selections.dispose()
     this.lifecycle.dispose()
     this.panel.dispose()

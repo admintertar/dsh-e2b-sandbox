@@ -12,6 +12,11 @@ import type { SandboxRuntime } from './runtime.js'
 import { PLUGIN_ID } from './plugin-id.js'
 import { TaskController } from './tasks/panel-remote.js'
 import { taskDescriptors } from './tasks/wire.js'
+import { previewBasePath } from './preview/proxy.js'
+import { PreviewAuthorizationError } from './preview/registry.js'
+import { previewDescriptors } from './preview/wire.js'
+import type { PreviewService } from './preview/remote.js'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 
 /** Keep only the latest full snapshot when a slow subscriber falls behind. */
 export async function* panelStream(panel: PanelState, sessionId: string, signal: AbortSignal): AsyncGenerator<PanelSnapshot> {
@@ -90,17 +95,95 @@ class PanelController extends TypertRemoteService {
   }
 }
 
+/** Session-scoped preview RPCs and the Host HTTP carrier. */
+class PreviewController extends TypertRemoteService {
+  private readonly lifetime = new AbortController()
+  private readonly disposeRoute?: () => void
+
+  constructor(ctx: Context, private readonly runtime: Pick<SandboxRuntime, 'panel' | 'preview'>) {
+    super(ctx, 'e2bSandboxPreview')
+    ctx.effect(() => () => { this.lifetime.abort(); this.disposeRoute?.() }, 'E2B preview routes')
+    const webServer = (ctx as Context & { webServer?: { register: (route: unknown) => () => void } }).webServer
+    if (webServer) this.disposeRoute = webServer.register({
+      kind: 'prefix', path: previewBasePath, auth: 'required',
+      handler: (request: IncomingMessage, response: ServerResponse) => this.handle(request, response),
+    })
+  }
+
+  private access(sessionId: SessionId, sandboxId: string, selectionId: string, signal: AbortSignal) {
+    const allowed = () => {
+      const sandbox = this.runtime.panel.snapshot(sessionId).sandbox
+      return sandbox?.sandboxId === sandboxId && sandbox.selectionId === selectionId && sandbox.state === 'running'
+        && this.ctx.remoteAccess.allows({ kind: 'session', id: sessionId })
+    }
+    if (!allowed()) throw new Error('Preview access denied or selection changed')
+    return allowed
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async list(sessionId: SessionId, sandboxId: string, selectionId: string, signal: AbortSignal) {
+    const allowed = this.access(sessionId, sandboxId, selectionId, signal)
+    return this.runtime.preview.list(sessionId, sandboxId, selectionId, signal, allowed)
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async open(sessionId: SessionId, sandboxId: string, selectionId: string, taskRef: string, port: number, signal: AbortSignal) {
+    const allowed = this.access(sessionId, sandboxId, selectionId, signal)
+    return this.runtime.preview.register(sessionId, sandboxId, selectionId, taskRef, port, signal, allowed)
+  }
+
+  @Remote({ resources: { session: sessionId => sessionId } })
+  async close(sessionId: SessionId, sandboxId: string, selectionId: string, routeId: string, signal: AbortSignal) {
+    const allowed = this.access(sessionId, sandboxId, selectionId, signal)
+    if (!allowed()) throw new Error('Preview access denied')
+    return this.runtime.preview.close(routeId, sessionId, selectionId)
+  }
+
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const raw = request.url ?? '/'
+    const prefix = previewBasePath + '/'
+    if (!raw.startsWith(prefix)) { response.writeHead(404).end(); return }
+    const rest = raw.slice(prefix.length)
+    const slash = rest.indexOf('/')
+    const routeId = slash < 0 ? rest : rest.slice(0, slash)
+    const path = slash < 0 ? '/' : rest.slice(slash)
+    const url = new URL(raw, 'http://preview.invalid')
+    const binding = this.runtime.preview.binding(routeId)
+    if (!binding || !this.ctx.remoteAccess.allows({ kind: 'session', id: binding.sessionId })) {
+      response.writeHead(404, { 'cache-control': 'no-store' }).end(); return
+    }
+    const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(30_000)])
+    try {
+      const requestHeaders = new Headers()
+      for (const [name, value] of Object.entries(request.headers)) {
+        if (typeof value === 'string') requestHeaders.set(name, value)
+        else if (Array.isArray(value)) requestHeaders.set(name, value.join(', '))
+      }
+      const result = await this.runtime.preview.http(routeId, new Request(url, { method: request.method, headers: requestHeaders }), path, url.search, signal,
+        () => this.ctx.remoteAccess.allows({ kind: 'session', id: binding.sessionId }))
+      response.writeHead(result.status, Object.fromEntries(result.headers))
+      response.end(Buffer.from(await result.arrayBuffer()))
+    } catch (error) {
+      const status = error instanceof PreviewAuthorizationError ? 403 : 503
+      response.writeHead(status, { 'cache-control': 'no-store' }).end()
+    }
+  }
+}
+
 /** Register the explicit descriptor even on packaged Hosts with source discovery disabled. */
 export function servePanel(
   ctx: Context,
   runtime: Pick<SandboxRuntime, 'panel' | 'manage' | 'listPage' | 'connectForSession' | 'createForSession'>
-    & Partial<Pick<SandboxRuntime, 'tasks'>>,
+    & Partial<Pick<SandboxRuntime, 'tasks' | 'preview'>>,
 ): void {
   ctx.inject(['typert', 'remoteAccess'], scope => {
     new PanelController(scope, runtime)
     if (runtime.tasks) new TaskController(scope, { panel: runtime.panel, tasks: runtime.tasks })
+    if (runtime.preview) new PreviewController(scope, { panel: runtime.panel, preview: runtime.preview })
     scope.typert.register({
-      package: PLUGIN_ID, face: 'host', schemas: [], invocations: runtime.tasks ? [...panelDescriptors, ...taskDescriptors] : panelDescriptors,
+      package: PLUGIN_ID, face: 'host', schemas: [], invocations: [
+        ...panelDescriptors, ...(runtime.tasks ? taskDescriptors : []), ...(runtime.preview ? previewDescriptors : []),
+      ],
       model: { services: [], events: [], objects: [] },
     })
   })

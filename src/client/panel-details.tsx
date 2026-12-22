@@ -9,6 +9,7 @@ import { TaskMenu } from './task-menu.tsx'
 import type { E2bSettingsKey } from './locales.ts'
 import { duration, panelToolLabel, renewalEstimate, type PanelTranslate } from './panel-projection.js'
 import { SandboxSelector } from './sandbox-selector.js'
+import type { PreviewRemote } from '../preview/wire.js'
 
 export { duration } from './panel-projection.js'
 
@@ -20,6 +21,7 @@ export interface PanelFace {
   connect: PanelRemote['connect']
   create: PanelRemote['create']
   taskRemote: TaskRemote
+  previewRemote: PreviewRemote
   taskLocale: () => 'zh' | 'en'
 }
 
@@ -33,7 +35,7 @@ export function SandboxStatus({ panelSessionId, usePanel, status }: StatusProps)
 }
 
 type ContentProps = PropsRuntime<'conversation.session.panel.activity.item.content'> & PropsLocale<'settings.e2bSandbox'> & InjectFace<PanelFace>
-export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, taskLocale, t }: ContentProps) {
+export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect, create, taskRemote, previewRemote, taskLocale, t }: ContentProps) {
   const frame = usePanel(panelSessionId)
   const sandbox = frame?.sandbox
   // Row labels may update only once a minute. The drawer counts down to the second.
@@ -101,8 +103,47 @@ export function SandboxDetails({ panelSessionId, usePanel, manage, list, connect
         <TaskMenu key={'tasks-' + selectionId} sessionId={frame.sessionId} sandboxId={sandbox.sandboxId}
           selectionId={selectionId} endAt={sandbox.endAt} remote={taskRemote} locale={taskLocale()} />
       )}
+      {selectionId && previewRemote && sandbox.state === 'running' && (
+        <PreviewMenu sessionId={frame.sessionId} sandboxId={sandbox.sandboxId} selectionId={selectionId}
+          preview={previewRemote} tasks={taskRemote} locale={taskLocale()} />
+      )}
     </div>
   )
+}
+
+function PreviewMenu(props: { sessionId: string, sandboxId: string, selectionId: string, preview: PreviewRemote, tasks: TaskRemote, locale: 'en' | 'zh' }) {
+  const [open, setOpen] = useState(false)
+  if (!open) return <Button variant="outline" size="sm" onClick={() => setOpen(true)}>{props.locale === 'zh' ? '应用预览' : 'Application preview'}</Button>
+  return <div role="region" aria-label={props.locale === 'zh' ? '应用预览' : 'Application preview'}><Button variant="outline" size="sm" onClick={() => setOpen(false)}>{props.locale === 'zh' ? '关闭' : 'Close'}</Button><PreviewList {...props} /></div>
+}
+
+function PreviewList(props: { sessionId: string, sandboxId: string, selectionId: string, preview: PreviewRemote, tasks: TaskRemote, locale: 'en' | 'zh' }) {
+  const [items, setItems] = useState<import('../preview/remote.js').PreviewSnapshot[]>([])
+  const [error, setError] = useState<string>()
+  const [active, setActive] = useState<import('../preview/remote.js').PreviewSnapshot>()
+  const [output, setOutput] = useState<import('../tasks/types.js').TaskOutputFrame>()
+  const [showOutput, setShowOutput] = useState(false)
+  const text = props.locale === 'zh' ? { empty: '没有已确认监听的服务', denied: '权限不足', unavailable: '服务不可用', refresh: '刷新', open: '打开', stop: '停止任务', copy: '复制地址', public: '公开', protected: '受保护' } : { empty: 'No verified listening services', denied: 'Permission denied', unavailable: 'Service unavailable', refresh: 'Refresh', open: 'Open', stop: 'Stop task', copy: 'Copy address', public: 'Public', protected: 'Protected' }
+  const load = async () => {
+    try { const result = await props.preview.list(props.sessionId, props.sandboxId, props.selectionId, AbortSignal.timeout(15_000)); if (!result.ok) throw Object.assign(new Error(), { code: (result as { error?: { code?: string } }).error?.code }); setItems(result.value); setError(undefined) }
+    catch (cause) { setError((cause as { code?: string })?.code === 'remote-access/denied' ? text.denied : text.unavailable) }
+  }
+  useEffect(() => { void load() }, [props.sessionId, props.sandboxId, props.selectionId])
+  useEffect(() => () => {
+    if (active?.routeId) void props.preview.close(props.sessionId, props.sandboxId, props.selectionId, active.routeId, AbortSignal.timeout(5_000))
+  }, [active, props.preview, props.sessionId, props.sandboxId, props.selectionId])
+  useEffect(() => {
+    if (!active || !showOutput) return
+    const controller = new AbortController()
+    void (async () => {
+      try { for await (const frame of props.tasks.watch(props.sessionId, props.sandboxId, props.selectionId, active.taskRef, controller.signal)) { setOutput(frame); if (frame.ended) break } }
+      catch { /* task output remains optional */ }
+    })()
+    return () => controller.abort()
+  }, [active, showOutput, props.tasks, props.sessionId, props.sandboxId, props.selectionId])
+  const open = async (item: import('../preview/remote.js').PreviewSnapshot) => { try { const result = item.routeId ? { ok: true as const, value: item } : await props.preview.open(props.sessionId, props.sandboxId, props.selectionId, item.taskRef, item.port, AbortSignal.timeout(15_000)); if (!result.ok) throw new Error('open failed'); setActive(result.value) } catch { setError(text.unavailable) } }
+  const stop = async (item: import('../preview/remote.js').PreviewSnapshot) => { try { await props.tasks.manage(props.sessionId, props.sandboxId, props.selectionId, item.taskRef, 'kill', '', 0, AbortSignal.timeout(15_000)); await load() } catch { setError(text.unavailable) } }
+  return <div style={{ display: 'grid', gap: 6, marginTop: 6 }}><Button variant="outline" size="sm" onClick={() => void load()}>{text.refresh}</Button>{error && <div role="alert">{error}</div>}{!error && items.length === 0 && <div role="status">{text.empty}</div>}{items.map(item => <div key={item.taskRef + ':' + item.port}><span><code>{item.taskRef.slice(0, 8)}</code> · :{item.port} · {item.access === 'public' ? text.public : text.protected} · {item.status}</span><div style={{ display: 'flex', gap: 6 }}><Button size="sm" disabled={item.status !== 'ready'} onClick={() => void open(item)}>{text.open}</Button><Button size="sm" variant="outline" onClick={() => { setActive(item); setShowOutput(value => !value) }}>{props.locale === 'zh' ? '服务输出' : 'Service output'}</Button><Button size="sm" variant="outline" onClick={() => void stop(item)}>{text.stop}</Button>{item.access === 'public' && item.publicUrl && <Button size="sm" variant="outline" onClick={() => void navigator.clipboard?.writeText(item.publicUrl!)}>{text.copy}</Button>}</div></div>)}{active?.routeId && <><iframe title="preview" src={active.publicUrl ?? '/e2b/preview/' + active.routeId + '/'} sandbox="allow-scripts" style={{ width: '100%', minHeight: 280 }} />{showOutput && <pre style={{ maxHeight: 160, overflow: 'auto', whiteSpace: 'pre-wrap' }}>{output?.stdout || output?.stderr || '—'}</pre>}</>}</div>
 }
 
 function Controls({ run, state, endAt, t, id }: {

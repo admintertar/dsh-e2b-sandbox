@@ -1,8 +1,9 @@
 /** Session-bound preview routes expose opaque references, never E2B endpoint credentials. */
 import { randomUUID } from 'node:crypto'
 import type { Sandbox } from 'e2b'
-import type { TaskStatus } from '../tasks/types.js'
+import type { TaskListResult, TaskStatus } from '../tasks/types.js'
 import { PreviewAuthorizationError, PreviewRegistry, type PreviewBinding } from './registry.js'
+import { previewResource } from './proxy.js'
 
 export type PreviewStatus = 'starting' | 'not_listening' | 'ready' | 'stopped' | 'expired'
   | 'unavailable' | 'denied' | 'unverified'
@@ -37,12 +38,30 @@ export interface PreviewContext {
 export type ResolvePreview = (sessionId: string, signal: AbortSignal) => Promise<PreviewContext>
 export type ReadTaskPorts = (sessionId: string, taskRef: string, selectionId: string, signal: AbortSignal,
   allowed?: () => boolean) => Promise<PreviewTaskState>
+export type ReadTasks = (sessionId: string, signal: AbortSignal, allowed?: () => boolean) => Promise<TaskListResult>
 
 /** Owned by the Host runtime, with a new authorization check for each registration and read. */
 export class PreviewService {
   private readonly registry = new PreviewRegistry()
 
-  constructor(private readonly resolve: ResolvePreview, private readonly readPorts: ReadTaskPorts) {}
+  constructor(private readonly resolve: ResolvePreview, private readonly readPorts: ReadTaskPorts, private readonly readTasks?: ReadTasks) {}
+
+  async list(sessionId: string, sandboxId: string, selectionId: string, signal: AbortSignal, allowed: () => boolean): Promise<PreviewSnapshot[]> {
+    const context = await this.context(sessionId, sandboxId, selectionId, signal, allowed)
+    if (!this.readTasks) return []
+    const tasks = await this.readTasks(sessionId, signal, allowed)
+    this.assertCurrent(context, signal, allowed)
+    const items: PreviewSnapshot[] = []
+    for (const task of tasks.tasks) {
+      const state = await this.readPorts(sessionId, task.taskRef, selectionId, signal, allowed)
+      for (const item of state.ports) {
+        items.push(project('', { sessionId, sandboxId, selectionId, connection: context.connection,
+          taskRef: task.taskRef, port: item.port, publicTraffic: context.allowPublicTraffic },
+          previewStatus(state, item.port, context.endAt), context.sandbox))
+      }
+    }
+    return items
+  }
 
   async register(
     sessionId: string, sandboxId: string, selectionId: string, taskRef: string, port: number,
@@ -76,6 +95,22 @@ export class PreviewService {
     this.assertCurrent(context, signal, allowed)
     return task
   }
+
+  async http(routeId: string, request: Request, path: string, search: string, signal: AbortSignal, allowed: () => boolean): Promise<Response> {
+    const binding = this.registry.get(routeId)
+    if (!binding) return Response.json({ error: 'preview_closed' }, { status: 404 })
+    const context = await this.context(binding.sessionId, binding.sandboxId, binding.selectionId, signal, allowed)
+    return previewResource({
+      registry: this.registry,
+      authority: {
+        current: (id, expected, currentSignal, guard) => this.current(id, expected, currentSignal, guard),
+        ports: (target, currentSignal, guard) => this.ports(target, currentSignal, guard),
+      },
+      sandbox: context.sandbox, routeId, binding, path, search, request, signal, allowed,
+    })
+  }
+
+  binding(routeId: string): PreviewBinding | undefined { return this.registry.get(routeId) }
 
   close(routeId: string, sessionId: string, selectionId: string): boolean {
     return this.registry.close(routeId, { sessionId, selectionId })
